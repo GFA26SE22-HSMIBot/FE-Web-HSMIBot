@@ -1,3 +1,4 @@
+import { useAppTranslation } from './i18n';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -14,6 +15,7 @@ import { AppLayout } from './components/layout/AppLayout';
 import { MobileSimulatorView } from './components/mobile/MobileSimulatorView';
 
 export default function App() {
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
   // Global Language state (Default to Vietnamese 'vi' as requested, toggleable to 'en')
   const [lang, setLang] = useState<Language>(() => {
     const saved = localStorage.getItem('hsmibot_lang');

@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../../../i18n';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
   Play, 
@@ -56,6 +57,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
   onConfirmRealRun,
   lang = 'vi'
 }) => {
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
   // Stable random simulation ID
   const [simulationId] = useState(() => `SIM-${Math.floor(1000 + Math.random() * 9000)}`);
 
@@ -379,8 +381,8 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
           const formula = currentStep.conditionalConfig?.ifCondition || 'Gas > 400 ppm OR Temp > 60°C';
           const actualStr = `Gas = ${sensors.gasPpm} ppm, Nhiệt độ = ${sensors.temperatureCelsius}°C`;
           const branchDesc = isFireRisk
-            ? (lang === 'vi' ? 'KÍCH HOẠT BÁO ĐỘNG CHÁY & CÒI HÚ KHẨN CẤP (SOS)' : 'TRIGGER FIRE ALARM & SOS SIREN')
-            : (lang === 'vi' ? 'Tiếp tục quy trình tuần tra thông thường' : 'Continue regular patrol routine');
+            ? (t('workflow:triggerFireAlarmSosSiren'))
+            : (t('workflow:continueRegularPatrolRoutine'));
 
           setCurrentConditionInfo({
             expression: formula,
@@ -555,13 +557,13 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
               className="text-slate-500 hover:text-[#0284C7] font-bold transition cursor-pointer flex items-center space-x-1"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>{lang === 'vi' ? 'Quay lại điều phối kịch bản' : 'Back to Workflow Orchestrator'}</span>
+              <span>{t('workflow:backToWorkflowOrchestrator')}</span>
             </button>
             <span className="text-slate-300">/</span>
             <span className="text-slate-400 font-mono text-[11px]">{workflow.id}</span>
             <span className="text-slate-300">/</span>
             <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-black bg-amber-50 text-amber-700 border border-amber-200 uppercase tracking-wider">
-              {lang === 'vi' ? 'KHÔNG GIAN MÔ PHỎNG ẢO' : 'SIMULATION WORKSPACE'}
+              {t('workflow:simulationWorkspace')}
             </span>
           </div>
 
@@ -583,12 +585,12 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                 ? 'bg-slate-100 text-slate-700 border-slate-200' 
                 : 'bg-purple-50 text-purple-700 border-purple-200'
             }`}>
-              {lang === 'vi' ? (workflow.type === 'DEFAULT' ? 'MẶC ĐỊNH' : 'TÙY CHỈNH') : workflow.type}
+              {workflow.type === 'DEFAULT' ? t('workflow:badgeDefaultWorkflow') : t('workflow:badgeCustomWorkflow')}
             </span>
 
             {/* Total Steps */}
             <span className="text-xs text-[#64748B] font-medium">
-              {workflow.steps?.length || 0} {lang === 'vi' ? 'bước quy trình' : 'workflow steps'}
+              {workflow.steps?.length || 0} {t('workflow:workflowSteps')}
             </span>
           </div>
 
@@ -596,9 +598,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
           <div className="flex items-center space-x-2 text-[11px] text-amber-800 bg-amber-50/80 px-3 py-1 rounded-xl border border-amber-200/80 font-medium">
             <Radio className="w-3 h-3 text-amber-600 animate-pulse shrink-0" />
             <span>
-              {lang === 'vi'
-                ? 'Môi trường mô phỏng độc lập: Các lệnh và dữ liệu chỉ chạy trên mô hình ảo, hoàn toàn không kết nối hay điều khiển robot vật lý thật.'
-                : 'Isolated simulation sandbox: Commands and sensor readings execute virtually and will never dispatch physical robot commands.'}
+              {t('workflow:isolatedSimulationSandboxCommandsAnd')}
             </span>
           </div>
         </div>
@@ -608,31 +608,31 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
           {status === 'READY' && (
             <span className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold font-mono flex items-center space-x-1.5">
               <span className="w-2 h-2 rounded-full bg-slate-400" />
-              <span>{lang === 'vi' ? '● SẴN SÀNG MÔ PHỎNG' : '● SIMULATION READY'}</span>
+              <span>{t('workflow:simulationReady')}</span>
             </span>
           )}
           {status === 'RUNNING' && (
             <span className="px-3 py-1.5 rounded-xl bg-sky-50 text-[#0284C7] border border-sky-200 text-xs font-bold font-mono flex items-center space-x-1.5 shadow-2xs">
               <span className="w-2 h-2 rounded-full bg-[#0284C7] animate-ping" />
-              <span>{lang === 'vi' ? '● ĐANG MÔ PHỎNG...' : '● SIMULATION RUNNING...'}</span>
+              <span>{t('workflow:simulationRunning')}</span>
             </span>
           )}
           {status === 'PAUSED' && (
             <span className="px-3 py-1.5 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold font-mono flex items-center space-x-1.5">
               <span className="w-2 h-2 rounded-full bg-amber-500" />
-              <span>{lang === 'vi' ? '● TẠM DỪNG' : '● SIMULATION PAUSED'}</span>
+              <span>{t('workflow:simulationPaused')}</span>
             </span>
           )}
           {status === 'PASSED' && (
             <span className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-300 text-xs font-bold font-mono flex items-center space-x-1.5 shadow-2xs">
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              <span>{lang === 'vi' ? '✓ MÔ PHỎNG THÀNH CÔNG' : '✓ SIMULATION PASSED'}</span>
+              <span>{t('workflow:simulationPassed')}</span>
             </span>
           )}
           {status === 'FAILED' && (
             <span className="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-800 border border-rose-300 text-xs font-bold font-mono flex items-center space-x-1.5 shadow-2xs">
               <AlertTriangle className="w-4 h-4 text-rose-600" />
-              <span>{lang === 'vi' ? '✕ MÔ PHỎNG THẤT BẠI' : '✕ SIMULATION FAILED'}</span>
+              <span>{t('workflow:simulationFailed')}</span>
             </span>
           )}
         </div>
@@ -652,22 +652,22 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
             <div className="flex items-center space-x-2">
               <Navigation className="w-4 h-4 text-[#0284C7]" />
               <span className="text-xs font-bold text-[#0F172A]">
-                {lang === 'vi' ? 'BẢN ĐỒ MÔ PHỎNG 2D • SÀN CÔNG NGHIỆP' : '2D SIMULATION MAP • FLOORPLAN'}
+                {t('workflow:2dSimulationMapFloorplan')}
               </span>
               <span className="px-2 py-0.5 rounded-md bg-[#E0F2FE] text-[#0284C7] font-semibold text-[10px] border border-[#BAE6FD]">
-                {lang === 'vi' ? 'Tầng 1' : 'Floor 1'}
+                {t('workflow:floor1')}
               </span>
             </div>
 
             <div className="flex items-center space-x-3 text-[11px] text-[#64748B] font-mono">
               <div className="flex items-center space-x-1">
                 <span className="w-2 h-2 rounded-full bg-[#0284C7]" />
-                <span>{lang === 'vi' ? 'Robot Ảo' : 'Virtual AMR'}</span>
+                <span>{t('workflow:virtualAmr')}</span>
               </div>
               <span>•</span>
               <div className="flex items-center space-x-1">
                 <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                <span>{lang === 'vi' ? 'Đã qua' : 'Completed'}</span>
+                <span>{t('workflow:completed')}</span>
               </div>
             </div>
           </div>
@@ -689,14 +689,14 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                 {/* Living Room Area */}
                 <div className="absolute top-2 left-2 w-[42%] h-[45%] border border-slate-800/60 rounded bg-slate-900/40 p-2">
                   <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
-                    {lang === 'vi' ? 'Phòng Khách' : 'Living Room'}
+                    {t('workflow:livingRoom')}
                   </span>
                 </div>
 
                 {/* Kitchen Area */}
                 <div className="absolute bottom-2 left-2 w-[38%] h-[45%] border border-slate-800/60 rounded bg-slate-900/40 p-2">
                   <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider flex items-center justify-between">
-                    <span>{lang === 'vi' ? 'Khu Bếp' : 'Kitchen'}</span>
+                    <span>{t('workflow:kitchen')}</span>
                     <Flame className="w-3 h-3 text-orange-500/60" />
                   </span>
                 </div>
@@ -704,21 +704,21 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                 {/* Master Bedroom */}
                 <div className="absolute top-2 right-2 w-[45%] h-[45%] border border-slate-800/60 rounded bg-slate-900/40 p-2">
                   <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
-                    {lang === 'vi' ? 'Phòng Master' : 'Master Bed'}
+                    {t('workflow:masterBed')}
                   </span>
                 </div>
 
                 {/* Entrance Area */}
                 <div className="absolute bottom-2 left-[44%] w-[26%] h-[38%] border border-slate-800/60 rounded bg-slate-900/40 p-2">
                   <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
-                    {lang === 'vi' ? 'Cửa Chính' : 'Entrance'}
+                    {t('workflow:entrance')}
                   </span>
                 </div>
 
                 {/* Dock Area */}
                 <div className="absolute bottom-2 right-2 w-[24%] h-[40%] border border-emerald-900/40 rounded bg-emerald-950/30 p-2">
                   <span className="text-[10px] font-semibold text-emerald-500 uppercase tracking-wider flex items-center justify-between">
-                    <span>{lang === 'vi' ? 'Trạm Sạc' : 'Dock Base'}</span>
+                    <span>{t('workflow:dockBase')}</span>
                     <BatteryCharging className="w-3 h-3 text-emerald-500" />
                   </span>
                 </div>
@@ -766,7 +766,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                     className={`absolute -translate-x-1/2 -translate-y-1/2 z-20 group transition-all duration-300 cursor-pointer ${
                       isCurrent || isInspected ? 'scale-125' : 'hover:scale-110'
                     }`}
-                    title={lang === 'vi' ? `Bước ${idx + 1}: ${step.name} (${step.endpointName})` : `Step ${idx + 1}: ${step.name} (${step.endpointName})`}
+                    title={t('workflow:stepPreviewTitle', { index: idx + 1, name: step.name, endpoint: step.endpointName })}
                   >
                     {/* Ring animation for active or inspected */}
                     {(isCurrent || isInspected) && (
@@ -820,7 +820,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
             <div className="mt-3 flex flex-wrap items-center justify-between text-xs text-[#64748B] px-1">
               <div className="flex items-center space-x-2">
                 <span className="font-bold text-[#0F172A]">
-                  {lang === 'vi' ? 'Điểm đang chọn:' : 'Selected endpoint:'}
+                  {t('workflow:selectedEndpoint')}
                 </span>
                 <span className="px-2 py-0.5 rounded bg-slate-100 font-medium text-slate-800">
                   {workflow.steps?.find(s => s.id === inspectedStepId)?.endpointName || 'N/A'}
@@ -828,7 +828,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
               </div>
 
               <div className="font-mono text-[11px] text-slate-500">
-                {lang === 'vi' ? 'Tọa độ ảo:' : 'Virtual Pos:'} X: {robotPos.x}% • Y: {robotPos.y}%
+                {t('workflow:virtualPos')} X: {robotPos.x}% • Y: {robotPos.y}%
               </div>
             </div>
           </div>
@@ -844,7 +844,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
             <div className="flex items-center space-x-2">
               <Activity className="w-4 h-4 text-[#0284C7]" />
               <h3 className="text-xs font-black text-[#0F172A] uppercase tracking-wider">
-                {lang === 'vi' ? 'TIẾN TRÌNH TỪNG BƯỚC (TIMELINE)' : 'STEP PIPELINE TIMELINE'}
+                {t('workflow:stepPipelineTimeline')}
               </h3>
             </div>
 
@@ -926,27 +926,27 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                     <div className="shrink-0 text-right">
                       {isCompleted && (
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                          {lang === 'vi' ? 'HOÀN THÀNH' : 'COMPLETED'}
+                          {t('workflow:completed_1')}
                         </span>
                       )}
                       {isCurrent && (
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-[#0284C7] border border-sky-300 animate-pulse">
-                          {lang === 'vi' ? 'ĐANG CHẠY' : 'RUNNING'}
+                          {t('workflow:running')}
                         </span>
                       )}
                       {isFailed && (
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300">
-                          {lang === 'vi' ? 'THẤT BẠI' : 'FAILED'}
+                          {t('workflow:failed')}
                         </span>
                       )}
                       {isSkipped && (
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500">
-                          {lang === 'vi' ? 'BỎ QUA' : 'SKIPPED'}
+                          {t('workflow:skipped')}
                         </span>
                       )}
                       {isPending && (
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">
-                          {lang === 'vi' ? 'CHỜ CHẠY' : 'PENDING'}
+                          {t('workflow:pending')}
                         </span>
                       )}
                     </div>
@@ -956,7 +956,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                   {isCurrent && (
                     <div className="mt-2.5 pt-2 border-t border-sky-200 space-y-1">
                       <div className="flex items-center justify-between text-[10px] text-[#0284C7] font-mono font-bold">
-                        <span>{lang === 'vi' ? 'Tiến độ thực thi ảo' : 'Simulated execution'}</span>
+                        <span>{t('workflow:simulatedExecution')}</span>
                         <span>{Math.round(stepProgress)}%</span>
                       </div>
                       <div className="w-full h-1.5 bg-sky-100 rounded-full overflow-hidden">
@@ -996,7 +996,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
               className="px-5 py-2.5 bg-[#0284C7] hover:bg-sky-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-2 shadow-xs shadow-sky-500/20 cursor-pointer"
             >
               <Play className="w-4 h-4 fill-white" />
-              <span>{lang === 'vi' ? 'Bắt đầu mô phỏng' : 'Start Simulation'}</span>
+              <span>{t('workflow:startSimulation')}</span>
             </button>
           )}
 
@@ -1009,7 +1009,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                 className="px-4 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer"
               >
                 <Pause className="w-4 h-4 fill-amber-700" />
-                <span>{lang === 'vi' ? 'Tạm dừng' : 'Pause'}</span>
+                <span>{t('workflow:simulationPause')}</span>
               </button>
 
               <button
@@ -1019,7 +1019,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                 className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer"
               >
                 <Square className="w-4 h-4 fill-slate-700" />
-                <span>{lang === 'vi' ? 'Dừng mô phỏng' : 'Stop'}</span>
+                <span>{t('workflow:stop')}</span>
               </button>
             </>
           )}
@@ -1033,7 +1033,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                 className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-xs cursor-pointer"
               >
                 <Play className="w-4 h-4 fill-white" />
-                <span>{lang === 'vi' ? 'Tiếp tục' : 'Resume'}</span>
+                <span>{t('workflow:resume')}</span>
               </button>
 
               <button
@@ -1043,7 +1043,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                 className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer"
               >
                 <Square className="w-4 h-4 fill-slate-700" />
-                <span>{lang === 'vi' ? 'Dừng mô phỏng' : 'Stop'}</span>
+                <span>{t('workflow:stop')}</span>
               </button>
             </>
           )}
@@ -1057,7 +1057,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                 className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
-                <span>{lang === 'vi' ? 'Chạy lại mô phỏng' : 'Re-run Simulation'}</span>
+                <span>{t('workflow:rerunSimulation')}</span>
               </button>
 
               {/* CRITICAL: REAL RUN BUTTON (Only shown when passed) */}
@@ -1068,7 +1068,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                 className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-2 shadow-sm shadow-emerald-600/30 cursor-pointer"
               >
                 <Rocket className="w-4 h-4 fill-white" />
-                <span>{lang === 'vi' ? 'Chạy thực tế trên Robot' : 'Execute on Real Robot'}</span>
+                <span>{t('workflow:executeOnRealRobot')}</span>
               </button>
             </>
           )}
@@ -1082,7 +1082,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                 className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
-                <span>{lang === 'vi' ? 'Chạy lại mô phỏng' : 'Re-run Simulation'}</span>
+                <span>{t('workflow:rerunSimulation')}</span>
               </button>
 
               <button
@@ -1092,7 +1092,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                 className="px-4 py-2.5 bg-[#0284C7] hover:bg-sky-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-xs cursor-pointer"
               >
                 <Edit3 className="w-4 h-4" />
-                <span>{lang === 'vi' ? 'Chỉnh sửa kịch bản' : 'Edit Workflow'}</span>
+                <span>{t('workflow:editWorkflow')}</span>
               </button>
             </>
           )}
@@ -1101,7 +1101,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
         {/* Right: Simulation Speed Adjuster */}
         <div className="flex items-center space-x-3 text-xs">
           <span className="font-bold text-[#64748B]">
-            {lang === 'vi' ? 'Tốc độ mô phỏng:' : 'Simulation Speed:'}
+            {t('workflow:simulationSpeed_1')}
           </span>
           <div className="flex items-center space-x-1 p-1 bg-slate-100 rounded-xl border border-slate-200">
             {[0.5, 1, 2, 5].map(spd => (
@@ -1136,20 +1136,18 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
             <div className="flex items-center space-x-2">
               <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
               <h3 className="text-sm font-black text-emerald-900 uppercase tracking-wide">
-                {lang === 'vi' ? 'MÔ PHỎNG HOÀN TẤT • ĐẠT TIÊU CHUẨN XÁC THỰC' : 'SIMULATION PASSED • WORKFLOW VALIDATED'}
+                {t('workflow:simulationPassedWorkflowValidated')}
               </h3>
             </div>
             <p className="text-xs text-emerald-800">
-              {lang === 'vi'
-                ? `Đã kiểm tra logic tuần tự, tọa độ 2D, các cổng điều kiện logic và dữ liệu cảm biến cho toàn bộ ${workflow.steps?.length} bước. Kịch bản sẵn sàng để chuyển giao sang hệ thống robot thật.`
-                : `Verified sequence logic, 2D coordinates, logic gates, and sensor models across all ${workflow.steps?.length} steps. Ready for real deployment.`}
+              {t('workflow:simulationReadyDescription', { count: workflow.steps?.length || 0 })}
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] font-mono text-emerald-700">
-              <span>✓ {lang === 'vi' ? 'Chuỗi bước: HỢP LỆ' : 'Step Sequence: VALID'}</span>
+              <span>✓ {t('workflow:stepSequenceValid')}</span>
               <span>•</span>
-              <span>✓ {lang === 'vi' ? 'Điều kiện rẽ nhánh: HỢP LỆ' : 'Logic Branches: VALID'}</span>
+              <span>✓ {t('workflow:logicBranchesValid')}</span>
               <span>•</span>
-              <span>✓ {lang === 'vi' ? 'Tọa độ trạm sạc: KHẢ DỤNG' : 'Dock Coordinates: VALID'}</span>
+              <span>✓ {t('workflow:dockCoordinatesValid')}</span>
             </div>
           </div>
 
@@ -1160,7 +1158,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
             className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-2 shadow-md shadow-emerald-600/30 shrink-0 cursor-pointer"
           >
             <Rocket className="w-4 h-4 fill-white" />
-            <span>{lang === 'vi' ? 'Tiến hành chạy thực tế →' : 'Proceed to Real Run →'}</span>
+            <span>{t('workflow:proceedToRealRun')}</span>
           </button>
         </div>
       )}
@@ -1170,13 +1168,13 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
           <div className="flex items-center space-x-2">
             <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
             <h3 className="text-sm font-black text-rose-900 uppercase tracking-wide">
-              {lang === 'vi' ? 'MÔ PHỎNG THẤT BẠI (SIMULATION FAILED)' : 'SIMULATION FAILED'}
+              {t('workflow:simulationFailed_1')}
             </h3>
           </div>
 
           <div className="text-xs text-rose-800 space-y-1">
             <p>
-              <strong>{lang === 'vi' ? `Bước gặp lỗi: Bước ${failureDetail.stepNumber}` : `Failed Step: Step ${failureDetail.stepNumber}`}</strong>
+              <strong>{t('workflow:failedStepNumber', { stepNumber: failureDetail.stepNumber })}</strong>
             </p>
             <p>{lang === 'vi' ? failureDetail.reasonVI : failureDetail.reasonEN}</p>
           </div>
@@ -1187,7 +1185,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
               onClick={resetSimulation}
               className="px-3.5 py-1.5 bg-white text-rose-800 border border-rose-300 rounded-xl text-xs font-bold hover:bg-rose-100 transition cursor-pointer"
             >
-              {lang === 'vi' ? '↻ Chạy lại mô phỏng' : '↻ Re-run Simulation'}
+              {t('workflow:rerunSimulation_1')}
             </button>
             <button
               type="button"
@@ -1195,7 +1193,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
               className="px-3.5 py-1.5 bg-rose-600 text-white rounded-xl text-xs font-bold hover:bg-rose-700 transition cursor-pointer flex items-center space-x-1.5"
             >
               <Edit3 className="w-3.5 h-3.5" />
-              <span>{lang === 'vi' ? 'Chỉnh sửa kịch bản này' : 'Edit this Workflow'}</span>
+              <span>{t('workflow:editThisWorkflow')}</span>
             </button>
           </div>
         </div>
@@ -1212,11 +1210,11 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
             <div className="flex items-center space-x-2">
               <Sliders className="w-4 h-4 text-[#0284C7]" />
               <h3 className="text-xs font-black text-[#0F172A] uppercase tracking-wider">
-                {lang === 'vi' ? 'MÔ PHỎNG THÔNG SỐ CẢM BIẾN (SIMULATED SENSORS)' : 'SIMULATED SENSORS & PRESETS'}
+                {t('workflow:simulatedSensorsPresets')}
               </h3>
             </div>
             <span className="text-[11px] text-[#64748B] font-mono">
-              {lang === 'vi' ? 'Điều chỉnh dữ liệu tức thời' : 'Real-time tuning'}
+              {t('workflow:realtimeTuning')}
             </span>
           </div>
 
@@ -1224,7 +1222,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
             {/* Quick Preset Buttons */}
             <div>
               <label className="block text-[10px] font-mono font-bold text-[#64748B] uppercase tracking-wider mb-2">
-                {lang === 'vi' ? 'KỊCH BẢN MẪU DỮ LIỆU CẢM BIẾN (PRESETS)' : 'SENSOR TEST PRESETS'}
+                {t('workflow:sensorTestPresets')}
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <button
@@ -1233,7 +1231,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                   onClick={() => applyPreset('normal')}
                   className="px-2.5 py-2 text-xs font-bold rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-800 transition cursor-pointer text-center"
                 >
-                  {lang === 'vi' ? 'Bình Thường' : 'Normal'}
+                  {t('workflow:normal')}
                 </button>
                 <button
                   type="button"
@@ -1241,7 +1239,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                   onClick={() => applyPreset('fire')}
                   className="px-2.5 py-2 text-xs font-bold rounded-xl border border-orange-200 bg-orange-50/70 hover:bg-orange-100 text-orange-800 transition cursor-pointer text-center"
                 >
-                  {lang === 'vi' ? 'Nguy Cơ Cháy' : 'Fire Risk'}
+                  {t('workflow:fireRisk')}
                 </button>
                 <button
                   type="button"
@@ -1249,7 +1247,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                   onClick={() => applyPreset('low_battery')}
                   className="px-2.5 py-2 text-xs font-bold rounded-xl border border-amber-200 bg-amber-50/70 hover:bg-amber-100 text-amber-800 transition cursor-pointer text-center"
                 >
-                  {lang === 'vi' ? 'Pin Yếu (15%)' : 'Low Battery'}
+                  {t('workflow:lowBattery')}
                 </button>
                 <button
                   type="button"
@@ -1257,7 +1255,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                   onClick={() => applyPreset('sensor_fail')}
                   className="px-2.5 py-2 text-xs font-bold rounded-xl border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-800 transition cursor-pointer text-center"
                 >
-                  {lang === 'vi' ? 'Lỗi Cảm Biến' : 'Sensor Fail'}
+                  {t('workflow:sensorFail')}
                 </button>
               </div>
             </div>
@@ -1269,7 +1267,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                 <div className="flex items-center justify-between text-xs font-bold text-slate-800">
                   <span className="flex items-center space-x-1.5">
                     <Flame className="w-3.5 h-3.5 text-orange-600" />
-                    <span>{lang === 'vi' ? 'Khí Gas MQ-2' : 'Gas Sensor (MQ-2)'}</span>
+                    <span>{t('workflow:gasSensorMq2')}</span>
                   </span>
                   <span className={`font-mono px-2 py-0.5 rounded text-[11px] ${
                     sensors.gasPpm > 400 ? 'bg-rose-100 text-rose-700 font-black' : 'bg-white text-slate-800'
@@ -1297,7 +1295,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                 <div className="flex items-center justify-between text-xs font-bold text-slate-800">
                   <span className="flex items-center space-x-1.5">
                     <Flame className="w-3.5 h-3.5 text-rose-600" />
-                    <span>{lang === 'vi' ? 'Nhiệt Độ FLIR' : 'FLIR Thermal'}</span>
+                    <span>{t('workflow:flirThermal')}</span>
                   </span>
                   <span className={`font-mono px-2 py-0.5 rounded text-[11px] ${
                     sensors.temperatureCelsius > 60 ? 'bg-rose-100 text-rose-700 font-black' : 'bg-white text-slate-800'
@@ -1326,7 +1324,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                 <div className="flex items-center justify-between text-xs font-bold text-slate-800">
                   <span className="flex items-center space-x-1.5">
                     <BatteryCharging className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>{lang === 'vi' ? 'Mức Pin Robot' : 'Battery Level'}</span>
+                    <span>{t('workflow:batteryLevel')}</span>
                   </span>
                   <span className={`font-mono px-2 py-0.5 rounded text-[11px] ${
                     sensors.batteryPercent < 30 ? 'bg-rose-100 text-rose-700 font-black' : 'bg-white text-slate-800'
@@ -1352,7 +1350,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
               {/* Hardware Health Status Toggle */}
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                 <div className="flex items-center justify-between text-xs font-bold text-slate-800">
-                  <span>{lang === 'vi' ? 'Trạng Thái Cảm Biến' : 'Sensor Health Status'}</span>
+                  <span>{t('workflow:sensorHealthStatus')}</span>
                   <span className={`font-mono px-2 py-0.5 rounded text-[10px] font-bold ${
                     sensors.sensorStatus === 'online'
                       ? 'bg-emerald-100 text-emerald-800'
@@ -1394,7 +1392,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                 <div className="flex items-center justify-between font-bold">
                   <span className="flex items-center space-x-1.5">
                     <GitBranch className="w-4 h-4 text-amber-600" />
-                    <span>{lang === 'vi' ? 'ĐÁNH GIÁ CỔNG LOGIC RẼ NHÁNH' : 'CONDITIONAL BRANCH EVALUATION'}</span>
+                    <span>{t('workflow:conditionalBranchEvaluation')}</span>
                   </span>
                   <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-black ${
                     currentConditionInfo.result ? 'bg-orange-200 text-orange-900' : 'bg-emerald-200 text-emerald-900'
@@ -1419,11 +1417,11 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
             <div className="flex items-center space-x-2">
               <FileText className="w-4 h-4 text-[#0284C7]" />
               <h3 className="text-xs font-black text-[#0F172A] uppercase tracking-wider">
-                {lang === 'vi' ? 'NHẬT KÝ MÔ PHỎNG (SIMULATION LOG)' : 'SIMULATION AUDIT LOG'}
+                {t('workflow:simulationAuditLog')}
               </h3>
             </div>
             <span className="text-[11px] text-[#64748B] font-mono">
-              {logs.length} {lang === 'vi' ? 'bản ghi' : 'events'}
+              {logs.length} {t('workflow:events')}
             </span>
           </div>
 
@@ -1434,7 +1432,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
           >
             {logs.length === 0 ? (
               <div className="text-slate-500 py-8 text-center italic">
-                {lang === 'vi' ? 'Chưa có nhật ký nào...' : 'No logs recorded yet...'}
+                {t('workflow:noLogsRecordedYet')}
               </div>
             ) : (
               logs.map(log => (
@@ -1477,10 +1475,10 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                 </div>
                 <div>
                   <h3 className="text-sm font-black text-[#0F172A]">
-                    {lang === 'vi' ? 'XÁC NHẬN CHẠY ROBOT THỰC TẾ?' : 'CONFIRM REAL ROBOT EXECUTION?'}
+                    {t('workflow:confirmRealRobotExecution')}
                   </h3>
                   <p className="text-[11px] text-[#64748B]">
-                    {lang === 'vi' ? 'Kiểm tra hệ thống trước khi gửi lệnh ROS2' : 'Pre-flight system checks before ROS2 dispatch'}
+                    {t('workflow:preflightSystemChecksBeforeRos2')}
                   </p>
                 </div>
               </div>
@@ -1500,11 +1498,9 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
               <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 flex items-start space-x-2.5">
                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <div>
-                  <strong>{lang === 'vi' ? 'Lưu ý an toàn thực tế:' : 'Safety Notice:'}</strong>
+                  <strong>{t('workflow:safetyNotice')}</strong>
                   <p className="text-[11px] text-amber-800 mt-0.5">
-                    {lang === 'vi'
-                      ? 'Bạn đang chuẩn bị gửi Workflow này tới robot thật (OTTO-AMR-01). Hãy đảm bảo khu vực di chuyển thông thoáng và người vận hành sẵn sàng can thiệp.'
-                      : 'You are about to dispatch this workflow to the physical robot (OTTO-AMR-01). Ensure operating corridors are clear.'}
+                    {t('workflow:youAreAboutToDispatch')}
                   </p>
                 </div>
               </div>
@@ -1512,19 +1508,19 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
               {/* Target info */}
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-2 gap-2 text-[11px]">
                 <div>
-                  <span className="text-slate-500 font-mono">{lang === 'vi' ? 'Kịch bản:' : 'Workflow:'}</span>{' '}
+                  <span className="text-slate-500 font-mono">{t('workflow:workflow')}</span>{' '}
                   <strong className="text-slate-900">{workflow.nameVI || workflow.name}</strong>
                 </div>
                 <div>
-                  <span className="text-slate-500 font-mono">{lang === 'vi' ? 'Robot mục tiêu:' : 'Assigned AMR:'}</span>{' '}
+                  <span className="text-slate-500 font-mono">{t('workflow:assignedAmr')}</span>{' '}
                   <strong className="text-[#0284C7]">OTTO-AMR-01 (IP: 192.168.1.120)</strong>
                 </div>
                 <div>
-                  <span className="text-slate-500 font-mono">{lang === 'vi' ? 'Số điểm dừng:' : 'Waypoints:'}</span>{' '}
-                  <strong className="text-slate-900">{workflow.steps?.length} {lang === 'vi' ? 'điểm' : 'nodes'}</strong>
+                  <span className="text-slate-500 font-mono">{t('workflow:waypoints_1')}</span>{' '}
+                  <strong className="text-slate-900">{workflow.steps?.length} {t('workflow:nodes')}</strong>
                 </div>
                 <div>
-                  <span className="text-slate-500 font-mono">{lang === 'vi' ? 'Mô phỏng:' : 'Simulation:'}</span>{' '}
+                  <span className="text-slate-500 font-mono">{t('workflow:simulation')}</span>{' '}
                   <strong className="text-emerald-600 font-bold">✓ PASSED ({simulationId})</strong>
                 </div>
               </div>
@@ -1532,7 +1528,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
               {/* Progressive Checklist */}
               <div className="space-y-2">
                 <label className="block text-[10px] font-mono font-bold text-[#64748B] uppercase tracking-wider">
-                  {lang === 'vi' ? 'TIẾN TRÌNH KIỂM TRA HỆ THỐNG (PRE-FLIGHT CHECKLIST)' : 'SYSTEM PRE-FLIGHT CHECKLIST'}
+                  {t('workflow:systemPreflightChecklist')}
                 </label>
 
                 <div className="space-y-1.5 font-medium">
@@ -1628,9 +1624,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                 <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 font-bold text-xs flex items-center space-x-2">
                   <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
                   <span>
-                    {lang === 'vi'
-                      ? `NGĂN CHẶN CHẠY THỰC TẾ: Mức pin robot hiện tại (${sensors.batteryPercent}%) không đạt yêu cầu an toàn ≥ 30%. Vui lòng sạc robot trước khi chạy.`
-                      : `EXECUTION BLOCKED: Robot battery (${sensors.batteryPercent}%) is below the required 30% safety threshold.`}
+                    {t('workflow:executionBlockedBattery', { battery: sensors.batteryPercent })}
                   </span>
                 </div>
               )}
@@ -1644,7 +1638,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                 onClick={() => setIsPreflightOpen(false)}
                 className="px-4 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition cursor-pointer"
               >
-                {lang === 'vi' ? 'Hủy' : 'Cancel'}
+                {t('workflow:cancel')}
               </button>
 
               {preflightStep >= 6 && preflightPassed ? (
@@ -1655,7 +1649,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                   className="px-5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition shadow-md shadow-emerald-600/30 flex items-center space-x-2 cursor-pointer"
                 >
                   <Rocket className="w-3.5 h-3.5 fill-white" />
-                  <span>{lang === 'vi' ? 'Xác nhận chạy thực tế' : 'Confirm Real Execution'}</span>
+                  <span>{t('workflow:confirmRealExecution')}</span>
                 </button>
               ) : (
                 <button
@@ -1663,7 +1657,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                   disabled
                   className="px-5 py-2 text-xs font-bold text-slate-400 bg-slate-200 rounded-xl cursor-not-allowed flex items-center space-x-2"
                 >
-                  <span>{lang === 'vi' ? 'Đang kiểm tra tiền trạm...' : 'Checking pre-flight...'}</span>
+                  <span>{t('workflow:checkingPreflight')}</span>
                 </button>
               )}
             </div>

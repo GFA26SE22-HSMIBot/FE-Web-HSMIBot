@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../i18n';
 import React, { useState } from 'react';
 import { Monitor, ArrowRight } from 'lucide-react';
 import { 
@@ -126,6 +127,7 @@ export const MobileSimulatorView: React.FC<MobileSimulatorViewProps> = ({
   onLanguageChange,
   onExitMobileSimulator
 }) => {
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
   // Mobile Session State
   const [currentUser, setCurrentUser] = useState<MobileUserProfile | null>(() => INITIAL_MEMBERS[0]);
   const [authView, setAuthView] = useState<'login' | 'register'>('login');
@@ -376,7 +378,7 @@ export const MobileSimulatorView: React.FC<MobileSimulatorViewProps> = ({
           <div className="flex items-center space-x-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
             <span className="font-bold text-[11px] text-slate-200">
-              {lang === 'vi' ? '📱 Chế độ Giả Lập Mobile App (iOS / Android)' : '📱 Mobile App Simulator Mode (iOS / Android)'}
+              {t('common:mobileAppSimulatorModeIos')}
             </span>
           </div>
 
@@ -386,7 +388,7 @@ export const MobileSimulatorView: React.FC<MobileSimulatorViewProps> = ({
             className="px-3 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-bold text-xs transition flex items-center space-x-1.5 shadow-sm active:scale-95 cursor-pointer"
           >
             <Monitor className="w-3.5 h-3.5" />
-            <span>{lang === 'vi' ? 'Về Web Admin OS' : 'Back to Web OS'}</span>
+            <span>{t('common:backToWebOs')}</span>
             <ArrowRight className="w-3 h-3" />
           </button>
         </aside>

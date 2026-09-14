@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../i18n';
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -34,7 +35,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   onDispatchRobot,
   lang
 }) => {
-  const t = translations[lang];
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
   const unresolved = incidents.filter(i => !i.resolved);
 
   const getIncidentIcon = (type: SecurityIncident['snapshotType']) => {
@@ -185,7 +186,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                       ) : (
                         <div className="flex items-center text-xs font-semibold text-emerald-600 space-x-1">
                           <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>{lang === 'vi' ? 'Đã xử lý an toàn' : 'Resolved & Secured'}</span>
+                          <span>{t('common:resolvedSecured')}</span>
                         </div>
                       )}
                     </div>

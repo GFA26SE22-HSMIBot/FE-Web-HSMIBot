@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../i18n';
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Search,
@@ -195,7 +196,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
   onResolveIncident,
   onDispatchRobot
 }) => {
-  const t = translations[lang];
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
 
   // Merge prop incidents with extended data for rich display
   const [incidentsList, setIncidentsList] = useState<SecurityIncident[]>(() => {
@@ -252,7 +253,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
     if (selectedIncident && selectedIncident.id === id) {
       setSelectedIncident(prev => prev ? { ...prev, resolved: true } : null);
     }
-    showToast(lang === 'vi' ? 'Đã đánh dấu sự cố là ĐÃ GIẢI QUYẾT!' : 'Incident marked as RESOLVED!');
+    showToast(t('incidents:incidentMarkedAsResolved'));
   };
 
   // Export CSV Handler
@@ -277,7 +278,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    showToast(lang === 'vi' ? 'Đã xuất file báo cáo CSV kiểm toán an ninh!' : 'Security Audit CSV exported successfully!');
+    showToast(t('incidents:securityAuditCsvExportedSuccessfully'));
   };
 
   // Filtered List
@@ -337,7 +338,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
       case 'door':
         return (
           <span className="inline-block px-2.5 py-1 rounded-md text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200/80">
-            {lang === 'vi' ? 'Cửa & Cửa Sổ' : 'Door & Window'}
+            {t('incidents:doorWindow')}
           </span>
         );
       default:
@@ -391,7 +392,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
         {/* Card 1: Total Patrols Completed */}
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs hover:border-blue-300 transition">
           <div className="text-xs font-bold text-slate-500 uppercase tracking-wide">
-            {lang === 'vi' ? 'Tổng lượt tuần tra' : 'Total Patrols'}
+            {t('incidents:totalPatrols')}
           </div>
           <div className="flex items-baseline space-x-2 mt-2">
             <span className="text-2xl sm:text-3xl font-black text-slate-900 font-mono tracking-tight">142</span>
@@ -402,12 +403,12 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
         {/* Card 2: Stranger Detections */}
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs hover:border-amber-300 transition">
           <div className="text-xs font-bold text-slate-500 uppercase tracking-wide">
-            {lang === 'vi' ? 'Phát hiện người lạ' : 'Stranger Detections'}
+            {t('incidents:strangerDetections')}
           </div>
           <div className="flex items-baseline space-x-2 mt-2">
             <span className="text-2xl sm:text-3xl font-black text-slate-900 font-mono tracking-tight">3</span>
             <span className="text-xs font-bold text-blue-600 font-mono bg-blue-50 px-2 py-0.5 rounded-md border border-blue-100">
-              {lang === 'vi' ? 'Đã xác thực' : 'Verified'}
+              {t('incidents:verified')}
             </span>
           </div>
         </div>
@@ -415,12 +416,12 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
         {/* Card 3: Fire / Temp Warnings */}
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs hover:border-red-300 transition">
           <div className="text-xs font-bold text-slate-500 uppercase tracking-wide">
-            {lang === 'vi' ? 'Cảnh báo nhiệt / khói' : 'Fire & Temp Warnings'}
+            {t('incidents:fireTempWarnings')}
           </div>
           <div className="flex items-baseline space-x-2 mt-2">
             <span className="text-2xl sm:text-3xl font-black text-slate-900 font-mono tracking-tight">2</span>
             <span className="text-xs font-bold text-emerald-600 font-mono bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100">
-              {lang === 'vi' ? '0 Nguy cấp' : '0 Critical'}
+              {t('incidents:0Critical')}
             </span>
           </div>
         </div>
@@ -428,12 +429,12 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
         {/* Card 4: Robot Uptime & Battery Health */}
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs hover:border-emerald-300 transition">
           <div className="text-xs font-bold text-slate-500 uppercase tracking-wide">
-            {lang === 'vi' ? 'Thời gian hoạt động' : 'Robot Uptime'}
+            {t('incidents:robotUptime')}
           </div>
           <div className="flex items-baseline space-x-2 mt-2">
             <span className="text-2xl sm:text-3xl font-black text-slate-900 font-mono tracking-tight">99.2%</span>
             <span className="text-xs font-bold text-emerald-600 font-mono bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100">
-              {lang === 'vi' ? 'Pin 96%' : 'Battery 96%'}
+              {t('incidents:battery96')}
             </span>
           </div>
         </div>
@@ -474,7 +475,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
                 setSearchQuery(e.target.value);
                 setCurrentPage(1);
               }}
-              placeholder={lang === 'vi' ? 'Tìm theo phòng, sự cố, từ khóa...' : 'Search by room, event, keyword...'}
+              placeholder={t('incidents:searchByRoomEventKeyword')}
               className="w-full pl-9 pr-3.5 py-2 bg-slate-50/80 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 transition"
             />
           </div>
@@ -550,7 +551,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
               {paginatedIncidents.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="py-10 text-center text-slate-400 font-medium">
-                    {lang === 'vi' ? 'Không tìm thấy sự cố nào phù hợp với bộ lọc.' : 'No incidents match current filter criteria.'}
+                    {t('incidents:noIncidentsMatchCurrentFilter')}
                   </td>
                 </tr>
               ) : (
@@ -613,11 +614,11 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
                       <td className="py-3.5 px-3 text-center whitespace-nowrap">
                         {incident.resolved ? (
                           <span className="inline-block px-2.5 py-1 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            {lang === 'vi' ? 'Đã Xử Lý' : 'Resolved'}
+                            {t('incidents:resolved')}
                           </span>
                         ) : (
                           <span className="inline-block px-2.5 py-1 rounded-md text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                            {lang === 'vi' ? 'Cần Theo Dõi' : 'Active Alert'}
+                            {t('incidents:activeAlert')}
                           </span>
                         )}
                       </td>
@@ -630,7 +631,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
                             onClick={() => openIncidentModal(incident)}
                             className="px-3 py-1.5 bg-sky-50 hover:bg-sky-100 text-sky-700 rounded-lg text-xs font-bold transition cursor-pointer border border-sky-100"
                           >
-                            {lang === 'vi' ? 'Xem chi tiết' : 'View Details'}
+                            {t('incidents:viewDetails')}
                           </button>
 
                           {!incident.resolved && (
@@ -640,7 +641,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
                               className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg text-xs font-bold transition cursor-pointer border border-emerald-100"
                               title={t.btnMarkResolved}
                             >
-                              {lang === 'vi' ? 'Xử lý' : 'Resolve'}
+                              {t('incidents:resolve')}
                             </button>
                           )}
                         </div>
@@ -758,10 +759,10 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
           {/* Room Progress List */}
           <div className="space-y-3.5 pt-1">
             {[
-              { name: lang === 'vi' ? 'Phòng Bếp (Khu Bếp Ga)' : 'Kitchen (Stove & Heat Area)', pct: 42, count: '5 events', color: 'bg-red-500', bg: 'bg-red-50', border: 'border-red-200', text: 'text-red-700' },
-              { name: lang === 'vi' ? 'Cửa Chính Vào Nhà' : 'Front Entrance & Porch', pct: 28, count: '3 events', color: 'bg-amber-500', bg: 'bg-amber-50', border: 'border-amber-200', text: 'text-amber-800' },
-              { name: lang === 'vi' ? 'Phòng Khách Trung Tâm' : 'Living Room Center', pct: 18, count: '2 events', color: 'bg-blue-500', bg: 'bg-blue-50', border: 'border-blue-200', text: 'text-blue-700' },
-              { name: lang === 'vi' ? 'Ban Công BBQ Ngoài Trời' : 'Outdoor Balcony BBQ', pct: 12, count: '1 event', color: 'bg-purple-500', bg: 'bg-purple-50', border: 'border-purple-200', text: 'text-purple-700' }
+              { name: t('incidents:kitchenStoveHeatArea'), pct: 42, count: '5 events', color: 'bg-red-500', bg: 'bg-red-50', border: 'border-red-200', text: 'text-red-700' },
+              { name: t('incidents:frontEntrancePorch'), pct: 28, count: '3 events', color: 'bg-amber-500', bg: 'bg-amber-50', border: 'border-amber-200', text: 'text-amber-800' },
+              { name: t('incidents:livingRoomCenter'), pct: 18, count: '2 events', color: 'bg-blue-500', bg: 'bg-blue-50', border: 'border-blue-200', text: 'text-blue-700' },
+              { name: t('incidents:outdoorBalconyBbq'), pct: 12, count: '1 event', color: 'bg-purple-500', bg: 'bg-purple-50', border: 'border-purple-200', text: 'text-purple-700' }
             ].map((room, idx) => (
               <div key={idx} className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs font-bold text-slate-800">
@@ -1008,7 +1009,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
                   ) : (
                     <div className="w-full py-2.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-2xl text-xs font-bold flex items-center justify-center space-x-1.5">
                       <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                      <span>{lang === 'vi' ? 'Sự cố này đã được giải quyết an toàn' : 'This incident is resolved and closed'}</span>
+                      <span>{t('incidents:thisIncidentIsResolvedAnd')}</span>
                     </div>
                   )}
                 </div>

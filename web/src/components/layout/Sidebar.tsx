@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../i18n';
 import React, { useState } from 'react';
 import { 
   LayoutDashboard, 
@@ -46,6 +47,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isCollapsed: controlledIsCollapsed,
   onToggleCollapse
 }) => {
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
   const [internalIsCollapsed, setInternalIsCollapsed] = useState<boolean>(false);
   const [isLogoHovered, setIsLogoHovered] = useState<boolean>(false);
 
@@ -59,7 +61,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }
   };
 
-  const t = translations[lang];
 
   const navItems = [
     {
@@ -142,7 +143,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onClick={handleToggle}
             onMouseEnter={() => setIsLogoHovered(true)}
             onMouseLeave={() => setIsLogoHovered(false)}
-            title={isCollapsed ? (lang === 'vi' ? 'Mở thanh bên' : 'Open sidebar') : (lang === 'vi' ? 'Thu gọn thanh bên' : 'Collapse sidebar')}
+            title={isCollapsed ? (t('common:openSidebar')) : (t('common:collapseSidebar'))}
             className={`relative flex items-center justify-center transition-all duration-200 cursor-pointer rounded-xl group ${
               isLogoHovered
                 ? 'bg-slate-900 text-white shadow-md w-10 h-10 ring-2 ring-slate-800/20'
@@ -199,7 +200,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {/* Floating Tooltip khi Hover vào Icon Robot ở chế độ Thu Gọn (Chuẩn như Ảnh 2 của Gemini) */}
           {isCollapsed && isLogoHovered && (
             <div className="fixed left-[78px] top-3.5 z-50 bg-[#E8EAED] text-slate-900 px-3.5 py-1.5 rounded-full text-xs font-semibold shadow-xl border border-slate-300/80 whitespace-nowrap animate-in fade-in slide-in-from-left-2 duration-150 pointer-events-none flex items-center space-x-1.5">
-              <span>{lang === 'vi' ? 'Mở thanh bên' : 'Open sidebar'}</span>
+              <span>{t('common:openSidebar')}</span>
             </div>
           )}
 
@@ -224,7 +225,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <div className={`flex-1 py-3 space-y-1 overflow-y-auto ${isCollapsed ? 'px-2' : 'px-3'}`}>
         {!isCollapsed && (
           <div className="px-3 pb-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-            {lang === 'vi' ? 'Hệ thống Quản lý' : 'System Navigation'}
+            {t('common:systemNavigation')}
           </div>
         )}
 
@@ -306,7 +307,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </span>
               </div>
               <div className="text-[11px] text-slate-600 flex justify-between items-center">
-                <span>{lang === 'vi' ? 'ID Thiết bị:' : 'Device ID:'}</span>
+                <span>{t('common:deviceId')}</span>
                 <span className="font-mono text-[10px] font-semibold text-slate-800">
                   {currentUser.robotId}
                 </span>
@@ -349,7 +350,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <div 
               onClick={() => onSelectTab('profile')}
               className="flex items-center space-x-2.5 min-w-0 pr-2 flex-1 cursor-pointer"
-              title={lang === 'vi' ? 'Xem hồ sơ người dùng' : 'View user profile'}
+              title={t('common:viewUserProfile')}
             >
               <img
                 src={currentUser.avatar}

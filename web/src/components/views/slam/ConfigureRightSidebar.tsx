@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../../i18n';
 import React, { useState } from 'react';
 import { 
   Layers, 
@@ -166,7 +167,8 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
   setDockStations,
   onToast
 }) => {
-  const isVI = lang === 'vi';
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
+  // isVI provided by useAppTranslation
 
   // Current active sub-tab (or null if collapsed)
   const activeTab: ConfigureTabId | null = (activeConfigTool as ConfigureTabId) || null;
@@ -208,37 +210,37 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
     {
       id: 'layers' as ConfigureTabId,
       icon: Layers,
-      label: isVI ? 'Lớp bản đồ & Độ mờ' : 'Map Layers & Opacity'
+      label: t('slam:mapLayersOpacity')
     },
     {
       id: 'select' as ConfigureTabId,
       icon: MousePointer2,
-      label: isVI ? 'Chọn & Kéo đổi kích thước / Tường ảo' : 'Select & Edit Zone / Wall'
+      label: t('slam:selectEditZoneWall')
     },
     {
       id: 'draw' as ConfigureTabId,
       icon: Pencil,
-      label: isVI ? 'Công cụ vẽ & Tạo khu vực' : 'Map Drawing & Zone Tools'
+      label: t('slam:mapDrawingZoneTools')
     },
     {
       id: 'patrol' as ConfigureTabId,
       icon: Route,
-      label: isVI ? 'Lộ trình tuần tra & Tránh vật cản' : 'Patrol Routes & Auto-Bypass'
+      label: t('slam:patrolRoutesAutobypass')
     },
     {
       id: 'map' as ConfigureTabId,
       icon: MapIcon,
-      label: isVI ? 'Thuộc tính bản đồ & Xuất' : 'Map Bounds & Export'
+      label: t('slam:mapBoundsExport')
     },
     {
       id: 'tuning' as ConfigureTabId,
       icon: Sliders,
-      label: isVI ? 'Cấu hình thuật toán SLAM' : 'SLAM Algorithm Tuning'
+      label: t('slam:slamAlgorithmTuning')
     },
     {
       id: 'sensors' as ConfigureTabId,
       icon: Video,
-      label: isVI ? 'Luồng cảm biến & Camera' : 'Sensor Feeds & LiDAR Rays'
+      label: t('slam:sensorFeedsLidarRays')
     }
   ];
 
@@ -253,7 +255,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
         category: 'wall' as const,
         id: w.id,
         name: w.name || `Virtual Wall #${walls.filter(x => x.isVirtual).findIndex(x => x.id === w.id) + 1}`,
-        type: isVI ? 'Virtual Wall (Tường ảo)' : 'Virtual Wall (Barrier)',
+        type: t('slam:virtualWallBarrier'),
         x1: w.x1,
         y1: w.y1,
         x2: w.x2,
@@ -265,7 +267,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
         color: w.color || '#F43F5E',
         thickness: w.thickness || 2.5,
         lengthMeters,
-        reason: isVI ? 'Vách ngăn laser ảo cấm Robot/AGV đi qua' : 'Virtual laser barrier blocking vehicle navigation',
+        reason: t('slam:virtualLaserBarrierBlockingVehicle'),
         speedLimit: 0
       };
     }
@@ -344,19 +346,19 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
     if (selectedZone.category === 'wall') {
       setWalls(prev => prev.filter(w => w.id !== targetId));
       setSelectedZone(null);
-      onToast(isVI ? 'Đã xóa bức tường ảo' : 'Deleted virtual wall');
+      onToast(t('slam:deletedVirtualWall'));
     } else if (selectedZone.category === 'keepout') {
       setKeepoutZones(prev => prev.filter(k => k.id !== targetId));
       setSelectedZone(null);
-      onToast(isVI ? 'Đã xóa vùng cấm Keep-out' : 'Deleted Keep-Out Zone');
+      onToast(t('slam:deletedKeepoutZone'));
     } else if (selectedZone.category === 'speed') {
       setSpeedZones(prev => prev.filter(s => s.id !== targetId));
       setSelectedZone(null);
-      onToast(isVI ? 'Đã xóa vùng giảm tốc Speed Zone' : 'Deleted Speed Zone');
+      onToast(t('slam:deletedSpeedZone'));
     } else if (selectedZone.category === 'custom') {
       setCustomZones(prev => prev.filter(c => c.id !== targetId));
       setSelectedZone(null);
-      onToast(isVI ? 'Đã xóa khu vực Custom Zone' : 'Deleted Custom Zone');
+      onToast(t('slam:deletedCustomZone'));
     }
   };
 
@@ -378,7 +380,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
       };
       setWalls(prev => [...prev, newW]);
       setSelectedZone({ id: newId, category: 'wall' });
-      onToast(isVI ? 'Đã nhân bản bức tường ảo' : 'Duplicated virtual wall');
+      onToast(t('slam:duplicatedVirtualWall'));
     } else if (selectedZone.category === 'keepout') {
       const orig = keepoutZones.find(k => k.id === selectedZone.id);
       if (!orig) return;
@@ -392,7 +394,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
       };
       setKeepoutZones(prev => [...prev, newK]);
       setSelectedZone({ id: newId, category: 'keepout' });
-      onToast(isVI ? 'Đã nhân bản vùng cấm' : 'Duplicated Keep-out zone');
+      onToast(t('slam:duplicatedKeepoutZone'));
     }
   };
 
@@ -432,7 +434,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
     setSelectedZone({ id: newKz.id, category: 'keepout' });
     setActiveConfigTool('select');
     setActiveDrawingTool('select');
-    onToast(isVI ? `Đã thêm vùng cấm Keep-Out` : `Added Keep-Out Zone`);
+    onToast(t('slam:addedKeepoutZone'));
   };
 
   const handleQuickAddSlowSpeed = () => {
@@ -449,7 +451,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
     setSelectedZone({ id: newSz.id, category: 'speed' });
     setActiveConfigTool('select');
     setActiveDrawingTool('select');
-    onToast(isVI ? `Đã thêm vùng giảm tốc 0.3m/s` : `Added Speed Limit Zone 0.3m/s`);
+    onToast(t('slam:addedSpeedLimitZone03ms'));
   };
 
   const handleQuickAddOneWay = () => {
@@ -464,7 +466,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
       width: 1.8
     };
     setTrafficLanes(prev => [...prev, newL]);
-    onToast(isVI ? `Đã thêm làn đường 1 chiều One-Way Lane` : `Added One-Way Traffic Lane`);
+    onToast(t('slam:addedOnewayTrafficLane'));
   };
 
   const handleQuickAddStorageRack = () => {
@@ -483,7 +485,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
     setSelectedZone({ id: newCz.id, category: 'custom' });
     setActiveConfigTool('select');
     setActiveDrawingTool('select');
-    onToast(isVI ? `Đã thêm kệ chứa hàng Storage Rack` : `Added Storage Rack Zone`);
+    onToast(t('slam:addedStorageRackZone'));
   };
 
   const handleCreateCustomZoneFromForm = () => {
@@ -508,13 +510,13 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
   // Add a new patrol connection link
   const handleAddPatrolLink = () => {
     if (!newFromWp || !newToWp || newFromWp === newToWp) {
-      onToast(isVI ? 'Vui lòng chọn 2 điểm khác nhau để kết nối' : 'Select 2 distinct points to connect');
+      onToast(t('slam:select2DistinctPointsTo'));
       return;
     }
     if (setPatrolLinks) {
       const exists = patrolLinks.some(l => l.fromId === newFromWp && l.toId === newToWp);
       if (exists) {
-        onToast(isVI ? 'Đường nối này đã tồn tại' : 'Link already exists');
+        onToast(t('slam:linkAlreadyExists'));
         return;
       }
       setPatrolLinks(prev => [...prev, { fromId: newFromWp, toId: newToWp }]);
@@ -531,7 +533,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
       newLinks.push({ fromId: waypoints[i].id, toId: waypoints[nextIdx].id });
     }
     setPatrolLinks(newLinks);
-    onToast(isVI ? 'Đã tạo vòng lộ trình tuần tra khép kín' : 'Generated closed-loop patrol circuit');
+    onToast(t('slam:generatedClosedloopPatrolCircuit'));
   };
 
   // Quick Add new waypoint
@@ -564,7 +566,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
     a.download = 'slam_factory_map.yaml';
     a.click();
     URL.revokeObjectURL(url);
-    onToast(isVI ? 'Đã xuất gói ROS Map (map.yaml & map.pgm)' : 'Exported ROS Map package (map.yaml & map.pgm)');
+    onToast(t('slam:exportedRosMapPackageMapyaml'));
   };
 
   return (
@@ -582,7 +584,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
           <div 
             className="absolute -left-2.5 top-1/2 -translate-y-1/2 w-2.5 h-12 bg-[#0d1c33] border border-sky-500/40 rounded-l flex items-center justify-center cursor-pointer hover:bg-sky-900/60 transition"
             onClick={() => setActiveConfigTool(null)}
-            title={isVI ? "Thu gọn thanh chức năng" : "Collapse panel"}
+            title={t('slam:collapsePanel')}
           >
             <div className="flex flex-col space-y-1">
               <span className="w-1 h-1 rounded-full bg-sky-400"></span>
@@ -602,7 +604,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                 <div className="flex items-center space-x-2 text-sky-400">
                   <Layers className="w-4 h-4" />
                   <span className="text-xs font-bold tracking-wider uppercase text-slate-100 font-mono">
-                    {isVI ? 'TẤT CẢ LỚP BẢN ĐỒ & ĐỘ MỜ' : 'ALL MAP LAYERS & OPACITY'}
+                    {t('slam:allMapLayersOpacity')}
                   </span>
                 </div>
                 <button
@@ -712,7 +714,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                     checked={showLaserRays}
                     onChange={(e) => {
                       setShowLaserRays(e.target.checked);
-                      onToast(e.target.checked ? (isVI ? 'Đã bật Tia quét Laser của Robot' : 'Enabled LiDAR Laser Rays') : (isVI ? 'Đã tắt Tia quét Laser' : 'Disabled Laser Rays'));
+                      onToast(e.target.checked ? (t('slam:enabledLidarLaserRays')) : (t('slam:disabledLaserRays')));
                     }}
                     className="w-4 h-4 rounded bg-[#0e1828] border-slate-700 text-sky-500 focus:ring-0 focus:ring-offset-0 cursor-pointer accent-sky-500"
                   />
@@ -734,7 +736,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                   <button
                     onClick={() => {
                       setSnapMode('snap5cm');
-                      onToast(isVI ? 'Đã bật bắt dính lưới ROS 5cm' : 'Enabled 5cm Grid Snap');
+                      onToast(t('slam:enabled5cmGridSnap'));
                     }}
                     className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5 transition cursor-pointer ${
                       snapMode === 'snap5cm'
@@ -749,7 +751,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                   <button
                     onClick={() => {
                       setSnapMode('free');
-                      onToast(isVI ? 'Đã bật kéo thả tự do' : 'Enabled Free Drag');
+                      onToast(t('slam:enabledFreeDrag'));
                     }}
                     className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5 transition cursor-pointer ${
                       snapMode === 'free'
@@ -775,7 +777,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                 <div className="flex items-center space-x-2 text-sky-400">
                   <MousePointer2 className="w-4 h-4" />
                   <span className="text-xs font-bold tracking-wider uppercase text-slate-100 font-mono">
-                    {isVI ? 'CHI TIẾT & CHỈNH SỬA TƯỜNG / VÙNG' : 'ZONE & WALL INSPECTOR'}
+                    {t('slam:zoneWallInspector')}
                   </span>
                 </div>
                 <button onClick={() => setActiveConfigTool(null)} className="text-slate-500 hover:text-slate-200 p-1">
@@ -798,7 +800,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                     {/* Zone / Wall Name Input (User Requested: "có thể di chuyển đổi tên của bức tường đó") */}
                     <div className="space-y-1">
                       <label className="text-[10px] font-mono uppercase text-slate-400 font-bold">
-                        {activeSelectedZoneData.category === 'wall' ? (isVI ? 'Tên bức tường ảo:' : 'Virtual Wall Name:') : (isVI ? 'Tên khu vực (Zone Name):' : 'Zone Name:')}
+                        {activeSelectedZoneData.category === 'wall' ? (t('slam:virtualWallName')) : (t('slam:zoneName'))}
                       </label>
                       <input
                         type="text"
@@ -812,7 +814,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                     {activeSelectedZoneData.category === 'wall' && (
                       <div className="space-y-1.5">
                         <label className="text-[10px] font-mono uppercase text-slate-400 font-bold">
-                          {isVI ? 'Màu sắc tường ảo (Phân biệt với tường LiDAR trắng):' : 'Virtual Wall Color:'}
+                          {t('slam:virtualWallColor')}
                         </label>
                         <div className="flex items-center space-x-2">
                           {[
@@ -848,7 +850,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                         {/* Length & Status indicator */}
                         <div className="bg-[#070D18] p-2 rounded-lg border border-slate-800 flex items-center justify-between">
                           <span className="text-slate-400 text-[10px] uppercase font-bold">
-                            {isVI ? 'Chiều dài tường:' : 'Wall Length:'}
+                            {t('slam:wallLength')}
                           </span>
                           <span className="text-rose-400 font-bold text-xs">
                             {activeSelectedZoneData.lengthMeters} mét
@@ -905,7 +907,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                         {/* Nudge / Shift Position Buttons */}
                         <div className="bg-[#070D18] p-2 rounded-lg border border-slate-800 space-y-1.5">
                           <span className="text-slate-400 text-[10px] block uppercase font-bold">
-                            {isVI ? 'Di chuyển vị trí tường (Nudge):' : 'Nudge Position:'}
+                            {t('slam:nudgePosition')}
                           </span>
                           <div className="grid grid-cols-4 gap-1">
                             <button
@@ -991,7 +993,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                         className="py-2 px-3 bg-[#111A2B] hover:bg-[#18243A] text-slate-200 border border-slate-700 rounded-lg text-xs font-bold flex items-center justify-center space-x-1.5 transition cursor-pointer"
                       >
                         <Copy className="w-3.5 h-3.5 text-sky-400" />
-                        <span>{isVI ? 'Nhân bản' : 'Duplicate'}</span>
+                        <span>{t('slam:duplicate')}</span>
                       </button>
 
                       <button
@@ -999,7 +1001,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                         className="py-2 px-3 bg-red-950/70 hover:bg-red-900/90 text-red-300 border border-red-800/90 rounded-lg text-xs font-bold flex items-center justify-center space-x-1.5 transition cursor-pointer shadow-sm hover:shadow-red-900/40"
                       >
                         <Trash2 className="w-3.5 h-3.5 text-red-400" />
-                        <span>{activeSelectedZoneData.category === 'wall' ? (isVI ? 'Xóa tường này' : 'Delete Wall') : (isVI ? 'Xóa vùng' : 'Delete')}</span>
+                        <span>{activeSelectedZoneData.category === 'wall' ? (t('slam:deleteWall')) : (t('slam:delete'))}</span>
                       </button>
                     </div>
 
@@ -1013,12 +1015,10 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                   </div>
                   <div className="space-y-1">
                     <h4 className="text-xs font-bold text-slate-200">
-                      {isVI ? 'Chưa chọn khu vực / tường nào' : 'No Zone / Wall Selected'}
+                      {t('slam:noZoneWallSelected')}
                     </h4>
                     <p className="text-[11px] text-slate-400 leading-relaxed">
-                      {isVI 
-                        ? 'Hãy nhấp chuột vào một bức tường ảo màu hồng hoặc khu vực trên bản đồ để đổi tên, di chuyển vị trí hoặc xóa.'
-                        : 'Click on any pink virtual wall or zone on map to rename, drag position, or delete.'
+                      {t('slam:clickOnAnyPinkVirtual')
                       }
                     </p>
                   </div>
@@ -1029,10 +1029,10 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
               <div className="space-y-3 pt-2 border-t border-slate-800/80">
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-mono font-bold uppercase text-slate-400 tracking-wider">
-                    {isVI ? 'DANH SÁCH TƯỜNG ẢO (VIRTUAL WALLS)' : 'VIRTUAL WALLS LIST'}
+                    {t('slam:virtualWallsList')}
                   </span>
                   <span className="text-[10px] font-mono font-bold text-rose-400 bg-rose-950/80 px-1.5 py-0.5 rounded border border-rose-800/60">
-                    {walls.filter(w => w.isVirtual).length} {isVI ? 'Tường' : 'Walls'}
+                    {walls.filter(w => w.isVirtual).length} {t('slam:walls')}
                   </span>
                 </div>
                 
@@ -1064,10 +1064,10 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                             e.stopPropagation();
                             setWalls(prev => prev.filter(w => w.id !== vw.id));
                             if (selectedZone?.id === vw.id) setSelectedZone(null);
-                            onToast(isVI ? 'Đã xóa tường ảo' : 'Deleted virtual wall');
+                            onToast(t('slam:deletedVirtualWall'));
                           }}
                           className="p-1 text-slate-500 hover:text-red-400 transition"
-                          title={isVI ? 'Xóa tường này' : 'Delete wall'}
+                          title={t('slam:deleteWall_1')}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1077,7 +1077,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
 
                   {walls.filter(w => w.isVirtual).length === 0 && (
                     <div className="text-center py-3 text-slate-500 text-[11px] font-mono border border-dashed border-slate-800 rounded-lg">
-                      {isVI ? 'Chưa có tường ảo nào. Nhấp "+ Thêm Tường ảo" bên dưới.' : 'No virtual walls created yet.'}
+                      {t('slam:noVirtualWallsCreatedYet')}
                     </div>
                   )}
 
@@ -1086,7 +1086,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                     className="w-full py-2 bg-rose-950/40 hover:bg-rose-900/60 text-rose-300 border border-rose-800/60 rounded-lg text-xs font-bold flex items-center justify-center space-x-1.5 transition mt-2 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>{isVI ? '+ Thêm Tường ảo mới' : '+ Add New Virtual Wall'}</span>
+                    <span>{t('slam:addNewVirtualWall')}</span>
                   </button>
                 </div>
               </div>
@@ -1126,7 +1126,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                     onClick={() => {
                       setActiveDrawingTool('select');
                       setActiveConfigTool('select');
-                      onToast(isVI ? 'Đã kích hoạt: Chọn & Kéo đổi kích thước khu vực / tường' : 'Activated: Select & Move Tool');
+                      onToast(t('slam:activatedSelectMoveTool'));
                     }}
                     className={`py-2 px-2.5 rounded-lg text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer ${
                       activeDrawingTool === 'select'
@@ -1142,7 +1142,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                   <button
                     onClick={() => {
                       setActiveDrawingTool('wall');
-                      onToast(isVI ? 'Đã chọn công cụ Vẽ tường ảo (Kéo trên bản đồ để tạo)' : 'Selected: Virtual Wall Tool (Drag to draw)');
+                      onToast(t('slam:selectedVirtualWallToolDrag'));
                     }}
                     className={`py-2 px-2.5 rounded-lg text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer ${
                       activeDrawingTool === 'wall'
@@ -1158,7 +1158,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                   <button
                     onClick={() => {
                       setActiveDrawingTool('waypoint');
-                      onToast(isVI ? 'Đã chọn: Nhấp vào bản đồ để thêm điểm tuần tra' : 'Selected: Click map to place Waypoint');
+                      onToast(t('slam:selectedClickMapToPlace'));
                     }}
                     className={`py-2 px-2.5 rounded-lg text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer ${
                       activeDrawingTool === 'waypoint'
@@ -1174,7 +1174,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                   <button
                     onClick={() => {
                       setActiveDrawingTool('keepout');
-                      onToast(isVI ? 'Đã chọn công cụ Vẽ vùng cấm Keep-out' : 'Selected: Keep-Out Zone Tool');
+                      onToast(t('slam:selectedKeepoutZoneTool'));
                     }}
                     className={`py-2 px-2.5 rounded-lg text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer ${
                       activeDrawingTool === 'keepout'
@@ -1190,7 +1190,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                   <button
                     onClick={() => {
                       setActiveDrawingTool('custom');
-                      onToast(isVI ? 'Đã chọn công cụ Vẽ Custom Zone' : 'Selected: Custom Zone Tool');
+                      onToast(t('slam:selectedCustomZoneTool'));
                     }}
                     className={`py-2 px-2.5 rounded-lg text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer ${
                       activeDrawingTool === 'custom'
@@ -1206,7 +1206,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                   <button
                     onClick={() => {
                       setActiveDrawingTool('ruler');
-                      onToast(isVI ? 'Đã chọn Thước đo khoảng cách (Metric Ruler)' : 'Selected: Metric Ruler');
+                      onToast(t('slam:selectedMetricRuler'));
                     }}
                     className={`py-2 px-2.5 rounded-lg text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer ${
                       activeDrawingTool === 'ruler'
@@ -1222,7 +1222,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                   <button
                     onClick={() => {
                       setActiveDrawingTool('eraser');
-                      onToast(isVI ? 'Đã chọn công cụ Tẩy / Xóa (Nhấp vào tường hoặc vùng để xóa)' : 'Selected: Eraser Tool');
+                      onToast(t('slam:selectedEraserTool'));
                     }}
                     className={`py-2 px-2.5 rounded-lg text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer col-span-2 ${
                       activeDrawingTool === 'eraser'
@@ -1231,7 +1231,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                     }`}
                   >
                     <Eraser className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                    <span className="truncate">{isVI ? 'Công cụ Tẩy / Xóa (Click để xóa)' : 'Eraser Tool (Click to delete)'}</span>
+                    <span className="truncate">{t('slam:eraserToolClickToDelete')}</span>
                   </button>
 
                 </div>
@@ -1255,7 +1255,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                       <span className="truncate">Virtual Wall</span>
                     </div>
                     <span className="text-[10px] text-slate-400 mt-1 block">
-                      {isVI ? 'Tường ảo laser' : 'Laser barrier'}
+                      {t('slam:laserBarrier')}
                     </span>
                   </button>
 
@@ -1378,7 +1378,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                 <div className="flex items-center space-x-2 text-cyan-400">
                   <Route className="w-4 h-4" />
                   <span className="text-xs font-bold tracking-wider uppercase text-slate-100 font-mono">
-                    {isVI ? 'TẠO LỘ TRÌNH TUẦN TRA & TRÁNH TƯỜNG' : 'PATROL ROUTE & AUTO-BYPASS'}
+                    {t('slam:patrolRouteAutobypass')}
                   </span>
                 </div>
                 <button onClick={() => setActiveConfigTool(null)} className="text-slate-500 hover:text-slate-200 p-1">
@@ -1392,7 +1392,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                   <div className="flex items-center space-x-2">
                     <Zap className="w-4 h-4 text-cyan-400 shrink-0" />
                     <span className="text-xs font-bold text-slate-100">
-                      {isVI ? 'Tự động tránh Tường & Vùng cấm' : 'Auto Bypass Obstacle Walls'}
+                      {t('slam:autoBypassObstacleWalls')}
                     </span>
                   </div>
                   <input
@@ -1401,17 +1401,15 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                     onChange={(e) => {
                       if (setAutoBypassObstacles) setAutoBypassObstacles(e.target.checked);
                       onToast(e.target.checked 
-                        ? (isVI ? '⚡ Đã BẬT tính toán tự động tránh tường qua cửa' : 'Enabled Auto-Bypass via Doorways')
-                        : (isVI ? 'Đã tắt tự động tránh tường' : 'Disabled Auto-Bypass')
+                        ? (t('slam:enabledAutobypassViaDoorways'))
+                        : (t('slam:disabledAutobypass'))
                       );
                     }}
                     className="w-4 h-4 rounded bg-[#0e1828] border-slate-700 text-cyan-500 focus:ring-0 cursor-pointer accent-cyan-500"
                   />
                 </div>
                 <p className="text-[11px] text-cyan-200/80 leading-relaxed font-sans">
-                  {isVI 
-                    ? 'Khi nối 2 điểm mà đường thẳng bị dính tường hoặc vùng cấm, hệ thống tự động tìm đường tối ưu qua các cánh cửa phòng và hành lang để không bị kẹt.'
-                    : 'When connecting points through walls or keep-out zones, the engine automatically calculates the optimal path through doorways and corridors.'
+                  {t('slam:whenConnectingPointsThroughWalls')
                   }
                 </p>
               </div>
@@ -1420,7 +1418,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
               <div className="bg-[#0C1424] border border-slate-800 rounded-xl p-3 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-mono font-bold uppercase text-slate-400 tracking-wider">
-                    {isVI ? 'MÔ PHỎNG LỘ TRÌNH ROBOT' : 'PATROL SIMULATION'}
+                    {t('slam:patrolSimulation')}
                   </span>
                   <span className="text-[10px] font-mono font-bold text-emerald-400 bg-emerald-950/80 px-2 py-0.5 rounded border border-emerald-800/60">
                     {isSimulatingPatrol ? 'RUNNING' : 'STANDBY'}
@@ -1432,7 +1430,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                     onClick={() => {
                       if (setIsSimulatingPatrol) {
                         setIsSimulatingPatrol(prev => !prev);
-                        onToast(!isSimulatingPatrol ? (isVI ? '▶ Bắt đầu mô phỏng Robot đi tuần tra' : 'Started Robot Patrol Simulation') : (isVI ? '⏸ Đã tạm dừng mô phỏng' : 'Paused Simulation'));
+                        onToast(!isSimulatingPatrol ? (t('slam:startedRobotPatrolSimulation')) : (t('slam:pausedSimulation')));
                       }
                     }}
                     className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center space-x-1.5 transition cursor-pointer ${
@@ -1442,7 +1440,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                     }`}
                   >
                     {isSimulatingPatrol ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                    <span>{isSimulatingPatrol ? (isVI ? 'Tạm dừng' : 'Pause') : (isVI ? 'Mô phỏng' : 'Simulate')}</span>
+                    <span>{isSimulatingPatrol ? (t('slam:pause')) : (t('slam:simulate'))}</span>
                   </button>
 
                   <button
@@ -1450,7 +1448,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                     className="py-2 px-3 bg-[#121B2B] hover:bg-[#18243A] text-sky-300 border border-slate-700 rounded-lg text-xs font-bold flex items-center justify-center space-x-1.5 transition cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5 text-sky-400" />
-                    <span>{isVI ? 'Nối vòng lặp' : 'Loop Circuit'}</span>
+                    <span>{t('slam:loopCircuit')}</span>
                   </button>
                 </div>
               </div>
@@ -1459,7 +1457,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-mono font-bold uppercase text-slate-400 tracking-wider">
-                    {isVI ? 'CÁC ĐIỂM TUẦN TRA (WAYPOINTS)' : 'WAYPOINTS LIST'}
+                    {t('slam:waypointsList')}
                   </span>
                   <span className="text-[10px] font-mono font-bold text-cyan-400 bg-cyan-950/80 px-1.5 py-0.5 rounded border border-cyan-800/60">
                     {waypoints.length} Điểm
@@ -1550,7 +1548,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                     className="w-full py-2 bg-cyan-950/40 hover:bg-cyan-900/60 text-cyan-300 border border-cyan-800/60 rounded-lg text-xs font-bold flex items-center justify-center space-x-1.5 transition cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>{isVI ? '+ Thêm điểm tuần tra mới' : '+ Add Waypoint'}</span>
+                    <span>{t('slam:addWaypoint')}</span>
                   </button>
                 </div>
               </div>
@@ -1558,7 +1556,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
               {/* 4. CONNECT TWO WAYPOINTS FORM (User Requirement: "có thể chọn điểm nào nối với điểm nào luôn") */}
               <div className="bg-[#0C1424] border border-slate-800 rounded-xl p-3.5 space-y-3">
                 <span className="text-[11px] font-mono uppercase text-slate-400 font-bold tracking-wider block">
-                  {isVI ? 'NỐI 2 ĐIỂM TUẦN TRA' : 'CONNECT TWO WAYPOINTS'}
+                  {t('slam:connectTwoWaypoints')}
                 </span>
 
                 <div className="grid grid-cols-2 gap-2 text-xs">
@@ -1596,7 +1594,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                   className="w-full py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-bold flex items-center justify-center space-x-1.5 transition shadow-lg shadow-blue-600/30 cursor-pointer"
                 >
                   <Route className="w-3.5 h-3.5" />
-                  <span>{isVI ? '🔗 Tạo đường nối giữa 2 điểm' : '🔗 Create Connection Link'}</span>
+                  <span>{t('slam:createConnectionLink')}</span>
                 </button>
               </div>
 
@@ -1605,7 +1603,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                 <div className="flex items-center justify-between">
                   <div className="flex items-center space-x-1.5 text-emerald-400 text-xs font-bold">
                     <DoorOpen className="w-4 h-4" />
-                    <span>{isVI ? 'Cánh cửa phòng lưu thông' : 'Room Entrance Doorways'}</span>
+                    <span>{t('slam:roomEntranceDoorways')}</span>
                   </div>
                   <span className="text-[10px] font-mono text-emerald-400 bg-emerald-950 px-1.5 py-0.5 rounded">
                     {FACTORY_DOORWAYS.length} Cửa mở
@@ -1633,7 +1631,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                 <div className="flex items-center space-x-2 text-sky-400">
                   <MapIcon className="w-4 h-4" />
                   <span className="text-xs font-bold tracking-wider uppercase text-slate-100 font-mono">
-                    {isVI ? 'THUỘC TÍNH BẢN ĐỒ ROS' : 'MAP BOUNDS & METRICS'}
+                    {t('slam:mapBoundsMetrics')}
                   </span>
                 </div>
                 <button onClick={() => setActiveConfigTool(null)} className="text-slate-500 hover:text-slate-200 p-1">
@@ -1665,7 +1663,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                 className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold flex items-center justify-center space-x-2 transition shadow-lg shadow-emerald-900/30 cursor-pointer"
               >
                 <Download className="w-4 h-4" />
-                <span>{isVI ? 'Xuất Bản đồ ROS2 (YAML + PGM)' : 'Export ROS2 Map (YAML + PGM)'}</span>
+                <span>{t('slam:exportRos2MapYamlPgm')}</span>
               </button>
             </div>
           )}
@@ -1679,7 +1677,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                 <div className="flex items-center space-x-2 text-sky-400">
                   <Sliders className="w-4 h-4" />
                   <span className="text-xs font-bold tracking-wider uppercase text-slate-100 font-mono">
-                    {isVI ? 'CẤU HÌNH THUẬT TOÁN SLAM' : 'SLAM ALGORITHM TUNING'}
+                    {t('slam:slamAlgorithmTuning_1')}
                   </span>
                 </div>
                 <button onClick={() => setActiveConfigTool(null)} className="text-slate-500 hover:text-slate-200 p-1">
@@ -1745,7 +1743,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                 <div className="flex items-center space-x-2 text-sky-400">
                   <Video className="w-4 h-4" />
                   <span className="text-xs font-bold tracking-wider uppercase text-slate-100 font-mono">
-                    {isVI ? 'LUỒNG CẢM BIẾN & CAMERA' : 'SENSORS & CAMERA FEEDS'}
+                    {t('slam:sensorsCameraFeeds')}
                   </span>
                 </div>
                 <button onClick={() => setActiveConfigTool(null)} className="text-slate-500 hover:text-slate-200 p-1">

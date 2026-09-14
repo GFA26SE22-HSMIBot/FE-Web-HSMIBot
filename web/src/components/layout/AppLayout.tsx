@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../i18n';
 import React, { useState, useEffect } from 'react';
 import { Language, UserProfile, RobotTelemetry, SecurityIncident } from '../../types';
 import { Sidebar, NavTabId } from './Sidebar';
@@ -36,6 +37,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   onLanguageChange,
   onSwitchToMobile
 }) => {
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
   // Navigation tab persistence across page reload (F5)
   const [currentTab, setCurrentTab] = useState<NavTabId>(() => {
     // 1. Check URL Hash first (e.g. #slam_studio)
@@ -102,7 +104,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     ros2Connected: true,
     cloudSync: true,
     mode: 'patrol',
-    currentZone: lang === 'vi' ? 'Phòng Khách Khu A' : 'Living Room Zone A',
+    currentZone: t('common:livingRoomZoneA'),
     speed: 0.35,
     fps: 30,
     lidarPoints: 18400,

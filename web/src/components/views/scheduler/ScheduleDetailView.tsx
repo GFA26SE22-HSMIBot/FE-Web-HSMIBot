@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../../i18n';
 import React from 'react';
 import {
   ArrowLeft,
@@ -51,6 +52,7 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
   onViewWorkflowTemplate,
   lang = 'vi'
 }) => {
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
   const isActive = schedule.active;
   const name = lang === 'vi' ? schedule.nameVI : schedule.nameEN;
 
@@ -83,11 +85,11 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
     ? rawZones
     : Array.from(new Set(steps.map(s => s.endpointName)));
 
-  const templateName = (lang === 'vi' ? (effectiveTemplate?.nameVI || effectiveTemplate?.name) : (effectiveTemplate?.nameEN || effectiveTemplate?.name)) || schedule.workflowName || (lang === 'vi' ? 'Tuần tra an ninh ca đêm' : 'Night Security Sweep');
+  const templateName = (lang === 'vi' ? (effectiveTemplate?.nameVI || effectiveTemplate?.name) : (effectiveTemplate?.nameEN || effectiveTemplate?.name)) || schedule.workflowName || (t('scheduler:nightSecuritySweep'));
   const templateId = schedule.workflowId || effectiveTemplate?.id || 'wf_night_security';
 
   const routeName = (lang === 'vi' ? schedule.routeNameVI : schedule.routeNameEN) ||
-    `${templateName} • ${steps.length} ${lang === 'vi' ? 'Điểm' : 'Waypoints'}`;
+    `${templateName} • ${steps.length} ${t('scheduler:waypoints')}`;
 
   const getStepIcon = (type: StepType) => {
     switch (type) {
@@ -123,13 +125,13 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
               className="text-slate-500 hover:text-[#0284C7] font-medium transition cursor-pointer flex items-center space-x-1"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>{lang === 'vi' ? 'Quay lại danh sách lịch' : 'Back to Schedules'}</span>
+              <span>{t('scheduler:backToSchedules')}</span>
             </button>
             <span className="text-slate-300">/</span>
             <span className="text-slate-400 font-mono text-[11px]">{schedule.id}</span>
             <span className="text-slate-300">/</span>
             <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-sky-50 text-[#0284C7] border border-sky-200">
-              {lang === 'vi' ? 'Chế độ xem' : 'View Mode'}
+              {t('scheduler:viewMode')}
             </span>
           </div>
 
@@ -167,19 +169,19 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
                   isActive ? 'bg-emerald-500' : 'bg-slate-400'
                 }`}
               />
-              <span>{isActive ? (lang === 'vi' ? 'HOẠT ĐỘNG' : 'ACTIVE') : (lang === 'vi' ? 'TẠM DỪNG' : 'INACTIVE')}</span>
+              <span>{isActive ? (t('scheduler:active_1')) : (t('scheduler:inactive_1'))}</span>
             </span>
 
             {/* Workflow Template Indicator */}
             <span className="px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-mono font-semibold border border-slate-200 flex items-center space-x-1">
               <Layers className="w-3 h-3 text-[#0284C7]" />
-              <span>{lang === 'vi' ? 'Kịch bản mẫu:' : 'Template:'} {templateName}</span>
+              <span>{t('scheduler:template')} {templateName}</span>
             </span>
           </div>
 
           {/* Subtitle / Route summary */}
           <p className="text-xs text-slate-600 max-w-3xl leading-relaxed">
-            {routeName} • {steps.length} {lang === 'vi' ? 'bước tuần tra' : 'patrol steps'}
+            {routeName} • {steps.length} {t('scheduler:patrolSteps')}
           </p>
         </div>
 
@@ -193,7 +195,7 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
             className="px-4 py-2 bg-[#0284C7] hover:bg-sky-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-2 shadow-sm shadow-sky-500/20 cursor-pointer"
           >
             <Edit3 className="w-3.5 h-3.5" />
-            <span>{lang === 'vi' ? 'Chỉnh sửa lịch' : 'Edit Schedule'}</span>
+            <span>{t('scheduler:editSchedule_2')}</span>
           </button>
 
           {/* RUN NOW BUTTON */}
@@ -202,10 +204,10 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
             id="btn-run-schedule-now-view"
             onClick={() => onRunNow(schedule)}
             className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-sm shadow-emerald-600/20 cursor-pointer"
-            title={lang === 'vi' ? 'Thực thi ngay lịch tuần tra này trên robot' : 'Execute this patrol schedule on robot now'}
+            title={t('scheduler:executeThisPatrolScheduleOn')}
           >
             <Play className="w-3.5 h-3.5 fill-white" />
-            <span>{lang === 'vi' ? 'Chạy ngay' : 'Run Now'}</span>
+            <span>{t('scheduler:runNow')}</span>
           </button>
 
           {/* DUPLICATE */}
@@ -213,10 +215,10 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
             type="button"
             onClick={() => onDuplicate(schedule)}
             className="px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer shadow-2xs"
-            title={lang === 'vi' ? 'Nhân bản lịch tuần tra này' : 'Duplicate this schedule'}
+            title={t('scheduler:duplicateThisSchedule')}
           >
             <Copy className="w-3.5 h-3.5 text-slate-500" />
-            <span>{lang === 'vi' ? 'Nhân bản' : 'Duplicate'}</span>
+            <span>{t('scheduler:duplicate')}</span>
           </button>
 
           {/* ACTIVATE / DEACTIVATE */}
@@ -228,7 +230,7 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
                 : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
             }`}
-            title={lang === 'vi' ? (isActive ? 'Đang hoạt động (Bấm để tạm dừng)' : 'Đang tạm dừng (Bấm để kích hoạt)') : (isActive ? 'Active (Click to pause)' : 'Paused (Click to activate)')}
+            title={isActive ? t('scheduler:activeClickToPause') : t('scheduler:pausedClickToActivate')}
           >
             {isActive ? <ToggleRight className="w-5 h-5 text-emerald-600" /> : <ToggleLeft className="w-5 h-5 text-slate-400" />}
           </button>
@@ -237,12 +239,12 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
           <button
             type="button"
             onClick={() => {
-              if (confirm(lang === 'vi' ? `Xác nhận xóa lịch tuần tra "${name}"?` : `Delete schedule "${name}"?`)) {
+              if (confirm(t('scheduler:confirmDeleteSchedule', { name }))) {
                 onDelete(schedule.id);
               }
             }}
             className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 rounded-xl transition cursor-pointer"
-            title={lang === 'vi' ? 'Xóa lịch tuần tra' : 'Delete patrol schedule'}
+            title={t('scheduler:deletePatrolSchedule')}
           >
             <Trash2 className="w-4 h-4" />
           </button>
@@ -254,21 +256,21 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
         {/* Metric 1: Step Count */}
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
           <span className="text-[11px] font-mono font-bold text-slate-400 uppercase tracking-wider">
-            {lang === 'vi' ? 'Số Bước Thực Thi' : 'Number of Steps'}
+            {t('scheduler:numberOfSteps')}
           </span>
           <div className="text-2xl font-black text-slate-900 mt-1 flex items-baseline space-x-1.5">
             <span>{steps.length}</span>
-            <span className="text-xs font-semibold text-slate-500 font-sans">{lang === 'vi' ? 'bước tuần tự' : 'steps'}</span>
+            <span className="text-xs font-semibold text-slate-500 font-sans">{t('scheduler:steps')}</span>
           </div>
           <div className="text-[11px] text-slate-500 mt-1">
-            {lang === 'vi' ? 'Đã liên kết và cấu hình' : 'Configured task pipeline'}
+            {t('scheduler:configuredTaskPipeline')}
           </div>
         </div>
 
         {/* Metric 2: Trigger & Time */}
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
           <span className="text-[11px] font-mono font-bold text-slate-400 uppercase tracking-wider">
-            {lang === 'vi' ? 'Kích Hoạt / Thời Gian' : 'Trigger / Time'}
+            {t('scheduler:triggerTime')}
           </span>
           <div className="text-sm font-black text-[#0284C7] mt-1.5 flex items-center space-x-1.5">
             <Clock className="w-4 h-4 text-[#0284C7]" />
@@ -282,7 +284,7 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
         {/* Metric 3: Active Days of Week */}
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
           <span className="text-[11px] font-mono font-bold text-slate-400 uppercase tracking-wider">
-            {lang === 'vi' ? 'Ngày Áp Dụng' : 'Active Days'}
+            {t('scheduler:activeDays')}
           </span>
           <div className="flex flex-wrap gap-1 mt-1.5">
             {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => {
@@ -302,21 +304,21 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
             })}
           </div>
           <div className="text-[11px] text-slate-500 mt-1 font-mono">
-            {schedule.days?.length || 7}/7 {lang === 'vi' ? 'ngày trong tuần' : 'days/week'}
+            {schedule.days?.length || 7}/7 {t('scheduler:daysweek')}
           </div>
         </div>
 
         {/* Metric 4: Last Run / Next Run */}
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
           <span className="text-[11px] font-mono font-bold text-slate-400 uppercase tracking-wider">
-            {lang === 'vi' ? 'Trạng Thái Chạy' : 'Run Schedule'}
+            {t('scheduler:runSchedule')}
           </span>
           <div className="text-xs font-black text-slate-800 mt-1.5 flex items-center space-x-1.5">
             <Calendar className="w-3.5 h-3.5 text-emerald-600" />
-            <span>{lang === 'vi' ? 'Lần tới:' : 'Next:'} {schedule.nextRun || '—'}</span>
+            <span>{t('scheduler:next')} {schedule.nextRun || '—'}</span>
           </div>
           <div className="text-[11px] text-slate-500 mt-1 font-mono">
-            {lang === 'vi' ? 'Lần trước:' : 'Last:'} {schedule.lastRun || (lang === 'vi' ? 'Chưa chạy' : 'Never')}
+            {t('scheduler:last')} {schedule.lastRun || (t('scheduler:never'))}
           </div>
         </div>
       </div>
@@ -327,7 +329,7 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
           <div className="flex items-center space-x-2">
             <Layers className="w-4 h-4 text-[#0284C7]" />
             <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">
-              {lang === 'vi' ? 'Kịch bản mẫu liên kết' : 'Linked Workflow Template'}
+              {t('scheduler:linkedWorkflowTemplate')}
             </h3>
           </div>
 
@@ -337,7 +339,7 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
               onClick={() => onViewWorkflowTemplate(templateId)}
               className="text-xs text-[#0284C7] hover:text-sky-800 font-bold transition flex items-center space-x-1 cursor-pointer"
             >
-              <span>{lang === 'vi' ? 'Xem kịch bản gốc tại bộ điều phối' : 'View Template in Orchestrator'}</span>
+              <span>{t('scheduler:viewTemplateInOrchestrator')}</span>
               <span>→</span>
             </button>
           )}
@@ -346,7 +348,7 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
         <div className="mt-3 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-slate-700">
           <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
             <span className="text-[10px] text-slate-400 font-mono font-bold uppercase block">
-              {lang === 'vi' ? 'Tên kịch bản mẫu' : 'Template Name'}
+              {t('scheduler:templateName')}
             </span>
             <span className="font-bold text-slate-800 text-sm mt-0.5 block">
               {templateName}
@@ -355,7 +357,7 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
 
           <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
             <span className="text-[10px] text-slate-400 font-mono font-bold uppercase block">
-              {lang === 'vi' ? 'Mã định danh' : 'Workflow ID'}
+              {t('scheduler:workflowId')}
             </span>
             <span className="font-mono text-slate-700 mt-0.5 block">
               {templateId}
@@ -364,7 +366,7 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
 
           <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
             <span className="text-[10px] text-slate-400 font-mono font-bold uppercase block">
-              {lang === 'vi' ? 'Các khu vực tuần tra' : 'Patrol Zones'}
+              {t('scheduler:patrolZones')}
             </span>
             <div className="flex flex-wrap gap-1 mt-1">
               {zones.map((zone, idx) => (
@@ -384,10 +386,10 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
               <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">
-                {lang === 'vi' ? 'Danh Sách Các Bước Thực Thi Của Lịch' : 'Patrol Execution Steps'}
+                {t('scheduler:patrolExecutionSteps')}
               </h3>
               <p className="text-[11px] text-slate-500 mt-0.5">
-                {lang === 'vi' ? 'Robot sẽ lần lượt thực hiện tuần tự các bước này khi lịch kích hoạt' : 'Robot executes these sequential tasks upon schedule trigger'}
+                {t('scheduler:robotExecutesTheseSequentialTasks')}
               </p>
             </div>
 
@@ -397,7 +399,7 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
               className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer"
             >
               <Edit3 className="w-3.5 h-3.5" />
-              <span>{lang === 'vi' ? 'Chỉnh sửa bước' : 'Edit Steps'}</span>
+              <span>{t('scheduler:editSteps')}</span>
             </button>
           </div>
 
@@ -405,14 +407,14 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
             <div className="py-12 text-center text-slate-400 border border-dashed border-slate-200 rounded-xl">
               <AlertCircle className="w-8 h-8 mx-auto text-slate-300 mb-2" />
               <p className="text-xs font-semibold">
-                {lang === 'vi' ? 'Lịch này chưa có bước tuần tra nào.' : 'This schedule has no steps configured.'}
+                {t('scheduler:thisScheduleHasNoSteps')}
               </p>
               <button
                 type="button"
                 onClick={() => onEdit(schedule.id)}
                 className="mt-3 px-3.5 py-1.5 bg-[#0284C7] text-white rounded-lg text-xs font-bold cursor-pointer"
               >
-                {lang === 'vi' ? 'Thêm bước tuần tra' : 'Add Patrol Steps'}
+                {t('scheduler:addPatrolSteps')}
               </button>
             </div>
           ) : (
@@ -457,9 +459,9 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
                       {/* Config summary & Parameters */}
                       <div className="mt-2 text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100 font-medium">
                         <div className="flex items-center justify-between text-[11px] text-slate-500 font-mono mb-1">
-                          <span>{lang === 'vi' ? 'Dừng:' : 'Dwell:'} <strong>{step.dwellSeconds}s</strong></span>
-                          <span>{lang === 'vi' ? 'Tốc độ:' : 'Speed:'} <strong>{step.speedLimit} m/s</strong></span>
-                          <span>{lang === 'vi' ? 'Tọa độ:' : 'Pos:'} <strong>({step.x}%, {step.y}%)</strong></span>
+                          <span>{t('scheduler:dwell')} <strong>{step.dwellSeconds}s</strong></span>
+                          <span>{t('scheduler:speed_1')} <strong>{step.speedLimit} m/s</strong></span>
+                          <span>{t('scheduler:pos')} <strong>({step.x}%, {step.y}%)</strong></span>
                         </div>
                         <p className="text-slate-800">{step.configSummary}</p>
 
@@ -467,14 +469,14 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
                         {isConditional && step.conditionalConfig && (
                           <div className="mt-2 pt-2 border-t border-slate-200 text-[11px] font-mono space-y-1">
                             <div className="text-amber-800 font-bold">
-                              {lang === 'vi' ? 'NẾU:' : 'IF:'} {step.conditionalConfig.ifCondition}
+                              {t('scheduler:if')} {step.conditionalConfig.ifCondition}
                               {step.conditionalConfig.secondCondition && ` OR ${step.conditionalConfig.secondCondition}`}
                             </div>
                             <div className="text-emerald-700">
-                              ├── {lang === 'vi' ? 'ĐÚNG' : 'TRUE'} → {step.conditionalConfig.thenAction}
+                              ├── {t('scheduler:true')} → {step.conditionalConfig.thenAction}
                             </div>
                             <div className="text-slate-600">
-                              └── {lang === 'vi' ? 'SAI' : 'FALSE'} → {step.conditionalConfig.elseAction}
+                              └── {t('scheduler:false')} → {step.conditionalConfig.elseAction}
                             </div>
                           </div>
                         )}
@@ -493,7 +495,7 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
             <div className="flex items-center space-x-2 pb-3 mb-3 border-b border-slate-100">
               <Compass className="w-4 h-4 text-[#0284C7]" />
               <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">
-                {lang === 'vi' ? 'Bản đồ lộ trình 2D' : '2D Route Map Preview'}
+                {t('scheduler:2dRouteMapPreview')}
               </h3>
             </div>
 

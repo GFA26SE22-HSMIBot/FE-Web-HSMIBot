@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../../i18n';
 import React, { useState } from 'react';
 import { 
   X, 
@@ -47,7 +48,8 @@ export const SlamMapModal: React.FC<SlamMapModalProps> = ({
   onDeleteMap,
   initialTab = 'list'
 }) => {
-  const isVI = lang === 'vi';
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
+  // isVI provided by useAppTranslation
   const [activeTab, setActiveTab] = useState<'list' | 'create'>(initialTab);
 
   // Form state for creating a new map
@@ -62,7 +64,7 @@ export const SlamMapModal: React.FC<SlamMapModalProps> = ({
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newMapName.trim()) {
-      setFormError(isVI ? 'Vui lòng nhập tên bản đồ SLAM' : 'Please enter map name');
+      setFormError(t('slam:pleaseEnterMapName'));
       return;
     }
 
@@ -106,15 +108,13 @@ export const SlamMapModal: React.FC<SlamMapModalProps> = ({
             </div>
             <div>
               <h2 className="text-base font-bold text-white flex items-center space-x-2">
-                <span>{isVI ? 'Quản Lý & Chuyển Đổi Bản Đồ SLAM' : 'SLAM Map Manager & Switcher'}</span>
+                <span>{t('slam:slamMapManagerSwitcher')}</span>
                 <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-sky-950 text-sky-400 border border-sky-800">
-                  {maps.length} {isVI ? 'bản đồ' : 'maps'}
+                  {maps.length} {t('slam:maps')}
                 </span>
               </h2>
               <p className="text-xs text-slate-400">
-                {isVI 
-                  ? 'Chuyển đổi tức thì giữa các bản đồ ROS2 Nav2 hoặc tạo phiên quét SLAM LiDAR mới' 
-                  : 'Instantly switch between ROS2 Nav2 Occupancy Grids or start a new SLAM LiDAR session'}
+                {t('slam:instantlySwitchBetweenRos2Nav2')}
               </p>
             </div>
           </div>
@@ -124,7 +124,7 @@ export const SlamMapModal: React.FC<SlamMapModalProps> = ({
             <button
               onClick={onClose}
               className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition cursor-pointer"
-              title={isVI ? "Đóng" : "Close"}
+              title={t('slam:close')}
             >
               <X className="w-4 h-4" />
             </button>
@@ -154,7 +154,7 @@ export const SlamMapModal: React.FC<SlamMapModalProps> = ({
             }`}
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>{isVI ? '+ Tạo Bản Đồ SLAM Mới' : '+ Create New SLAM Map'}</span>
+            <span>{t('slam:createNewSlamMap')}</span>
           </button>
         </div>
 
@@ -166,7 +166,7 @@ export const SlamMapModal: React.FC<SlamMapModalProps> = ({
                ========================================================= */
             <div className="space-y-4">
               <div className="flex items-center justify-between text-xs text-slate-400">
-                <span>{isVI ? 'Chọn một bản đồ bên dưới để chuyển sang theo dõi và điều hướng:' : 'Click a map below to switch active monitoring and navigation:'}</span>
+                <span>{t('slam:clickAMapBelowTo')}</span>
                 <span className="font-mono text-[11px] text-emerald-400 flex items-center space-x-1.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                   <span>ROS2 Nav2 Map Server Online</span>
@@ -210,11 +210,11 @@ export const SlamMapModal: React.FC<SlamMapModalProps> = ({
                           {isActive ? (
                             <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
                               <Check className="w-3 h-3" />
-                              <span>{isVI ? 'ĐANG SỬ DỤNG' : 'ACTIVE'}</span>
+                              <span>{t('slam:active')}</span>
                             </span>
                           ) : (
                             <span className="text-[10px] font-bold text-slate-500 group-hover:text-sky-400 transition flex items-center space-x-1">
-                              <span>{isVI ? 'Nhấp để đổi' : 'Click to load'}</span>
+                              <span>{t('slam:clickToLoad')}</span>
                               <CornerDownRight className="w-3 h-3" />
                             </span>
                           )}
@@ -282,19 +282,19 @@ export const SlamMapModal: React.FC<SlamMapModalProps> = ({
                         {/* Badges / Metrics */}
                         <div className="grid grid-cols-4 gap-1.5 text-center text-[10px] font-mono mb-3">
                           <div className="bg-slate-900/70 p-1.5 rounded-lg border border-slate-800/60">
-                            <span className="text-slate-400 block text-[9px]">{isVI ? 'Tường' : 'Walls'}</span>
+                            <span className="text-slate-400 block text-[9px]">{t('slam:walls')}</span>
                             <span className="font-bold text-slate-200">{map.walls.length}</span>
                           </div>
                           <div className="bg-slate-900/70 p-1.5 rounded-lg border border-slate-800/60">
-                            <span className="text-slate-400 block text-[9px]">{isVI ? 'Điểm WP' : 'WPs'}</span>
+                            <span className="text-slate-400 block text-[9px]">{t('slam:wps')}</span>
                             <span className="font-bold text-sky-400">{map.waypoints.length}</span>
                           </div>
                           <div className="bg-slate-900/70 p-1.5 rounded-lg border border-slate-800/60">
-                            <span className="text-slate-400 block text-[9px]">{isVI ? 'Vùng Cấm' : 'Keepouts'}</span>
+                            <span className="text-slate-400 block text-[9px]">{t('slam:keepouts')}</span>
                             <span className="font-bold text-red-400">{map.keepoutZones.length}</span>
                           </div>
                           <div className="bg-slate-900/70 p-1.5 rounded-lg border border-slate-800/60">
-                            <span className="text-slate-400 block text-[9px]">{isVI ? 'Trạm Sạc' : 'Docks'}</span>
+                            <span className="text-slate-400 block text-[9px]">{t('slam:docks')}</span>
                             <span className="font-bold text-emerald-400">{map.dockStations.length}</span>
                           </div>
                         </div>
@@ -316,7 +316,7 @@ export const SlamMapModal: React.FC<SlamMapModalProps> = ({
                               }}
                               className="px-3 py-1.5 bg-[#0284C7] hover:bg-sky-600 text-white rounded-xl text-xs font-bold transition cursor-pointer flex items-center space-x-1 shadow-sm"
                             >
-                              <span>{isVI ? 'Chuyển Map' : 'Switch Map'}</span>
+                              <span>{t('slam:switchMap')}</span>
                               <ArrowRight className="w-3.5 h-3.5" />
                             </button>
                           )}
@@ -326,7 +326,7 @@ export const SlamMapModal: React.FC<SlamMapModalProps> = ({
                               type="button"
                               onClick={() => onDeleteMap(map.id)}
                               className="p-1.5 text-slate-500 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition cursor-pointer"
-                              title={isVI ? "Xóa bản đồ này" : "Delete this map"}
+                              title={t('slam:deleteThisMap')}
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -345,12 +345,10 @@ export const SlamMapModal: React.FC<SlamMapModalProps> = ({
             <form onSubmit={handleCreateSubmit} className="space-y-6 max-w-2xl mx-auto">
               <div className="space-y-1">
                 <h3 className="text-sm font-bold text-white">
-                  {isVI ? 'Khởi Tạo Bản Đồ SLAM Mới' : 'Initialize New SLAM Mapping Session'}
+                  {t('slam:initializeNewSlamMappingSession')}
                 </h3>
                 <p className="text-xs text-slate-400">
-                  {isVI 
-                    ? 'Robot sẽ thiết lập Occupancy Grid mới và sử dụng LiDAR 360° kết hợp Cartographer để ghi nhận các vật cản thực tế.'
-                    : 'The robot will generate a fresh Occupancy Grid and record real obstacles via 360° LiDAR and Cartographer.'}
+                  {t('slam:theRobotWillGenerateA')}
                 </p>
               </div>
 
@@ -364,7 +362,7 @@ export const SlamMapModal: React.FC<SlamMapModalProps> = ({
               {/* Map Name Input */}
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-slate-300">
-                  {isVI ? 'Tên Bản Đồ (Map Name) *' : 'Map Name *'}
+                  {t('slam:mapName')}
                 </label>
                 <input
                   type="text"
@@ -373,7 +371,7 @@ export const SlamMapModal: React.FC<SlamMapModalProps> = ({
                     setNewMapName(e.target.value);
                     if (formError) setFormError('');
                   }}
-                  placeholder={isVI ? "VD: Tòa Nhà B - Phòng Thí Nghiệm R&D" : "e.g., Building B - R&D Lab"}
+                  placeholder={t('slam:egBuildingBRdLab')}
                   className="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500"
                   autoFocus
                 />
@@ -383,25 +381,25 @@ export const SlamMapModal: React.FC<SlamMapModalProps> = ({
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-slate-300">
-                    {isVI ? 'Tầng / Khu Vực' : 'Floor / Zone'}
+                    {t('slam:floorZone')}
                   </label>
                   <select
                     value={newFloor}
                     onChange={(e) => setNewFloor(e.target.value)}
                     className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-sky-500"
                   >
-                    <option value="Tầng Trệt (Ground Floor)">{isVI ? 'Tầng Trệt (Ground Floor)' : 'Ground Floor'}</option>
-                    <option value="Tầng 1 (Floor 1)">{isVI ? 'Tầng 1 (Floor 1)' : 'Floor 1'}</option>
-                    <option value="Tầng 2 (Floor 2)">{isVI ? 'Tầng 2 (Floor 2)' : 'Floor 2'}</option>
-                    <option value="Tầng 3 (Floor 3)">{isVI ? 'Tầng 3 (Floor 3)' : 'Floor 3'}</option>
-                    <option value="Tầng Hầm B1 (Basement)">{isVI ? 'Tầng Hầm B1 (Basement)' : 'Basement B1'}</option>
-                    <option value="Sân Thượng (Rooftop)">{isVI ? 'Sân Thượng (Rooftop)' : 'Rooftop'}</option>
+                    <option value="Tầng Trệt (Ground Floor)">{t('slam:groundFloor')}</option>
+                    <option value="Tầng 1 (Floor 1)">{t('slam:floor1')}</option>
+                    <option value="Tầng 2 (Floor 2)">{t('slam:floor2')}</option>
+                    <option value="Tầng 3 (Floor 3)">{t('slam:floor3')}</option>
+                    <option value="Tầng Hầm B1 (Basement)">{t('slam:basementB1')}</option>
+                    <option value="Sân Thượng (Rooftop)">{t('slam:rooftop')}</option>
                   </select>
                 </div>
 
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-slate-300">
-                    {isVI ? 'Diện Tích Dự Kiến (m²)' : 'Estimated Area (m²)'}
+                    {t('slam:estimatedAreaM')}
                   </label>
                   <input
                     type="number"
@@ -417,7 +415,7 @@ export const SlamMapModal: React.FC<SlamMapModalProps> = ({
               {/* Template Picker */}
               <div className="space-y-2">
                 <label className="text-xs font-bold text-slate-300">
-                  {isVI ? 'Chọn Mẫu Khởi Tạo (Starting Template)' : 'Starting Template'}
+                  {t('slam:startingTemplate')}
                 </label>
                 <div className="grid grid-cols-2 gap-3">
                   {/* Template: Blank */}
@@ -432,11 +430,11 @@ export const SlamMapModal: React.FC<SlamMapModalProps> = ({
                     <div className="flex items-center space-x-2">
                       <Compass className="w-4 h-4 text-sky-400" />
                       <span className="text-xs font-bold text-white">
-                        {isVI ? 'Bản Đồ Trống (Blank SLAM)' : 'Blank SLAM Canvas'}
+                        {t('slam:blankSlamCanvas')}
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-400 leading-tight">
-                      {isVI ? 'Bắt đầu từ không gian mở, robot tự định vị và quét LiDAR từ đầu.' : 'Fresh open grid for full real-time exploration.'}
+                      {t('slam:freshOpenGridForFull')}
                     </p>
                   </div>
 
@@ -452,11 +450,11 @@ export const SlamMapModal: React.FC<SlamMapModalProps> = ({
                     <div className="flex items-center space-x-2">
                       <Boxes className="w-4 h-4 text-amber-400" />
                       <span className="text-xs font-bold text-white">
-                        {isVI ? 'Kho Logistics & Nhà Xưởng' : 'Warehouse & Logistics'}
+                        {t('slam:warehouseLogistics')}
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-400 leading-tight">
-                      {isVI ? 'Sẵn sàng với các làn đường AGV, vùng cấm và kho kệ pallet.' : 'Pre-configured with AGV lanes and storage zones.'}
+                      {t('slam:preconfiguredWithAgvLanesAnd')}
                     </p>
                   </div>
 
@@ -472,11 +470,11 @@ export const SlamMapModal: React.FC<SlamMapModalProps> = ({
                     <div className="flex items-center space-x-2">
                       <Home className="w-4 h-4 text-emerald-400" />
                       <span className="text-xs font-bold text-white">
-                        {isVI ? 'Biệt Thự & Nhà Ở Thông Minh' : 'Smart Villa & Home'}
+                        {t('slam:smartVillaHome')}
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-400 leading-tight">
-                      {isVI ? 'Phòng khách, bếp, sân vườn và cảm biến an toàn cầu thang.' : 'Living room, kitchen island, and patio drop-off guards.'}
+                      {t('slam:livingRoomKitchenIslandAnd')}
                     </p>
                   </div>
 
@@ -492,11 +490,11 @@ export const SlamMapModal: React.FC<SlamMapModalProps> = ({
                     <div className="flex items-center space-x-2">
                       <Building2 className="w-4 h-4 text-purple-400" />
                       <span className="text-xs font-bold text-white">
-                        {isVI ? 'Tòa Nhà Văn Phòng Công Sở' : 'Corporate Office Hub'}
+                        {t('slam:corporateOfficeHub')}
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-400 leading-tight">
-                      {isVI ? 'Bàn làm việc cụm, phòng họp kính và phòng server máy chủ.' : 'Workstations, meeting rooms and restricted server room.'}
+                      {t('slam:workstationsMeetingRoomsAndRestricted')}
                     </p>
                   </div>
                 </div>
@@ -523,14 +521,14 @@ export const SlamMapModal: React.FC<SlamMapModalProps> = ({
                   onClick={() => setActiveTab('list')}
                   className="px-4 py-2 rounded-xl text-xs font-bold text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 transition cursor-pointer"
                 >
-                  {isVI ? 'Hủy Bỏ' : 'Cancel'}
+                  {t('slam:cancel')}
                 </button>
                 <button
                   type="submit"
                   className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-[#0284C7] hover:bg-sky-600 transition cursor-pointer flex items-center space-x-2 shadow-lg shadow-sky-600/25 active:scale-95"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>{isVI ? 'Khởi Tạo & Bắt Đầu Quét Map' : 'Initialize & Start Mapping'}</span>
+                  <span>{t('slam:initializeStartMapping')}</span>
                 </button>
               </div>
             </form>

@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../i18n';
 import React, { useState, useRef, useEffect } from 'react';
 import { 
   Flame, 
@@ -256,7 +257,7 @@ const TELEMETRY_24H = [
 ];
 
 export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang }) => {
-  const t = translations[lang];
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
 
   // State
   const [sensors] = useState<EnvironmentSensorsLive>(INITIAL_SENSORS);
@@ -362,7 +363,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang }) => {
   // Reset to default ISO
   const handleResetDefaults = () => {
     setSeverityConfigs(INITIAL_SEVERITY_CONFIG);
-    showToast(lang === 'vi' ? 'Đã khôi phục ma trận ngưỡng theo chuẩn PCCC ISO 7240 / NFPA 72.' : 'Restored fire severity matrix to ISO 7240 / NFPA 72 defaults.');
+    showToast(t('fire:restoredFireSeverityMatrixTo'));
   };
 
   // Start Simulation for selected Level
@@ -372,7 +373,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang }) => {
       setSimulatingLevel(null);
       stopBuzzerTone();
       setSimulationLog([]);
-      showToast(lang === 'vi' ? 'Đã dừng thử nghiệm mô phỏng.' : 'Simulation stopped.');
+      showToast(t('fire:simulationStopped'));
       return;
     }
 
@@ -459,7 +460,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang }) => {
               className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold flex items-center space-x-2 transition cursor-pointer shadow-md"
             >
               <Square className="w-4 h-4" />
-              <span>{lang === 'vi' ? 'Dừng Thử Nghiệm' : 'Stop Simulation'}</span>
+              <span>{t('fire:stopSimulation')}</span>
             </button>
           </div>
 
@@ -509,7 +510,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang }) => {
             className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200/80 text-slate-700 text-xs font-bold rounded-xl border border-slate-300 transition flex items-center space-x-1.5 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>{lang === 'vi' ? 'Chuẩn ISO 7240' : 'ISO Standard Defaults'}</span>
+            <span>{t('fire:isoStandardDefaults')}</span>
           </button>
 
           <button
@@ -780,7 +781,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang }) => {
                 {simulatingLevel === activeConfig.id ? (
                   <>
                     <Square className="w-4 h-4" />
-                    <span>{lang === 'vi' ? 'Dừng Thử Nghiệm' : 'Stop Test'}</span>
+                    <span>{t('fire:stopTest')}</span>
                   </>
                 ) : (
                   <>
@@ -1177,7 +1178,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang }) => {
           <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between text-xs font-mono text-slate-600">
             <div className="flex items-center space-x-2">
               <Activity className="w-4 h-4 text-emerald-600" />
-              <span>{lang === 'vi' ? 'Nhiệt độ hiện tại: 27.4°C • Khói: 110 ppm • Đang ghi nhận 100 mẫu/giây' : 'Current Temp: 27.4°C • Smoke: 110 ppm • Sampling 100 samples/sec'}</span>
+              <span>{t('fire:currentTemp274cSmoke110')}</span>
             </div>
             <span className="text-emerald-700 font-bold">ALL SENSORS NORMAL</span>
           </div>
@@ -1235,10 +1236,10 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang }) => {
 
           <div className="pt-2 border-t border-slate-100 text-center">
             <button
-              onClick={() => showToast(lang === 'vi' ? 'Đã xuất file log PCCC (.csv/.json) thành công!' : 'Exported fire telemetry log (.csv/.json) successfully!')}
+              onClick={() => showToast(t('fire:exportedFireTelemetryLogCsvjson'))}
               className="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition cursor-pointer"
             >
-              {lang === 'vi' ? 'Xuất Báo Cáo PCCC (CSV / JSON)' : 'Export Safety Audit Log (CSV/JSON)'}
+              {t('fire:exportSafetyAuditLogCsvjson')}
             </button>
           </div>
         </div>

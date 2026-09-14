@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../i18n';
 import React from 'react';
 import { 
   ChevronRight, 
@@ -34,7 +35,7 @@ export const Header: React.FC<HeaderProps> = ({
   unresolvedIncidentsCount,
   onOpenNotifications
 }) => {
-  const t = translations[lang];
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
 
   // Get current breadcrumb tab title
   const getTabTitle = (tab: NavTabId) => {
@@ -129,9 +130,7 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             onClick={() => onLanguageChange('vi')}
             className={`px-2 py-1 text-xs font-bold rounded-lg transition-all flex items-center space-x-1 cursor-pointer ${
-              lang === 'vi'
-                ? 'bg-blue-600 text-white shadow-2xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+              t('common:textslate600Hovertextslate900Hoverbgslate20060')
             }`}
           >
             <span>🇻🇳</span>

@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../../i18n';
 import React from 'react';
 import { 
   FileText, 
@@ -63,117 +64,118 @@ export const MonitorRightSidebar: React.FC<MonitorRightSidebarProps> = ({
   setShowLaserRays,
   onToast
 }) => {
-  const isVI = lang === 'vi';
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
+  // isVI provided by useAppTranslation
 
   const layersList = [
     {
       id: 'pointclouds',
-      name: isVI ? 'Điểm quét SLAM (Point Cloud)' : 'SLAM Point Clouds',
+      name: t('slam:slamPointClouds'),
       icon: FileText,
       visible: showPointClouds,
       toggle: () => {
         const next = !showPointClouds;
         setShowPointClouds(next);
-        onToast(next ? (isVI ? 'Đã bật Điểm quét SLAM' : 'Enabled SLAM Point Cloud') : (isVI ? 'Đã ẩn Điểm quét SLAM' : 'Hidden Point Cloud'));
+        onToast(next ? (t('slam:enabledSlamPointCloud')) : (t('slam:hiddenPointCloud')));
       }
     },
     {
       id: 'vehicles',
-      name: isVI ? 'Xe tự hành & Robot (AMR Fleet)' : 'Fleet Telemetry (AGV/AMR)',
+      name: t('slam:fleetTelemetryAgvamr'),
       icon: Truck,
       visible: showVehicles,
       toggle: () => {
         const next = !showVehicles;
         setShowVehicles(next);
-        onToast(next ? (isVI ? 'Đã bật Vị trí đội xe AGV' : 'Enabled AGV Fleet') : (isVI ? 'Đã ẩn Đội xe AGV' : 'Hidden AGV Fleet'));
+        onToast(next ? (t('slam:enabledAgvFleet')) : (t('slam:hiddenAgvFleet')));
       }
     },
     {
       id: 'waypoints',
-      name: isVI ? 'Lộ trình tuần tra & Điểm mốc' : 'Patrol Route & Waypoints',
+      name: t('slam:patrolRouteWaypoints'),
       icon: Route,
       visible: showWaypoints,
       toggle: () => {
         const next = !showWaypoints;
         setShowWaypoints(next);
-        onToast(next ? (isVI ? 'Đã bật Tuyến đường tuần tra' : 'Enabled Patrol Route') : (isVI ? 'Đã ẩn Tuyến đường' : 'Hidden Route'));
+        onToast(next ? (t('slam:enabledPatrolRoute')) : (t('slam:hiddenRoute')));
       }
     },
     {
       id: 'annotations',
-      name: isVI ? 'Nhãn khu vực & Tên phòng' : 'Text Annotations',
+      name: t('slam:textAnnotations'),
       icon: Type,
       visible: showAnnotations,
       toggle: () => {
         const next = !showAnnotations;
         setShowAnnotations(next);
-        onToast(next ? (isVI ? 'Đã bật Nhãn văn bản' : 'Enabled Text Labels') : (isVI ? 'Đã ẩn Nhãn văn bản' : 'Hidden Text Labels'));
+        onToast(next ? (t('slam:enabledTextLabels')) : (t('slam:hiddenTextLabels')));
       }
     },
     {
       id: 'poi',
-      name: isVI ? 'Điểm mốc quan tâm (POI Pins)' : 'Points of Interest (POI)',
+      name: t('slam:pointsOfInterestPoi'),
       icon: MapPin,
       visible: showPoiPins,
       toggle: () => {
         const next = !showPoiPins;
         setShowPoiPins(next);
-        onToast(next ? (isVI ? 'Đã bật Điểm mốc POI' : 'Enabled POI Pins') : (isVI ? 'Đã ẩn Điểm mốc POI' : 'Hidden POI Pins'));
+        onToast(next ? (t('slam:enabledPoiPins')) : (t('slam:hiddenPoiPins')));
       }
     },
     {
       id: 'keepout',
-      name: isVI ? 'Vùng cấm di chuyển (Keepout)' : 'Keep-out Forbidden Zones',
+      name: t('slam:keepoutForbiddenZones'),
       icon: ShieldAlert,
       visible: showKeepoutZones,
       toggle: () => {
         const next = !showKeepoutZones;
         setShowKeepoutZones(next);
-        onToast(next ? (isVI ? 'Đã bật Vùng cấm' : 'Enabled Keep-out Zones') : (isVI ? 'Đã ẩn Vùng cấm' : 'Hidden Keep-out Zones'));
+        onToast(next ? (t('slam:enabledKeepoutZones')) : (t('slam:hiddenKeepoutZones')));
       }
     },
     {
       id: 'lanes',
-      name: isVI ? 'Làn đường phân luồng AGV' : 'Traffic Arterial Lanes',
+      name: t('slam:trafficArterialLanes'),
       icon: Layers,
       visible: showLanes,
       toggle: () => {
         const next = !showLanes;
         setShowLanes(next);
-        onToast(next ? (isVI ? 'Đã bật Làn đường phân luồng' : 'Enabled Traffic Lanes') : (isVI ? 'Đã ẩn Làn đường' : 'Hidden Traffic Lanes'));
+        onToast(next ? (t('slam:enabledTrafficLanes')) : (t('slam:hiddenTrafficLanes')));
       }
     },
     {
       id: 'speed',
-      name: isVI ? 'Vùng giới hạn tốc độ' : 'Speed Limit Zones',
+      name: t('slam:speedLimitZones'),
       icon: Gauge,
       visible: showSpeedZones,
       toggle: () => {
         const next = !showSpeedZones;
         setShowSpeedZones(next);
-        onToast(next ? (isVI ? 'Đã bật Vùng giới hạn tốc độ' : 'Enabled Speed Zones') : (isVI ? 'Đã ẩn Vùng tốc độ' : 'Hidden Speed Zones'));
+        onToast(next ? (t('slam:enabledSpeedZones')) : (t('slam:hiddenSpeedZones')));
       }
     },
     {
       id: 'docks',
-      name: isVI ? 'Trạm sạc tự động (Dock Stations)' : 'Charging Dock Stations',
+      name: t('slam:chargingDockStations'),
       icon: BatteryCharging,
       visible: showDocks,
       toggle: () => {
         const next = !showDocks;
         setShowDocks(next);
-        onToast(next ? (isVI ? 'Đã bật Trạm sạc' : 'Enabled Dock Stations') : (isVI ? 'Đã ẩn Trạm sạc' : 'Hidden Dock Stations'));
+        onToast(next ? (t('slam:enabledDockStations')) : (t('slam:hiddenDockStations')));
       }
     },
     {
       id: 'laserrays',
-      name: isVI ? 'Tia quét chùm Laser (Ray Fans)' : 'LiDAR Laser Ray Fans',
+      name: t('slam:lidarLaserRayFans'),
       icon: Radio,
       visible: showLaserRays,
       toggle: () => {
         const next = !showLaserRays;
         setShowLaserRays(next);
-        onToast(next ? (isVI ? 'Đã bật Tia quét Laser' : 'Enabled Laser Fans') : (isVI ? 'Đã ẩn Tia quét Laser' : 'Hidden Laser Fans'));
+        onToast(next ? (t('slam:enabledLaserFans')) : (t('slam:hiddenLaserFans')));
       }
     }
   ];
@@ -194,7 +196,7 @@ export const MonitorRightSidebar: React.FC<MonitorRightSidebarProps> = ({
                 ? 'bg-sky-500 text-white shadow-[0_0_12px_rgba(14,165,233,0.6)] ring-1.5 ring-sky-300'
                 : 'text-slate-500 hover:text-slate-300 hover:bg-slate-900 border border-transparent'
             }`}
-            title={`${item.name} (${item.visible ? (isVI ? 'Đang BẬT - Nhấn để TẮT' : 'ON - Click to hide') : (isVI ? 'Đang TẮT - Nhấn để BẬT' : 'OFF - Click to show')})`}
+            title={`${item.name} (${item.visible ? (t('slam:onClickToHide')) : (t('slam:offClickToShow'))})`}
           >
             <Icon className="w-4 h-4" />
             {item.visible && (

@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../i18n';
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -27,6 +28,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
   onScanSuccess,
   lang
 }) => {
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
   const [isScanning, setIsScanning] = useState(true);
   const [detectedSerial, setDetectedSerial] = useState<string | null>(null);
 
@@ -77,10 +79,10 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
               </div>
               <div>
                 <h3 className="text-sm font-extrabold text-slate-900">
-                  {lang === 'vi' ? 'Quét Mã QR Phần Cứng Robot' : 'Scan Robot Hardware QR'}
+                  {t('auth:scanRobotHardwareQr')}
                 </h3>
                 <p className="text-[11px] text-slate-500 font-medium">
-                  {lang === 'vi' ? 'Dưới đáy trạm sạc hoặc tem nhãn hộp máy' : 'Located under charging dock or package label'}
+                  {t('auth:locatedUnderChargingDockOr')}
                 </p>
               </div>
             </div>
@@ -130,7 +132,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
               {/* Live Overlay Status */}
               <div className="absolute bottom-2.5 px-3 py-1 bg-slate-900/80 backdrop-blur-md rounded-full border border-slate-700 text-[10px] font-mono text-slate-300 flex items-center space-x-1.5">
                 <span className="w-2 h-2 bg-emerald-400 rounded-full animate-ping" />
-                <span>{detectedSerial ? (lang === 'vi' ? 'Đã Nhận Diện' : 'Key Detected!') : (lang === 'vi' ? 'Đang căn chỉnh camera...' : 'Aligning optical sensor...')}</span>
+                <span>{detectedSerial ? (t('auth:keyDetected')) : (t('auth:aligningOpticalSensor'))}</span>
               </div>
             </div>
 
@@ -142,14 +144,14 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                 className="flex-1 py-2 px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-xs cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>{lang === 'vi' ? 'Mô phỏng Quét Tự Động' : 'Auto-Detect QR'}</span>
+                <span>{t('auth:autodetectQr')}</span>
               </button>
             </div>
 
             {/* Sample Keys for instant pairing click */}
             <div className="pt-2 border-t border-slate-100">
               <div className="text-[11px] font-bold text-slate-700 mb-2 flex items-center justify-between">
-                <span>{lang === 'vi' ? 'Hoặc chọn nhanh mã Robot mẫu:' : 'Or tap a demo hardware key:'}</span>
+                <span>{t('auth:orTapADemoHardware')}</span>
                 <span className="text-[10px] text-slate-500">Click to autofill</span>
               </div>
               <div className="space-y-1.5">
@@ -165,7 +167,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
                       <div className="text-[10px] text-slate-500">{s.name}</div>
                     </div>
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-white text-slate-700 border border-slate-200">
-                      {lang === 'vi' ? 'Chọn' : 'Select'}
+                      {t('auth:select')}
                     </span>
                   </button>
                 ))}

@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../../../i18n';
 import React from 'react';
 import { Sliders, Save, CheckCircle2, ShieldCheck, Flame, Eye, Split, BatteryCharging, Navigation, Package, Volume2 } from 'lucide-react';
 import { WorkflowStepItem, StepType, STEP_TYPE_METAS, PRESET_ENDPOINTS } from './workflowTypes';
@@ -15,17 +16,16 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
   onSaveStep,
   lang = 'vi'
 }) => {
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
   if (!step) {
     return (
       <div className="bg-white rounded-xl border border-[#E2E8F0] p-6 text-center text-[#64748B] space-y-2 shadow-xs">
         <Sliders className="w-6 h-6 mx-auto text-slate-300" />
         <div className="text-xs font-semibold text-[#0F172A]">
-          {lang === 'vi' ? 'Chưa chọn bước nào' : 'No step selected'}
+          {t('workflow:noStepSelected')}
         </div>
         <p className="text-[11px] text-[#64748B]">
-          {lang === 'vi'
-            ? 'Chọn một bước trong sơ đồ kịch bản để xem và cấu hình chi tiết'
-            : 'Select a step in Workflow Builder to inspect and configure'}
+          {t('workflow:selectAStepInWorkflow')}
         </p>
       </div>
     );
@@ -39,7 +39,7 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
       <div className="px-4 py-3 bg-[#F8FAFC] border-b border-[#E2E8F0] flex items-center justify-between">
         <div className="flex items-center space-x-2">
           <span className="text-xs font-bold text-[#64748B] font-mono">
-            {lang === 'vi' ? `BƯỚC ${String(step.order).padStart(2, '0')}` : `STEP ${String(step.order).padStart(2, '0')}`}
+            {t('workflow:stepOrderPadded', { order: String(step.order).padStart(2, '0') })}
           </span>
           <span className="text-slate-300">/</span>
           <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${meta.badgeClass}`}>
@@ -53,7 +53,7 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
           className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-[#0284C7] hover:bg-sky-700 text-white text-xs font-semibold transition cursor-pointer shadow-xs"
         >
           <Save className="w-3 h-3" />
-          <span>{lang === 'vi' ? 'Lưu bước' : 'Save Step'}</span>
+          <span>{t('workflow:saveStep')}</span>
         </button>
       </div>
 
@@ -62,7 +62,7 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
         {/* Step Name */}
         <div>
           <label className="block text-[11px] font-semibold text-[#64748B] mb-1">
-            {lang === 'vi' ? 'Tên bước tác vụ' : 'Step Name'}
+            {t('workflow:stepName')}
           </label>
           <input
             type="text"
@@ -75,7 +75,7 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
         {/* Target Endpoint */}
         <div>
           <label className="block text-[11px] font-semibold text-[#64748B] mb-1">
-            {lang === 'vi' ? 'Điểm đến mục tiêu' : 'Target Endpoint'}
+            {t('workflow:targetEndpoint')}
           </label>
           <select
             value={step.endpointId}
@@ -109,7 +109,7 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
           <div className="space-y-3 pt-2 border-t border-[#E2E8F0]">
             <div>
               <label className="block text-[11px] font-semibold text-[#64748B] mb-1.5">
-                {lang === 'vi' ? 'Góc quét camera' : 'Camera Scan Mode'}
+                {t('workflow:cameraScanMode')}
               </label>
               <div className="grid grid-cols-3 gap-1.5">
                 {(['180', '270', '360'] as const).map(mode => (
@@ -138,7 +138,7 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
             <div className="space-y-2 pt-1">
               <label className="flex items-center justify-between p-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] cursor-pointer">
                 <span className="font-semibold text-[#0F172A]">
-                  {lang === 'vi' ? 'Nhận diện khuôn mặt' : 'Face Recognition'}
+                  {t('workflow:faceRecognition')}
                 </span>
                 <input
                   type="checkbox"
@@ -156,7 +156,7 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
 
               <label className="flex items-center justify-between p-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] cursor-pointer">
                 <span className="font-semibold text-[#0F172A]">
-                  {lang === 'vi' ? 'Ghi nhận người lạ vào nhật ký' : 'Log Unknown Person'}
+                  {t('workflow:logUnknownPerson')}
                 </span>
                 <input
                   type="checkbox"
@@ -180,7 +180,7 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
           <div className="space-y-3 pt-2 border-t border-[#E2E8F0]">
             <div>
               <label className="block text-[11px] font-semibold text-[#64748B] mb-1.5">
-                {lang === 'vi' ? 'Danh sách cảm biến hoạt động' : 'Active Sensors Checklist'}
+                {t('workflow:activeSensorsChecklist')}
               </label>
               <div className="space-y-1.5 bg-[#F8FAFC] p-2.5 rounded-lg border border-[#E2E8F0]">
                 <label className="flex items-center space-x-2 text-[#0F172A] cursor-pointer">
@@ -202,7 +202,7 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
                     className="rounded text-[#0284C7] focus:ring-[#0284C7] w-4 h-4"
                   />
                   <span className="font-semibold">
-                    {lang === 'vi' ? 'Cảm biến khí gas và khói' : 'Gas & Smoke Sensor'}
+                    {t('workflow:gasSmokeSensor')}
                   </span>
                 </label>
 
@@ -225,7 +225,7 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
                     className="rounded text-[#0284C7] focus:ring-[#0284C7] w-4 h-4"
                   />
                   <span className="font-semibold">
-                    {lang === 'vi' ? 'Cảm biến nhiệt độ môi trường' : 'Ambient Temperature Sensor'}
+                    {t('workflow:ambientTemperatureSensor')}
                   </span>
                 </label>
 
@@ -248,7 +248,7 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
                     className="rounded text-[#0284C7] focus:ring-[#0284C7] w-4 h-4"
                   />
                   <span className="font-semibold">
-                    {lang === 'vi' ? 'Camera đo bức xạ nhiệt' : 'Thermal Radiometric Camera'}
+                    {t('workflow:thermalRadiometricCamera')}
                   </span>
                 </label>
               </div>
@@ -257,7 +257,7 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
             <div className="grid grid-cols-2 gap-2 pt-1">
               <div>
                 <label className="block text-[11px] font-semibold text-[#64748B] mb-1">
-                  {lang === 'vi' ? 'Ngưỡng khí gas' : 'Gas Threshold'}
+                  {t('workflow:gasThreshold')}
                 </label>
                 <div className="relative">
                   <input
@@ -278,7 +278,7 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
 
               <div>
                 <label className="block text-[11px] font-semibold text-[#64748B] mb-1">
-                  {lang === 'vi' ? 'Ngưỡng nhiệt độ' : 'Temp Threshold'}
+                  {t('workflow:tempThreshold')}
                 </label>
                 <div className="relative">
                   <input
@@ -305,12 +305,12 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
           <div className="space-y-3 pt-2 border-t border-[#E2E8F0]">
             <div className="bg-[#FFFDF5] p-3 rounded-xl border border-[#FDE68A] space-y-2.5">
               <div className="text-[11px] font-bold text-[#B45309] uppercase">
-                {lang === 'vi' ? 'Cấu hình logic điều kiện' : 'Condition Logic Builder'}
+                {t('workflow:conditionLogicBuilder')}
               </div>
 
               <div>
                 <span className="block text-[10.5px] font-bold text-[#92400E] mb-1">
-                  {lang === 'vi' ? 'ĐIỀU KIỆN 1 (NẾU):' : 'IF Condition 1:'}
+                  {t('workflow:ifCondition1')}
                 </span>
                 <input
                   type="text"
@@ -329,7 +329,7 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
 
               <div>
                 <span className="block text-[10.5px] font-bold text-[#92400E] mb-1">
-                  {lang === 'vi' ? 'HOẶC ĐIỀU KIỆN 2:' : 'OR Condition 2:'}
+                  {t('workflow:orCondition2')}
                 </span>
                 <input
                   type="text"
@@ -349,7 +349,7 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
               <div className="pt-1 space-y-2">
                 <div>
                   <span className="block text-[10.5px] font-bold text-[#991B1B] mb-1">
-                    {lang === 'vi' ? 'NHÁNH THÌ (Phát hiện nguy cơ):' : 'THEN Branch (Hazard Detected):'}
+                    {t('workflow:thenBranchHazardDetected')}
                   </span>
                   <input
                     type="text"
@@ -368,7 +368,7 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
 
                 <div>
                   <span className="block text-[10.5px] font-bold text-[#065F46] mb-1">
-                    {lang === 'vi' ? 'NHÁNH KHÁC (Môi trường an toàn):' : 'ELSE Branch (Safe Environment):'}
+                    {t('workflow:elseBranchSafeEnvironment')}
                   </span>
                   <input
                     type="text"
@@ -394,12 +394,12 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
           <div className="space-y-3 pt-2 border-t border-[#E2E8F0]">
             <div>
               <label className="block text-[11px] font-semibold text-[#64748B] mb-1">
-                {lang === 'vi' ? 'Điểm trạm sạc tự động' : 'Charging Station Endpoint'}
+                {t('workflow:chargingStationEndpoint')}
               </label>
               <input
                 type="text"
                 disabled
-                value={lang === 'vi' ? 'Trạm sạc tự động' : 'Autonomous Home Dock'}
+                value={t('workflow:autonomousHomeDock')}
                 className="w-full px-2.5 py-1.5 text-xs font-semibold bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-[#64748B]"
               />
             </div>
@@ -407,14 +407,14 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
             <div className="space-y-2">
               <label className="flex items-center justify-between p-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] cursor-pointer">
                 <span className="font-semibold text-[#0F172A]">
-                  {lang === 'vi' ? 'Tự động căn chỉnh điểm sạc' : 'Auto Dock Alignment'}
+                  {t('workflow:autoDockAlignment')}
                 </span>
                 <input
                   type="checkbox"
                   checked={step.dockConfig?.autoDock ?? true}
                   onChange={(e) => onUpdateStep(step.id, {
                     dockConfig: {
-                      stationEndpoint: lang === 'vi' ? 'Trạm sạc tự động' : 'Autonomous Home Dock',
+                      stationEndpoint: t('workflow:autonomousHomeDock'),
                       autoDock: e.target.checked,
                       batteryThreshold: step.dockConfig?.batteryThreshold || 20,
                       diagnostics: step.dockConfig?.diagnostics ?? true
@@ -426,14 +426,14 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
 
               <label className="flex items-center justify-between p-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] cursor-pointer">
                 <span className="font-semibold text-[#0F172A]">
-                  {lang === 'vi' ? 'Chạy chẩn đoán trạng thái hệ thống' : 'Run System Diagnostics'}
+                  {t('workflow:runSystemDiagnostics')}
                 </span>
                 <input
                   type="checkbox"
                   checked={step.dockConfig?.diagnostics ?? true}
                   onChange={(e) => onUpdateStep(step.id, {
                     dockConfig: {
-                      stationEndpoint: lang === 'vi' ? 'Trạm sạc tự động' : 'Autonomous Home Dock',
+                      stationEndpoint: t('workflow:autonomousHomeDock'),
                       autoDock: step.dockConfig?.autoDock ?? true,
                       batteryThreshold: step.dockConfig?.batteryThreshold || 20,
                       diagnostics: e.target.checked
@@ -451,15 +451,15 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
           <div className="space-y-3 pt-2 border-t border-[#E2E8F0]">
             <div>
               <label className="block text-[11px] font-semibold text-[#64748B] mb-1.5">
-                {lang === 'vi' ? 'Giai đoạn vận chuyển' : 'Delivery Phase'}
+                {t('workflow:deliveryPhase')}
               </label>
               <div className="grid grid-cols-3 gap-1.5">
                 {(['LOAD', 'TRANSPORT', 'UNLOAD'] as const).map(phase => {
                   const phaseLabel = phase === 'LOAD' 
-                    ? (lang === 'vi' ? 'Nạp hàng' : 'Load')
+                    ? (t('workflow:load'))
                     : phase === 'TRANSPORT'
-                    ? (lang === 'vi' ? 'Vận chuyển' : 'Transport')
-                    : (lang === 'vi' ? 'Dỡ hàng' : 'Unload');
+                    ? (t('workflow:transport'))
+                    : (t('workflow:unload'));
                   return (
                     <button
                       key={phase}
@@ -486,7 +486,7 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
 
             <div>
               <label className="block text-[11px] font-semibold text-[#64748B] mb-1">
-                {lang === 'vi' ? 'Loại vật phẩm' : 'Cargo Item'}
+                {t('workflow:cargoItem')}
               </label>
               <select
                 value={step.serviceConfig?.cargoItem || 'water_tray'}
@@ -500,13 +500,13 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
                 className="w-full px-2.5 py-1.5 font-semibold text-[#0F172A] bg-white border border-[#CBD5E1] rounded-lg focus:outline-none focus:border-[#0EA5E9]"
               >
                 <option value="water_tray">
-                  {lang === 'vi' ? 'Khay nước & đồ uống' : 'Beverage & Water Tray'}
+                  {t('workflow:beverageWaterTray')}
                 </option>
                 <option value="medicine_kit">
-                  {lang === 'vi' ? 'Hộp thuốc & vật tư y tế' : 'Medicine & First Aid Kit'}
+                  {t('workflow:medicineFirstAidKit')}
                 </option>
                 <option value="parcel">
-                  {lang === 'vi' ? 'Bưu kiện & gói hàng' : 'Parcel / Delivery Package'}
+                  {t('workflow:parcelDeliveryPackage')}
                 </option>
               </select>
             </div>
@@ -516,12 +516,12 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
         {/* 6. Execution Parameters: Dwell Time & Max Speed */}
         <div className="pt-2 border-t border-[#E2E8F0] space-y-3">
           <div className="text-[11px] font-bold text-[#64748B] uppercase tracking-wider">
-            {lang === 'vi' ? 'Thông số thực thi' : 'Execution Parameters'}
+            {t('workflow:executionParameters')}
           </div>
 
           <div>
             <div className="flex justify-between text-[#0F172A] font-semibold mb-1">
-              <span>{lang === 'vi' ? 'Thời gian dừng tại điểm' : 'Dwell Time at Endpoint'}</span>
+              <span>{t('workflow:dwellTimeAtEndpoint')}</span>
               <span className="font-mono text-[#0284C7] font-bold">{step.dwellSeconds} s</span>
             </div>
             <input
@@ -537,7 +537,7 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
 
           <div>
             <div className="flex justify-between text-[#0F172A] font-semibold mb-1">
-              <span>{lang === 'vi' ? 'Tốc độ tiếp cận tối đa' : 'Max Approach Speed'}</span>
+              <span>{t('workflow:maxApproachSpeed')}</span>
               <span className="font-mono text-[#0F172A] font-bold">{step.speedLimit} m/s</span>
             </div>
             <input

@@ -1,1 +1,23 @@
-{}
+{
+  "incidentMarkedAsResolved": "Đã đánh dấu sự cố là ĐÃ GIẢI QUYẾT!",
+  "securityAuditCsvExportedSuccessfully": "Đã xuất file báo cáo CSV kiểm toán an ninh!",
+  "doorWindow": "Cửa & Cửa Sổ",
+  "totalPatrols": "Tổng lượt tuần tra",
+  "strangerDetections": "Phát hiện người lạ",
+  "verified": "Đã xác thực",
+  "fireTempWarnings": "Cảnh báo nhiệt / khói",
+  "0Critical": "0 Nguy cấp",
+  "robotUptime": "Thời gian hoạt động",
+  "battery96": "Pin 96%",
+  "searchByRoomEventKeyword": "Tìm theo phòng, sự cố, từ khóa...",
+  "noIncidentsMatchCurrentFilter": "Không tìm thấy sự cố nào phù hợp với bộ lọc.",
+  "resolved": "Đã Xử Lý",
+  "activeAlert": "Cần Theo Dõi",
+  "viewDetails": "Xem chi tiết",
+  "resolve": "Xử lý",
+  "kitchenStoveHeatArea": "Phòng Bếp (Khu Bếp Ga)",
+  "frontEntrancePorch": "Cửa Chính Vào Nhà",
+  "livingRoomCenter": "Phòng Khách Trung Tâm",
+  "outdoorBalconyBbq": "Ban Công BBQ Ngoài Trời",
+  "thisIncidentIsResolvedAnd": "Sự cố này đã được giải quyết an toàn"
+}

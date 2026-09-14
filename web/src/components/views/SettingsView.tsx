@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../i18n';
 import React, { useState, useEffect } from 'react';
 import { 
   Settings, 
@@ -80,8 +81,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onOpenProfile,
   onOpenMobileSimulator
 }) => {
-  const t = translations[lang];
-  const isVI = lang === 'vi';
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
+  // isVI provided by useAppTranslation
 
   // Load persisted configuration or defaults
   const [config, setConfig] = useState<RobotConfigState>(() => {
@@ -106,9 +107,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const handleSave = () => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
-      showToast(isVI ? 'Đã lưu cấu hình robot thành công!' : 'Robot settings saved successfully!');
+      showToast(t('settings:robotSettingsSavedSuccessfully'));
     } catch {
-      showToast(isVI ? 'Lỗi khi lưu cấu hình' : 'Failed to save settings');
+      showToast(t('settings:failedToSaveSettings'));
     }
   };
 
@@ -119,7 +120,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     } catch {
       // ignore
     }
-    showToast(isVI ? 'Đã khôi phục cài đặt mặc định của nhà sản xuất' : 'Restored factory default settings');
+    showToast(t('settings:restoredFactoryDefaultSettings'));
   };
 
   const updateField = <K extends keyof RobotConfigState>(key: K, value: RobotConfigState[K]) => {
@@ -169,16 +170,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div>
             <div className="flex items-center space-x-2.5">
               <h2 className="text-base font-bold text-slate-900">
-                {isVI ? 'Cài Đặt Cấu Hình Robot' : 'Robot Hardware & System Configurations'}
+                {t('settings:robotHardwareSystemConfigurations')}
               </h2>
               <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-semibold border border-emerald-200/60">
                 ROS2 Online
               </span>
             </div>
             <p className="text-xs text-slate-500 font-medium mt-0.5">
-              {isVI 
-                ? 'Tùy chỉnh thông số vận hành, tốc độ tuần tra, an ninh và kết nối hệ thống' 
-                : 'Fine-tune patrol motion, safety buffers, alert thresholds, and system preferences'}
+              {t('settings:finetunePatrolMotionSafetyBuffers')}
             </p>
           </div>
         </div>
@@ -188,10 +187,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             type="button"
             onClick={handleResetDefaults}
             className="px-3.5 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200/80 rounded-xl transition flex items-center space-x-1.5 cursor-pointer"
-            title={isVI ? 'Khôi phục về mặc định' : 'Reset to default parameters'}
+            title={t('settings:resetToDefaultParameters')}
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>{isVI ? 'Khôi Phục Mặc Định' : 'Reset Defaults'}</span>
+            <span>{t('settings:resetDefaults')}</span>
           </button>
 
           <button
@@ -212,7 +211,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-4">
           <div className="pb-3 border-b border-slate-100 flex items-center justify-between">
             <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-              {isVI ? 'Vận Hành & Điều Hướng Tuần Tra' : 'Patrol Motion & Navigation'}
+              {t('settings:patrolMotionNavigation')}
             </h3>
             <span className="text-[11px] font-mono font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded border border-blue-100">
               {config.maxSpeed} m/s
@@ -222,7 +221,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {/* Max Speed Slider */}
           <div>
             <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1.5">
-              <span>{isVI ? 'Tốc độ tuần tra tối đa' : 'Maximum Patrol Speed'}</span>
+              <span>{t('settings:maximumPatrolSpeed')}</span>
               <span className="font-mono text-slate-900 font-bold">{config.maxSpeed} m/s</span>
             </div>
             <input
@@ -244,7 +243,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {/* Obstacle Avoidance Buffer Slider */}
           <div className="pt-2 border-t border-slate-100">
             <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1.5">
-              <span>{isVI ? 'Khoảng cách an toàn tránh vật cản' : 'Obstacle Safety Buffer'}</span>
+              <span>{t('settings:obstacleSafetyBuffer')}</span>
               <span className="font-mono text-slate-900 font-bold">{config.safetyBuffer} m</span>
             </div>
             <input
@@ -257,16 +256,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-blue-600"
             />
             <p className="text-[11px] text-slate-500 mt-1">
-              {isVI 
-                ? 'Khoảng đệm an toàn tối thiểu robot duy trì khi phát hiện người hoặc vật cản.' 
-                : 'Minimum clearance distance maintained around obstacles while navigating.'}
+              {t('settings:minimumClearanceDistanceMaintainedAround')}
             </p>
           </div>
 
           {/* Auto Dock Battery Threshold */}
           <div className="pt-2 border-t border-slate-100">
             <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1.5">
-              <span>{isVI ? 'Tự động về sạc khi pin yếu' : 'Auto-Return to Dock Threshold'}</span>
+              <span>{t('settings:autoreturnToDockThreshold')}</span>
               <span className="font-mono text-blue-600 font-bold">{config.autoDockBattery}%</span>
             </div>
             <input
@@ -284,12 +281,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
             <div className="pr-4">
               <div className="text-xs font-bold text-slate-900">
-                {isVI ? 'Tự động tìm đường vòng tránh vật cản' : 'Dynamic Obstacle Rerouting'}
+                {t('settings:dynamicObstacleRerouting')}
               </div>
               <div className="text-[11px] text-slate-500">
-                {isVI 
-                  ? 'Tự tính lại lộ trình khi hành lang hoặc cửa bị chặn' 
-                  : 'Automatically recalculate path if primary corridor is blocked'}
+                {t('settings:automaticallyRecalculatePathIfPrimary')}
               </div>
             </div>
             <ToggleSwitch
@@ -303,7 +298,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-4">
           <div className="pb-3 border-b border-slate-100 flex items-center justify-between">
             <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-              {isVI ? 'Cảm Biến & Nhận Diện AI (NPU)' : 'Edge AI & Sensor Vision'}
+              {t('settings:edgeAiSensorVision')}
             </h3>
             <span className="text-[11px] font-mono font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded border border-blue-100">
               {config.aiConfidence}% Acc
@@ -313,7 +308,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {/* AI Confidence Threshold */}
           <div>
             <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1.5">
-              <span>{isVI ? 'Ngưỡng tin cậy nhận diện người / vật' : 'AI Confidence Threshold'}</span>
+              <span>{t('settings:aiConfidenceThreshold')}</span>
               <span className="font-mono text-blue-600 font-bold">{config.aiConfidence}%</span>
             </div>
             <input
@@ -326,16 +321,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-blue-600"
             />
             <p className="text-[11px] text-slate-500 mt-1">
-              {isVI 
-                ? 'Ngưỡng cao giảm báo động giả đối với thú cưng và bóng cây.' 
-                : 'Higher threshold filters out domestic pets and moving shadows.'}
+              {t('settings:higherThresholdFiltersOutDomestic')}
             </p>
           </div>
 
           {/* LiDAR FOV Mode */}
           <div className="pt-2 border-t border-slate-100">
             <label className="block text-xs font-semibold text-slate-700 mb-2">
-              {isVI ? 'Chế độ quét LiDAR' : 'LiDAR Scanning Field of View'}
+              {t('settings:lidarScanningFieldOfView')}
             </label>
             <div className="grid grid-cols-3 gap-2 bg-slate-100 p-1 rounded-xl">
               {[
@@ -363,10 +356,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
             <div className="pr-4">
               <div className="text-xs font-bold text-slate-900">
-                {isVI ? 'Tự động kích hoạt hồng ngoại ban đêm' : 'Auto Night Vision IR Activation'}
+                {t('settings:autoNightVisionIrActivation')}
               </div>
               <div className="text-[11px] text-slate-500">
-                {isVI ? 'Bật đèn hồng ngoại khi ánh sáng môi trường < 5 Lux' : 'Activates IR LEDs when ambient light falls below 5 Lux'}
+                {t('settings:activatesIrLedsWhenAmbient')}
               </div>
             </div>
             <ToggleSwitch
@@ -379,10 +372,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
             <div className="pr-4">
               <div className="text-xs font-bold text-slate-900">
-                {isVI ? 'Bộ lọc khử nhiễu bụi mịn & sương mù' : 'LiDAR Adverse Weather Filter'}
+                {t('settings:lidarAdverseWeatherFilter')}
               </div>
               <div className="text-[11px] text-slate-500">
-                {isVI ? 'Loại bỏ tia phản xạ giả do mưa và bụi ngoài sân' : 'Filters false laser bounce from rain, dust, and steam'}
+                {t('settings:filtersFalseLaserBounceFrom')}
               </div>
             </div>
             <ToggleSwitch
@@ -396,7 +389,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-4">
           <div className="pb-3 border-b border-slate-100 flex items-center justify-between">
             <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-              {isVI ? 'Âm Thanh & Hệ Thống Đèn Báo' : 'Acoustic Speaker & Lighting'}
+              {t('settings:acousticSpeakerLighting')}
             </h3>
             <span className="text-[11px] font-mono font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded border border-blue-100">
               {config.volume}% Vol
@@ -406,7 +399,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {/* Speaker Volume Slider */}
           <div>
             <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1.5">
-              <span>{isVI ? 'Âm lượng loa phát cảnh báo' : 'Robot Speaker Volume'}</span>
+              <span>{t('settings:robotSpeakerVolume')}</span>
               <span className="font-mono text-blue-600 font-bold">{config.volume}%</span>
             </div>
             <input
@@ -423,7 +416,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {/* Spotlight Mode */}
           <div className="pt-2 border-t border-slate-100">
             <label className="block text-xs font-semibold text-slate-700 mb-2">
-              {isVI ? 'Chế độ đèn pha rọi ban đêm' : 'Night Searchlight Mode'}
+              {t('settings:nightSearchlightMode')}
             </label>
             <div className="grid grid-cols-3 gap-2 bg-slate-100 p-1 rounded-xl">
               {[
@@ -450,7 +443,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {/* Status LED Ring Brightness */}
           <div className="pt-2 border-t border-slate-100">
             <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1.5">
-              <span>{isVI ? 'Độ sáng vòng LED trạng thái 360°' : 'Status LED Halo Brightness'}</span>
+              <span>{t('settings:statusLedHaloBrightness')}</span>
               <span className="font-mono text-slate-900 font-bold">{config.ledRingBrightness}%</span>
             </div>
             <input
@@ -468,10 +461,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
             <div className="pr-4">
               <div className="text-xs font-bold text-slate-900">
-                {isVI ? 'Hú còi báo động khi phát hiện đột nhập' : 'Auto Sound Siren on Intrusion'}
+                {t('settings:autoSoundSirenOnIntrusion')}
               </div>
               <div className="text-[11px] text-slate-500">
-                {isVI ? 'Phát còi 105dB xua đuổi đối tượng khả nghi' : '105dB deterrent sequence upon confirming security breach'}
+                {t('settings:105dbDeterrentSequenceUponConfirming')}
               </div>
             </div>
             <ToggleSwitch
@@ -485,7 +478,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-4">
           <div className="pb-3 border-b border-slate-100 flex items-center justify-between">
             <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-              {isVI ? 'Ghi Hình & Cảnh Báo Sự Cố' : 'Incident Recording & Push Alerts'}
+              {t('settings:incidentRecordingPushAlerts')}
             </h3>
             <span className="text-[11px] font-mono font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100">
               4K Buffer
@@ -495,13 +488,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {/* Pre/Post Event Video Buffer */}
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-2">
-              {isVI ? 'Độ dài đoạn clip ghi hình tự động khi có sự cố' : 'Incident Video Clip Duration'}
+              {t('settings:incidentVideoClipDuration')}
             </label>
             <div className="grid grid-cols-3 gap-2 bg-slate-100 p-1 rounded-xl">
               {[
-                { val: '15', label: isVI ? '15 giây' : '15 seconds' },
-                { val: '30', label: isVI ? '30 giây' : '30 seconds' },
-                { val: '60', label: isVI ? '60 giây' : '60 seconds' }
+                { val: '15', label: t('settings:15Seconds') },
+                { val: '30', label: t('settings:30Seconds') },
+                { val: '60', label: t('settings:60Seconds') }
               ].map(opt => (
                 <button
                   key={opt.val}
@@ -518,7 +511,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               ))}
             </div>
             <p className="text-[11px] text-slate-500 mt-1">
-              {isVI ? 'Gồm 10s trước sự kiện được lưu trong bộ nhớ đệm RAM.' : 'Includes 10s pre-roll buffered in RAM memory.'}
+              {t('settings:includes10sPrerollBufferedIn')}
             </p>
           </div>
 
@@ -526,10 +519,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
             <div className="pr-4">
               <div className="text-xs font-bold text-slate-900">
-                {isVI ? 'Gửi thông báo đẩy khẩn cấp tới điện thoại' : 'Instant Mobile Push Notifications'}
+                {t('settings:instantMobilePushNotifications')}
               </div>
               <div className="text-[11px] text-slate-500">
-                {isVI ? 'Gửi ngay lập tức khi phát hiện người lạ hoặc khói lửa' : 'Immediate push alert with photo snippet on high severity events'}
+                {t('settings:immediatePushAlertWithPhoto')}
               </div>
             </div>
             <ToggleSwitch
@@ -542,10 +535,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
             <div className="pr-4">
               <div className="text-xs font-bold text-slate-900">
-                {isVI ? 'Tự động sao lưu video sự cố lên đám mây' : 'Auto Cloud Video Backup'}
+                {t('settings:autoCloudVideoBackup')}
               </div>
               <div className="text-[11px] text-slate-500">
-                {isVI ? 'Lưu trữ an toàn ngay cả khi robot bị phá hoại' : 'Secures footage remotely even if local storage is damaged'}
+                {t('settings:securesFootageRemotelyEvenIf')}
               </div>
             </div>
             <ToggleSwitch
@@ -558,10 +551,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
             <div className="pr-4">
               <div className="text-xs font-bold text-slate-900">
-                {isVI ? 'Chế độ Giờ yên tĩnh (22:00 - 06:00)' : 'Quiet Hours Mode (22:00 - 06:00)'}
+                {t('settings:quietHoursMode22000600')}
               </div>
               <div className="text-[11px] text-slate-500">
-                {isVI ? 'Tự động giảm âm lượng loa và đi chậm để tránh gây tiếng ồn' : 'Dims audio alerts and lowers speed to avoid disturbing residents'}
+                {t('settings:dimsAudioAlertsAndLowers')}
               </div>
             </div>
             <ToggleSwitch
@@ -575,7 +568,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-4">
           <div className="pb-3 border-b border-slate-100 flex items-center justify-between">
             <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-              {isVI ? 'Mạng & Kết Nối Hệ Thống' : 'Connectivity & Network Failover'}
+              {t('settings:connectivityNetworkFailover')}
             </h3>
             <span className="text-[11px] font-mono font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
               DDS Domain 0
@@ -585,7 +578,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {/* Robot Hostname Name Input */}
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              {isVI ? 'Tên định danh Robot (Hostname)' : 'Robot Device Hostname'}
+              {t('settings:robotDeviceHostname')}
             </label>
             <input
               type="text"
@@ -599,10 +592,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
             <div className="pr-4">
               <div className="text-xs font-bold text-slate-900">
-                {isVI ? 'Tự chuyển 4G/5G khi mất sóng Wi-Fi' : 'Automatic 4G/5G Cellular Failover'}
+                {t('settings:automatic4g5gCellularFailover')}
               </div>
               <div className="text-[11px] text-slate-500">
-                {isVI ? 'Duy trì điều khiển từ xa liên tục khi ra ngoài sân' : 'Maintains live telemetry when robot patrols beyond Wi-Fi range'}
+                {t('settings:maintainsLiveTelemetryWhenRobot')}
               </div>
             </div>
             <ToggleSwitch
@@ -615,10 +608,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
             <div className="pr-4">
               <div className="text-xs font-bold text-slate-900">
-                {isVI ? 'Đồng bộ bản đồ SLAM tự động' : 'Real-time SLAM Map Auto-Sync'}
+                {t('settings:realtimeSlamMapAutosync')}
               </div>
               <div className="text-[11px] text-slate-500">
-                {isVI ? 'Tự cập nhật thay đổi vị trí đồ đạc trong nhà vào bản đồ' : 'Auto-updates floorplan changes and newly placed obstacles'}
+                {t('settings:autoupdatesFloorplanChangesAndNewly')}
               </div>
             </div>
             <ToggleSwitch
@@ -633,7 +626,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div>
             <div className="pb-3 border-b border-slate-100 flex items-center justify-between">
               <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                {isVI ? 'Bảo Mật & Ứng Dụng Đồng Hành' : 'Security & Companion Apps'}
+                {t('settings:securityCompanionApps')}
               </h3>
             </div>
 
@@ -641,10 +634,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/70 flex items-center justify-between">
                 <div>
                   <div className="text-xs font-bold text-slate-900">
-                    {isVI ? 'Hồ Sơ Quản Trị & Xác Thực 2FA' : 'Admin Profile & 2FA'}
+                    {t('settings:adminProfile2fa')}
                   </div>
                   <div className="text-[11px] text-slate-500">
-                    {isVI ? 'Đổi mật khẩu, mã hóa và phân quyền' : 'Credential management and Google Authenticator'}
+                    {t('settings:credentialManagementAndGoogleAuthenticator')}
                   </div>
                 </div>
                 {onOpenProfile && (
@@ -653,7 +646,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     onClick={onOpenProfile}
                     className="px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-lg border border-slate-300 transition cursor-pointer shadow-2xs"
                   >
-                    {isVI ? 'Mở Hồ Sơ' : 'Open Profile'}
+                    {t('settings:openProfile')}
                   </button>
                 )}
               </div>
@@ -661,10 +654,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/70 flex items-center justify-between">
                 <div>
                   <div className="text-xs font-bold text-slate-900">
-                    {isVI ? 'Ứng Dụng Di Động (Mobile Simulator)' : 'Mobile Companion Simulator'}
+                    {t('settings:mobileCompanionSimulator')}
                   </div>
                   <div className="text-[11px] text-slate-500">
-                    {isVI ? 'Giao diện di động dành cho gia chủ' : 'Companion interface for homeowners & family'}
+                    {t('settings:companionInterfaceForHomeownersFamily')}
                   </div>
                 </div>
                 {onOpenMobileSimulator && (
@@ -673,7 +666,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     onClick={onOpenMobileSimulator}
                     className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg transition cursor-pointer shadow-xs"
                   >
-                    {isVI ? 'Mở Mobile App' : 'Open App'}
+                    {t('settings:openApp')}
                   </button>
                 )}
               </div>

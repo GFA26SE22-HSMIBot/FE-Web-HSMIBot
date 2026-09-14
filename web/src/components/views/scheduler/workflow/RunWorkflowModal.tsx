@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../../../i18n';
 import React, { useState } from 'react';
 import { X, Play, Bot, CheckCircle2, Shield, Flame, Activity } from 'lucide-react';
 import { WorkflowDefinition } from './workflowTypes';
@@ -17,6 +18,7 @@ export const RunWorkflowModal: React.FC<RunWorkflowModalProps> = ({
   onConfirmRun,
   lang = 'vi'
 }) => {
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
   const [robotId, setRobotId] = useState('auto');
   const [mode, setMode] = useState<'test' | 'live'>('live');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -46,10 +48,10 @@ export const RunWorkflowModal: React.FC<RunWorkflowModalProps> = ({
             </div>
             <div>
               <h3 className="text-sm font-black text-[#0F172A]">
-                {lang === 'vi' ? 'Chạy kịch bản?' : 'Run Workflow?'}
+                {t('workflow:runWorkflow')}
               </h3>
               <p className="text-[11px] text-[#64748B]">
-                {lang === 'vi' ? 'Khởi tạo nhiệm vụ mới từ định nghĩa kịch bản' : 'Initialize a new task mission from workflow definition'}
+                {t('workflow:initializeANewTaskMission')}
               </p>
             </div>
           </div>
@@ -67,24 +69,24 @@ export const RunWorkflowModal: React.FC<RunWorkflowModalProps> = ({
           {/* Workflow summary card */}
           <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-2">
             <div className="text-[11px] font-bold text-[#64748B] uppercase tracking-wider font-mono">
-              {lang === 'vi' ? 'KỊCH BẢN MỤC TIÊU' : 'WORKFLOW TARGET'}
+              {t('workflow:workflowTarget')}
             </div>
             <div className="text-sm font-bold text-[#0F172A]">
               {lang === 'vi' ? (workflow.nameVI || workflow.name) : (workflow.nameEN || workflow.name)}
             </div>
             <div className="flex items-center space-x-3 text-[11px] text-[#64748B]">
-              <span>{lang === 'vi' ? 'Số bước:' : 'Steps:'} <strong className="text-[#0F172A]">{workflow.steps?.length || 0}</strong></span>
+              <span>{t('workflow:steps')} <strong className="text-[#0F172A]">{workflow.steps?.length || 0}</strong></span>
               <span>•</span>
-              <span>{lang === 'vi' ? 'Loại:' : 'Type:'} <strong className="text-[#0284C7]">{lang === 'vi' ? (workflow.type === 'DEFAULT' ? 'Mặc định' : 'Tùy chỉnh') : workflow.type}</strong></span>
+              <span>{t('workflow:type')} <strong className="text-[#0284C7]">{lang === 'vi' ? (workflow.type === 'DEFAULT' ? 'Mặc định' : 'Tùy chỉnh') : workflow.type}</strong></span>
               <span>•</span>
-              <span>{lang === 'vi' ? 'Kích hoạt:' : 'Trigger:'} <strong className="text-[#0F172A]">
+              <span>{t('workflow:trigger')} <strong className="text-[#0F172A]">
                 {workflow.trigger === 'time'
-                  ? (lang === 'vi' ? 'Theo giờ' : 'Scheduled')
+                  ? (t('workflow:scheduled'))
                   : workflow.trigger === 'away_mode'
-                  ? (lang === 'vi' ? 'Vắng nhà' : 'Away Mode')
+                  ? (t('workflow:awayMode'))
                   : workflow.trigger === 'sensor_event'
-                  ? (lang === 'vi' ? 'Cảm biến' : 'Sensor')
-                  : (lang === 'vi' ? 'Thủ công' : 'Manual')}
+                  ? (t('workflow:sensor'))
+                  : (t('workflow:manual'))}
               </strong></span>
             </div>
           </div>
@@ -92,7 +94,7 @@ export const RunWorkflowModal: React.FC<RunWorkflowModalProps> = ({
           {/* Robot assignment field */}
           <div className="space-y-1.5">
             <label className="block font-bold text-[#0F172A]">
-              {lang === 'vi' ? 'Chỉ định Robot' : 'Robot Assignment'}
+              {t('workflow:robotAssignment')}
             </label>
             <select
               value={robotId}
@@ -100,16 +102,16 @@ export const RunWorkflowModal: React.FC<RunWorkflowModalProps> = ({
               className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-xl font-semibold text-[#0F172A] focus:outline-none focus:border-[#0EA5E9]"
             >
               <option value="auto">
-                {lang === 'vi' ? 'Tự động điều phối (Fleet Manager)' : 'Auto Assign (Fleet Manager)'}
+                {t('workflow:autoAssignFleetManager')}
               </option>
               <option value="robot_alpha_01">
-                {lang === 'vi' ? 'HSMIBot Alpha Sentry (Trực ban - Tầng 1)' : 'HSMIBot Alpha Sentry (Stationary - Floor 1)'}
+                {t('workflow:hsmibotAlphaSentryStationaryFloor')}
               </option>
               <option value="robot_otto_100">
-                {lang === 'vi' ? 'OTTO 100 Domestic AMR (Chuyên tải)' : 'OTTO 100 Domestic AMR (Heavy Payload)'}
+                {t('workflow:otto100DomesticAmrHeavy')}
               </option>
               <option value="robot_beta_02">
-                {lang === 'vi' ? 'HSMIBot Beta Companion (Phục vụ)' : 'HSMIBot Beta Companion (Service)'}
+                {t('workflow:hsmibotBetaCompanionService')}
               </option>
             </select>
           </div>
@@ -117,7 +119,7 @@ export const RunWorkflowModal: React.FC<RunWorkflowModalProps> = ({
           {/* Execution Mode */}
           <div className="space-y-1.5">
             <label className="block font-bold text-[#0F172A]">
-              {lang === 'vi' ? 'Chế độ thực thi' : 'Execution Mode'}
+              {t('workflow:executionMode')}
             </label>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -131,10 +133,10 @@ export const RunWorkflowModal: React.FC<RunWorkflowModalProps> = ({
               >
                 <div className="font-bold flex items-center space-x-1.5">
                   <Activity className="w-3.5 h-3.5 text-[#0284C7]" />
-                  <span>{lang === 'vi' ? 'Chạy thực tế' : 'Live Execution'}</span>
+                  <span>{t('workflow:liveExecution')}</span>
                 </div>
                 <div className="text-[10.5px] mt-0.5 opacity-80">
-                  {lang === 'vi' ? 'Gửi lệnh ROS2 điều phối robot thực tế' : 'Send ROS2 commands to dispatch real robot'}
+                  {t('workflow:sendRos2CommandsToDispatch')}
                 </div>
               </button>
 
@@ -149,19 +151,17 @@ export const RunWorkflowModal: React.FC<RunWorkflowModalProps> = ({
               >
                 <div className="font-bold flex items-center space-x-1.5">
                   <Play className="w-3.5 h-3.5 text-[#0284C7]" />
-                  <span>{lang === 'vi' ? 'Chạy mô phỏng' : 'Test Simulation'}</span>
+                  <span>{t('workflow:testSimulation')}</span>
                 </div>
                 <div className="text-[10.5px] mt-0.5 opacity-80">
-                  {lang === 'vi' ? 'Mô phỏng tọa độ và kiểm tra cảm biến' : 'Simulate waypoints and sensor checks'}
+                  {t('workflow:simulateWaypointsAndSensorChecks')}
                 </div>
               </button>
             </div>
           </div>
 
           <div className="text-[11px] text-[#64748B] bg-[#F0F9FF] border border-[#BAE6FD] p-2.5 rounded-xl">
-            {lang === 'vi'
-              ? 'Khi ấn Chạy, hệ thống sẽ gửi yêu cầu POST /api/missions và chuyển sang màn hình Giám sát nhiệm vụ để theo dõi tiến độ từng bước.'
-              : 'Upon clicking Run, the system will send a POST /api/missions request and navigate to Task Missions to monitor step progress.'}
+            {t('workflow:uponClickingRunTheSystem')}
           </div>
         </div>
 
@@ -172,7 +172,7 @@ export const RunWorkflowModal: React.FC<RunWorkflowModalProps> = ({
             onClick={onClose}
             className="px-4 py-2 text-xs font-semibold text-[#0F172A] bg-white border border-[#CBD5E1] hover:bg-slate-50 rounded-xl transition cursor-pointer shadow-2xs"
           >
-            {lang === 'vi' ? 'Hủy' : 'Cancel'}
+            {t('workflow:cancel')}
           </button>
           <button
             type="button"
@@ -183,8 +183,8 @@ export const RunWorkflowModal: React.FC<RunWorkflowModalProps> = ({
             <Play className="w-3.5 h-3.5 fill-current" />
             <span>
               {isSubmitting 
-                ? (lang === 'vi' ? 'Đang điều phối...' : 'Dispatching...') 
-                : (lang === 'vi' ? 'Chạy' : 'Run')}
+                ? (t('workflow:dispatching')) 
+                : (t('workflow:run'))}
             </span>
           </button>
         </div>

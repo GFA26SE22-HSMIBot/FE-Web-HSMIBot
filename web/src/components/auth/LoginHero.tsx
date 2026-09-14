@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../i18n';
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { 
@@ -20,7 +21,7 @@ interface LoginHeroProps {
 }
 
 export const LoginHero: React.FC<LoginHeroProps> = ({ lang }) => {
-  const t = translations[lang];
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
   const [radarActive, setRadarActive] = useState<boolean>(true);
   const [activeSensors, setActiveSensors] = useState<number>(360);
 

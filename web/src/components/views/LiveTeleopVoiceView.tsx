@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../i18n';
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   Video, 
@@ -211,7 +212,7 @@ const DEFAULT_SESSIONS: ChatSession[] = [
 ];
 
 export const LiveTeleopVoiceView: React.FC<LiveTeleopVoiceViewProps> = ({ lang }) => {
-  const t = translations[lang];
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
 
   // Camera & PTZ State
   const [ptz, setPtz] = useState<PTZCameraState>(INITIAL_PTZ_STATE);
@@ -271,7 +272,7 @@ export const LiveTeleopVoiceView: React.FC<LiveTeleopVoiceViewProps> = ({ lang }
     };
     const newSession: ChatSession = {
       id: newSessionId,
-      titleVI: lang === 'vi' ? 'Đoạn chat mới' : 'New Conversation',
+      titleVI: t('telemetry:newConversation'),
       titleEN: 'New Conversation',
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       messages: [welcomeMsg]
@@ -281,7 +282,7 @@ export const LiveTeleopVoiceView: React.FC<LiveTeleopVoiceViewProps> = ({ lang }
     setCurrentSessionId(newSessionId);
     setMessages([welcomeMsg]);
     setShowHistoryDropdown(false);
-    showToast(lang === 'vi' ? 'Đã tạo đoạn hội thoại mới' : 'New chat started');
+    showToast(t('telemetry:newChatStarted'));
   };
 
   // Switch to an existing chat session from history
@@ -289,7 +290,7 @@ export const LiveTeleopVoiceView: React.FC<LiveTeleopVoiceViewProps> = ({ lang }
     setCurrentSessionId(sess.id);
     setMessages(sess.messages);
     setShowHistoryDropdown(false);
-    showToast(lang === 'vi' ? `Đã mở: ${sess.titleVI}` : `Opened: ${sess.titleEN}`);
+    showToast(t('telemetry:toastSessionOpened', { title: lang === 'vi' ? sess.titleVI : sess.titleEN }));
   };
 
   // Delete an old chat session
@@ -307,7 +308,7 @@ export const LiveTeleopVoiceView: React.FC<LiveTeleopVoiceViewProps> = ({ lang }
       }
       return filtered;
     });
-    showToast(lang === 'vi' ? 'Đã xóa đoạn chat khỏi lịch sử' : 'Deleted chat from history');
+    showToast(t('telemetry:deletedChatFromHistory'));
   };
 
   const chatBottomRef = useRef<HTMLDivElement | null>(null);
@@ -429,7 +430,7 @@ export const LiveTeleopVoiceView: React.FC<LiveTeleopVoiceViewProps> = ({ lang }
 
   const handleEmergencyStop = () => {
     setActiveDirection(null);
-    showToast(lang === 'vi' ? 'Đã phanh dừng khẩn cấp (Emergency Braking engaged)!' : 'Emergency Brake Engaged!');
+    showToast(t('telemetry:emergencyBrakeEngaged'));
   };
 
   // PTZ adjustments
@@ -452,16 +453,16 @@ export const LiveTeleopVoiceView: React.FC<LiveTeleopVoiceViewProps> = ({ lang }
   const handleSnapshot = () => {
     setShutterFlash(true);
     setTimeout(() => setShutterFlash(false), 200);
-    showToast(lang === 'vi' ? 'Đã chụp snapshot 1080p & lưu vào Thư Viện Media' : '1080p Snapshot saved to Media Gallery');
+    showToast(t('telemetry:1080pSnapshotSavedToMedia'));
   };
 
   const handleToggleRecord = () => {
     setPtz(prev => {
       const willRecord = !prev.isRecording;
       if (willRecord) {
-        showToast(lang === 'vi' ? 'Bắt đầu ghi clip WebRTC 1080p...' : 'Recording WebRTC 1080p stream...');
+        showToast(t('telemetry:recordingWebrtc1080pStream'));
       } else {
-        showToast(lang === 'vi' ? `Đã lưu clip video (${prev.recordDurationSeconds}s) vào Cloud` : `Saved video clip (${prev.recordDurationSeconds}s) to Cloud`);
+        showToast(t('telemetry:toastSavedVideoClip', { seconds: prev.recordDurationSeconds }));
       }
       return {
         ...prev,
@@ -495,7 +496,7 @@ export const LiveTeleopVoiceView: React.FC<LiveTeleopVoiceViewProps> = ({ lang }
     };
 
     setMessages(prev => [...prev, userMsg, aiParserMsg]);
-    showToast(`${lang === 'vi' ? 'Đã phát lệnh tuần tra' : 'Dispatched inspection'}: ${lang === 'vi' ? roomVI : roomEN}`);
+    showToast(`${t('telemetry:dispatchedInspection')}: ${lang === 'vi' ? roomVI : roomEN}`);
 
     // Simulate robot arrival after 2.5s
     setTimeout(() => {
@@ -1121,7 +1122,7 @@ export const LiveTeleopVoiceView: React.FC<LiveTeleopVoiceViewProps> = ({ lang }
             <button
               type="button"
               onClick={handleCreateNewChat}
-              title={lang === 'vi' ? 'Tạo đoạn chat mới' : 'Start New Chat'}
+              title={t('telemetry:startNewChat')}
               className="w-8 h-8 rounded-xl bg-white hover:bg-blue-50 hover:text-blue-600 text-slate-700 border border-slate-200 flex items-center justify-center transition cursor-pointer shadow-2xs active:scale-95"
             >
               <Plus className="w-4 h-4" />
@@ -1131,7 +1132,7 @@ export const LiveTeleopVoiceView: React.FC<LiveTeleopVoiceViewProps> = ({ lang }
             <div className="flex items-center space-x-2">
               <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
               <span className="text-xs font-bold text-slate-800 tracking-tight">
-                {lang === 'vi' ? 'Hội thoại & Lệnh Robot' : 'Robot Command Chat'}
+                {t('telemetry:robotCommandChat')}
               </span>
             </div>
 
@@ -1140,7 +1141,7 @@ export const LiveTeleopVoiceView: React.FC<LiveTeleopVoiceViewProps> = ({ lang }
               <button
                 type="button"
                 onClick={() => setShowHistoryDropdown(prev => !prev)}
-                title={lang === 'vi' ? 'Lịch sử chat' : 'Chat History'}
+                title={t('telemetry:chatHistory')}
                 className={`w-8 h-8 rounded-xl border flex items-center justify-center transition cursor-pointer shadow-2xs active:scale-95 ${
                   showHistoryDropdown
                     ? 'bg-blue-600 text-white border-blue-600'
@@ -1161,10 +1162,10 @@ export const LiveTeleopVoiceView: React.FC<LiveTeleopVoiceViewProps> = ({ lang }
                     <div className="px-3 py-2 border-b border-slate-100 flex items-center justify-between">
                       <div className="flex items-center space-x-1.5 text-xs font-bold text-slate-800">
                         <History className="w-3.5 h-3.5 text-blue-600" />
-                        <span>{lang === 'vi' ? 'Lịch sử đã chat' : 'Chat History'}</span>
+                        <span>{t('telemetry:chatHistory')}</span>
                       </div>
                       <span className="text-[10px] text-slate-400 font-medium">
-                        {chatSessions.length} {lang === 'vi' ? 'mục' : 'sessions'}
+                        {chatSessions.length} {t('telemetry:sessions')}
                       </span>
                     </div>
 
@@ -1186,7 +1187,7 @@ export const LiveTeleopVoiceView: React.FC<LiveTeleopVoiceViewProps> = ({ lang }
                           <button
                             type="button"
                             onClick={(e) => handleDeleteSession(e, sess.id)}
-                            title={lang === 'vi' ? 'Xóa' : 'Delete'}
+                            title={t('telemetry:delete')}
                             className="opacity-0 group-hover:opacity-100 p-1 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1202,7 +1203,7 @@ export const LiveTeleopVoiceView: React.FC<LiveTeleopVoiceViewProps> = ({ lang }
                         className="w-full py-2 px-3 rounded-xl bg-slate-50 hover:bg-blue-50 text-blue-600 text-xs font-bold flex items-center justify-center space-x-1.5 transition cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" />
-                        <span>{lang === 'vi' ? 'Tạo đoạn chat mới' : 'Start New Chat'}</span>
+                        <span>{t('telemetry:startNewChat')}</span>
                       </button>
                     </div>
                   </div>
@@ -1351,32 +1352,32 @@ export const LiveTeleopVoiceView: React.FC<LiveTeleopVoiceViewProps> = ({ lang }
           {/* Preset Quick Suggestions (Only 3 concise items, strictly 1 single line) */}
           <div className="px-3.5 py-2 bg-slate-50/70 border-t border-slate-100 shrink-0 space-y-1">
             <div className="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider font-mono">
-              {lang === 'vi' ? 'GỢI Ý LỆNH NHANH:' : 'QUICK COMMANDS:'}
+              {t('telemetry:quickCommands')}
             </div>
             <div className="grid grid-cols-3 gap-1.5 w-full">
               <button
                 type="button"
-                onClick={() => handleSendCommand(lang === 'vi' ? 'Bạn đang ở đâu?' : 'Where are you now?')}
+                onClick={() => handleSendCommand(t('telemetry:whereAreYouNow'))}
                 className="py-1 px-1.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 hover:text-[#0284C7] rounded-lg text-[11px] font-semibold transition cursor-pointer text-center truncate whitespace-nowrap shadow-2xs"
-                title={lang === 'vi' ? 'Bạn đang ở đâu?' : 'Where are you now?'}
+                title={t('telemetry:whereAreYouNow')}
               >
-                {lang === 'vi' ? '"Vị trí?"' : '"Where are you?"'}
+                {t('telemetry:whereAreYou')}
               </button>
               <button
                 type="button"
-                onClick={() => handleSendCommand(lang === 'vi' ? 'Bắt đầu tuần tra ngay bây giờ.' : 'Start patrol now.')}
+                onClick={() => handleSendCommand(t('telemetry:startPatrolNow'))}
                 className="py-1 px-1.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 hover:text-[#0284C7] rounded-lg text-[11px] font-semibold transition cursor-pointer text-center truncate whitespace-nowrap shadow-2xs"
-                title={lang === 'vi' ? 'Bắt đầu tuần tra ngay bây giờ' : 'Start patrol now'}
+                title={t('telemetry:startPatrolNow_1')}
               >
-                {lang === 'vi' ? '"Tuần tra"' : '"Patrol now"'}
+                {t('telemetry:patrolNow')}
               </button>
               <button
                 type="button"
-                onClick={() => handleSendCommand(lang === 'vi' ? 'Quay về dock sạc pin.' : 'Go back to charging dock.')}
+                onClick={() => handleSendCommand(t('telemetry:goBackToChargingDock'))}
                 className="py-1 px-1.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 hover:text-[#0284C7] rounded-lg text-[11px] font-semibold transition cursor-pointer text-center truncate whitespace-nowrap shadow-2xs"
-                title={lang === 'vi' ? 'Quay về dock sạc pin' : 'Go back to charging dock'}
+                title={t('telemetry:goBackToChargingDock_1')}
               >
-                {lang === 'vi' ? '"Về dock"' : '"Return dock"'}
+                {t('telemetry:returnDock')}
               </button>
             </div>
           </div>
@@ -1390,11 +1391,11 @@ export const LiveTeleopVoiceView: React.FC<LiveTeleopVoiceViewProps> = ({ lang }
                 <div className="flex items-center space-x-2">
                   <Mic className="w-4 h-4 animate-bounce shrink-0" />
                   <div className="text-xs font-bold">
-                    {lang === 'vi' ? `Đang ghi âm: ${micTimer.toFixed(1)}s` : `Recording: ${micTimer.toFixed(1)}s`}
+                    {t('telemetry:recordingTimer', { seconds: micTimer.toFixed(1) })}
                   </div>
                 </div>
                 <span className="text-[10px] font-bold uppercase bg-white/20 px-2 py-0.5 rounded-lg">
-                  {lang === 'vi' ? 'Thả để gửi' : 'Release to send'}
+                  {t('telemetry:releaseToSend')}
                 </span>
               </div>
             )}
@@ -1408,7 +1409,7 @@ export const LiveTeleopVoiceView: React.FC<LiveTeleopVoiceViewProps> = ({ lang }
                 onMouseUp={handleMicEnd}
                 onTouchStart={handleMicStart}
                 onTouchEnd={handleMicEnd}
-                title={isHoldingMic ? (lang === 'vi' ? 'Thả tay để gửi lệnh' : 'Release to send') : (lang === 'vi' ? 'Giữ để nói (Voice)' : 'Hold to speak (Voice)')}
+                title={isHoldingMic ? (t('telemetry:releaseToSend')) : (t('telemetry:holdToSpeakVoice'))}
                 className={`w-10 h-10 rounded-2xl flex items-center justify-center transition cursor-pointer shrink-0 shadow-xs active:scale-95 ${
                   isHoldingMic
                     ? 'bg-red-500 text-white ring-4 ring-red-200 animate-pulse scale-95'
@@ -1437,7 +1438,7 @@ export const LiveTeleopVoiceView: React.FC<LiveTeleopVoiceViewProps> = ({ lang }
                 <button
                   type="submit"
                   disabled={!textInput.trim()}
-                  title={lang === 'vi' ? 'Gửi lệnh' : 'Send command'}
+                  title={t('telemetry:sendCommand')}
                   className="w-10 h-10 bg-[#0284C7] hover:bg-sky-700 disabled:opacity-40 text-white rounded-2xl flex items-center justify-center transition cursor-pointer shadow-xs shrink-0 active:scale-95"
                 >
                   <Send className="w-4 h-4" />

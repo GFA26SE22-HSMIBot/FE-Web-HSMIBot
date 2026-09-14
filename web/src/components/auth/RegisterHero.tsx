@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../i18n';
 import React from 'react';
 import { motion } from 'motion/react';
 import { 
@@ -22,7 +23,7 @@ interface RegisterHeroProps {
 }
 
 export const RegisterHero: React.FC<RegisterHeroProps> = ({ lang }) => {
-  const t = translations[lang];
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
 
   const featureBadges = [
     {

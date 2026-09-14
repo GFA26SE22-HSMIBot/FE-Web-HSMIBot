@@ -1,1 +1,23 @@
-{}
+{
+  "incidentMarkedAsResolved": "Incident marked as RESOLVED!",
+  "securityAuditCsvExportedSuccessfully": "Security Audit CSV exported successfully!",
+  "doorWindow": "Door & Window",
+  "totalPatrols": "Total Patrols",
+  "strangerDetections": "Stranger Detections",
+  "verified": "Verified",
+  "fireTempWarnings": "Fire & Temp Warnings",
+  "0Critical": "0 Critical",
+  "robotUptime": "Robot Uptime",
+  "battery96": "Battery 96%",
+  "searchByRoomEventKeyword": "Search by room, event, keyword...",
+  "noIncidentsMatchCurrentFilter": "No incidents match current filter criteria.",
+  "resolved": "Resolved",
+  "activeAlert": "Active Alert",
+  "viewDetails": "View Details",
+  "resolve": "Resolve",
+  "kitchenStoveHeatArea": "Kitchen (Stove & Heat Area)",
+  "frontEntrancePorch": "Front Entrance & Porch",
+  "livingRoomCenter": "Living Room Center",
+  "outdoorBalconyBbq": "Outdoor Balcony BBQ",
+  "thisIncidentIsResolvedAnd": "This incident is resolved and closed"
+}

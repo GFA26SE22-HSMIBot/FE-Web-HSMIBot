@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../i18n';
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -39,7 +40,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({
   onSwitchToRegister,
   onSwitchToMobile
 }) => {
-  const t = translations[lang];
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
 
   // Tab State: 'login' | 'register'
   const [activeTab, setActiveTab] = useState<'login' | 'register'>('login');
@@ -83,11 +84,11 @@ export const LoginForm: React.FC<LoginFormProps> = ({
 
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail) {
-      setErrorMessage(lang === 'vi' ? 'Vui lòng nhập Email hoặc Tên người dùng.' : 'Please enter Email or Username.');
+      setErrorMessage(t('auth:pleaseEnterEmailOrUsername'));
       return;
     }
     if (!password) {
-      setErrorMessage(lang === 'vi' ? 'Vui lòng nhập Mật khẩu.' : 'Please enter Password.');
+      setErrorMessage(t('auth:pleaseEnterPassword'));
       return;
     }
 
@@ -95,9 +96,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({
     const isMemberRole = cleanEmail.includes('member');
     if (isMemberRole) {
       setErrorMessage(
-        lang === 'vi'
-          ? 'Tài khoản Thành viên (Member) chỉ được phép đăng nhập trên ứng dụng di động (Mobile App). Vui lòng dùng tài khoản Gia chủ (Admin / Homeowner) để truy cập Web OS.'
-          : 'Member accounts are only authorized for Mobile App access. Please log in with a Homeowner (Admin) account to access Web OS.'
+        t('auth:memberAccountsAreOnlyAuthorized')
       );
       return;
     }
@@ -166,9 +165,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({
 
     if (!fullName.trim() || !registerEmail.trim() || !regPassword.trim() || !robotSerial.trim()) {
       setErrorMessage(
-        lang === 'vi' 
-          ? 'Vui lòng điền đầy đủ thông tin và mã định danh Robot.' 
-          : 'Please fill in all fields and Robot Hardware Serial.'
+        t('auth:pleaseFillInAllFields')
       );
       return;
     }
@@ -237,10 +234,10 @@ export const LoginForm: React.FC<LoginFormProps> = ({
               type="button"
               onClick={onSwitchToMobile}
               className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold transition shadow-xs flex items-center space-x-1.5 cursor-pointer"
-              title={lang === 'vi' ? 'Chuyển sang giao diện Mobile App (React Native Expo)' : 'Switch to Mobile App Preview'}
+              title={t('auth:switchToMobileAppPreview')}
             >
               <Smartphone className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">📱 {lang === 'vi' ? 'Xem Mobile App' : 'Mobile View'}</span>
+              <span className="hidden sm:inline">📱 {t('auth:mobileView')}</span>
             </button>
           )}
 
@@ -249,9 +246,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({
             <button
               onClick={() => onLanguageChange('vi')}
               className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-all flex items-center space-x-1 ${
-                lang === 'vi'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                t('auth:textslate600Hovertextslate900Hoverbgslate50')
               }`}
             >
               <span>🇻🇳</span>
@@ -622,7 +617,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({
                   {t.robotSerial}
                 </label>
                 <span className="text-[10px] text-blue-600 font-bold bg-blue-50 px-2 py-0.5 rounded">
-                  {lang === 'vi' ? 'Dưới đế trạm sạc' : 'Under Dock Station'}
+                  {t('auth:underDockStation')}
                 </span>
               </div>
               <div className="relative flex items-center">

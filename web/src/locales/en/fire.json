@@ -1,4 +1,12 @@
 {
   "fireHubTitle": "Fire Hazard Monitoring & Multi-Level Severity Matrix",
-  "fireHubSubtitle": "Pre-combustion heat detection, smoldering smoke gas, optical flame sensors & 4-level autonomous robot reaction configuration."
+  "fireHubSubtitle": "Pre-combustion heat detection, smoldering smoke gas, optical flame sensors & 4-level autonomous robot reaction configuration.",
+  "restoredFireSeverityMatrixTo": "Restored fire severity matrix to ISO 7240 / NFPA 72 defaults.",
+  "simulationStopped": "Simulation stopped.",
+  "stopSimulation": "Stop Simulation",
+  "isoStandardDefaults": "ISO Standard Defaults",
+  "stopTest": "Stop Test",
+  "currentTemp274cSmoke110": "Current Temp: 27.4°C • Smoke: 110 ppm • Sampling 100 samples/sec",
+  "exportedFireTelemetryLogCsvjson": "Exported fire telemetry log (.csv/.json) successfully!",
+  "exportSafetyAuditLogCsvjson": "Export Safety Audit Log (CSV/JSON)"
 }

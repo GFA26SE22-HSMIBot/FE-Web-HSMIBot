@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../../../i18n';
 import React, { useState } from 'react';
 import { 
   ChevronUp, 
@@ -39,6 +40,7 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
   testActiveIndex = null,
   lang = 'vi'
 }) => {
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
   const [showAddMenu, setShowAddMenu] = useState(false);
 
   // Group step types for categorized Add Step Menu
@@ -86,7 +88,7 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
       <div className="flex items-center justify-between px-1">
         <div className="flex items-center space-x-2">
           <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-            {lang === 'vi' ? 'Các bước kịch bản' : 'Workflow Steps'}
+            {t('workflow:workflowSteps_1')}
           </span>
           <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-mono text-[11px] font-bold">
             {steps.length}
@@ -94,7 +96,7 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
         </div>
 
         <span className="text-[11px] text-slate-400">
-          {lang === 'vi' ? 'Nhấp để mở bảng cấu hình chi tiết' : 'Click to open step inspector'}
+          {t('workflow:clickToOpenStepInspector')}
         </span>
       </div>
 
@@ -107,12 +109,10 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
             </div>
             <div className="max-w-xs mx-auto space-y-1">
               <h4 className="text-sm font-bold text-[#0F172A]">
-                {lang === 'vi' ? 'Chưa có bước nào trong kịch bản' : 'No steps in workflow'}
+                {t('workflow:noStepsInWorkflow')}
               </h4>
               <p className="text-xs text-[#64748B]">
-                {lang === 'vi'
-                  ? 'Bấm nút "Thêm bước tác vụ" bên dưới để chọn loại tác vụ tự hành (Điều hướng, An ninh, Môi trường, Logic...).'
-                  : 'Click "Add Workflow Step" below to configure autonomous robot tasks (Navigation, Security, Environment, Logic...).'}
+                {t('workflow:clickAddWorkflowStepBelow')}
               </p>
             </div>
           </div>
@@ -176,11 +176,11 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
                         <div className="pt-2 pb-1 pl-1 text-[11px] font-mono text-slate-700 space-y-1.5">
                           <div className="flex items-center space-x-1.5 text-slate-700 bg-white px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
                             <span className="font-bold text-[#B45309]">
-                              {lang === 'vi' ? 'NẾU:' : 'IF:'}
+                              {t('workflow:if')}
                             </span>
                             <span>{step.conditionalConfig?.ifCondition || 'Gas > 400 ppm'}</span>
                             <span className="text-[#94A3B8]">
-                              {lang === 'vi' ? 'HOẶC' : 'OR'}
+                              {t('workflow:or')}
                             </span>
                             <span>{step.conditionalConfig?.secondCondition || 'Temperature > 60°C'}</span>
                           </div>
@@ -189,7 +189,7 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
                             {/* TRUE Branch */}
                             <div className="flex items-center space-x-1.5 bg-[#FEF2F2] border border-[#FECACA] px-2.5 py-1 rounded-lg text-[#991B1B]">
                               <span className="font-bold text-[10px]">
-                                {lang === 'vi' ? 'ĐÚNG ➔' : 'TRUE ➔'}
+                                {t('workflow:true')}
                               </span>
                               <span className="truncate font-sans font-semibold text-[11px]">
                                 {step.conditionalConfig?.thenAction || 'Fire Alert & SOS'}
@@ -199,7 +199,7 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
                             {/* FALSE Branch */}
                             <div className="flex items-center space-x-1.5 bg-[#ECFDF5] border border-[#A7F3D0] px-2.5 py-1 rounded-lg text-[#065F46]">
                               <span className="font-bold text-[10px]">
-                                {lang === 'vi' ? 'SAI ➔' : 'FALSE ➔'}
+                                {t('workflow:false')}
                               </span>
                               <span className="truncate font-sans font-semibold text-[11px]">
                                 {step.conditionalConfig?.elseAction || 'Continue Workflow'}
@@ -220,7 +220,7 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
                         }}
                         disabled={idx === 0}
                         className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-25 rounded hover:bg-slate-100"
-                        title={lang === 'vi' ? 'Di chuyển lên' : 'Move Up'}
+                        title={t('workflow:moveUp')}
                       >
                         <ChevronUp className="w-3.5 h-3.5" />
                       </button>
@@ -232,7 +232,7 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
                         }}
                         disabled={idx === steps.length - 1}
                         className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-25 rounded hover:bg-slate-100"
-                        title={lang === 'vi' ? 'Di chuyển xuống' : 'Move Down'}
+                        title={t('workflow:moveDown')}
                       >
                         <ChevronDown className="w-3.5 h-3.5" />
                       </button>
@@ -243,7 +243,7 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
                           onDuplicateStep(step.id);
                         }}
                         className="p-1 text-slate-400 hover:text-slate-700 rounded hover:bg-slate-100"
-                        title={lang === 'vi' ? 'Nhân bản bước' : 'Duplicate Step'}
+                        title={t('workflow:duplicateStep')}
                       >
                         <Copy className="w-3.5 h-3.5" />
                       </button>
@@ -254,7 +254,7 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
                           onDeleteStep(step.id);
                         }}
                         className="p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50"
-                        title={lang === 'vi' ? 'Xóa bước' : 'Delete Step'}
+                        title={t('workflow:deleteStep')}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -299,7 +299,7 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
 
                         <div className="flex items-center space-x-2 text-[11px] text-slate-500">
                           <span className="font-semibold text-[#334155]">
-                            {lang === 'vi' ? 'Điểm đến:' : 'Endpoint:'} {step.endpointName}
+                            {t('workflow:endpoint')} {step.endpointName}
                           </span>
                           <span>•</span>
                           <span className="truncate text-[#64748B] font-mono">
@@ -319,7 +319,7 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
                         }}
                         disabled={idx === 0}
                         className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-25 rounded hover:bg-slate-100"
-                        title={lang === 'vi' ? 'Di chuyển lên' : 'Move Up'}
+                        title={t('workflow:moveUp')}
                       >
                         <ChevronUp className="w-3.5 h-3.5" />
                       </button>
@@ -331,7 +331,7 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
                         }}
                         disabled={idx === steps.length - 1}
                         className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-25 rounded hover:bg-slate-100"
-                        title={lang === 'vi' ? 'Di chuyển xuống' : 'Move Down'}
+                        title={t('workflow:moveDown')}
                       >
                         <ChevronDown className="w-3.5 h-3.5" />
                       </button>
@@ -342,7 +342,7 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
                           onDuplicateStep(step.id);
                         }}
                         className="p-1 text-slate-400 hover:text-slate-700 rounded hover:bg-slate-100"
-                        title={lang === 'vi' ? 'Nhân bản bước' : 'Duplicate Step'}
+                        title={t('workflow:duplicateStep')}
                       >
                         <Copy className="w-3.5 h-3.5" />
                       </button>
@@ -353,7 +353,7 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
                           onDeleteStep(step.id);
                         }}
                         className="p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50"
-                        title={lang === 'vi' ? 'Xóa bước' : 'Delete Step'}
+                        title={t('workflow:deleteStep')}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -374,13 +374,13 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
           className="w-full py-2.5 border-2 border-dashed border-[#CBD5E1] hover:border-[#0EA5E9] hover:bg-[#F0F9FF] rounded-xl text-xs font-bold text-[#475569] hover:text-[#0284C7] transition flex items-center justify-center space-x-2 cursor-pointer shadow-2xs"
         >
           <Plus className="w-4 h-4" />
-          <span>{lang === 'vi' ? 'Thêm bước tác vụ' : 'Add Workflow Step'}</span>
+          <span>{t('workflow:addWorkflowStep')}</span>
         </button>
 
         {showAddMenu && (
           <div className="absolute top-full left-0 right-0 mt-2 bg-white rounded-xl border border-[#E2E8F0] shadow-xl p-3 z-30 animate-in fade-in slide-in-from-top-2">
             <div className="text-[11px] font-bold text-[#64748B] uppercase tracking-wider mb-2 px-1">
-              {lang === 'vi' ? 'Chọn loại bước tác vụ' : 'Select Step Type'}
+              {t('workflow:selectStepType')}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

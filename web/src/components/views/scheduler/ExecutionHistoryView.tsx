@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../../i18n';
 import React, { useState, useMemo } from 'react';
 import { 
   History, 
@@ -34,6 +35,7 @@ export const ExecutionHistoryView: React.FC<ExecutionHistoryViewProps> = ({
   onNavigateToWorkflow,
   onRunAgain
 }) => {
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'SUCCESS' | 'FAILED' | 'PARTIAL'>('ALL');
@@ -103,7 +105,7 @@ export const ExecutionHistoryView: React.FC<ExecutionHistoryViewProps> = ({
         <div className="bg-white rounded-2xl border border-slate-200 p-4.5 shadow-xs">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-black text-slate-500 uppercase tracking-wider font-mono">
-              {lang === 'vi' ? 'Tổng Lượt Chạy' : 'Total Executions'}
+              {t('scheduler:totalExecutions')}
             </span>
             <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
               <History className="w-4 h-4" />
@@ -112,7 +114,7 @@ export const ExecutionHistoryView: React.FC<ExecutionHistoryViewProps> = ({
           <div className="mt-2 flex items-baseline space-x-2">
             <span className="text-2xl font-black text-slate-900">{totalRuns}</span>
             <span className="text-xs text-slate-500 font-medium">
-              {lang === 'vi' ? 'lượt hoàn tất' : 'runs completed'}
+              {t('scheduler:runsCompleted')}
             </span>
           </div>
         </div>
@@ -121,7 +123,7 @@ export const ExecutionHistoryView: React.FC<ExecutionHistoryViewProps> = ({
         <div className="bg-white rounded-2xl border border-slate-200 p-4.5 shadow-xs">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-black text-slate-500 uppercase tracking-wider font-mono">
-              {lang === 'vi' ? 'Tỷ Lệ Thành Công' : 'Success Rate'}
+              {t('scheduler:successRate')}
             </span>
             <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
               <CheckCircle2 className="w-4 h-4" />
@@ -130,7 +132,7 @@ export const ExecutionHistoryView: React.FC<ExecutionHistoryViewProps> = ({
           <div className="mt-2 flex items-baseline space-x-2">
             <span className="text-2xl font-black text-emerald-600">{successRate}%</span>
             <span className="text-xs text-slate-500 font-medium">
-              {successRuns}/{totalRuns} {lang === 'vi' ? 'nhiệm vụ' : 'missions'}
+              {successRuns}/{totalRuns} {t('scheduler:missions')}
             </span>
           </div>
         </div>
@@ -139,7 +141,7 @@ export const ExecutionHistoryView: React.FC<ExecutionHistoryViewProps> = ({
         <div className="bg-white rounded-2xl border border-slate-200 p-4.5 shadow-xs">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-black text-slate-500 uppercase tracking-wider font-mono">
-              {lang === 'vi' ? 'Điểm Dừng Đã Quét' : 'Waypoints Inspected'}
+              {t('scheduler:waypointsInspected')}
             </span>
             <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
               <Shield className="w-4 h-4" />
@@ -148,7 +150,7 @@ export const ExecutionHistoryView: React.FC<ExecutionHistoryViewProps> = ({
           <div className="mt-2 flex items-baseline space-x-2">
             <span className="text-2xl font-black text-slate-900">{totalWaypointsChecked}</span>
             <span className="text-xs text-slate-500 font-medium">
-              {lang === 'vi' ? 'vị trí an ninh' : 'checkpoints cleared'}
+              {t('scheduler:checkpointsCleared')}
             </span>
           </div>
         </div>
@@ -157,7 +159,7 @@ export const ExecutionHistoryView: React.FC<ExecutionHistoryViewProps> = ({
         <div className="bg-white rounded-2xl border border-slate-200 p-4.5 shadow-xs">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-black text-slate-500 uppercase tracking-wider font-mono">
-              {lang === 'vi' ? 'Robot Phục Vụ' : 'Active Robot'}
+              {t('scheduler:activeRobot')}
             </span>
             <div className="w-8 h-8 rounded-xl bg-cyan-50 text-cyan-600 flex items-center justify-center">
               <Bot className="w-4 h-4" />
@@ -182,12 +184,10 @@ export const ExecutionHistoryView: React.FC<ExecutionHistoryViewProps> = ({
             </div>
             <div>
               <h2 className="text-base font-black text-slate-900">
-                {lang === 'vi' ? 'Lịch sử thực thi & nhiệm vụ' : 'Execution & Mission History'}
+                {t('scheduler:executionMissionHistory')}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                {lang === 'vi'
-                  ? 'Ghi nhận và lưu trữ toàn diện mọi lần robot tuần tra thực tế từ lịch định kỳ hoặc điều động thủ công.'
-                  : 'Complete audit trail of actual robot patrol missions dispatched via schedules or manual triggers.'}
+                {t('scheduler:completeAuditTrailOfActual')}
               </p>
             </div>
           </div>
@@ -200,7 +200,7 @@ export const ExecutionHistoryView: React.FC<ExecutionHistoryViewProps> = ({
               className="px-3.5 py-2 text-xs font-bold text-slate-700 hover:text-[#0284C7] bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl transition cursor-pointer flex items-center space-x-1.5 shadow-2xs"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>{lang === 'vi' ? 'Xuất Báo Cáo CSV' : 'Export CSV'}</span>
+              <span>{t('scheduler:exportCsv')}</span>
             </button>
           </div>
         </div>
@@ -215,7 +215,7 @@ export const ExecutionHistoryView: React.FC<ExecutionHistoryViewProps> = ({
               id="input-history-search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={lang === 'vi' ? 'Tìm theo tên nhiệm vụ, workflow, robot, báo cáo...' : 'Search by mission, workflow, robot, summary...'}
+              placeholder={t('scheduler:searchByMissionWorkflowRobot')}
               className="w-full pl-9 pr-4 py-2 bg-white border border-slate-300 rounded-xl text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/20 transition"
             />
           </div>
@@ -230,10 +230,10 @@ export const ExecutionHistoryView: React.FC<ExecutionHistoryViewProps> = ({
                 onChange={(e) => setStatusFilter(e.target.value as any)}
                 className="appearance-none pl-3 pr-8 py-2 bg-white border border-slate-300 hover:border-[#0284C7] rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/20 cursor-pointer shadow-2xs transition"
               >
-                <option value="ALL">{lang === 'vi' ? 'Kết quả: Tất cả' : 'Outcome: All'}</option>
-                <option value="SUCCESS">{lang === 'vi' ? 'Kết quả: Thành công' : 'Outcome: Success'}</option>
-                <option value="PARTIAL">{lang === 'vi' ? 'Kết quả: Cảnh báo' : 'Outcome: Warning'}</option>
-                <option value="FAILED">{lang === 'vi' ? 'Kết quả: Thất bại' : 'Outcome: Failed'}</option>
+                <option value="ALL">{t('scheduler:outcomeAll')}</option>
+                <option value="SUCCESS">{t('scheduler:outcomeSuccess')}</option>
+                <option value="PARTIAL">{t('scheduler:outcomeWarning')}</option>
+                <option value="FAILED">{t('scheduler:outcomeFailed')}</option>
               </select>
               <ChevronDown className="w-3.5 h-3.5 text-slate-500 absolute right-2.5 pointer-events-none" />
             </div>
@@ -246,9 +246,9 @@ export const ExecutionHistoryView: React.FC<ExecutionHistoryViewProps> = ({
                 onChange={(e) => setTriggerFilter(e.target.value as any)}
                 className="appearance-none pl-3 pr-8 py-2 bg-white border border-slate-300 hover:border-[#0284C7] rounded-xl text-xs font-bold text-slate-800 focus:outline-none focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/20 cursor-pointer shadow-2xs transition"
               >
-                <option value="ALL">{lang === 'vi' ? 'Kích hoạt: Tất cả' : 'Trigger: All'}</option>
-                <option value="schedule">{lang === 'vi' ? 'Kích hoạt: Theo lịch' : 'Trigger: Scheduled'}</option>
-                <option value="manual">{lang === 'vi' ? 'Kích hoạt: Thủ công' : 'Trigger: Manual'}</option>
+                <option value="ALL">{t('scheduler:triggerAll')}</option>
+                <option value="schedule">{t('scheduler:triggerScheduled')}</option>
+                <option value="manual">{t('scheduler:triggerManual')}</option>
               </select>
               <ChevronDown className="w-3.5 h-3.5 text-slate-500 absolute right-2.5 pointer-events-none" />
             </div>
@@ -265,7 +265,7 @@ export const ExecutionHistoryView: React.FC<ExecutionHistoryViewProps> = ({
                 className="px-2.5 py-2 text-xs font-bold text-slate-500 hover:text-rose-600 bg-white hover:bg-rose-50 border border-slate-300 hover:border-rose-200 rounded-xl transition cursor-pointer"
                 title="Đặt lại bộ lọc"
               >
-                {lang === 'vi' ? 'Đặt lại' : 'Reset'}
+                {t('scheduler:reset')}
               </button>
             )}
           </div>
@@ -276,14 +276,14 @@ export const ExecutionHistoryView: React.FC<ExecutionHistoryViewProps> = ({
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-black text-slate-500 uppercase tracking-wider font-mono">
               <tr>
-                <th className="py-3.5 px-5">{lang === 'vi' ? 'Thời Gian' : 'Timestamp'}</th>
-                <th className="py-3.5 px-4">{lang === 'vi' ? 'Nhiệm Vụ / Lịch Trình' : 'Mission / Schedule'}</th>
-                <th className="py-3.5 px-4">{lang === 'vi' ? 'Workflow Nguồn' : 'Source Workflow'}</th>
-                <th className="py-3.5 px-4">{lang === 'vi' ? 'Robot' : 'Executor Robot'}</th>
-                <th className="py-3.5 px-4">{lang === 'vi' ? 'Thời Lượng' : 'Duration'}</th>
-                <th className="py-3.5 px-4">{lang === 'vi' ? 'Kết Quả' : 'Outcome'}</th>
-                <th className="py-3.5 px-5">{lang === 'vi' ? 'Báo Cáo & Chẩn Đoán' : 'Summary'}</th>
-                <th className="py-3.5 px-4 text-right">{lang === 'vi' ? 'Thao Tác' : 'Actions'}</th>
+                <th className="py-3.5 px-5">{t('scheduler:timestamp')}</th>
+                <th className="py-3.5 px-4">{t('scheduler:missionSchedule')}</th>
+                <th className="py-3.5 px-4">{t('scheduler:sourceWorkflow')}</th>
+                <th className="py-3.5 px-4">{t('scheduler:executorRobot')}</th>
+                <th className="py-3.5 px-4">{t('scheduler:thDuration')}</th>
+                <th className="py-3.5 px-4">{t('scheduler:outcome')}</th>
+                <th className="py-3.5 px-5">{t('scheduler:summary')}</th>
+                <th className="py-3.5 px-4 text-right">{t('scheduler:actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
@@ -292,10 +292,10 @@ export const ExecutionHistoryView: React.FC<ExecutionHistoryViewProps> = ({
                   <td colSpan={8} className="py-12 text-center text-slate-400">
                     <History className="w-8 h-8 mx-auto mb-2 text-slate-300 stroke-[1.5]" />
                     <p className="text-sm font-bold text-slate-600">
-                      {lang === 'vi' ? 'Không tìm thấy lịch sử phù hợp' : 'No execution history found'}
+                      {t('scheduler:noExecutionHistoryFound')}
                     </p>
                     <p className="text-xs text-slate-400 mt-1">
-                      {lang === 'vi' ? 'Hãy thử điều chỉnh bộ lọc hoặc từ khóa tìm kiếm.' : 'Try adjusting your search terms or filters.'}
+                      {t('scheduler:tryAdjustingYourSearchTerms')}
                     </p>
                   </td>
                 </tr>
@@ -323,8 +323,8 @@ export const ExecutionHistoryView: React.FC<ExecutionHistoryViewProps> = ({
                               : 'bg-slate-100 text-slate-600 border border-slate-200'
                           }`}>
                             {item.triggerType === 'manual'
-                              ? (lang === 'vi' ? 'THỦ CÔNG' : 'MANUAL')
-                              : (lang === 'vi' ? 'THEO LỊCH' : 'SCHEDULED')}
+                              ? (t('scheduler:manual'))
+                              : (t('scheduler:scheduled'))}
                           </span>
                           <span className="font-mono text-[10px] text-slate-400">{item.id}</span>
                         </div>
@@ -338,7 +338,7 @@ export const ExecutionHistoryView: React.FC<ExecutionHistoryViewProps> = ({
                           type="button"
                           onClick={() => onNavigateToWorkflow?.(item.workflowId, item.workflowName)}
                           className="inline-flex items-center space-x-1.5 text-xs font-bold text-[#0284C7] hover:text-sky-700 bg-sky-50/80 hover:bg-sky-100 px-2.5 py-1 rounded-lg border border-sky-100 transition cursor-pointer"
-                          title={lang === 'vi' ? 'Xem định nghĩa kịch bản này' : 'View this workflow definition'}
+                          title={t('scheduler:viewThisWorkflowDefinition')}
                         >
                           <Layers className="w-3.5 h-3.5" />
                           <span className="truncate max-w-[150px]">{item.workflowName}</span>
@@ -397,10 +397,10 @@ export const ExecutionHistoryView: React.FC<ExecutionHistoryViewProps> = ({
                           type="button"
                           onClick={() => setSelectedLogItem(item)}
                           className="px-2.5 py-1 text-xs font-bold text-slate-600 hover:text-[#0284C7] bg-white border border-slate-200 hover:border-sky-300 rounded-lg transition cursor-pointer flex items-center space-x-1 shadow-2xs"
-                          title={lang === 'vi' ? 'Xem chi tiết báo cáo và nhật ký cảm biến' : 'View detailed report and sensor logs'}
+                          title={t('scheduler:viewDetailedReportAndSensor')}
                         >
                           <Eye className="w-3.5 h-3.5" />
-                          <span>{lang === 'vi' ? 'Xem nhật ký' : 'View Log'}</span>
+                          <span>{t('scheduler:viewLog')}</span>
                         </button>
 
                         {onRunAgain && (
@@ -408,10 +408,10 @@ export const ExecutionHistoryView: React.FC<ExecutionHistoryViewProps> = ({
                             type="button"
                             onClick={() => onRunAgain(item)}
                             className="px-2.5 py-1 text-xs font-bold text-emerald-700 hover:bg-emerald-100 bg-emerald-50 border border-emerald-200 rounded-lg transition cursor-pointer flex items-center space-x-1 shadow-2xs"
-                            title={lang === 'vi' ? 'Khởi chạy lại nhiệm vụ này ngay bây giờ' : 'Re-run this mission now'}
+                            title={t('scheduler:rerunThisMissionNow')}
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
-                            <span>{lang === 'vi' ? 'Chạy lại' : 'Re-run'}</span>
+                            <span>{t('scheduler:rerun')}</span>
                           </button>
                         )}
                       </div>
@@ -436,7 +436,7 @@ export const ExecutionHistoryView: React.FC<ExecutionHistoryViewProps> = ({
                 </div>
                 <div>
                   <h3 className="text-sm font-bold">
-                    {lang === 'vi' ? 'Nhật Ký Thực Thi Nhiệm Vụ' : 'Mission Execution Audit Log'}
+                    {t('scheduler:missionExecutionAuditLog')}
                   </h3>
                   <p className="text-[11px] text-slate-400 font-mono">
                     ID: {selectedLogItem.id} • Robot: {selectedLogItem.robotId}
@@ -468,35 +468,35 @@ export const ExecutionHistoryView: React.FC<ExecutionHistoryViewProps> = ({
                         ? 'Thất bại'
                         : 'Cảnh báo'
                       : selectedLogItem.status}{' '}
-                    ({selectedLogItem.completedSteps}/{selectedLogItem.totalSteps} {lang === 'vi' ? 'bước' : 'steps'})
+                    ({selectedLogItem.completedSteps}/{selectedLogItem.totalSteps} {t('scheduler:steps')})
                   </span>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 text-xs font-mono text-slate-600">
                   <div>
                     <span className="text-slate-400 block text-[10px]">
-                      {lang === 'vi' ? 'THỜI GIAN BẮT ĐẦU' : 'START TIME'}
+                      {t('scheduler:startTime')}
                     </span>
                     <strong className="text-slate-800">{selectedLogItem.startTime}</strong>
                   </div>
                   <div>
                     <span className="text-slate-400 block text-[10px]">
-                      {lang === 'vi' ? 'THỜI LƯỢNG' : 'DURATION'}
+                      {t('scheduler:duration')}
                     </span>
                     <strong className="text-slate-800">{selectedLogItem.duration}</strong>
                   </div>
                   <div>
                     <span className="text-slate-400 block text-[10px]">
-                      {lang === 'vi' ? 'CƠ CHẾ KÍCH HOẠT' : 'TRIGGER'}
+                      {t('scheduler:trigger')}
                     </span>
                     <strong className="text-slate-800 uppercase">
                       {selectedLogItem.triggerType === 'manual'
-                        ? (lang === 'vi' ? 'THỦ CÔNG' : 'MANUAL')
-                        : (lang === 'vi' ? 'THEO LỊCH' : 'SCHEDULED')}
+                        ? (t('scheduler:manual'))
+                        : (t('scheduler:scheduled'))}
                     </strong>
                   </div>
                   <div>
                     <span className="text-slate-400 block text-[10px]">
-                      {lang === 'vi' ? 'ROBOT PHỤC VỤ' : 'EXECUTOR ROBOT'}
+                      {t('scheduler:executorRobot_1')}
                     </span>
                     <strong className="text-slate-800">{selectedLogItem.robotId}</strong>
                   </div>
@@ -506,7 +506,7 @@ export const ExecutionHistoryView: React.FC<ExecutionHistoryViewProps> = ({
               {/* Summary Description */}
               <div>
                 <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1">
-                  {lang === 'vi' ? 'Báo cáo tóm tắt cảm biến & môi trường:' : 'Sensor & Environmental Report:'}
+                  {t('scheduler:sensorEnvironmentalReport')}
                 </label>
                 <div className="p-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 leading-relaxed font-medium">
                   {lang === 'vi' ? selectedLogItem.summaryVI : selectedLogItem.summaryEN}
@@ -516,7 +516,7 @@ export const ExecutionHistoryView: React.FC<ExecutionHistoryViewProps> = ({
               {/* Step Execution Sequence */}
               <div>
                 <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-2">
-                  {lang === 'vi' ? 'Tiến trình hoàn tất các điểm dừng:' : 'Waypoint Execution Audit Trail:'}
+                  {t('scheduler:waypointExecutionAuditTrail')}
                 </label>
                 <div className="space-y-2 font-mono text-xs">
                   {Array.from({ length: selectedLogItem.totalSteps }).map((_, idx) => (
@@ -528,17 +528,15 @@ export const ExecutionHistoryView: React.FC<ExecutionHistoryViewProps> = ({
                         <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                         <div>
                           <span className="font-bold text-slate-800">
-                            {lang === 'vi' ? `Điểm dừng ${idx + 1}: Hoàn tất tuần tra kiểm tra an ninh` : `Waypoint ${idx + 1}: Security scan completed`}
+                            {t('scheduler:waypointScanCompleted', { index: idx + 1 })}
                           </span>
                           <p className="text-[10px] text-slate-400">
-                            {lang === 'vi'
-                              ? 'LiDAR 360° an toàn • Đã lưu ảnh camera • Dừng: 30 giây'
-                              : 'LiDAR 360° Clear • Camera Snapshot Saved • Dwell: 30s'}
+                            {t('scheduler:lidar360ClearCameraSnapshot')}
                           </p>
                         </div>
                       </div>
                       <span className="text-[10px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded font-bold">
-                        {lang === 'vi' ? 'ĐÃ XÁC THỰC' : 'VERIFIED'}
+                        {t('scheduler:verified')}
                       </span>
                     </div>
                   ))}
@@ -553,7 +551,7 @@ export const ExecutionHistoryView: React.FC<ExecutionHistoryViewProps> = ({
                 onClick={() => setSelectedLogItem(null)}
                 className="px-4 py-2 text-xs font-bold text-slate-700 hover:text-slate-900 bg-white border border-slate-300 rounded-xl cursor-pointer transition shadow-2xs"
               >
-                {lang === 'vi' ? 'Đóng' : 'Close'}
+                {t('scheduler:close')}
               </button>
             </div>
           </div>

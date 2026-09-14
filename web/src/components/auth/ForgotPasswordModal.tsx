@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../i18n';
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, KeyRound, Mail, CheckCircle2, ArrowRight, ShieldCheck } from 'lucide-react';
@@ -11,7 +12,7 @@ interface ForgotPasswordModalProps {
 }
 
 export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({ isOpen, onClose, lang }) => {
-  const t = translations[lang];
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
   const [email, setEmail] = useState('');
   const [step, setStep] = useState<'input' | 'sent' | 'reset'>('input');
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
@@ -83,12 +84,10 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({ isOpen
                 <KeyRound className="w-6 h-6" />
               </div>
               <h3 className="text-xl font-bold text-slate-900">
-                {lang === 'vi' ? 'Khôi phục mật khẩu robot' : 'Reset Robot Master Password'}
+                {t('auth:resetRobotMasterPassword')}
               </h3>
               <p className="text-sm text-slate-600 mt-1.5 mb-5">
-                {lang === 'vi' 
-                  ? 'Nhập email liên kết với tài khoản quản trị HSMIBot. Chúng tôi sẽ gửi mã bảo mật OTP 6 chữ số.'
-                  : 'Enter the email registered with your HSMIBot admin account. We will send a 6-digit verification code.'}
+                {t('auth:enterTheEmailRegisteredWith')}
               </p>
 
               <form onSubmit={handleSendReset} className="space-y-4">
@@ -126,7 +125,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({ isOpen
                       <span className="inline-block w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
                     ) : (
                       <>
-                        <span>{lang === 'vi' ? 'Gửi mã xác minh' : 'Send Verification Code'}</span>
+                        <span>{t('auth:sendVerificationCode')}</span>
                         <ArrowRight className="w-4 h-4" />
                       </>
                     )}
@@ -142,7 +141,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({ isOpen
                 <CheckCircle2 className="w-6 h-6" />
               </div>
               <h3 className="text-xl font-bold text-slate-900">
-                {lang === 'vi' ? 'Mã xác thực đã được gửi!' : 'Verification Code Sent!'}
+                {t('auth:verificationCodeSent')}
               </h3>
               <p className="text-sm text-slate-600 mt-1.5 mb-6">
                 {lang === 'vi' 
@@ -177,7 +176,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({ isOpen
                   onClick={() => setStep('input')}
                   className="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                 >
-                  {lang === 'vi' ? 'Quay lại' : 'Back'}
+                  {t('auth:prevStepBtn')}
                 </button>
                 <button
                   onClick={handleVerifyOtp}
@@ -187,7 +186,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({ isOpen
                   {loading ? (
                     <span className="inline-block w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
                   ) : (
-                    lang === 'vi' ? 'Xác nhận mã' : 'Verify Code'
+                    t('auth:verifyCode')
                   )}
                 </button>
               </div>
@@ -200,18 +199,16 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({ isOpen
                 <ShieldCheck className="w-6 h-6" />
               </div>
               <h3 className="text-xl font-bold text-slate-900">
-                {lang === 'vi' ? 'Đặt mật khẩu mới' : 'Set New Master Password'}
+                {t('auth:setNewMasterPassword')}
               </h3>
               <p className="text-sm text-slate-600 mt-1 mb-4">
-                {lang === 'vi' 
-                  ? 'Mật khẩu mới phải có tối thiểu 8 ký tự bao gồm chữ và số.'
-                  : 'Your new password must be at least 8 characters including letters and numbers.'}
+                {t('auth:yourNewPasswordMustBe')}
               </p>
 
               <div className="space-y-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    {lang === 'vi' ? 'Mật khẩu quản trị mới' : 'New Master Password'}
+                    {t('auth:newMasterPassword')}
                   </label>
                   <input
                     type="password"
@@ -230,7 +227,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({ isOpen
                   {loading ? (
                     <span className="inline-block w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
                   ) : (
-                    lang === 'vi' ? 'Lưu mật khẩu & Đăng nhập' : 'Save Password & Log In'
+                    t('auth:savePasswordLogIn')
                   )}
                 </button>
               </div>

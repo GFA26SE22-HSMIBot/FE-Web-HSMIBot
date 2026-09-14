@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../../../i18n';
 import React from 'react';
 import { MapPin, Navigation, Compass, Layers } from 'lucide-react';
 import { WorkflowStepItem } from './workflowTypes';
@@ -17,6 +18,7 @@ export const RoutePreview: React.FC<RoutePreviewProps> = ({
   robotPosition,
   lang = 'vi'
 }) => {
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
   // SVG route path calculation
   const pathD = steps
     .filter(s => s.x !== undefined && s.y !== undefined)
@@ -32,15 +34,15 @@ export const RoutePreview: React.FC<RoutePreviewProps> = ({
         <div className="flex items-center space-x-2">
           <Navigation className="w-3.5 h-3.5 text-[#0284C7]" />
           <span className="text-xs font-bold text-[#0F172A]">
-            {lang === 'vi' ? 'Bản đồ tuyến đường 2D' : 'Route Preview (2D Map)'}
+            {t('workflow:routePreview2dMap')}
           </span>
           <span className="px-2 py-0.5 rounded-md bg-[#E0F2FE] text-[#0284C7] font-semibold text-[10px] border border-[#BAE6FD]">
-            {lang === 'vi' ? 'Tầng 1' : 'Floor 1'}
+            {t('workflow:floor1')}
           </span>
         </div>
 
         <div className="flex items-center space-x-1.5 text-[10px] text-[#64748B] font-mono">
-          <span>{steps.length} {lang === 'vi' ? 'Điểm dừng' : 'Waypoints'}</span>
+          <span>{steps.length} {t('workflow:waypoints')}</span>
         </div>
       </div>
 
@@ -61,35 +63,35 @@ export const RoutePreview: React.FC<RoutePreviewProps> = ({
             {/* Living Room Area */}
             <div className="absolute top-2 left-2 w-[42%] h-[45%] border border-slate-800/60 rounded bg-slate-900/40 p-1.5">
               <span className="text-[9px] font-semibold text-slate-500 uppercase tracking-wider">
-                {lang === 'vi' ? 'Phòng Khách' : 'Living Room'}
+                {t('workflow:livingRoom')}
               </span>
             </div>
 
             {/* Kitchen Area */}
             <div className="absolute bottom-2 left-2 w-[38%] h-[45%] border border-slate-800/60 rounded bg-slate-900/40 p-1.5">
               <span className="text-[9px] font-semibold text-slate-500 uppercase tracking-wider">
-                {lang === 'vi' ? 'Khu Bếp' : 'Kitchen'}
+                {t('workflow:kitchen')}
               </span>
             </div>
 
             {/* Master Bedroom */}
             <div className="absolute top-2 right-2 w-[45%] h-[45%] border border-slate-800/60 rounded bg-slate-900/40 p-1.5">
               <span className="text-[9px] font-semibold text-slate-500 uppercase tracking-wider">
-                {lang === 'vi' ? 'Phòng Master' : 'Master Bed'}
+                {t('workflow:masterBed')}
               </span>
             </div>
 
             {/* Entrance Area */}
             <div className="absolute bottom-2 left-[44%] w-[26%] h-[38%] border border-slate-800/60 rounded bg-slate-900/40 p-1.5">
               <span className="text-[9px] font-semibold text-slate-500 uppercase tracking-wider">
-                {lang === 'vi' ? 'Cửa Chính' : 'Entrance'}
+                {t('workflow:entrance')}
               </span>
             </div>
 
             {/* Dock Area */}
             <div className="absolute bottom-2 right-2 w-[24%] h-[40%] border border-emerald-900/40 rounded bg-emerald-950/20 p-1.5">
               <span className="text-[9px] font-semibold text-emerald-600/80 uppercase tracking-wider">
-                {lang === 'vi' ? 'Trạm Sạc' : 'Dock Base'}
+                {t('workflow:dockBase')}
               </span>
             </div>
           </div>
@@ -131,7 +133,7 @@ export const RoutePreview: React.FC<RoutePreviewProps> = ({
                 className={`absolute -translate-x-1/2 -translate-y-1/2 z-20 group transition-all duration-200 cursor-pointer ${
                   isSelected ? 'scale-125' : 'hover:scale-110'
                 }`}
-                title={lang === 'vi' ? `Bước ${idx + 1}: ${step.name} (${step.endpointName})` : `Step ${idx + 1}: ${step.name} (${step.endpointName})`}
+                title={t('workflow:stepPreviewTitle', { index: idx + 1, name: step.name, endpoint: step.endpointName })}
               >
                 {/* Pulse ring for selected step */}
                 {isSelected && (
@@ -177,12 +179,12 @@ export const RoutePreview: React.FC<RoutePreviewProps> = ({
           <div className="flex items-center space-x-1.5 truncate">
             <MapPin className="w-3 h-3 text-[#0284C7] shrink-0" />
             <span className="truncate">
-              {lang === 'vi' ? 'Đã chọn:' : 'Selected:'} <strong className="text-[#0F172A]">{selectedStep ? selectedStep.endpointName : (lang === 'vi' ? 'Chưa chọn' : 'None')}</strong>
+              {t('workflow:selected')} <strong className="text-[#0F172A]">{selectedStep ? selectedStep.endpointName : (t('workflow:none'))}</strong>
             </span>
           </div>
 
           <span className="text-[10px] text-[#94A3B8] font-mono shrink-0">
-            {lang === 'vi' ? 'Đồng bộ điểm tọa độ' : 'Interactive Node Sync'}
+            {t('workflow:interactiveNodeSync')}
           </span>
         </div>
       </div>

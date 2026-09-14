@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../i18n';
 import React, { useState, useRef } from 'react';
 import { 
   User, 
@@ -99,7 +100,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
   currentUser,
   onUpdateUser
 }) => {
-  const t = translations[lang];
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
 
   // Primary Mode: 'view' | 'edit'
   const [isEditing, setIsEditing] = useState<boolean>(false);
@@ -180,7 +181,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
     setEditForm(prev => ({ ...prev, avatar: url }));
     onUpdateUser({ avatar: url });
     setShowAvatarPickerModal(false);
-    showToast(lang === 'vi' ? 'Đã cập nhật ảnh đại diện mới!' : 'Avatar updated successfully!');
+    showToast(t('user:avatarUpdatedSuccessfully'));
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -227,11 +228,11 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
   const handleUpdatePassword = (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentPassword) {
-      showToast(lang === 'vi' ? 'Vui lòng nhập mật khẩu hiện tại!' : 'Please enter your current password!');
+      showToast(t('user:pleaseEnterYourCurrentPassword'));
       return;
     }
     if (!isPasswordValid) {
-      showToast(lang === 'vi' ? 'Mật khẩu mới không đáp ứng đủ yêu cầu bảo mật!' : 'New password does not meet security requirements!');
+      showToast(t('user:newPasswordDoesNotMeet'));
       return;
     }
 
@@ -249,7 +250,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
   const handleToggle2FA = () => {
     if (profileData.twoFactorEnabled) {
       setProfileData(prev => ({ ...prev, twoFactorEnabled: false }));
-      showToast(lang === 'vi' ? 'Đã tắt xác thực 2 bước (2FA)!' : '2FA authentication disabled!');
+      showToast(t('user:2faAuthenticationDisabled'));
     } else {
       setShow2FAModal(true);
     }
@@ -258,7 +259,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
   const confirmEnable2FA = () => {
     setProfileData(prev => ({ ...prev, twoFactorEnabled: true }));
     setShow2FAModal(false);
-    showToast(lang === 'vi' ? 'Đã kích hoạt xác thực 2 bước (2FA) thành công!' : '2FA authentication enabled successfully!');
+    showToast(t('user:2faAuthenticationEnabledSuccessfully'));
   };
 
   // Log out other sessions
@@ -275,7 +276,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
   const handleSubmitEmailChange = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newEmailInput || !newEmailInput.includes('@')) {
-      showToast(lang === 'vi' ? 'Vui lòng nhập email hợp lệ!' : 'Please enter a valid email address!');
+      showToast(t('user:pleaseEnterAValidEmail'));
       return;
     }
     setEditForm(prev => ({ ...prev, email: newEmailInput }));
@@ -486,7 +487,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
             </h2>
             <p className="text-xs text-slate-500 font-medium mt-0.5">
               {isEditing 
-                ? (lang === 'vi' ? 'Điền thông tin định danh mới và nhấn Lưu thay đổi.' : 'Fill in new identity details and click Save Changes.')
+                ? (t('user:fillInNewIdentityDetails'))
                 : t.sectionPersonalDetailsSub}
             </p>
           </div>
@@ -886,12 +887,12 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
                   {passwordsMatch ? (
                     <span className="text-emerald-600 flex items-center space-x-1">
                       <Check className="w-3.5 h-3.5" />
-                      <span>{lang === 'vi' ? 'Mật khẩu trùng khớp' : 'Passwords match'}</span>
+                      <span>{t('user:passwordsMatch')}</span>
                     </span>
                   ) : (
                     <span className="text-red-500 flex items-center space-x-1">
                       <X className="w-3.5 h-3.5" />
-                      <span>{lang === 'vi' ? 'Mật khẩu không khớp' : 'Passwords do not match'}</span>
+                      <span>{t('user:passwordsDoNotMatch')}</span>
                     </span>
                   )}
                 </div>
@@ -901,7 +902,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
             {/* Password Requirements Checklist */}
             <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 text-[11px] space-y-1.5">
               <div className="font-extrabold text-slate-600 uppercase tracking-wider text-[10px]">
-                {lang === 'vi' ? 'Yêu cầu độ phức tạp:' : 'Security requirements:'}
+                {t('user:securityRequirements')}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 text-slate-500">
                 <div className={`flex items-center space-x-1.5 ${newPassword.length >= 8 ? 'text-emerald-600 font-bold' : ''}`}>
@@ -962,7 +963,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
               <div className="flex items-center justify-between">
                 <div>
                   <div className="text-xs font-extrabold text-slate-900">
-                    {lang === 'vi' ? 'Trạng Thái 2FA' : '2FA Status'}
+                    {t('user:2faStatus')}
                   </div>
                   <div className="text-[11px] font-mono text-emerald-600 font-bold mt-0.5">
                     {profileData.twoFactorEnabled ? t.twoFactorStatusActive : t.twoFactorStatusInactive}
@@ -994,7 +995,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
                     className="font-bold text-blue-600 hover:text-blue-800 flex items-center space-x-1 cursor-pointer"
                   >
                     <QrCode className="w-3.5 h-3.5" />
-                    <span>{lang === 'vi' ? 'Xem mã QR 2FA' : 'View 2FA QR Code'}</span>
+                    <span>{t('user:view2faQrCode')}</span>
                   </button>
                 </div>
               )}
@@ -1004,12 +1005,10 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
             <div className="p-4 bg-blue-50/60 rounded-2xl border border-blue-200/80 space-y-2 text-xs">
               <div className="font-extrabold text-blue-900 flex items-center space-x-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-                <span>{lang === 'vi' ? 'Khuyến nghị bảo mật Robot' : 'Robot Security Advisory'}</span>
+                <span>{t('user:robotSecurityAdvisory')}</span>
               </div>
               <p className="text-[11px] text-blue-700 leading-relaxed font-medium">
-                {lang === 'vi'
-                  ? 'Kích hoạt 2FA giúp ngăn chặn truy cập trái phép vào luồng Video 1080p và quyền điều khiển xe tự hành từ xa.'
-                  : 'Enabling 2FA guarantees zero unauthorized override of 1080p camera streams and ROS2 autonomous dispatch.'}
+                {t('user:enabling2faGuaranteesZeroUnauthorized')}
               </p>
             </div>
           </div>
@@ -1155,7 +1154,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
                 className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-2 shadow-md cursor-pointer"
               >
                 <Camera className="w-4 h-4" />
-                <span>{lang === 'vi' ? 'Tải ảnh từ máy tính (+)' : 'Upload Custom Image (+)'}</span>
+                <span>{t('user:uploadCustomImage')}</span>
               </button>
             </div>
           </div>
@@ -1188,14 +1187,12 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
 
             <form onSubmit={handleSubmitEmailChange} className="space-y-4">
               <p className="text-xs text-slate-500">
-                {lang === 'vi'
-                  ? 'Hệ thống sẽ gửi mã xác thực gồm 6 chữ số đến địa chỉ email mới của bạn.'
-                  : 'A 6-digit confirmation code will be dispatched to your new email.'}
+                {t('user:a6digitConfirmationCodeWill')}
               </p>
 
               <div className="space-y-1">
                 <label className="text-xs font-extrabold text-slate-700 uppercase tracking-wider">
-                  {lang === 'vi' ? 'Email Mới' : 'New Email Address'}
+                  {t('user:newEmailAddress')}
                 </label>
                 <input
                   type="email"
@@ -1219,7 +1216,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
                   type="submit"
                   className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-md cursor-pointer"
                 >
-                  {lang === 'vi' ? 'Gửi Mã Xác Thực' : 'Send Verification'}
+                  {t('user:sendVerification')}
                 </button>
               </div>
             </form>
@@ -1244,9 +1241,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
             <div className="space-y-1">
               <h3 className="text-base font-black text-slate-900">{t.twoFactorTitle}</h3>
               <p className="text-xs text-slate-500">
-                {lang === 'vi'
-                  ? 'Quét mã QR bằng ứng dụng Google Authenticator hoặc Authy'
-                  : 'Scan this QR code with Google Authenticator or Authy app'}
+                {t('user:scanThisQrCodeWith')}
               </p>
             </div>
 
@@ -1276,7 +1271,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
                 onClick={confirmEnable2FA}
                 className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold transition shadow-md cursor-pointer"
               >
-                {lang === 'vi' ? 'Xác Nhận & Bật 2FA' : 'Verify & Enable 2FA'}
+                {t('user:verifyEnable2fa')}
               </button>
             </div>
           </div>
@@ -1300,9 +1295,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
             <div className="space-y-1">
               <h3 className="text-base font-black text-slate-900">{t.btnRevokeAllOther}</h3>
               <p className="text-xs text-slate-500">
-                {lang === 'vi'
-                  ? 'Tất cả các thiết bị khác (iPhone 16 Pro, iPad Pro) sẽ bị đăng xuất ngay lập tức.'
-                  : 'All other devices (iPhone 16 Pro, iPad Pro) will be immediately de-authenticated.'}
+                {t('user:allOtherDevicesIphone16')}
               </p>
             </div>
 
@@ -1319,7 +1312,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
                 onClick={handleLogoutOtherSessions}
                 className="px-5 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-extrabold transition shadow-md cursor-pointer"
               >
-                {lang === 'vi' ? 'Đăng Xuất Ngay' : 'Log Out All'}
+                {t('user:logOutAll')}
               </button>
             </div>
           </div>
