@@ -1,0 +1,6 @@
+{
+  "faceHubTitle": "AI Facial Recognition & Intruder Security Hub",
+  "faceHubSubtitle": "Zero-Knowledge On-Device Biometric Verification & NPU-Accelerated FaceNet",
+  "whitelistSectionTitle": "Registered Family Face Registry (AI Whitelist)",
+  "whitelistSubtitle": "512-dimensional vector embeddings stored securely on robot NPU hardware; zero raw imagery sent to cloud"
+}

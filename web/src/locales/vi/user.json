@@ -1,0 +1,17 @@
+{
+  "profileTitle": "Hồ Sơ Quản Trị & Bảo Mật Tài Khoản",
+  "profileSubtitle": "Quản lý thông tin định danh gia chủ, xác thực đa yếu tố 2FA và kết nối phần cứng Robot.",
+  "twoFactorBadge": "2FA: Đã Bật 🛡️",
+  "memberSinceBadge": "Thành viên từ: Th8/2026",
+  "btnUpdatePassword": "Cập Nhật Mật Khẩu",
+  "twoFactorTitle": "Xác Thực 2 Lớp (2FA Authenticator)",
+  "twoFactorDesc": "Bảo vệ tài khoản bằng mã OTP 6 số từ Google Authenticator hoặc Authy khi đăng nhập từ thiết bị mới.",
+  "twoFactorStatusActive": "Đang Hoạt Động • Đã liên kết xác thực điện thoại",
+  "twoFactorStatusInactive": "Đã Tắt • Chưa kích hoạt bảo vệ",
+  "sectionSessions": "Phiên Đăng Nhập & Thiết Bị Đang Kết Nối",
+  "sectionSessionsSub": "Danh sách các thiết bị và trình duyệt đang duy trì phiên đăng nhập vào trung tâm điều khiển.",
+  "sessionActiveNow": "Đang hoạt động",
+  "sessionCurrentDevice": "Thiết bị này",
+  "btnRevokeAllOther": "Đăng Xuất Khỏi Các Thiết Bị Khác",
+  "toastLoggedOutOther": "Đã đăng xuất thành công khỏi tất cả các thiết bị khác!"
+}

@@ -1,0 +1,6 @@
+{
+  "faceHubTitle": "Nhận Diện Khuôn Mặt AI & Trung Tâm An Ninh Kẻ Lạ",
+  "faceHubSubtitle": "Xác thực sinh trắc học PII Zero-Knowledge trên NPU phần cứng Robot",
+  "whitelistSectionTitle": "Danh Sách Khuôn Mặt Gia Đình (AI Whitelist)",
+  "whitelistSubtitle": "Embedding 512 chiều được mã hóa cục bộ trên NPU của robot, không lưu ảnh thô lên Cloud"
+}

@@ -1,0 +1,17 @@
+{
+  "profileTitle": "User Profile & Account Security Management",
+  "profileSubtitle": "Manage homeowner credentials, multi-factor authentication, and paired robot access privileges.",
+  "twoFactorBadge": "2FA: Enabled 🛡️",
+  "memberSinceBadge": "Member Since: Aug 2026",
+  "btnUpdatePassword": "Update Password",
+  "twoFactorTitle": "Two-Factor Authentication (2FA)",
+  "twoFactorDesc": "Protect your account with a 6-digit OTP code from Google Authenticator or Authy when signing in from new devices.",
+  "twoFactorStatusActive": "Active • Phone verification paired",
+  "twoFactorStatusInactive": "Disabled • Not configured",
+  "sectionSessions": "Active Sessions & Connected Devices",
+  "sectionSessionsSub": "List of devices and browsers currently authenticated with active sessions.",
+  "sessionActiveNow": "Active now",
+  "sessionCurrentDevice": "Current Device",
+  "btnRevokeAllOther": "Log Out All Other Devices",
+  "toastLoggedOutOther": "Logged out of all other devices successfully!"
+}
