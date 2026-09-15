@@ -506,5 +506,13 @@
   "zoomIn": "Phóng to",
   "rotate90": "Xoay bản đồ 90°",
   "mapViewportReset": "Đã đặt lại góc nhìn bản đồ",
-  "resetCenter": "Căn giữa bản đồ"
+  "resetCenter": "Căn giữa bản đồ",
+  "aiBoundingBox": "Hộp nhận diện AI",
+  "on": "BẬT",
+  "off": "TẮT",
+  "person": "Người",
+  "domesticPet": "Thú cưng",
+  "emergencyStopActive": "⚠️ ĐÃ KÍCH HOẠT DỪNG KHẨN CẤP (E-STOP)",
+  "resumeOperation": "Khôi phục hoạt động",
+  "speedMps": "Tốc độ:"
 }

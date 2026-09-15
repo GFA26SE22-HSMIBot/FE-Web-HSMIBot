@@ -1,38 +1,42 @@
-import { useAppTranslation } from '../../i18n';
 import React, { useState } from 'react';
 import { 
   Play, 
-  Pause, 
   RotateCcw, 
   AlertOctagon, 
   ShieldCheck, 
-  Eye, 
   Radar, 
   Thermometer, 
   Volume2, 
   Wind, 
   Zap, 
-  Sparkles,
-  Radio,
-  MapPin,
-  Flame,
-  AlertTriangle,
-  Clock,
-  CalendarClock,
-  ChevronRight,
-  CheckCircle2,
-  ShieldAlert,
-  ArrowUpRight,
-  Gamepad2,
-  Droplets,
-  Activity,
-  Bell,
-  Compass,
-  ArrowRight,
-  Bot
+  MapPin, 
+  Flame, 
+  AlertTriangle, 
+  Clock, 
+  CalendarClock, 
+  ChevronRight, 
+  CheckCircle2, 
+  ArrowUpRight, 
+  Gamepad2, 
+  Bell, 
+  ArrowRight, 
+  Bot 
 } from 'lucide-react';
+import { useAppTranslation } from '../../i18n';
 import { Language, RobotTelemetry, SecurityIncident } from '../../types';
-import { translations } from '../../i18n/translations';
+import {
+  DashboardEnvironmentData,
+  DashboardCameraPreviewData,
+  DashboardLidarOverviewData,
+  DashboardQuickRouteItem,
+  DEFAULT_DASHBOARD_ENVIRONMENT,
+  DEFAULT_CAMERA_PREVIEW,
+  DEFAULT_LIDAR_OVERVIEW,
+  DEFAULT_QUICK_ROUTES,
+  DEFAULT_SENSORS_OVERVIEW,
+  DEFAULT_SCHEDULE_OVERVIEW,
+  DEFAULT_DASHBOARD_INCIDENTS
+} from './dashboard/dashboardData';
 
 interface DashboardViewProps {
   lang: Language;
@@ -41,6 +45,11 @@ interface DashboardViewProps {
   onOpenIncident: (incident: SecurityIncident) => void;
   incidents?: SecurityIncident[];
   onNavigateTab?: (tab: string) => void;
+  // Extensible props for Phase 2 Backend / ROS2 streaming
+  environmentData?: DashboardEnvironmentData;
+  cameraData?: DashboardCameraPreviewData;
+  lidarData?: DashboardLidarOverviewData;
+  quickRoutes?: DashboardQuickRouteItem[];
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
@@ -49,65 +58,53 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   setTelemetry,
   onOpenIncident,
   incidents = [],
-  onNavigateTab
+  onNavigateTab,
+  environmentData,
+  cameraData,
+  lidarData,
+  quickRoutes
 }) => {
-  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
+  const { t, translateStatus } = useAppTranslation();
+  
+  // Clean Data Source Fallbacks (UI -> State / Model -> Mock Data)
+  const env = environmentData || DEFAULT_DASHBOARD_ENVIRONMENT;
+  const camera = cameraData || DEFAULT_CAMERA_PREVIEW;
+  const lidar = lidarData || DEFAULT_LIDAR_OVERVIEW;
+  const routes = quickRoutes || DEFAULT_QUICK_ROUTES;
+  const sensorsOverview = DEFAULT_SENSORS_OVERVIEW;
+  const scheduleOverview = DEFAULT_SCHEDULE_OVERVIEW;
+  const displayIncidents: SecurityIncident[] = incidents.length > 0 ? incidents.slice(0, 3) : DEFAULT_DASHBOARD_INCIDENTS;
+
+  // Local UI View State
   const [activePreset, setActivePreset] = useState<string>('living_room');
   const [aiOverlay, setAiOverlay] = useState<boolean>(true);
   const [overviewTab, setOverviewTab] = useState<'alerts' | 'sensors' | 'schedule'>('alerts');
+  const [eStopActive, setEStopActive] = useState<boolean>(false);
+  const [feedbackToast, setFeedbackToast] = useState<string | null>(null);
 
-  // Fallback demo incidents if empty
-  const displayIncidents: SecurityIncident[] = incidents.length > 0 ? incidents.slice(0, 3) : [
-    {
-      id: 'inc_demo_1',
-      severity: 'danger',
-      titleVI: 'Phát hiện Chuyển động Lạ tại Cửa Ban Công',
-      titleEN: 'Unauthorized Motion Detected at Balcony Door',
-      descVI: 'AI phát hiện hình thể người lạ đứng gần cửa sổ ban công lúc 02:14 sáng.',
-      descEN: 'Neural vision identified unknown humanoid figure lingering near balcony door.',
-      timestamp: t('common:10MinsAgo'),
-      zoneVI: 'Ban Công Tầng 1',
-      zoneEN: 'Balcony 1st Floor',
-      snapshotType: 'person',
-      resolved: false
-    },
-    {
-      id: 'inc_demo_2',
-      severity: 'warning',
-      titleVI: 'Cảnh Báo Nhiệt Độ Cục Bộ Khu Vực Bếp',
-      titleEN: 'Thermal Anomaly Detected in Kitchen Zone',
-      descVI: 'Cảm biến hồng ngoại ghi nhận nhiệt độ tăng đột biến 48°C gần bếp nấu.',
-      descEN: 'Infrared sensor flagged sudden 48°C heat plume near cooktop.',
-      timestamp: t('common:25MinsAgo'),
-      zoneVI: 'Khu Vực Bếp Ăn',
-      zoneEN: 'Kitchen Cooking Island',
-      snapshotType: 'fire',
-      resolved: false
-    },
-    {
-      id: 'inc_demo_3',
-      severity: 'safe',
-      titleVI: 'Hoàn Thành Tuần Tra Chu Vi Ban Đêm',
-      titleEN: 'Night Security Sweep Patrol Completed',
-      descVI: 'Robot hoàn tất lộ trình 4 điểm kiểm tra, không có bất thường.',
-      descEN: 'AMR successfully patrolled all 4 perimeter checkpoints with 0 hazards.',
-      timestamp: t('common:1HourAgo'),
-      zoneVI: 'Toàn Bộ Mặt Bằng',
-      zoneEN: 'Full Ground Perimeter',
-      snapshotType: 'system',
-      resolved: true
-    }
-  ];
-
-  const handleTogglePatrol = () => {
+  /**
+   * Safety-Critical Control: Emergency Stop
+   * Phase 1: Local state simulation with zero velocity & idle state.
+   * Phase 2 (ROS2): Dispatches /emergency_stop service to robot hardware controllers.
+   */
+  const handleEmergencyStop = () => {
     setTelemetry(prev => ({
       ...prev,
-      mode: prev.mode === 'patrol' ? 'idle' : 'patrol',
-      isDocked: false,
-      isCharging: false
+      mode: 'idle',
+      speed: 0
     }));
+    setEStopActive(true);
   };
 
+  const handleResumeEStop = () => {
+    setEStopActive(false);
+  };
+
+  /**
+   * Docking Command
+   * Phase 1: Local simulated state change.
+   * Phase 2 (ROS2): Calls /dock_robot action server.
+   */
   const handleReturnDock = () => {
     setTelemetry(prev => ({
       ...prev,
@@ -124,28 +121,53 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     }, 2000);
   };
 
-  const handleEmergencyStop = () => {
-    setTelemetry(prev => ({
-      ...prev,
-      mode: 'idle',
-      speed: 0
-    }));
-  };
-
-  const handleDispatchPreset = (zoneVI: string, zoneEN: string) => {
+  /**
+   * Navigation Action: Quick Route Dispatch
+   * Phase 1: Local simulated patrol destination and speed.
+   * Phase 2 (Nav2): Dispatches Nav2 goal action (/navigate_to_pose).
+   */
+  const handleDispatchPreset = (route: DashboardQuickRouteItem) => {
+    const destination = lang === 'vi' ? route.labelVI : route.labelEN;
     setTelemetry(prev => ({
       ...prev,
       mode: 'patrol',
-      currentZone: lang === 'vi' ? zoneVI : zoneEN,
+      currentZone: destination,
       isDocked: false,
       isCharging: false,
-      speed: 0.35
+      speed: route.recommendedSpeed
     }));
+    setActivePreset(route.id);
+    setFeedbackToast(destination);
+    setTimeout(() => setFeedbackToast(null), 2500);
   };
 
   return (
     <div className="p-6 space-y-6 max-w-7xl mx-auto">
-      {/* 1. Top Environmental Sensors & Current Robot Status (5 Cards) */}
+      {/* Emergency Stop Safety Alert Banner */}
+      {eStopActive && (
+        <div className="bg-red-600 text-white px-4 py-3 rounded-2xl flex items-center justify-between shadow-lg animate-pulse">
+          <div className="flex items-center space-x-3">
+            <AlertOctagon className="w-6 h-6 shrink-0" />
+            <div>
+              <div className="font-extrabold text-sm tracking-wide">
+                {t('common:emergencyStopActive')}
+              </div>
+              <div className="text-xs text-red-100 font-medium">
+                {t('common:emergencyStopInstruction')}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleResumeEStop}
+            className="px-3.5 py-1.5 bg-white text-red-600 hover:bg-red-50 rounded-xl text-xs font-bold transition shadow-xs cursor-pointer"
+          >
+            {t('common:resumeOperation')}
+          </button>
+        </div>
+      )}
+
+      {/* 1. Top Environmental Sensors & Current Robot Status (5 Overview Cards) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         {/* Card 1: Current Robot Status */}
         <div className="p-4 bg-white rounded-2xl border border-slate-200 shadow-2xs flex items-center space-x-3.5">
@@ -166,12 +188,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               }`} />
               <span className="truncate">
                 {telemetry.mode === 'patrol' 
-                  ? (t('common:patrol')) 
+                  ? t('common:patrol') 
                   : telemetry.mode === 'charging' 
-                    ? (t('common:charging')) 
-                    : (t('common:ready'))}
+                    ? t('common:charging') 
+                    : t('common:ready')}
               </span>
-              <span className="text-xs font-medium text-blue-600 shrink-0">
+              <span className="text-xs font-medium text-blue-600 shrink-0 font-mono">
                 {telemetry.battery}%
               </span>
             </div>
@@ -188,7 +210,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {t('common:ambientTemperature')}
             </div>
             <div className="text-lg font-extrabold text-slate-900 truncate">
-              24.8 °C <span className="text-xs font-medium text-emerald-600">{t('common:optimal')}</span>
+              {env.temperatureC} °C <span className="text-xs font-medium text-emerald-600">{t('common:optimal')}</span>
             </div>
           </div>
         </div>
@@ -203,7 +225,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {t('common:mq2GasSmoke')}
             </div>
             <div className="text-lg font-extrabold text-slate-900 truncate">
-              18 PPM <span className="text-xs font-medium text-emerald-600">{t('common:safeBadge')}</span>
+              {env.gasMq2Ppm} PPM <span className="text-xs font-medium text-emerald-600">{t('common:safeBadge')}</span>
             </div>
           </div>
         </div>
@@ -218,7 +240,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {t('common:acousticSoundLevel')}
             </div>
             <div className="text-lg font-extrabold text-slate-900 truncate">
-              38 dB <span className="text-xs font-medium text-emerald-600">{t('common:quiet')}</span>
+              {env.soundNoiseDb} dB <span className="text-xs font-medium text-emerald-600">{t('common:quiet')}</span>
             </div>
           </div>
         </div>
@@ -233,7 +255,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {t('common:airQualityIndex')}
             </div>
             <div className="text-lg font-extrabold text-slate-900 truncate">
-              18 AQI <span className="text-xs font-medium text-emerald-600">{t('common:cleanFresh')}</span>
+              {env.airQualityAqi} AQI <span className="text-xs font-medium text-emerald-600">{t('common:cleanFresh')}</span>
             </div>
           </div>
         </div>
@@ -243,36 +265,39 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left 2 Cols: Live Camera Stream with Neural AI Bounding Boxes */}
         <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center space-x-2.5">
               <div className="w-3 h-3 rounded-full bg-red-500 animate-ping" />
               <h2 className="text-base font-bold text-slate-900">
                 {t('common:live4kAutonomousPatrolFeed')}
               </h2>
               <span className="text-xs font-mono font-semibold bg-slate-100 text-slate-700 px-2 py-0.5 rounded">
-                30 FPS • H.265
+                {camera.fps} FPS • {camera.codec}
               </span>
             </div>
 
             <div className="flex items-center space-x-2">
               <button
+                type="button"
                 onClick={handleReturnDock}
                 disabled={telemetry.isDocked}
                 className="px-2.5 py-1 rounded-lg text-xs font-bold border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-200 hover:text-blue-600 text-slate-700 transition cursor-pointer disabled:opacity-40 flex items-center space-x-1"
                 title={t('common:returnDock')}
               >
                 <Zap className="w-3 h-3 text-amber-500" />
-                <span>{t.returnDock}</span>
+                <span>{t('common:returnDock')}</span>
               </button>
               <button
+                type="button"
                 onClick={handleEmergencyStop}
                 className="px-2.5 py-1 rounded-lg text-xs font-black bg-red-600 hover:bg-red-700 text-white transition shadow-xs cursor-pointer flex items-center space-x-1"
-                title={t('common:emergencyStop_1')}
+                title={t('common:emergencyStop')}
               >
                 <AlertOctagon className="w-3 h-3" />
-                <span>{t.emergencyStop}</span>
+                <span>{t('common:emergencyStop')}</span>
               </button>
               <button
+                type="button"
                 onClick={() => setAiOverlay(!aiOverlay)}
                 className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition cursor-pointer ${
                   aiOverlay 
@@ -280,14 +305,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     : 'bg-slate-50 border-slate-200 text-slate-600'
                 }`}
               >
-                AI Bounding Box: {aiOverlay ? 'ON' : 'OFF'}
+                {t('common:aiBoundingBox')}: {aiOverlay ? t('common:on') : t('common:off')}
               </button>
             </div>
           </div>
 
           {/* Video Stream Container Simulation */}
           <div className="relative aspect-video w-full bg-slate-950 rounded-xl overflow-hidden shadow-inner border border-slate-800">
-            {/* Live Camera Backdrop (Modern Smart Living Room Patrol) */}
+            {/* Live Camera Backdrop */}
             <img
               src="https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?w=1200&auto=format&fit=crop&q=80"
               alt="Live Patrol Feed"
@@ -297,65 +322,70 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             {/* Scanline Animation */}
             <div className="absolute inset-0 pointer-events-none bg-gradient-to-b from-transparent via-blue-500/10 to-transparent h-16 w-full animate-scan" />
 
-            {/* AI Bounding Boxes Overlay */}
-            {aiOverlay && (
-              <>
-                {/* Detected Person 1 */}
-                <div className="absolute top-16 left-28 w-44 h-72 border-2 border-emerald-400 rounded-lg pointer-events-none shadow-[0_0_12px_rgba(52,211,153,0.4)]">
-                  <div className="bg-emerald-500 text-slate-950 text-[10px] font-black px-1.5 py-0.5 rounded-t-sm flex items-center justify-between">
-                    <span>PERSON #1</span>
-                    <span>98.6%</span>
-                  </div>
-                  <div className="absolute bottom-1 left-1 bg-slate-950/80 backdrop-blur-xs text-emerald-300 text-[9px] font-mono px-1 rounded">
-                    DIST: 2.14m • AUTH VIP
-                  </div>
-                </div>
+            {/* AI Bounding Boxes Overlay (Mapped from camera data model) */}
+            {aiOverlay && camera.detections.map(det => {
+              const label = det.classType === 'person' 
+                ? `${t('common:person')} #${det.id}`
+                : t('common:domesticPet');
 
-                {/* Detected Pet */}
-                <div className="absolute bottom-12 right-36 w-32 h-28 border-2 border-sky-400 rounded-lg pointer-events-none shadow-[0_0_10px_rgba(56,189,248,0.4)]">
-                  <div className="bg-sky-500 text-slate-950 text-[10px] font-black px-1.5 py-0.5 rounded-t-sm flex items-center justify-between">
-                    <span>DOMESTIC PET</span>
-                    <span>94.2%</span>
+              return (
+                <div 
+                  key={det.id}
+                  style={{
+                    top: det.boxStyles.top,
+                    left: det.boxStyles.left,
+                    right: det.boxStyles.right,
+                    bottom: det.boxStyles.bottom,
+                    width: det.boxStyles.width,
+                    height: det.boxStyles.height
+                  }}
+                  className={`absolute border-2 rounded-lg pointer-events-none ${det.boxStyles.borderColor} ${det.boxStyles.glowShadow}`}
+                >
+                  <div className={`${det.boxStyles.badgeBg} text-slate-950 text-[10px] font-black px-1.5 py-0.5 rounded-t-sm flex items-center justify-between`}>
+                    <span>{label}</span>
+                    <span className="font-mono">{det.confidencePct}%</span>
                   </div>
-                  <div className="absolute bottom-1 left-1 bg-slate-950/80 backdrop-blur-xs text-sky-300 text-[9px] font-mono px-1 rounded">
-                    GOLDEN RETRIEVER
+                  <div className="absolute bottom-1 left-1 bg-slate-950/80 backdrop-blur-xs text-white text-[9px] font-mono px-1 rounded">
+                    {det.metadataTag}
                   </div>
                 </div>
-              </>
-            )}
+              );
+            })}
 
             {/* Camera OSD Overlays */}
             <div className="absolute top-3 left-3 flex items-center space-x-2 bg-slate-950/70 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10 text-white text-[11px] font-mono">
               <span className="w-2 h-2 bg-red-500 rounded-full animate-pulse" />
-              <span>REC • 00:42:19</span>
+              <span>REC • {camera.recordingDuration}</span>
             </div>
 
             <div className="absolute top-3 right-3 bg-slate-950/70 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10 text-emerald-400 text-[11px] font-mono font-bold">
-              SLAM POSE: X: 4.12 Y: 8.94 θ: 124°
+              SLAM POSE: X: {camera.slamPose.x.toFixed(2)} Y: {camera.slamPose.y.toFixed(2)} θ: {camera.slamPose.thetaDeg}°
             </div>
 
             <div className="absolute bottom-3 left-3 bg-slate-950/70 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10 text-slate-300 text-[11px] font-mono">
-              LiDAR: 18,400 pts/s • {t('common:speed')} {telemetry.speed.toFixed(2)} m/s
+              LiDAR: {camera.lidarPointsRate.toLocaleString()} pts/s • {t('common:speedMps')} {telemetry.speed.toFixed(2)} m/s
             </div>
           </div>
 
           {/* Quick Patrol Route Dispatch Chips */}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <span className="text-xs font-bold text-slate-600">
-              {t('common:quickRouteDispatch')}
-            </span>
+            <div className="flex items-center space-x-2">
+              <span className="text-xs font-bold text-slate-600">
+                {t('common:quickRouteDispatch')}
+              </span>
+              {feedbackToast && (
+                <span className="text-[11px] font-medium text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md animate-fade-in">
+                  ✓ {t('common:routeDispatched', { zone: feedbackToast })}
+                </span>
+              )}
+            </div>
+
             <div className="flex flex-wrap gap-2">
-              {[
-                { id: 'living_room', labelVI: 'Phòng khách (Khu A)', labelEN: 'Living Room (Zone A)' },
-                { id: 'kitchen', labelVI: 'Bếp ăn & Ban công', labelEN: 'Kitchen & Balcony' },
-                { id: 'perimeter', labelVI: 'Tuần tra toàn bộ chu vi', labelEN: 'Full Perimeter Sweep' }
-              ].map(preset => (
+              {routes.map(preset => (
                 <button
                   key={preset.id}
-                  onClick={() => {
-                    setActivePreset(preset.id);
-                    handleDispatchPreset(preset.labelVI, preset.labelEN);
-                  }}
+                  type="button"
+                  onClick={() => handleDispatchPreset(preset)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
                     activePreset === preset.id
                       ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
@@ -381,7 +411,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </h3>
               </div>
               <span className="text-[10px] font-mono font-bold text-sky-600 bg-sky-50 px-2 py-0.5 rounded">
-                25 Hz
+                {lidar.scanFrequencyHz} Hz
               </span>
             </div>
 
@@ -419,12 +449,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="w-full flex justify-between text-[11px] font-semibold text-slate-500 pt-2 border-t border-slate-100">
               <span>{t('common:nearestObstacle')}</span>
               <span className="font-mono text-emerald-700 font-bold">
-                0.82 m ({t('common:safe')})
+                {lidar.nearestObstacleDistanceM.toFixed(2)} m ({t('common:safe')})
               </span>
             </div>
           </div>
 
-          {/* 2. Replacement Overview Hub: Recent Incidents / Sensors & MQ-2 / Patrol Schedule */}
+          {/* 2. Overview Hub: Recent Incidents / Sensors & MQ-2 / Patrol Schedule */}
           <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
             
             {/* Widget Header with Segmented Tabs */}
@@ -441,7 +471,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 >
                   <Bell className="w-3.5 h-3.5 text-red-500" />
                   <span>{t('common:alerts')}</span>
-                  <span className="px-1 py-0.2 bg-red-100 text-red-700 rounded-full text-[10px] font-bold ml-0.5">
+                  <span className="px-1 py-0.2 bg-red-100 text-red-700 rounded-full text-[10px] font-bold ml-0.5 font-mono">
                     {displayIncidents.filter(i => !i.resolved).length || displayIncidents.length}
                   </span>
                 </button>
@@ -473,7 +503,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </button>
               </div>
 
-              {/* Header Quick View Link */}
+              {/* Header Quick View Link to dedicated module */}
               {overviewTab === 'alerts' && onNavigateTab && (
                 <button
                   type="button"
@@ -512,6 +542,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 {displayIncidents.map((incident) => {
                   const isDanger = incident.severity === 'danger';
                   const isWarning = incident.severity === 'warning';
+                  const title = incident.title || (lang === 'vi' ? incident.titleVI : incident.titleEN);
+                  const zone = incident.zone || (lang === 'vi' ? incident.zoneVI : incident.zoneEN);
+
                   return (
                     <div
                       key={incident.id}
@@ -524,7 +557,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-start space-x-2">
+                        <div className="flex items-start space-x-2 min-w-0">
                           <div className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
                             isDanger ? 'bg-red-100 text-red-600' : isWarning ? 'bg-amber-100 text-amber-600' : 'bg-emerald-100 text-emerald-600'
                           }`}>
@@ -536,17 +569,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                               <CheckCircle2 className="w-3.5 h-3.5" />
                             )}
                           </div>
-                          <div>
-                            <div className="text-xs font-bold text-slate-900 leading-snug">
-                              {lang === 'vi' ? incident.titleVI : incident.titleEN}
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-bold text-slate-900 leading-snug truncate" title={title}>
+                              {title}
                             </div>
                             <div className="flex items-center space-x-2 text-[11px] text-slate-500 font-medium mt-1">
-                              <span className="flex items-center">
-                                <MapPin className="w-3 h-3 mr-0.5 text-slate-400" />
-                                {lang === 'vi' ? incident.zoneVI : incident.zoneEN}
+                              <span className="flex items-center truncate" title={zone}>
+                                <MapPin className="w-3 h-3 mr-0.5 text-slate-400 shrink-0" />
+                                <span className="truncate">{zone}</span>
                               </span>
                               <span>•</span>
-                              <span className="flex items-center">
+                              <span className="flex items-center shrink-0">
                                 <Clock className="w-3 h-3 mr-0.5 text-slate-400" />
                                 {incident.timestamp}
                               </span>
@@ -554,7 +587,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           </div>
                         </div>
 
-                        {/* Dispatch Robot Action */}
+                        {/* Dispatch / Inspect Robot Action */}
                         <button
                           type="button"
                           onClick={() => onOpenIncident(incident)}
@@ -588,8 +621,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       </span>
                       <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
                     </div>
-                    <div className="text-base font-extrabold text-slate-900">
-                      18 PPM
+                    <div className="text-base font-extrabold text-slate-900 font-mono">
+                      {sensorsOverview.gasMq2Ppm} PPM
                     </div>
                     <div className="text-[10px] text-emerald-700 font-semibold mt-0.5">
                       {t('common:safeLimit250Ppm')}
@@ -604,8 +637,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       </span>
                       <Thermometer className="w-3.5 h-3.5 text-blue-600" />
                     </div>
-                    <div className="text-base font-extrabold text-slate-900">
-                      24.8 °C
+                    <div className="text-base font-extrabold text-slate-900 font-mono">
+                      {sensorsOverview.kitchenTempC} °C
                     </div>
                     <div className="text-[10px] text-blue-700 font-semibold mt-0.5">
                       {t('common:normalMax45c')}
@@ -639,8 +672,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <div className="space-y-3">
                 <div className="p-3.5 bg-blue-50/80 border border-blue-200 rounded-xl space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="px-2 py-0.5 bg-blue-100 text-blue-700 rounded-full text-[10px] font-bold">
-                      {t('common:nextPatrol2200')}
+                    <span className="px-2 py-0.5 bg-blue-100 text-blue-700 rounded-full text-[10px] font-bold font-mono">
+                      {scheduleOverview.nextPatrolTime}
                     </span>
                     <span className="text-[11px] font-bold text-blue-600 flex items-center">
                       <Clock className="w-3 h-3 mr-1" />
@@ -653,7 +686,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       {t('common:nightGuardSecuritySweep')}
                     </div>
                     <div className="text-xs text-slate-600 font-medium mt-1">
-                      📍 {t('common:routeLivingRoomKitchenMain')}
+                      📍 {lang === 'vi' ? scheduleOverview.routeLocationVI : scheduleOverview.routeLocationEN}
                     </div>
                   </div>
 
@@ -663,7 +696,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     </span>
                     <button
                       type="button"
-                      onClick={() => handleDispatchPreset('Tuyến Vành Đai Ban Đêm', 'Night Perimeter Sweep')}
+                      onClick={() => handleDispatchPreset({
+                        id: 'night_sweep',
+                        labelVI: scheduleOverview.dispatchZoneVI,
+                        labelEN: scheduleOverview.dispatchZoneEN,
+                        targetZone: scheduleOverview.dispatchZoneEN,
+                        recommendedSpeed: 0.35
+                      })}
                       className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition shadow-2xs cursor-pointer flex items-center space-x-1"
                     >
                       <Play className="w-3 h-3 fill-white" />
@@ -685,7 +724,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
             )}
 
-            {/* Subtle Footer Prompt: Direct Jump to Dedicated Manual Teleop in Camera View */}
+            {/* Shortcut Link: Jump to Dedicated Manual Teleop in Camera View */}
             {onNavigateTab && (
               <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
                 <div className="flex items-center space-x-1.5">

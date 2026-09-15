@@ -506,5 +506,13 @@
   "zoomIn": "Zoom In",
   "rotate90": "Rotate 90°",
   "mapViewportReset": "Map Viewport Reset",
-  "resetCenter": "Reset Center"
+  "resetCenter": "Reset Center",
+  "aiBoundingBox": "AI Bounding Box",
+  "on": "ON",
+  "off": "OFF",
+  "person": "Person",
+  "domesticPet": "Domestic Pet",
+  "emergencyStopActive": "⚠️ EMERGENCY STOP ACTIVE",
+  "resumeOperation": "Resume Operation",
+  "speedMps": "Speed:"
 }
