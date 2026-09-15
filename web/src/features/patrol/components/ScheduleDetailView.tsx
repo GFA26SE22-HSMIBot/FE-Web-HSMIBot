@@ -1,0 +1,513 @@
+import { useAppTranslation } from '../../../i18n';
+import React from 'react';
+import {
+  ArrowLeft,
+  Edit3,
+  Play,
+  Copy,
+  Trash2,
+  ToggleLeft,
+  ToggleRight,
+  Clock,
+  Shield,
+  Layers,
+  CheckCircle2,
+  Compass,
+  Eye,
+  Flame,
+  Volume2,
+  Package,
+  GitBranch,
+  BatteryCharging,
+  Calendar,
+  AlertCircle
+} from 'lucide-react';
+import { Language, PatrolSchedule } from '../../../types';
+import { WorkflowDefinition, STEP_TYPE_METAS, StepType, WorkflowStepItem } from '../workflow/workflowTypes';
+import { RoutePreview } from '../workflow/RoutePreview';
+import { INITIAL_WORKFLOWS } from '../workflow/initialData';
+
+interface ScheduleDetailViewProps {
+  schedule: PatrolSchedule;
+  workflowTemplate?: WorkflowDefinition | null;
+  onBack: () => void;
+  onEdit: (scheduleId: string) => void;
+  onDuplicate: (schedule: PatrolSchedule) => void;
+  onDelete: (scheduleId: string) => void;
+  onToggleActive: (scheduleId: string) => void;
+  onRunNow: (schedule: PatrolSchedule) => void;
+  onViewWorkflowTemplate?: (workflowId: string) => void;
+  lang: Language;
+}
+
+export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
+  schedule,
+  workflowTemplate,
+  onBack,
+  onEdit,
+  onDuplicate,
+  onDelete,
+  onToggleActive,
+  onRunNow,
+  onViewWorkflowTemplate,
+  lang = 'vi'
+}) => {
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
+  const isActive = schedule.active;
+  const name = lang === 'vi' ? schedule.nameVI : schedule.nameEN;
+
+  // Resolve linked workflow template with robust multi-strategy fallback
+  const effectiveTemplate: WorkflowDefinition =
+    (workflowTemplate && workflowTemplate.steps && workflowTemplate.steps.length > 0 ? workflowTemplate : undefined) ||
+    INITIAL_WORKFLOWS.find(w => w.id === schedule.workflowId) ||
+    INITIAL_WORKFLOWS.find(w => w.name.toLowerCase() === (schedule.workflowName || '').toLowerCase()) ||
+    INITIAL_WORKFLOWS.find(w => (schedule.nameVI || '').toLowerCase().includes(w.name.toLowerCase()) || (schedule.nameEN || '').toLowerCase().includes(w.name.toLowerCase())) ||
+    INITIAL_WORKFLOWS.find(w => {
+      const sName = ((schedule.nameVI || '') + ' ' + (schedule.nameEN || '')).toLowerCase();
+      if (sName.includes('đêm') || sName.includes('night')) return w.id === 'wf_night_security';
+      if (sName.includes('vắng') || sName.includes('away')) return w.id === 'wf_away_patrol';
+      if (sName.includes('bếp') || sName.includes('cháy') || sName.includes('fire') || sName.includes('kitchen')) return w.id === 'wf_fire_security';
+      if (sName.includes('thuốc') || sName.includes('giao') || sName.includes('delivery')) return w.id === 'wf_service_delivery';
+      return false;
+    }) ||
+    INITIAL_WORKFLOWS[0];
+
+  // Retrieve steps either from customized schedule.steps or from the linked workflowTemplate.steps
+  const steps: WorkflowStepItem[] = (schedule.steps && schedule.steps.length > 0)
+    ? schedule.steps
+    : (effectiveTemplate?.steps && effectiveTemplate.steps.length > 0)
+    ? effectiveTemplate.steps
+    : INITIAL_WORKFLOWS[0].steps;
+
+  // Resolved zones and route name
+  const rawZones = (lang === 'vi' ? schedule.zonesVI : schedule.zonesEN) || [];
+  const zones: string[] = rawZones.length > 0
+    ? rawZones
+    : Array.from(new Set(steps.map(s => s.endpointName)));
+
+  const templateName = (lang === 'vi' ? (effectiveTemplate?.nameVI || effectiveTemplate?.name) : (effectiveTemplate?.nameEN || effectiveTemplate?.name)) || schedule.workflowName || (t('scheduler:nightSecuritySweep'));
+  const templateId = schedule.workflowId || effectiveTemplate?.id || 'wf_night_security';
+
+  const routeName = (lang === 'vi' ? schedule.routeNameVI : schedule.routeNameEN) ||
+    `${templateName} • ${steps.length} ${t('scheduler:waypoints')}`;
+
+  const getStepIcon = (type: StepType) => {
+    switch (type) {
+      case 'NAVIGATE':
+        return <Compass className="w-4 h-4 text-slate-600" />;
+      case 'SECURITY_SCAN':
+        return <Eye className="w-4 h-4 text-indigo-600" />;
+      case 'ENVIRONMENT_SENSE':
+        return <Flame className="w-4 h-4 text-orange-600" />;
+      case 'INTERACT_ALERT':
+        return <Volume2 className="w-4 h-4 text-purple-600" />;
+      case 'SERVICE_DELIVER':
+        return <Package className="w-4 h-4 text-cyan-600" />;
+      case 'CONDITIONAL_BRANCH':
+        return <GitBranch className="w-4 h-4 text-amber-600" />;
+      case 'DOCK_CHARGE':
+        return <BatteryCharging className="w-4 h-4 text-emerald-600" />;
+      default:
+        return <Layers className="w-4 h-4 text-slate-600" />;
+    }
+  };
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-200">
+      {/* 1. TOP HEADER & BREADCRUMBS */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="space-y-2">
+          {/* Breadcrumb Navigation */}
+          <div className="flex items-center space-x-2 text-xs">
+            <button
+              type="button"
+              onClick={onBack}
+              className="text-slate-500 hover:text-[#0284C7] font-medium transition cursor-pointer flex items-center space-x-1"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>{t('scheduler:backToSchedules')}</span>
+            </button>
+            <span className="text-slate-300">/</span>
+            <span className="text-slate-400 font-mono text-[11px]">{schedule.id}</span>
+            <span className="text-slate-300">/</span>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-sky-50 text-[#0284C7] border border-sky-200">
+              {t('scheduler:viewMode')}
+            </span>
+          </div>
+
+          {/* Schedule Title & Badges */}
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-xl font-black text-slate-900 tracking-tight">
+              {name}
+            </h1>
+
+            {/* Mode Badge */}
+            <span
+              className={`px-2.5 py-0.5 rounded-md text-[10px] font-mono font-bold tracking-wider uppercase border ${
+                schedule.mode === 'stealth'
+                  ? 'bg-purple-50 text-purple-700 border-purple-200'
+                  : schedule.mode === 'deterrent'
+                  ? 'bg-amber-50 text-amber-700 border-amber-200'
+                  : 'bg-sky-50 text-sky-700 border-sky-200'
+              }`}
+            >
+              {lang === 'vi' 
+                ? (schedule.mode === 'stealth' ? 'CHẾ ĐỘ TÀNG HÌNH' : schedule.mode === 'deterrent' ? 'CHẾ ĐỘ RĂN ĐE' : 'CHẾ ĐỘ TIÊU CHUẨN')
+                : `${(schedule.mode || 'STANDARD').toUpperCase()} MODE`}
+            </span>
+
+            {/* Active Status Badge */}
+            <span
+              className={`inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+                isActive
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-slate-100 text-slate-600 border-slate-200'
+              }`}
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  isActive ? 'bg-emerald-500' : 'bg-slate-400'
+                }`}
+              />
+              <span>{isActive ? (t('scheduler:active_1')) : (t('scheduler:inactive_1'))}</span>
+            </span>
+
+            {/* Workflow Template Indicator */}
+            <span className="px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-mono font-semibold border border-slate-200 flex items-center space-x-1">
+              <Layers className="w-3 h-3 text-[#0284C7]" />
+              <span>{t('scheduler:template')} {templateName}</span>
+            </span>
+          </div>
+
+          {/* Subtitle / Route summary */}
+          <p className="text-xs text-slate-600 max-w-3xl leading-relaxed">
+            {routeName} • {steps.length} {t('scheduler:patrolSteps')}
+          </p>
+        </div>
+
+        {/* Top Actions: Edit Schedule, Run Now, Duplicate, Toggle Active, Delete */}
+        <div className="flex flex-wrap items-center gap-2 pt-2 md:pt-0 shrink-0">
+          {/* PRIMARY ACTION: EDIT SCHEDULE */}
+          <button
+            type="button"
+            id="btn-edit-schedule-view"
+            onClick={() => onEdit(schedule.id)}
+            className="px-4 py-2 bg-[#0284C7] hover:bg-sky-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-2 shadow-sm shadow-sky-500/20 cursor-pointer"
+          >
+            <Edit3 className="w-3.5 h-3.5" />
+            <span>{t('scheduler:editSchedule_2')}</span>
+          </button>
+
+          {/* RUN NOW BUTTON */}
+          <button
+            type="button"
+            id="btn-run-schedule-now-view"
+            onClick={() => onRunNow(schedule)}
+            className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-sm shadow-emerald-600/20 cursor-pointer"
+            title={t('scheduler:executeThisPatrolScheduleOn')}
+          >
+            <Play className="w-3.5 h-3.5 fill-white" />
+            <span>{t('scheduler:runNow')}</span>
+          </button>
+
+          {/* DUPLICATE */}
+          <button
+            type="button"
+            onClick={() => onDuplicate(schedule)}
+            className="px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer shadow-2xs"
+            title={t('scheduler:duplicateThisSchedule')}
+          >
+            <Copy className="w-3.5 h-3.5 text-slate-500" />
+            <span>{t('scheduler:duplicate')}</span>
+          </button>
+
+          {/* ACTIVATE / DEACTIVATE */}
+          <button
+            type="button"
+            onClick={() => onToggleActive(schedule.id)}
+            className={`p-2 rounded-xl border transition cursor-pointer ${
+              isActive
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+            }`}
+            title={isActive ? t('scheduler:activeClickToPause') : t('scheduler:pausedClickToActivate')}
+          >
+            {isActive ? <ToggleRight className="w-5 h-5 text-emerald-600" /> : <ToggleLeft className="w-5 h-5 text-slate-400" />}
+          </button>
+
+          {/* DELETE */}
+          <button
+            type="button"
+            onClick={() => {
+              if (confirm(t('scheduler:confirmDeleteSchedule', { name }))) {
+                onDelete(schedule.id);
+              }
+            }}
+            className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 rounded-xl transition cursor-pointer"
+            title={t('scheduler:deletePatrolSchedule')}
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* 2. METRICS & OPERATIONAL CONTEXT GRID */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        {/* Metric 1: Step Count */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+          <span className="text-[11px] font-mono font-bold text-slate-400 uppercase tracking-wider">
+            {t('scheduler:numberOfSteps')}
+          </span>
+          <div className="text-2xl font-black text-slate-900 mt-1 flex items-baseline space-x-1.5">
+            <span>{steps.length}</span>
+            <span className="text-xs font-semibold text-slate-500 font-sans">{t('scheduler:steps')}</span>
+          </div>
+          <div className="text-[11px] text-slate-500 mt-1">
+            {t('scheduler:configuredTaskPipeline')}
+          </div>
+        </div>
+
+        {/* Metric 2: Trigger & Time */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+          <span className="text-[11px] font-mono font-bold text-slate-400 uppercase tracking-wider">
+            {t('scheduler:triggerTime')}
+          </span>
+          <div className="text-sm font-black text-[#0284C7] mt-1.5 flex items-center space-x-1.5">
+            <Clock className="w-4 h-4 text-[#0284C7]" />
+            <span className="truncate">{lang === 'vi' ? schedule.triggerDisplayVI : schedule.triggerDisplayEN}</span>
+          </div>
+          <div className="text-[11px] text-slate-500 mt-1 truncate">
+            {lang === 'vi' ? schedule.frequencyVI : schedule.frequencyEN}
+          </div>
+        </div>
+
+        {/* Metric 3: Active Days of Week */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+          <span className="text-[11px] font-mono font-bold text-slate-400 uppercase tracking-wider">
+            {t('scheduler:activeDays')}
+          </span>
+          <div className="flex flex-wrap gap-1 mt-1.5">
+            {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => {
+              const isSelected = schedule.days?.includes(day);
+              return (
+                <span
+                  key={day}
+                  className={`text-[10px] font-mono px-1.5 py-0.5 rounded font-bold ${
+                    isSelected
+                      ? 'bg-sky-100 text-[#0284C7] border border-sky-200'
+                      : 'bg-slate-100 text-slate-400'
+                  }`}
+                >
+                  {day}
+                </span>
+              );
+            })}
+          </div>
+          <div className="text-[11px] text-slate-500 mt-1 font-mono">
+            {schedule.days?.length || 7}/7 {t('scheduler:daysweek')}
+          </div>
+        </div>
+
+        {/* Metric 4: Last Run / Next Run */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+          <span className="text-[11px] font-mono font-bold text-slate-400 uppercase tracking-wider">
+            {t('scheduler:runSchedule')}
+          </span>
+          <div className="text-xs font-black text-slate-800 mt-1.5 flex items-center space-x-1.5">
+            <Calendar className="w-3.5 h-3.5 text-emerald-600" />
+            <span>{t('scheduler:next')} {schedule.nextRun || '—'}</span>
+          </div>
+          <div className="text-[11px] text-slate-500 mt-1 font-mono">
+            {t('scheduler:last')} {schedule.lastRun || (t('scheduler:never'))}
+          </div>
+        </div>
+      </div>
+
+      {/* 3. LINKED WORKFLOW TEMPLATE INFO */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+          <div className="flex items-center space-x-2">
+            <Layers className="w-4 h-4 text-[#0284C7]" />
+            <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">
+              {t('scheduler:linkedWorkflowTemplate')}
+            </h3>
+          </div>
+
+          {templateId && onViewWorkflowTemplate && (
+            <button
+              type="button"
+              onClick={() => onViewWorkflowTemplate(templateId)}
+              className="text-xs text-[#0284C7] hover:text-sky-800 font-bold transition flex items-center space-x-1 cursor-pointer"
+            >
+              <span>{t('scheduler:viewTemplateInOrchestrator')}</span>
+              <span>→</span>
+            </button>
+          )}
+        </div>
+
+        <div className="mt-3 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-slate-700">
+          <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
+            <span className="text-[10px] text-slate-400 font-mono font-bold uppercase block">
+              {t('scheduler:templateName')}
+            </span>
+            <span className="font-bold text-slate-800 text-sm mt-0.5 block">
+              {templateName}
+            </span>
+          </div>
+
+          <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
+            <span className="text-[10px] text-slate-400 font-mono font-bold uppercase block">
+              {t('scheduler:workflowId')}
+            </span>
+            <span className="font-mono text-slate-700 mt-0.5 block">
+              {templateId}
+            </span>
+          </div>
+
+          <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
+            <span className="text-[10px] text-slate-400 font-mono font-bold uppercase block">
+              {t('scheduler:patrolZones')}
+            </span>
+            <div className="flex flex-wrap gap-1 mt-1">
+              {zones.map((zone, idx) => (
+                <span key={idx} className="text-[10px] px-1.5 py-0.5 bg-white rounded border border-slate-200 text-slate-700">
+                  {zone}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 4. WORKFLOW STEPS PIPELINE LIST & 2D MAP PREVIEW */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left 7 cols: Ordered Steps Cards */}
+        <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div>
+              <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">
+                {t('scheduler:patrolExecutionSteps')}
+              </h3>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                {t('scheduler:robotExecutesTheseSequentialTasks')}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onEdit(schedule.id)}
+              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer"
+            >
+              <Edit3 className="w-3.5 h-3.5" />
+              <span>{t('scheduler:editSteps')}</span>
+            </button>
+          </div>
+
+          {steps.length === 0 ? (
+            <div className="py-12 text-center text-slate-400 border border-dashed border-slate-200 rounded-xl">
+              <AlertCircle className="w-8 h-8 mx-auto text-slate-300 mb-2" />
+              <p className="text-xs font-semibold">
+                {t('scheduler:thisScheduleHasNoSteps')}
+              </p>
+              <button
+                type="button"
+                onClick={() => onEdit(schedule.id)}
+                className="mt-3 px-3.5 py-1.5 bg-[#0284C7] text-white rounded-lg text-xs font-bold cursor-pointer"
+              >
+                {t('scheduler:addPatrolSteps')}
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3 relative">
+              {/* Connecting vertical line */}
+              <div className="absolute top-5 bottom-5 left-5 w-0.5 bg-slate-200 z-0" />
+
+              {steps.map((step, idx) => {
+                const meta = STEP_TYPE_METAS[step.type];
+                const isConditional = step.type === 'CONDITIONAL_BRANCH';
+
+                return (
+                  <div
+                    key={step.id || idx}
+                    className="relative z-10 p-4 rounded-xl border border-slate-200 bg-white hover:border-sky-300 transition-shadow shadow-2xs flex items-start space-x-3.5"
+                  >
+                    {/* Step Number Circle */}
+                    <div className="w-8 h-8 rounded-full bg-slate-100 border-2 border-white shadow-xs text-slate-800 flex items-center justify-center font-mono font-black text-xs shrink-0">
+                      {idx + 1}
+                    </div>
+
+                    {/* Step Body */}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center space-x-2">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-black uppercase tracking-wider flex items-center space-x-1 ${meta?.badgeClass || 'bg-slate-100 text-slate-700'}`}>
+                            {getStepIcon(step.type)}
+                            <span>{lang === 'vi' ? (meta?.labelVI || step.type) : (meta?.labelEN || step.type)}</span>
+                          </span>
+
+                          <span className="text-xs font-extrabold text-slate-900 truncate">
+                            {step.name}
+                          </span>
+                        </div>
+
+                        {/* Endpoint badge */}
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-mono text-[10px] font-bold border border-slate-200 shrink-0">
+                          {step.endpointName}
+                        </span>
+                      </div>
+
+                      {/* Config summary & Parameters */}
+                      <div className="mt-2 text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100 font-medium">
+                        <div className="flex items-center justify-between text-[11px] text-slate-500 font-mono mb-1">
+                          <span>{t('scheduler:dwell')} <strong>{step.dwellSeconds}s</strong></span>
+                          <span>{t('scheduler:speed_1')} <strong>{step.speedLimit} m/s</strong></span>
+                          <span>{t('scheduler:pos')} <strong>({step.x}%, {step.y}%)</strong></span>
+                        </div>
+                        <p className="text-slate-800">{step.configSummary}</p>
+
+                        {/* If conditional branch, show branching logic */}
+                        {isConditional && step.conditionalConfig && (
+                          <div className="mt-2 pt-2 border-t border-slate-200 text-[11px] font-mono space-y-1">
+                            <div className="text-amber-800 font-bold">
+                              {t('scheduler:if')} {step.conditionalConfig.ifCondition}
+                              {step.conditionalConfig.secondCondition && ` OR ${step.conditionalConfig.secondCondition}`}
+                            </div>
+                            <div className="text-emerald-700">
+                              ├── {t('scheduler:true')} → {step.conditionalConfig.thenAction}
+                            </div>
+                            <div className="text-slate-600">
+                              └── {t('scheduler:false')} → {step.conditionalConfig.elseAction}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Right 5 cols: Route Spatial Preview Map */}
+        <div className="lg:col-span-5 space-y-4">
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+            <div className="flex items-center space-x-2 pb-3 mb-3 border-b border-slate-100">
+              <Compass className="w-4 h-4 text-[#0284C7]" />
+              <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">
+                {t('scheduler:2dRouteMapPreview')}
+              </h3>
+            </div>
+
+            <RoutePreview
+              steps={steps}
+              selectedStepId={steps[0]?.id || ''}
+              onSelectStep={() => {}}
+              lang={lang}
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
