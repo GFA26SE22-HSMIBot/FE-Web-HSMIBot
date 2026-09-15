@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../../i18n';
 import React, { useState, useEffect } from 'react';
 import { 
   Layers, 
@@ -60,6 +61,7 @@ export const WorkflowOrchestratorView: React.FC<WorkflowOrchestratorViewProps> =
   onNavigateToSchedules,
   onCreateScheduleForWorkflow
 }) => {
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
   // Navigation mode: 'list' (Directory) | 'detail' (View Mode) | 'builder' (Edit/Create Mode) | 'simulation'
   const [viewMode, setViewMode] = useState<'list' | 'detail' | 'builder' | 'simulation'>(initialMode);
   
@@ -146,9 +148,9 @@ export const WorkflowOrchestratorView: React.FC<WorkflowOrchestratorViewProps> =
       id: `step_${Date.now()}_1`,
       order: 1,
       type: 'SECURITY_SCAN',
-      name: lang === 'vi' ? 'Kiểm tra an ninh điểm chốt 1' : 'Security Checkpoint 1',
+      name: t('scheduler:securityCheckpoint1'),
       endpointId: 'ep_entrance',
-      endpointName: lang === 'vi' ? 'Cửa Chính Ra Vào' : 'Main Entrance',
+      endpointName: t('scheduler:mainEntrance'),
       x: 50,
       y: 84,
       dwellSeconds: 20,
@@ -163,14 +165,14 @@ export const WorkflowOrchestratorView: React.FC<WorkflowOrchestratorViewProps> =
 
     const newWorkflowDraft: WorkflowDefinition = {
       id: `wf_custom_${Date.now()}`,
-      name: lang === 'vi' ? 'Kịch Bản Tùy Chỉnh Mới' : 'New Custom Workflow',
-      description: lang === 'vi' ? 'Quy trình kiểm tra an ninh và vận hành tự động' : 'Automated security patrol and operational procedure',
+      name: t('scheduler:newCustomWorkflow'),
+      description: t('scheduler:automatedSecurityPatrolAndOperational'),
       type: 'CUSTOM', // User created is ALWAYS CUSTOM
       status: 'DRAFT',
       trigger: 'manual',
-      schedule: lang === 'vi' ? 'Kích hoạt thủ công / Theo yêu cầu' : 'Manual Dispatch / On-demand',
+      schedule: t('scheduler:manualDispatchOndemand'),
       steps: [defaultStep],
-      updatedAt: lang === 'vi' ? 'Vừa tạo' : 'Just created'
+      updatedAt: t('scheduler:justCreated')
     };
 
     setBuilderWorkflow(newWorkflowDraft);
@@ -337,9 +339,7 @@ export const WorkflowOrchestratorView: React.FC<WorkflowOrchestratorViewProps> =
         setWorkflows(updatedList);
         setActiveWorkflowId(created.id);
         setBuilderWorkflow(null);
-        onToast(lang === 'vi' 
-          ? `Đã tạo và lưu bản nháp "${created.name}" (Trạng thái: BẢN NHÁP).` 
-          : `Created and saved draft "${created.name}" (Status: DRAFT).`);
+        onToast(t('workflow:toastDraftCreated', { name: created.name }));
         setViewMode('detail');
       } else {
         await WorkflowService.updateWorkflow(currentWorkingWf.id, {
@@ -353,14 +353,12 @@ export const WorkflowOrchestratorView: React.FC<WorkflowOrchestratorViewProps> =
         const updatedList = await WorkflowService.getWorkflows();
         setWorkflows(updatedList);
         setBuilderWorkflow(null);
-        onToast(lang === 'vi' 
-          ? `Đã lưu bản nháp "${currentWorkingWf.name}" (Trạng thái: BẢN NHÁP).` 
-          : `Saved draft "${currentWorkingWf.name}" (Status: DRAFT).`);
+        onToast(t('workflow:toastDraftSaved', { name: currentWorkingWf.name }));
         setViewMode('detail');
       }
     } catch (e) {
       console.error(e);
-      onToast(lang === 'vi' ? 'Lỗi khi lưu bản nháp.' : 'Error saving draft.');
+      onToast(t('scheduler:errorSavingDraft'));
     }
   };
 
@@ -435,13 +433,11 @@ export const WorkflowOrchestratorView: React.FC<WorkflowOrchestratorViewProps> =
       };
 
       onDeployToSchedule(newSchedule);
-      onToast(lang === 'vi' 
-        ? `Đã lưu & Kích hoạt kịch bản "${savedWf.name}"! Tự động liên kết vào Lịch tuần tra.` 
-        : `Saved & Activated workflow "${savedWf.name}"! Automatically linked to Patrol Schedule.`);
+      onToast(t('workflow:toastSavedAndActivated', { name: savedWf.name }));
       setViewMode('detail');
     } catch (e) {
       console.error(e);
-      onToast(lang === 'vi' ? 'Lỗi khi lưu và kích hoạt kịch bản.' : 'Error saving and activating workflow.');
+      onToast(t('scheduler:errorSavingAndActivatingWorkflow'));
     }
   };
 
@@ -464,12 +460,10 @@ export const WorkflowOrchestratorView: React.FC<WorkflowOrchestratorViewProps> =
       setActiveWorkflowId(duplicated.id);
       setSelectedStepId(duplicated.steps[0]?.id || '');
       setViewMode('detail');
-      onToast(lang === 'vi' 
-        ? `Đã nhân bản thành công: "${duplicated.name}" (Loại: TÙY CHỈNH, Trạng thái: BẢN NHÁP).` 
-        : `Successfully duplicated: "${duplicated.name}" (Type: CUSTOM, Status: DRAFT).`);
+      onToast(t('workflow:toastDuplicated', { name: duplicated.name }));
     } catch (e) {
       console.error(e);
-      onToast(lang === 'vi' ? 'Lỗi khi nhân bản kịch bản.' : 'Error duplicating workflow.');
+      onToast(t('scheduler:errorDuplicatingWorkflow'));
     }
   };
 
@@ -483,9 +477,9 @@ export const WorkflowOrchestratorView: React.FC<WorkflowOrchestratorViewProps> =
         setActiveWorkflowId(updatedList[0].id);
       }
       setViewMode('list');
-      onToast(lang === 'vi' ? 'Đã xóa kịch bản tùy chỉnh thành công.' : 'Custom workflow deleted successfully.');
+      onToast(t('scheduler:customWorkflowDeletedSuccessfully'));
     } catch (e: any) {
-      onToast(e.message || (lang === 'vi' ? 'Không thể xóa kịch bản này.' : 'Cannot delete this workflow.'));
+      onToast(e.message || (t('scheduler:cannotDeleteThisWorkflow')));
     }
   };
 
@@ -499,11 +493,7 @@ export const WorkflowOrchestratorView: React.FC<WorkflowOrchestratorViewProps> =
       await WorkflowService.updateWorkflow(id, { status: nextStatus });
       const updatedList = await WorkflowService.getWorkflows();
       setWorkflows(updatedList);
-      onToast(
-        lang === 'vi'
-          ? `Kịch bản "${target.name}" đã được chuyển sang trạng thái ${nextStatus === 'ACTIVE' ? 'HOẠT ĐỘNG' : 'TẠM DỪNG'}.`
-          : `Workflow "${target.name}" is now ${nextStatus}.`
-      );
+      onToast(t('workflow:toastStatusUpdated', { name: target.name, status: translateStatus(nextStatus) }));
     } catch (e) {
       console.error(e);
     }
@@ -531,9 +521,7 @@ export const WorkflowOrchestratorView: React.FC<WorkflowOrchestratorViewProps> =
       });
 
       setIsRunModalOpen(false);
-      onToast(lang === 'vi' 
-        ? `Khởi tạo thành công nhiệm vụ từ kịch bản "${wf.nameVI || wf.name}"! Chuyển tới Giám sát vận hành...` 
-        : `Successfully launched mission from workflow "${wf.nameEN || wf.name}"! Redirecting to Operator Control...`);
+      onToast(t('workflow:toastMissionLaunched', { name: lang === 'vi' ? (wf.nameVI || wf.name) : (wf.nameEN || wf.name) }));
       
       // Dispatch to parent handler to update Active Schedules & Currently Patrolling
       if (onRunWorkflowNow) {
@@ -543,7 +531,7 @@ export const WorkflowOrchestratorView: React.FC<WorkflowOrchestratorViewProps> =
       }
     } catch (e) {
       console.error(e);
-      onToast(lang === 'vi' ? 'Lỗi khi khởi tạo nhiệm vụ.' : 'Error launching mission.');
+      onToast(t('scheduler:errorLaunchingMission'));
     }
   };
 
@@ -553,7 +541,7 @@ export const WorkflowOrchestratorView: React.FC<WorkflowOrchestratorViewProps> =
     setIsTesting(true);
     let currentIdx = 0;
 
-    onToast(lang === 'vi' ? `Bắt đầu mô phỏng kiểm tra ảo: "${currentWorkingWf.name}"...` : `Starting virtual test simulation: "${currentWorkingWf.name}"...`);
+    onToast(t('workflow:toastSimulationStarted', { name: currentWorkingWf.name }));
 
     const interval = setInterval(() => {
       if (currentIdx < currentWorkingWf.steps.length) {
@@ -567,7 +555,7 @@ export const WorkflowOrchestratorView: React.FC<WorkflowOrchestratorViewProps> =
         setIsTesting(false);
         setTestActiveIndex(null);
         setSimulatedRobotPos(null);
-        onToast(lang === 'vi' ? 'Chạy thử nghiệm hoàn tất thành công! Mọi điều kiện hợp lệ.' : 'Simulation completed successfully! All conditions validated.');
+        onToast(t('scheduler:simulationCompletedSuccessfullyAllConditions'));
       }
     }, 2000);
   };
@@ -643,8 +631,8 @@ export const WorkflowOrchestratorView: React.FC<WorkflowOrchestratorViewProps> =
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>
                 {builderMode === 'create'
-                  ? (lang === 'vi' ? 'Quay lại danh mục' : 'Back to Directory')
-                  : (lang === 'vi' ? 'Quay lại chi tiết' : 'Back to Detail')}
+                  ? (t('scheduler:backToDirectory'))
+                  : (t('scheduler:backToDetail'))}
               </span>
             </button>
           </div>
@@ -697,7 +685,7 @@ export const WorkflowOrchestratorView: React.FC<WorkflowOrchestratorViewProps> =
               <StepInspector
                 step={selectedStep}
                 onUpdateStep={handleUpdateStep}
-                onSaveStep={() => onToast(lang === 'vi' ? `Đã lưu cấu hình bước: "${selectedStep?.name}"` : `Saved step configuration: "${selectedStep?.name}"`)}
+                onSaveStep={() => onToast(t('workflow:toastStepSaved', { name: selectedStep?.name }))}
                 lang={lang}
               />
 

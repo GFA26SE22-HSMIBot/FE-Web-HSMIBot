@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../i18n';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { 
   MapPin, 
@@ -60,8 +61,8 @@ export interface HomeRoomZone {
 }
 
 export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) => {
-  const t = translations[lang];
-  const isVI = lang === 'vi';
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
+  // isVI provided by useAppTranslation
 
   // Smart Butler Activities State
   const [currentActivity, setCurrentActivity] = useState<ButlerActivity>('patrol');
@@ -86,7 +87,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
   const [isNavigating, setIsNavigating] = useState(false);
   const [linearSpeed, setLinearSpeed] = useState<number>(0.8); // m/s
   const [activeKey, setActiveKey] = useState<'up' | 'down' | 'left' | 'right' | 'stop' | null>(null);
-  const [lastActionText, setLastActionText] = useState<string>(isVI ? 'Sẵn sàng điều khiển' : 'Ready for control');
+  const [lastActionText, setLastActionText] = useState<string>(t('common:readyForControl'));
   const [actionCounter, setActionCounter] = useState<number>(0);
 
   // Editable Home Room Zones State
@@ -188,7 +189,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
       return z;
     }));
     setEditingZoneId(null);
-    setDispatchStatus(isVI ? 'Đã cập nhật tên phòng thành công!' : 'Room name updated successfully!');
+    setDispatchStatus(t('common:roomNameUpdatedSuccessfully'));
   };
 
   // Click-to-Dispatch Target
@@ -223,7 +224,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
     if (action === 'stop') {
       setIsNavigating(false);
       setActiveKey('stop');
-      setLastActionText(isVI ? '🛑 Đã dừng khẩn cấp' : '🛑 Emergency Stopped');
+      setLastActionText(t('common:emergencyStopped'));
       setTimeout(() => setActiveKey(null), 300);
       return;
     }
@@ -244,7 +245,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
           nextX += Math.cos(rad) * stepPct;
           nextY += Math.sin(rad) * stepPct;
           setActiveKey('up');
-          setLastActionText(isVI ? '⬆️ Đang tiến lên' : '⬆️ Moving Forward');
+          setLastActionText(t('common:movingForward'));
           break;
         }
         case 'backward': {
@@ -252,18 +253,18 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
           nextX -= Math.cos(rad) * stepPct;
           nextY -= Math.sin(rad) * stepPct;
           setActiveKey('down');
-          setLastActionText(isVI ? '⬇️ Đang lùi lại' : '⬇️ Moving Backward');
+          setLastActionText(t('common:movingBackward'));
           break;
         }
         case 'turn_left':
           nextAngle = (prev.angle - 30 + 360) % 360;
           setActiveKey('left');
-          setLastActionText(isVI ? '⬅️ Xoay trái (-30°)' : '⬅️ Turning Left (-30°)');
+          setLastActionText(t('common:turningLeft30'));
           break;
         case 'turn_right':
           nextAngle = (prev.angle + 30) % 360;
           setActiveKey('right');
-          setLastActionText(isVI ? '➡️ Xoay phải (+30°)' : '➡️ Turning Right (+30°)');
+          setLastActionText(t('common:turningRight30'));
           break;
       }
 
@@ -358,7 +359,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
     const yMeters = Number(((50 - yPct) * 1.2).toFixed(2));
 
     // Match Zone Name from dynamic zones list
-    let matchedZone = isVI ? 'Hành lang di chuyển' : 'Transit Corridor';
+    let matchedZone = t('common:transitCorridor');
     
     if (xPct < 25 && yPct < 25) {
       const z = homeZones.find(item => item.id === 'zone_dock');
@@ -411,7 +412,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
     setTimeout(() => {
       setRobotPos(targetPos);
       setIsNavigating(false);
-      setDispatchStatus(isVI ? `Quản gia đã đến vị trí yêu cầu!` : `Butler successfully arrived at target destination!`);
+      setDispatchStatus(t('common:butlerSuccessfullyArrivedAtTarget'));
     }, 1200);
   };
 
@@ -455,7 +456,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
   const handleEStop = () => {
     stepMotion('stop');
     setCurrentActivity('standby');
-    setDispatchStatus(isVI ? '⚠️ ĐÃ KÍCH HOẠT DỪNG KHẨN CẤP (E-STOP)!' : '⚠️ EMERGENCY STOP TRIGGERED!');
+    setDispatchStatus(t('common:emergencyStopTriggered'));
   };
 
   return (
@@ -482,7 +483,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
                 </span>
               </div>
               <div className="text-[10px] text-sky-400 font-mono font-medium">
-                {isVI ? 'Bản Đồ 2D Biệt Thự & Quản Gia' : '2D Villa Map & Smart Butler'}
+                {t('common:2dVillaMapSmartButler')}
               </div>
             </div>
           </div>
@@ -500,7 +501,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
               }`}
             >
               <Navigation className="w-3.5 h-3.5" />
-              <span>{isVI ? 'Giám Sát & Điều Khiển Lái' : 'Live Navigation & Teleop'}</span>
+              <span>{t('common:liveNavigationTeleop')}</span>
             </button>
 
             <button
@@ -512,7 +513,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
               }`}
             >
               <Edit3 className="w-3.5 h-3.5" />
-              <span>{isVI ? 'Đổi Tên & Quản Lý Phòng' : 'Manage & Rename Rooms'}</span>
+              <span>{t('common:manageRenameRooms')}</span>
             </button>
           </div>
         </div>
@@ -526,15 +527,15 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
           <span className="text-slate-600 font-mono text-xs">|</span>
           <div className="flex items-center space-x-1.5 text-xs font-mono font-bold text-sky-400">
             <span className="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-500/40 text-[10px] uppercase">
-              {currentActivity === 'patrol' && (isVI ? '🛡️ Tuần Tra' : '🛡️ Patrolling')}
-              {currentActivity === 'charging' && (isVI ? '⚡ Đang Sạc Pin' : '⚡ Charging')}
-              {currentActivity === 'standby' && (isVI ? '☕ Đang Chờ Lệnh' : '☕ Standby')}
-              {currentActivity === 'diagnostics' && (isVI ? '🔧 Tự Kiểm Tra' : '🔧 Diagnostics')}
+              {currentActivity === 'patrol' && (t('common:patrolling'))}
+              {currentActivity === 'charging' && (t('common:charging_1'))}
+              {currentActivity === 'standby' && (t('common:standby'))}
+              {currentActivity === 'diagnostics' && (t('common:diagnostics'))}
             </span>
           </div>
           <span className="text-slate-600 font-mono text-xs">|</span>
           <span className={`text-xs font-mono font-bold ${isAvailable ? 'text-emerald-400' : 'text-amber-400'}`}>
-            {isAvailable ? (isVI ? 'Sẵn Sàng Phục Vụ' : 'On-Duty') : (isVI ? 'Tạm Nghỉ' : 'Off-Duty')}
+            {isAvailable ? (t('common:onduty')) : (t('common:offduty'))}
           </span>
         </div>
 
@@ -552,7 +553,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
             className="px-3.5 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-black tracking-wider uppercase transition shadow-md shadow-red-600/30 flex items-center space-x-1.5 cursor-pointer active:scale-95"
           >
             <Power className="w-3.5 h-3.5" />
-            <span>{isVI ? 'DỪNG KHẨN CẤP' : 'E-STOP'}</span>
+            <span>{t('common:estop')}</span>
           </button>
         </div>
       </div>
@@ -595,7 +596,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
                     ? 'bg-sky-600 border-sky-400 text-white' 
                     : 'bg-[#151D2A]/90 hover:bg-[#1E293B] border-slate-700/80 text-sky-400'
                 }`}
-                title={isVI ? 'Lớp bản đồ' : 'Map Layers'}
+                title={t('common:mapLayers')}
               >
                 <Layers className="w-4 h-4" />
               </button>
@@ -604,12 +605,12 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
               {showLayerMenu && (
                 <div className="absolute right-12 top-0 w-64 bg-[#111827] border border-slate-700 rounded-2xl p-3.5 shadow-2xl space-y-2 text-xs font-mono z-30">
                   <div className="text-[11px] font-bold text-white border-b border-slate-800 pb-1.5 flex items-center justify-between">
-                    <span>{isVI ? 'CÁC LỚP BẢN ĐỒ' : 'MAP LAYERS'}</span>
+                    <span>{t('common:mapLayers_1')}</span>
                     <button onClick={() => setShowLayerMenu(false)} className="text-slate-400 hover:text-white">✕</button>
                   </div>
                   
                   <label className="flex items-center justify-between text-slate-300 hover:text-white cursor-pointer py-1">
-                    <span>{isVI ? 'Tia Quét Laser LiDAR 360°' : '360° LiDAR Laser Rays'}</span>
+                    <span>{t('common:360LidarLaserRays')}</span>
                     <input 
                       type="checkbox" 
                       checked={layers.lidarRays} 
@@ -619,7 +620,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
                   </label>
 
                   <label className="flex items-center justify-between text-slate-300 hover:text-white cursor-pointer py-1">
-                    <span>{isVI ? 'Phân Vùng Các Phòng' : 'Room Bounding Zones'}</span>
+                    <span>{t('common:roomBoundingZones')}</span>
                     <input 
                       type="checkbox" 
                       checked={layers.zones} 
@@ -629,7 +630,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
                   </label>
 
                   <label className="flex items-center justify-between text-slate-300 hover:text-white cursor-pointer py-1">
-                    <span>{isVI ? 'Hành Lang Di Chuyển' : 'Transit Corridors'}</span>
+                    <span>{t('common:transitCorridors')}</span>
                     <input 
                       type="checkbox" 
                       checked={layers.corridors} 
@@ -639,7 +640,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
                   </label>
 
                   <label className="flex items-center justify-between text-slate-300 hover:text-white cursor-pointer py-1">
-                    <span>{isVI ? 'Đường Dẫn Quỹ Đạo Nav2' : 'Nav2 Bezier Paths'}</span>
+                    <span>{t('common:nav2BezierPaths')}</span>
                     <input 
                       type="checkbox" 
                       checked={layers.bezierPaths} 
@@ -649,7 +650,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
                   </label>
 
                   <label className="flex items-center justify-between text-slate-300 hover:text-white cursor-pointer py-1">
-                    <span>{isVI ? 'Đồ Đạc & Chướng Ngại Vật' : 'Furniture & Obstacles'}</span>
+                    <span>{t('common:furnitureObstacles')}</span>
                     <input 
                       type="checkbox" 
                       checked={layers.staticObstacles} 
@@ -665,10 +666,10 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
             <button 
               onClick={() => {
                 setZoomLevel(1);
-                setDispatchStatus(isVI ? 'Đã căn giữa sơ đồ vào Robot Quản Gia' : 'Centered floorplan on Butler Bot');
+                setDispatchStatus(t('common:centeredFloorplanOnButlerBot'));
               }}
               className="w-10 h-10 rounded-xl bg-[#151D2A]/90 hover:bg-[#1E293B] border border-slate-700/80 text-emerald-400 hover:text-emerald-300 flex items-center justify-center backdrop-blur transition shadow-xl cursor-pointer"
-              title={isVI ? 'Căn giữa vào Robot' : 'Follow Butler'}
+              title={t('common:followButler')}
             >
               <Crosshair className="w-4 h-4" />
             </button>
@@ -974,7 +975,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
                 <div className="flex items-center space-x-2">
                   <div className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></div>
                   <span className="text-xs font-black text-white font-mono uppercase">
-                    {isVI ? 'ĐIỀU PHỐI QUẢN GIA' : 'DISPATCH BUTLER'}
+                    {t('common:dispatchButler')}
                   </span>
                 </div>
                 <button 
@@ -988,7 +989,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
               <div className="text-xs font-mono space-y-1">
                 <div className="text-sky-300 font-bold text-sm">{dispatchTarget.zoneName}</div>
                 <div className="text-slate-400 text-[11px]">
-                  {isVI ? 'Tọa độ:' : 'Target Pose:'} [x: {dispatchTarget.xMeters}m, y: {dispatchTarget.yMeters}m]
+                  {t('common:targetPose')} [x: {dispatchTarget.xMeters}m, y: {dispatchTarget.yMeters}m]
                 </div>
               </div>
 
@@ -998,13 +999,13 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
                   className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-blue-500/25 transition flex items-center justify-center space-x-1.5 cursor-pointer active:scale-95"
                 >
                   <Navigation className="w-3.5 h-3.5" />
-                  <span>{isVI ? 'ĐẾN ĐÂY NGAY' : 'GO HERE NOW'}</span>
+                  <span>{t('common:goHereNow')}</span>
                 </button>
                 <button
                   onClick={() => setDispatchTarget(null)}
                   className="px-3 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs rounded-xl font-bold transition cursor-pointer"
                 >
-                  {isVI ? 'Hủy' : 'Cancel'}
+                  {t('common:cancel')}
                 </button>
               </div>
             </div>
@@ -1015,20 +1016,20 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
             <div className="flex items-center space-x-2">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
               <span className="text-slate-300 font-medium text-[11px]">
-                {isVI ? 'Sơ Đồ Biệt Thự Thông Minh (SLAM 0.05m/px) • CycloneDDS' : 'Smart Villa SLAM Map (0.05m/px) • CycloneDDS'}
+                {t('common:smartVillaSlamMap005mpx')}
               </span>
             </div>
 
             <div className="flex items-center space-x-2 bg-[#111827] border border-slate-700 px-3 py-1 rounded-full text-slate-200 text-xs">
               <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-              <span className="font-bold">{isVI ? 'Đồng Bộ Trực Tiếp' : 'Live Synced'}</span>
+              <span className="font-bold">{t('common:liveSynced')}</span>
               <span className="text-slate-500">&gt;</span>
               <span className="text-emerald-400 font-bold">Floor 1</span>
             </div>
 
             <div className="flex items-center space-x-2 text-cyan-300 text-[11px] font-black bg-cyan-950/80 border border-cyan-500/50 px-3 py-1 rounded-xl">
               <Keyboard className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
-              <span>{isVI ? 'Lái Bằng Phím: W A S D hoặc ↑ ↓ ← →' : 'Drive with: W A S D or ↑ ↓ ← →'}</span>
+              <span>{t('common:driveWithWAS')}</span>
             </div>
           </div>
 
@@ -1048,7 +1049,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
                 <div>
                   <h3 className="text-xs font-black text-white font-mono">Butler-01 [PRO]</h3>
                   <div className="text-[10px] text-slate-400 font-mono">
-                    {isVI ? 'Robot Quản Gia Thông Minh' : 'Smart Butler Assistant'}
+                    {t('common:smartButlerAssistant')}
                   </div>
                 </div>
               </div>
@@ -1060,8 +1061,8 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
                   setIsAvailable(next);
                   setDispatchStatus(
                     next 
-                      ? (isVI ? 'Quản gia đã sẵn sàng phục vụ và tuần tra!' : 'Butler is ON-DUTY and ready for tasks!') 
-                      : (isVI ? 'Quản gia đã chuyển sang chế độ tạm nghỉ.' : 'Butler is now OFF-DUTY.')
+                      ? (t('common:butlerIsOndutyAndReady')) 
+                      : (t('common:butlerIsNowOffduty'))
                   );
                 }}
                 className={`px-2.5 py-1 rounded-lg text-[10px] font-mono font-black border transition cursor-pointer flex items-center space-x-1 ${
@@ -1069,10 +1070,10 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
                     ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-400'
                     : 'bg-amber-500/20 border-amber-500/50 text-amber-400'
                 }`}
-                title={isVI ? 'Chuyển đổi trạng thái sẵn sàng' : 'Toggle Duty Status'}
+                title={t('common:toggleDutyStatus')}
               >
                 <Power className="w-3 h-3" />
-                <span>{isAvailable ? (isVI ? 'SẴN SÀNG' : 'ON-DUTY') : (isVI ? 'TẠM NGHỈ' : 'OFF-DUTY')}</span>
+                <span>{isAvailable ? (t('common:onduty_1')) : (t('common:offduty_1'))}</span>
               </button>
             </div>
 
@@ -1084,7 +1085,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
                   <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
                     <span className="text-xs font-mono font-black text-cyan-400 uppercase flex items-center space-x-1.5">
                       <Gamepad2 className="w-4 h-4 text-cyan-400" />
-                      <span>{isVI ? 'BẢNG PHÍM LÁI TRỰC TIẾP' : 'REAL-TIME TELEOP CONTROLLER'}</span>
+                      <span>{t('common:realtimeTeleopController')}</span>
                     </span>
                     <span className="text-[10px] font-mono text-emerald-400 font-bold bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/30">
                       ROS2 /cmd_vel
@@ -1185,7 +1186,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
 
                   {/* Hotkeys instruction */}
                   <div className="text-[10px] font-mono text-slate-400 bg-[#151D2A] p-2 rounded-xl flex items-center justify-between border border-slate-800">
-                    <span className="text-cyan-400 font-bold">{isVI ? 'Phím tắt bàn phím:' : 'Hotkeys:'}</span>
+                    <span className="text-cyan-400 font-bold">{t('common:hotkeys')}</span>
                     <span>W, A, S, D / Mũi tên</span>
                   </div>
                 </div>
@@ -1194,13 +1195,13 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
                 <div className="space-y-2 bg-[#0B0F17] p-3 rounded-2xl border border-slate-800">
                   <div className="flex items-center justify-between text-[11px] font-mono">
                     <span className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">
-                      {isVI ? 'Chế Độ Hoạt Động:' : 'Current Activity:'}
+                      {t('common:currentActivity')}
                     </span>
                     <span className="text-sky-400 font-bold uppercase">
-                      {currentActivity === 'patrol' && (isVI ? 'Tuần Tra' : 'Patrol')}
-                      {currentActivity === 'charging' && (isVI ? 'Sạc Pin' : 'Charging')}
-                      {currentActivity === 'standby' && (isVI ? 'Chờ Lệnh' : 'Standby')}
-                      {currentActivity === 'diagnostics' && (isVI ? 'Kiểm Tra' : 'Diagnostics')}
+                      {currentActivity === 'patrol' && (t('common:patrol'))}
+                      {currentActivity === 'charging' && (t('common:charging'))}
+                      {currentActivity === 'standby' && (t('common:standby_1'))}
+                      {currentActivity === 'diagnostics' && (t('common:diagnostics_1'))}
                     </span>
                   </div>
 
@@ -1216,7 +1217,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
                     >
                       <span className="flex items-center space-x-1.5">
                         <Shield className="w-3.5 h-3.5 text-sky-400" />
-                        <span>{isVI ? 'Tuần Tra' : 'Patrol'}</span>
+                        <span>{t('common:patrol')}</span>
                       </span>
                       {currentActivity === 'patrol' && <span className="w-1.5 h-1.5 rounded-full bg-sky-400"></span>}
                     </button>
@@ -1235,7 +1236,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
                     >
                       <span className="flex items-center space-x-1.5">
                         <Zap className="w-3.5 h-3.5 text-amber-400" />
-                        <span>{isVI ? 'Về Sạc' : 'Auto Dock'}</span>
+                        <span>{t('common:autoDock')}</span>
                       </span>
                       {currentActivity === 'charging' && <span className="w-1.5 h-1.5 rounded-full bg-amber-400"></span>}
                     </button>
@@ -1251,7 +1252,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
                     >
                       <span className="flex items-center space-x-1.5">
                         <Coffee className="w-3.5 h-3.5 text-blue-400" />
-                        <span>{isVI ? 'Chờ Lệnh' : 'Standby'}</span>
+                        <span>{t('common:standby_1')}</span>
                       </span>
                       {currentActivity === 'standby' && <span className="w-1.5 h-1.5 rounded-full bg-blue-400"></span>}
                     </button>
@@ -1267,7 +1268,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
                     >
                       <span className="flex items-center space-x-1.5">
                         <Wrench className="w-3.5 h-3.5 text-emerald-400" />
-                        <span>{isVI ? 'Kiểm Tra' : 'Diagnostics'}</span>
+                        <span>{t('common:diagnostics_1')}</span>
                       </span>
                       {currentActivity === 'diagnostics' && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>}
                     </button>
@@ -1277,8 +1278,8 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
                 {/* 3. Preset Waypoint Quick Navigation */}
                 <div className="space-y-2">
                   <div className="text-[11px] font-mono font-bold text-slate-400 uppercase tracking-wider flex items-center justify-between">
-                    <span>{isVI ? 'Điểm Đến Cài Sẵn:' : 'Preset Locations:'}</span>
-                    <span className="text-sky-400 text-[10px]">{waypoints.length} {isVI ? 'vị trí' : 'points'}</span>
+                    <span>{t('common:presetLocations')}</span>
+                    <span className="text-sky-400 text-[10px]">{waypoints.length} {t('common:points')}</span>
                   </div>
 
                   <div className="space-y-1.5 max-h-[160px] overflow-y-auto pr-1">
@@ -1317,9 +1318,9 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
                 <div className="flex items-center justify-between border-b border-slate-800 pb-2">
                   <span className="text-xs font-mono font-bold text-white uppercase flex items-center space-x-1.5">
                     <Edit3 className="w-4 h-4 text-sky-400" />
-                    <span>{isVI ? 'Quản Lý & Đổi Tên Phòng' : 'Manage & Rename Rooms'}</span>
+                    <span>{t('common:manageRenameRooms')}</span>
                   </span>
-                  <span className="text-[10px] font-mono text-slate-400">{homeZones.length} {isVI ? 'khu vực' : 'zones'}</span>
+                  <span className="text-[10px] font-mono text-slate-400">{homeZones.length} {t('common:zones')}</span>
                 </div>
 
                 <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
@@ -1346,7 +1347,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
                             <button
                               onClick={() => startEditZone(zone)}
                               className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer"
-                              title={isVI ? 'Sửa tên phòng' : 'Edit room name'}
+                              title={t('common:editRoomName')}
                             >
                               <Edit3 className="w-3 h-3" />
                             </button>
@@ -1355,14 +1356,14 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
                               <button
                                 onClick={() => saveEditZone(zone.id)}
                                 className="p-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer"
-                                title={isVI ? 'Lưu' : 'Save'}
+                                title={t('common:save_1')}
                               >
                                 <Check className="w-3 h-3" />
                               </button>
                               <button
                                 onClick={() => setEditingZoneId(null)}
                                 className="p-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-300 transition cursor-pointer"
-                                title={isVI ? 'Hủy' : 'Cancel'}
+                                title={t('common:cancel')}
                               >
                                 ✕
                               </button>
@@ -1375,7 +1376,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
                           <div className="space-y-2 pt-1 border-t border-slate-800/80">
                             <div>
                               <label className="text-[10px] font-mono text-slate-400 block mb-1">
-                                {isVI ? 'Tên tiếng Việt:' : 'Vietnamese Name:'}
+                                {t('common:vietnameseName')}
                               </label>
                               <input
                                 type="text"
@@ -1386,7 +1387,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
                             </div>
                             <div>
                               <label className="text-[10px] font-mono text-slate-400 block mb-1">
-                                {isVI ? 'Tên tiếng Anh (International):' : 'English Name:'}
+                                {t('common:englishName')}
                               </label>
                               <input
                                 type="text"
@@ -1413,7 +1414,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
               className="w-full py-2.5 bg-gradient-to-r from-amber-600 to-yellow-600 hover:from-amber-500 hover:to-yellow-500 text-slate-950 font-black text-xs font-mono rounded-xl shadow-lg shadow-amber-600/20 transition flex items-center justify-center space-x-2 cursor-pointer active:scale-95"
             >
               <Zap className="w-4 h-4 fill-slate-950" />
-              <span>{isVI ? 'Về Trạm Sạc Tự Động' : 'Return to Smart Dock'}</span>
+              <span>{t('common:returnToSmartDock')}</span>
             </button>
           </div>
 

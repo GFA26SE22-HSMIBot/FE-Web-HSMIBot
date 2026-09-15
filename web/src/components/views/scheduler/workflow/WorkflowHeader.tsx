@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../../../i18n';
 import React from 'react';
 import { Play, Save, Copy, FileText } from 'lucide-react';
 import { WorkflowDefinition } from './workflowTypes';
@@ -29,6 +30,7 @@ export const WorkflowHeader: React.FC<WorkflowHeaderProps> = ({
   isTesting = false,
   lang = 'vi'
 }) => {
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
   const isCreate = mode === 'create';
 
   return (
@@ -43,10 +45,10 @@ export const WorkflowHeader: React.FC<WorkflowHeaderProps> = ({
               type="button"
               onClick={onDuplicate}
               className="px-3 py-1.5 text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition shadow-2xs cursor-pointer flex items-center space-x-1.5"
-              title={lang === 'vi' ? 'Nhân bản kịch bản này thành kịch bản tùy chỉnh mới' : 'Duplicate this workflow into a new custom workflow'}
+              title={t('workflow:duplicateThisWorkflowIntoA')}
             >
               <Copy className="w-3.5 h-3.5 text-slate-500" />
-              <span>{lang === 'vi' ? 'Nhân bản' : 'Duplicate'}</span>
+              <span>{t('workflow:duplicate')}</span>
             </button>
           )}
 
@@ -56,7 +58,7 @@ export const WorkflowHeader: React.FC<WorkflowHeaderProps> = ({
             onClick={onCancel}
             className="px-3 py-1.5 text-xs font-bold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition shadow-2xs cursor-pointer"
           >
-            {lang === 'vi' ? 'Hủy' : 'Cancel'}
+            {t('workflow:cancel')}
           </button>
 
           {/* Save Draft */}
@@ -67,7 +69,7 @@ export const WorkflowHeader: React.FC<WorkflowHeaderProps> = ({
             className="px-3.5 py-1.5 text-xs font-bold text-[#0F172A] bg-white border border-[#CBD5E1] hover:bg-slate-50 rounded-xl transition shadow-2xs cursor-pointer flex items-center space-x-1.5"
           >
             <FileText className="w-3.5 h-3.5 text-slate-500" />
-            <span>{lang === 'vi' ? 'Lưu bản nháp' : 'Save Draft'}</span>
+            <span>{t('workflow:saveDraft')}</span>
           </button>
 
           {/* Save & Activate */}
@@ -78,7 +80,7 @@ export const WorkflowHeader: React.FC<WorkflowHeaderProps> = ({
             className="px-4 py-1.5 text-xs font-bold text-white bg-[#0284C7] hover:bg-sky-700 rounded-xl transition shadow-xs shadow-sky-500/20 cursor-pointer flex items-center space-x-1.5"
           >
             <Save className="w-3.5 h-3.5" />
-            <span>{lang === 'vi' ? 'Lưu & Kích hoạt' : 'Save & Activate'}</span>
+            <span>{t('workflow:saveActivate')}</span>
           </button>
 
           {/* Run Workflow (in edit mode) */}
@@ -88,13 +90,13 @@ export const WorkflowHeader: React.FC<WorkflowHeaderProps> = ({
               id="btn-run-workflow-from-builder"
               onClick={onRunWorkflow}
               className="px-3.5 py-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition shadow-2xs cursor-pointer flex items-center space-x-1.5"
-              title={lang === 'vi' ? 'Khởi tạo nhiệm vụ chạy ngay trên robot' : 'Initialize and run task immediately on robot'}
+              title={t('workflow:initializeAndRunTaskImmediately')}
             >
               <Play className="w-3.5 h-3.5 fill-current" />
               <span>
                 {isTesting 
-                  ? (lang === 'vi' ? 'Đang chạy thử...' : 'Testing...') 
-                  : (lang === 'vi' ? 'Chạy ngay' : 'Run Now')}
+                  ? (t('workflow:testing')) 
+                  : (t('workflow:runNow'))}
               </span>
             </button>
           )}
@@ -107,7 +109,7 @@ export const WorkflowHeader: React.FC<WorkflowHeaderProps> = ({
         <div className="lg:col-span-8 space-y-2">
           <div>
             <label className="block text-[10px] font-bold text-[#64748B] uppercase tracking-wider mb-1 font-mono">
-              {lang === 'vi' ? 'TÊN KỊCH BẢN *' : 'WORKFLOW NAME *'}
+              {t('workflow:workflowName')}
             </label>
             <input
               type="text"
@@ -115,13 +117,13 @@ export const WorkflowHeader: React.FC<WorkflowHeaderProps> = ({
               value={workflow.name}
               onChange={(e) => onUpdateWorkflow(wf => ({ ...wf, name: e.target.value }))}
               className="w-full text-base font-bold text-[#0F172A] bg-[#F8FAFC] border border-[#CBD5E1] rounded-xl px-3.5 py-2 hover:border-[#94A3B8] focus:bg-white focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/20 focus:outline-none transition"
-              placeholder={lang === 'vi' ? 'Ví dụ: Tuần tra an ninh cửa chính & ban công...' : 'e.g., Main Door Security Sweep & Balcony Check...'}
+              placeholder={t('workflow:egMainDoorSecuritySweep')}
             />
           </div>
 
           <div>
             <label className="block text-[10px] font-bold text-[#64748B] uppercase tracking-wider mb-1 font-mono">
-              {lang === 'vi' ? 'MÔ TẢ CHI TIẾT' : 'WORKFLOW DESCRIPTION'}
+              {t('workflow:workflowDescription')}
             </label>
             <input
               type="text"
@@ -129,7 +131,7 @@ export const WorkflowHeader: React.FC<WorkflowHeaderProps> = ({
               value={workflow.description || ''}
               onChange={(e) => onUpdateWorkflow(wf => ({ ...wf, description: e.target.value }))}
               className="w-full text-xs text-slate-700 bg-[#F8FAFC] border border-[#CBD5E1] rounded-xl px-3.5 py-1.5 hover:border-[#94A3B8] focus:bg-white focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 focus:outline-none transition"
-              placeholder={lang === 'vi' ? 'Mô tả mục đích, yêu cầu an ninh và điều kiện thực thi của kịch bản...' : 'Describe purpose, security requirements, and execution conditions...'}
+              placeholder={t('workflow:describePurposeSecurityRequirementsAnd')}
             />
           </div>
         </div>
@@ -138,7 +140,7 @@ export const WorkflowHeader: React.FC<WorkflowHeaderProps> = ({
         <div className="lg:col-span-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-[10px] font-bold text-[#64748B] uppercase tracking-wider mb-1 font-mono">
-              {lang === 'vi' ? 'CHẾ ĐỘ KÍCH HOẠT' : 'TRIGGER MODE'}
+              {t('workflow:triggerMode_1')}
             </label>
             <select
               id="select-workflow-trigger"
@@ -147,26 +149,26 @@ export const WorkflowHeader: React.FC<WorkflowHeaderProps> = ({
               className="w-full px-3 py-2 text-xs font-bold text-[#0F172A] bg-[#F8FAFC] border border-[#CBD5E1] rounded-xl focus:bg-white focus:outline-none focus:border-[#0284C7] cursor-pointer shadow-2xs"
             >
               <option value="time">
-                {lang === 'vi' ? 'Thời gian / Định kỳ' : 'Fixed Time / Recurring'}
+                {t('workflow:fixedTimeRecurring')}
               </option>
               <option value="away_mode">
-                {lang === 'vi' ? 'Chế độ vắng nhà' : 'Away Mode Trigger'}
+                {t('workflow:awayModeTrigger')}
               </option>
               <option value="sensor_event">
-                {lang === 'vi' ? 'Sự kiện cảm biến (Khói/Nhiệt)' : 'Sensor Event (Smoke/Heat)'}
+                {t('workflow:sensorEventSmokeheat')}
               </option>
               <option value="manual">
-                {lang === 'vi' ? 'Thủ công theo lệnh' : 'Manual Dispatch'}
+                {t('workflow:manualDispatch')}
               </option>
             </select>
             <p className="text-[10px] text-slate-400 mt-1">
-              {lang === 'vi' ? 'Cơ chế phát lệnh tự động' : 'Automatic dispatch mechanism'}
+              {t('workflow:automaticDispatchMechanism')}
             </p>
           </div>
 
           <div>
             <label className="block text-[10px] font-bold text-[#64748B] uppercase tracking-wider mb-1 font-mono">
-              {lang === 'vi' ? 'LỊCH TRÌNH / TẦN SUẤT' : 'SCHEDULE / FREQUENCY'}
+              {t('workflow:scheduleFrequency')}
             </label>
             <input
               type="text"
@@ -174,10 +176,10 @@ export const WorkflowHeader: React.FC<WorkflowHeaderProps> = ({
               value={workflow.schedule}
               onChange={(e) => onUpdateWorkflow(wf => ({ ...wf, schedule: e.target.value }))}
               className="w-full px-3 py-2 text-xs font-medium text-[#0F172A] bg-[#F8FAFC] border border-[#CBD5E1] rounded-xl focus:bg-white focus:outline-none focus:border-[#0284C7] shadow-2xs"
-              placeholder={lang === 'vi' ? 'Mỗi ngày lúc 22:00' : 'Every day, 22:00'}
+              placeholder={t('workflow:everyDay2200')}
             />
             <p className="text-[10px] text-slate-400 mt-1">
-              {lang === 'vi' ? 'Cấu hình thời gian thực thi' : 'Default execution schedule'}
+              {t('workflow:defaultExecutionSchedule')}
             </p>
           </div>
         </div>

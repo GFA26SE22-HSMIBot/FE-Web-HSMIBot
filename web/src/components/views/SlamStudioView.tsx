@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../i18n';
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { 
   Bell, 
@@ -44,7 +45,8 @@ interface SlamStudioViewProps {
 }
 
 export const SlamStudioView: React.FC<SlamStudioViewProps> = ({ lang }) => {
-  const isVI = lang === 'vi';
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
+  // isVI provided by useAppTranslation
 
   // SLAM Multi-Maps State
   const [maps, setMaps] = useState<SlamMap[]>(() => {
@@ -223,7 +225,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({ lang }) => {
   // Delete Map Handler
   const handleDeleteMap = useCallback((mapId: string) => {
     if (mapId === activeMapId) {
-      showToast(isVI ? 'Không thể xóa bản đồ đang hiển thị!' : 'Cannot delete active map!');
+      showToast(t('common:cannotDeleteActiveMap'));
       return;
     }
     const updated = maps.filter(m => m.id !== mapId);
@@ -233,7 +235,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({ lang }) => {
     } catch (e) {
       console.error(e);
     }
-    showToast(isVI ? 'Đã xóa bản đồ' : 'Map removed');
+    showToast(t('common:mapRemoved'));
   }, [maps, activeMapId, isVI, showToast]);
 
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -420,7 +422,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({ lang }) => {
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <span>{isVI ? 'Giám sát (Monitor)' : 'Monitor'}</span>
+            <span>{t('common:monitor')}</span>
             {topTab === 'monitor' && (
               <div className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#1E88E5] rounded-full shadow-[0_0_8px_#1e88e5]" />
             )}
@@ -437,7 +439,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({ lang }) => {
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <span>{isVI ? 'Cấu hình (Configure)' : 'Configure'}</span>
+            <span>{t('common:configure')}</span>
             {topTab === 'configure' && (
               <div className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#1E88E5] rounded-full shadow-[0_0_8px_#1e88e5]" />
             )}
@@ -453,13 +455,13 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({ lang }) => {
               setIsMapModalOpen(true);
             }}
             className="flex items-center space-x-2 px-3 py-1.5 bg-[#0D1527] hover:bg-[#131F37] border border-cyan-500/40 hover:border-cyan-400/80 rounded-lg text-xs transition cursor-pointer group shadow-lg shadow-cyan-950/50 active:scale-95"
-            title={isVI ? "Xem danh sách và đổi bản đồ SLAM" : "View list and switch SLAM map"}
+            title={t('common:viewListAndSwitchSlam')}
           >
             <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             <MapIcon className="w-3.5 h-3.5 text-cyan-400 group-hover:rotate-6 transition-transform" />
             <div className="text-left font-mono">
               <span className="text-[10px] text-slate-400 block leading-tight">
-                {isVI ? 'Bản đồ SLAM' : 'SLAM Map'}:
+                {t('common:slamMap')}:
               </span>
               <span className="font-bold text-white text-xs block leading-tight truncate max-w-[130px] sm:max-w-[180px]">
                 {isVI ? currentActiveMap.nameVI : currentActiveMap.name}
@@ -475,19 +477,19 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({ lang }) => {
               setIsMapModalOpen(true);
             }}
             className="flex items-center space-x-1.5 px-3 py-1.5 bg-gradient-to-r from-sky-600 via-cyan-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white rounded-lg text-xs font-bold transition shadow-lg shadow-sky-600/30 cursor-pointer active:scale-95 border border-sky-400/40"
-            title={isVI ? "Thêm mới SLAM mapping" : "Add new SLAM mapping"}
+            title={t('common:addNewSlamMapping')}
           >
             <Plus className="w-4 h-4 stroke-[2.5]" />
-            <span className="hidden sm:inline">{isVI ? 'Thêm SLAM Map' : 'Add SLAM Map'}</span>
+            <span className="hidden sm:inline">{t('common:addSlamMap')}</span>
           </button>
         </div>
 
         {/* Right: Notification Bell with red dot & Language */}
         <div className="flex items-center space-x-4">
           <button 
-            onClick={() => showToast(isVI ? 'Hệ thống SLAM & Đội xe AGV đang hoạt động tối ưu' : 'SLAM OS & AGV Fleet running normally')}
+            onClick={() => showToast(t('common:slamOsAgvFleetRunning'))}
             className="relative p-1.5 text-slate-300 hover:text-white transition cursor-pointer"
-            title={isVI ? "Thông báo hệ thống" : "System Notifications"}
+            title={t('common:systemNotifications')}
           >
             <Bell className="w-4 h-4" />
             <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#E53935] ring-2 ring-[#0A0E17]" />
@@ -496,7 +498,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({ lang }) => {
           {/* Language Indicator */}
           <div className="flex items-center space-x-1.5 text-slate-300 text-xs font-medium bg-slate-900/60 px-2.5 py-1 rounded-lg border border-slate-800">
             <Globe className="w-3.5 h-3.5 text-slate-400" />
-            <span>{isVI ? 'Tiếng Việt' : 'English'}</span>
+            <span>{t('common:english')}</span>
           </div>
         </div>
       </header>
@@ -549,12 +551,12 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({ lang }) => {
                   setShowLaserRays(!allOn);
                   setShowKeepoutZones(!allOn);
                   showToast(allOn 
-                    ? (isVI ? 'Đã tắt nhanh các lớp hiển thị' : 'Dimmed map layers') 
-                    : (isVI ? 'Đã bật nhanh tất cả các lớp' : 'Restored all map layers')
+                    ? (t('common:dimmedMapLayers')) 
+                    : (t('common:restoredAllMapLayers'))
                   );
                 }}
                 className="w-10 h-10 rounded-full bg-[#1EA7D8] hover:bg-[#1892BD] text-white flex items-center justify-center shadow-xl shadow-cyan-900/40 ring-2 ring-cyan-300/40 transition-transform active:scale-95 cursor-pointer"
-                title={isVI ? "Bật / Tắt nhanh các lớp chính" : "Quick Toggle Primary Layers"}
+                title={t('common:quickTogglePrimaryLayers')}
               >
                 <Layers className="w-5 h-5 text-white" />
               </button>
@@ -565,11 +567,11 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({ lang }) => {
                   if (activeFloatingTool === 'ruler') {
                     setActiveFloatingTool('none');
                     setRulerPoints([]);
-                    showToast(isVI ? "Đã tắt Thước đo" : "Ruler Mode Deactivated");
+                    showToast(t('common:rulerModeDeactivated'));
                   } else {
                     setActiveFloatingTool('ruler');
                     setRulerPoints([]);
-                    showToast(isVI ? "📏 Chế độ Thước đo: Nhấp 2 điểm trên bản đồ để đo khoảng cách" : "📏 Ruler Mode: Click 2 points on map to measure distance");
+                    showToast(t('common:rulerModeClick2Points'));
                   }
                 }}
                 className={`w-10 h-10 rounded-full flex items-center justify-center shadow-xl backdrop-blur-md transition-transform active:scale-95 cursor-pointer border ${
@@ -577,7 +579,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({ lang }) => {
                     ? 'bg-amber-500 text-white border-amber-300 ring-2 ring-amber-400/50 shadow-amber-500/30'
                     : 'bg-white/90 hover:bg-white text-slate-800 border-slate-300 hover:text-black'
                 }`}
-                title={isVI ? "Thước đo khoảng cách (Nhấp 2 điểm trên bản đồ)" : "Ruler Distance Measurement (Click 2 points)"}
+                title={t('common:rulerDistanceMeasurementClick2')}
               >
                 <Ruler className="w-5 h-5" />
               </button>
@@ -587,10 +589,10 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({ lang }) => {
                 onClick={() => {
                   if (activeFloatingTool === 'target') {
                     setActiveFloatingTool('none');
-                    showToast(isVI ? "Đã tắt chế độ Đích điều hướng" : "Nav Goal Mode Deactivated");
+                    showToast(t('common:navGoalModeDeactivated'));
                   } else {
                     setActiveFloatingTool('target');
-                    showToast(isVI ? "🎯 Chế độ Đích điều hướng: Nhấp chuột trên bản đồ để gửi 2D Goal Pose" : "🎯 Nav Goal: Click map to dispatch 2D Goal Pose");
+                    showToast(t('common:navGoalClickMapTo'));
                   }
                 }}
                 className={`w-10 h-10 rounded-full flex items-center justify-center shadow-xl backdrop-blur-md transition-transform active:scale-95 cursor-pointer border ${
@@ -598,7 +600,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({ lang }) => {
                     ? 'bg-sky-500 text-white border-sky-300 ring-2 ring-sky-400/50 shadow-sky-500/30'
                     : 'bg-white/90 hover:bg-white text-slate-800 border-slate-300 hover:text-black'
                 }`}
-                title={isVI ? "Đặt đích đến 2D (Nav Goal Pose)" : "2D Nav Goal Pose"}
+                title={t('common:2dNavGoalPose')}
               >
                 <Crosshair className="w-5 h-5" />
               </button>
@@ -683,7 +685,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({ lang }) => {
                   setIsMapModalOpen(true);
                 }}
                 className="flex items-center space-x-1.5 px-2 py-0.5 rounded-md bg-sky-950/70 border border-sky-700/60 text-sky-300 hover:text-white hover:border-sky-500 transition cursor-pointer"
-                title={isVI ? "Bấm để đổi bản đồ SLAM" : "Click to switch SLAM map"}
+                title={t('common:clickToSwitchSlamMap')}
               >
                 <MapIcon className="w-3 h-3 text-sky-400" />
                 <span className="font-bold text-[11px] truncate max-w-[130px]">
@@ -709,7 +711,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({ lang }) => {
               <button
                 onClick={() => setZoomLevel(prev => Math.max(30, prev - 15))}
                 className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition cursor-pointer"
-                title={isVI ? "Thu nhỏ" : "Zoom Out"}
+                title={t('common:zoomOut')}
               >
                 <ZoomOut className="w-4 h-4" />
               </button>
@@ -721,7 +723,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({ lang }) => {
               <button
                 onClick={() => setZoomLevel(prev => Math.min(300, prev + 15))}
                 className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition cursor-pointer"
-                title={isVI ? "Phóng to" : "Zoom In"}
+                title={t('common:zoomIn')}
               >
                 <ZoomIn className="w-4 h-4" />
               </button>
@@ -731,7 +733,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({ lang }) => {
               <button
                 onClick={() => setMapRotation(prev => (prev + 90) % 360)}
                 className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition cursor-pointer"
-                title={isVI ? "Xoay bản đồ 90°" : "Rotate 90°"}
+                title={t('common:rotate90')}
               >
                 <RotateCw className="w-4 h-4" />
               </button>
@@ -741,10 +743,10 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({ lang }) => {
                   setPanOffset({ x: 0, y: 0 });
                   setZoomLevel(100);
                   setMapRotation(0);
-                  showToast(isVI ? "Đã đặt lại góc nhìn bản đồ" : "Map Viewport Reset");
+                  showToast(t('common:mapViewportReset'));
                 }}
                 className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition cursor-pointer"
-                title={isVI ? "Căn giữa bản đồ" : "Reset Center"}
+                title={t('common:resetCenter')}
               >
                 <Maximize2 className="w-4 h-4" />
               </button>

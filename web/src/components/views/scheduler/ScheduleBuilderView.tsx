@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../../i18n';
 import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft,
@@ -50,6 +51,7 @@ export const ScheduleBuilderView: React.FC<ScheduleBuilderViewProps> = ({
   onCancel,
   lang = 'vi'
 }) => {
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
   const isCreate = mode === 'create';
 
   // Available workflow templates from WorkflowService
@@ -63,7 +65,7 @@ export const ScheduleBuilderView: React.FC<ScheduleBuilderViewProps> = ({
   // Schedule Metadata State
   const [nameVI, setNameVI] = useState<string>(() => {
     if (!isCreate && schedule?.nameVI) return schedule.nameVI;
-    return isCreate ? (lang === 'vi' ? 'Tuần Tra Ban Đêm Sentry' : 'Night Security Sweep') : '';
+    return isCreate ? (t('scheduler:nightSecuritySweep')) : '';
   });
   const [nameEN, setNameEN] = useState<string>(() => {
     if (!isCreate && schedule?.nameEN) return schedule.nameEN;
@@ -144,7 +146,7 @@ export const ScheduleBuilderView: React.FC<ScheduleBuilderViewProps> = ({
     // Load data from that workflow template into current schedule
     // Auto-fill name if user hasn't typed a custom one yet
     if (!nameVI.trim()) {
-      setNameVI(lang === 'vi' ? `Lịch: ${template.name}` : `Schedule: ${template.name}`);
+      setNameVI(t('scheduler:scheduleNamePrefix', { name: template.name }));
     }
     if (!nameEN.trim()) {
       setNameEN(`Schedule: ${template.name}`);
@@ -180,16 +182,14 @@ export const ScheduleBuilderView: React.FC<ScheduleBuilderViewProps> = ({
       id: `sch_step_${Date.now()}_${newIdx}`,
       order: newIdx,
       type,
-      name: lang === 'vi' ? `Bước ${type} ${newIdx}` : `${type} Step ${newIdx}`,
+      name: t('scheduler:stepTypeNameIndex', { type, index: newIdx }),
       endpointId: defaultEp.id,
       endpointName: lang === 'vi' ? defaultEp.nameVI : defaultEp.nameEN,
       x: defaultEp.x,
       y: defaultEp.y,
       dwellSeconds: type === 'NAVIGATE' ? 0 : 15,
       speedLimit: 0.5,
-      configSummary: lang === 'vi' 
-        ? `Cấu hình bước ${type} tại ${defaultEp.nameVI}` 
-        : `${type} task configured for ${defaultEp.nameEN}`
+      configSummary: t('scheduler:stepConfigSummary', { type, endpoint: lang === 'vi' ? defaultEp.nameVI : defaultEp.nameEN })
     };
 
     setSteps(prev => [...prev, newStep]);
@@ -204,7 +204,7 @@ export const ScheduleBuilderView: React.FC<ScheduleBuilderViewProps> = ({
       ...source,
       id: `sch_step_${Date.now()}`,
       order: steps.length + 1,
-      name: `${source.name} ${lang === 'vi' ? '(Bản sao)' : '(Copy)'}`
+      name: `${source.name} ${t('scheduler:copy')}`
     };
 
     setSteps(prev => [...prev, dupStep]);
@@ -264,18 +264,14 @@ export const ScheduleBuilderView: React.FC<ScheduleBuilderViewProps> = ({
   const handleSave = (activateImmediately = true) => {
     if (!nameVI.trim()) {
       setValidationError(
-        lang === 'vi'
-          ? 'Vui lòng nhập tên cho lịch tuần tra.'
-          : 'Please enter a name for the schedule.'
+        t('scheduler:pleaseEnterANameFor')
       );
       return;
     }
 
     if (steps.length === 0) {
       setValidationError(
-        lang === 'vi'
-          ? 'Vui lòng chọn 1 Workflow Template hoặc tự thêm ít nhất 1 bước tuần tra.'
-          : 'Please select a Workflow Template or add at least 1 step.'
+        t('scheduler:pleaseSelectAWorkflowTemplate')
       );
       return;
     }
@@ -332,12 +328,12 @@ export const ScheduleBuilderView: React.FC<ScheduleBuilderViewProps> = ({
       waypointsCount: steps.length,
       active: activateImmediately,
       mode: securityMode,
-      lastRun: schedule?.lastRun || (lang === 'vi' ? 'Chưa chạy' : 'Never'),
+      lastRun: schedule?.lastRun || (t('scheduler:never')),
       nextRun: activateImmediately
         ? triggerType === 'time'
-          ? `${time} ${lang === 'vi' ? 'ngày mai' : 'tomorrow'}`
-          : (lang === 'vi' ? 'Khi kích hoạt' : 'Upon trigger')
-        : (lang === 'vi' ? 'Tạm dừng' : 'Paused'),
+          ? `${time} ${t('scheduler:tomorrow')}`
+          : (t('scheduler:uponTrigger'))
+        : (t('scheduler:paused_1')),
       steps: steps
     };
 
@@ -359,21 +355,15 @@ export const ScheduleBuilderView: React.FC<ScheduleBuilderViewProps> = ({
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>
             {isCreate
-              ? lang === 'vi'
-                ? 'Quay lại danh sách lịch'
-                : 'Back to Schedules'
-              : lang === 'vi'
-              ? 'Quay lại xem chi tiết'
-              : 'Back to Detail'}
+              ? t('scheduler:backToSchedules')
+              : t('scheduler:backToDetail')}
           </span>
         </button>
 
         <span className="text-[11px] font-mono text-slate-400 font-semibold">
           {isCreate
-            ? lang === 'vi'
-              ? 'Tạo lịch mới'
-              : 'Create New Schedule'
-            : `${lang === 'vi' ? 'Chỉnh sửa lịch:' : 'Edit Schedule:'} ${schedule?.id}`}
+            ? t('scheduler:createNewSchedule')
+            : `${t('scheduler:editSchedule_1')} ${schedule?.id}`}
         </span>
       </div>
 
@@ -386,18 +376,12 @@ export const ScheduleBuilderView: React.FC<ScheduleBuilderViewProps> = ({
               <Shield className="w-4 h-4 text-[#0284C7]" />
               <span>
                 {isCreate
-                  ? lang === 'vi'
-                    ? 'THIẾT LẬP LỊCH TUẦN TRA MỚI'
-                    : 'NEW PATROL SCHEDULE BUILDER'
-                  : lang === 'vi'
-                  ? 'CHỈNH SỬA CẤU HÌNH LỊCH TUẦN TRA'
-                  : 'EDIT PATROL SCHEDULE'}
+                  ? t('scheduler:newPatrolScheduleBuilder')
+                  : t('scheduler:editPatrolSchedule')}
               </span>
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              {lang === 'vi'
-                ? 'Cấu hình trigger, thời gian định kỳ và nạp kịch bản mẫu hoặc tự thiết kế các bước thực thi'
-                : 'Configure trigger timing, load template workflow or define custom steps'}
+              {t('scheduler:configureTriggerTimingLoadTemplate')}
             </p>
           </div>
 
@@ -407,7 +391,7 @@ export const ScheduleBuilderView: React.FC<ScheduleBuilderViewProps> = ({
               onClick={onCancel}
               className="px-3.5 py-1.5 text-xs font-bold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition shadow-2xs cursor-pointer"
             >
-              {lang === 'vi' ? 'Hủy' : 'Cancel'}
+              {t('scheduler:cancel')}
             </button>
 
             <button
@@ -417,7 +401,7 @@ export const ScheduleBuilderView: React.FC<ScheduleBuilderViewProps> = ({
               className="px-3.5 py-1.5 text-xs font-bold text-[#0F172A] bg-white border border-[#CBD5E1] hover:bg-slate-50 rounded-xl transition shadow-2xs cursor-pointer flex items-center space-x-1.5"
             >
               <FileText className="w-3.5 h-3.5 text-slate-500" />
-              <span>{lang === 'vi' ? 'Lưu tạm dừng' : 'Save Inactive'}</span>
+              <span>{t('scheduler:saveInactive')}</span>
             </button>
 
             <button
@@ -427,7 +411,7 @@ export const ScheduleBuilderView: React.FC<ScheduleBuilderViewProps> = ({
               className="px-4 py-1.5 text-xs font-bold text-white bg-[#0284C7] hover:bg-sky-700 rounded-xl transition shadow-xs shadow-sky-500/20 cursor-pointer flex items-center space-x-1.5"
             >
               <Save className="w-3.5 h-3.5" />
-              <span>{lang === 'vi' ? 'Lưu & Kích hoạt' : 'Save & Activate'}</span>
+              <span>{t('scheduler:saveActivate')}</span>
             </button>
           </div>
         </div>
@@ -446,7 +430,7 @@ export const ScheduleBuilderView: React.FC<ScheduleBuilderViewProps> = ({
           <div className="lg:col-span-4 space-y-3">
             <div>
               <label className="block text-[10px] font-bold text-[#64748B] uppercase tracking-wider mb-1 font-mono">
-                {lang === 'vi' ? 'TÊN LỊCH TUẦN TRA (TIẾNG VIỆT) *' : 'PATROL SCHEDULE NAME (VI) *'}
+                {t('scheduler:patrolScheduleNameVi')}
               </label>
               <input
                 type="text"
@@ -456,21 +440,21 @@ export const ScheduleBuilderView: React.FC<ScheduleBuilderViewProps> = ({
                   setNameVI(e.target.value);
                   if (validationError) setValidationError('');
                 }}
-                placeholder={lang === 'vi' ? 'Ví dụ: Tuần Tra An Ninh Đêm 01:00 AM' : 'e.g., Night Patrol Loop 01:00 AM'}
+                placeholder={t('scheduler:egNightPatrolLoop0100')}
                 className="w-full text-xs font-bold text-[#0F172A] border border-[#CBD5E1] rounded-xl px-3 py-2 focus:outline-hidden focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7] transition bg-white"
               />
             </div>
 
             <div>
               <label className="block text-[10px] font-bold text-[#64748B] uppercase tracking-wider mb-1 font-mono">
-                {lang === 'vi' ? 'TÊN TIẾNG ANH' : 'ENGLISH NAME'}
+                {t('scheduler:englishName')}
               </label>
               <input
                 type="text"
                 id="input-schedule-name-en"
                 value={nameEN}
                 onChange={e => setNameEN(e.target.value)}
-                placeholder={lang === 'vi' ? 'Ví dụ: Night Patrol Loop' : 'e.g. Night Patrol Loop'}
+                placeholder={t('scheduler:egNightPatrolLoop')}
                 className="w-full text-xs font-semibold text-[#0F172A] border border-[#CBD5E1] rounded-xl px-3 py-2 focus:outline-hidden focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7] transition bg-white"
               />
             </div>
@@ -480,9 +464,9 @@ export const ScheduleBuilderView: React.FC<ScheduleBuilderViewProps> = ({
           <div className="lg:col-span-4 space-y-3">
             <div>
               <label className="block text-[10px] font-bold text-[#64748B] uppercase tracking-wider mb-1 font-mono flex items-center justify-between">
-                <span>{lang === 'vi' ? 'CHỌN KỊCH BẢN MẪU' : 'WORKFLOW TEMPLATE OPTION'}</span>
+                <span>{t('scheduler:workflowTemplateOption')}</span>
                 <span className="text-[10px] text-[#0284C7] font-semibold">
-                  {lang === 'vi' ? 'Từ bộ điều phối' : 'From Orchestrator'}
+                  {t('scheduler:fromOrchestrator')}
                 </span>
               </label>
               <select
@@ -492,27 +476,23 @@ export const ScheduleBuilderView: React.FC<ScheduleBuilderViewProps> = ({
                 className="w-full text-xs font-bold text-[#0F172A] border border-[#CBD5E1] rounded-xl px-3 py-2 focus:outline-hidden focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7] transition bg-white cursor-pointer"
               >
                 <option value="">
-                  {lang === 'vi'
-                    ? '-- Không chọn / Tự tạo quy trình từ đầu --'
-                    : '-- None / Custom Workflow From Scratch --'}
+                  {t('scheduler:noneCustomWorkflowFromScratch')}
                 </option>
                 {workflowTemplates.map(wf => (
                   <option key={wf.id} value={wf.id}>
-                    [{wf.type}] {wf.name} ({wf.steps.length} {lang === 'vi' ? 'bước' : 'steps'})
+                    [{wf.type}] {wf.name} ({wf.steps.length} {t('scheduler:steps')})
                   </option>
                 ))}
               </select>
               <p className="text-[10px] text-slate-500 mt-1">
-                {lang === 'vi'
-                  ? 'Khi chọn kịch bản mẫu, toàn bộ dữ liệu bước và tọa độ sẽ được nạp tự động, bạn có thể chỉnh sửa tùy thích.'
-                  : 'Selecting a template loads its tasks and endpoints automatically. You can freely customize them.'}
+                {t('scheduler:selectingATemplateLoadsIts')}
               </p>
             </div>
 
             {/* Security Mode Selector */}
             <div>
               <label className="block text-[10px] font-bold text-[#64748B] uppercase tracking-wider mb-1 font-mono">
-                {lang === 'vi' ? 'CHẾ ĐỘ AN NINH ROBOT' : 'SECURITY OPERATING MODE'}
+                {t('scheduler:securityOperatingMode')}
               </label>
               <div className="grid grid-cols-3 gap-2">
                 {[
@@ -542,28 +522,28 @@ export const ScheduleBuilderView: React.FC<ScheduleBuilderViewProps> = ({
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="block text-[10px] font-bold text-[#64748B] uppercase tracking-wider mb-1 font-mono">
-                  {lang === 'vi' ? 'LOẠI KÍCH HOẠT' : 'TRIGGER TYPE'}
+                  {t('scheduler:triggerType')}
                 </label>
                 <select
                   value={triggerType}
                   onChange={e => setTriggerType(e.target.value as any)}
                   className="w-full text-xs font-bold text-[#0F172A] border border-[#CBD5E1] rounded-xl px-2.5 py-2 focus:outline-hidden focus:border-[#0284C7] transition bg-white cursor-pointer"
                 >
-                  <option value="time">{lang === 'vi' ? 'Giờ Cố Định' : 'Fixed Time'}</option>
-                  <option value="away_mode">{lang === 'vi' ? 'Chế Độ Vắng Nhà' : 'Away Mode'}</option>
-                  <option value="recurring">{lang === 'vi' ? 'Lặp Định Kỳ' : 'Recurring Interval'}</option>
+                  <option value="time">{t('scheduler:fixedTime')}</option>
+                  <option value="away_mode">{t('scheduler:awayMode')}</option>
+                  <option value="recurring">{t('scheduler:recurringInterval')}</option>
                 </select>
               </div>
 
               <div>
                 <label className="block text-[10px] font-bold text-[#64748B] uppercase tracking-wider mb-1 font-mono">
-                  {lang === 'vi' ? 'GIỜ / CHU KỲ' : 'TIME / INTERVAL'}
+                  {t('scheduler:timeInterval')}
                 </label>
                 <input
                   type="text"
                   value={time}
                   onChange={e => setTime(e.target.value)}
-                  placeholder={lang === 'vi' ? '01:00 AM hoặc Mỗi 2 giờ' : '01:00 AM or Every 2 hours'}
+                  placeholder={t('scheduler:0100AmOrEvery2')}
                   className="w-full text-xs font-bold text-[#0F172A] border border-[#CBD5E1] rounded-xl px-2.5 py-2 focus:outline-hidden focus:border-[#0284C7] transition bg-white"
                 />
               </div>
@@ -573,7 +553,7 @@ export const ScheduleBuilderView: React.FC<ScheduleBuilderViewProps> = ({
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="text-[10px] font-bold text-[#64748B] uppercase tracking-wider font-mono">
-                  {lang === 'vi' ? 'NGÀY LẶP LẠI TRONG TUẦN' : 'DAYS OF WEEK'}
+                  {t('scheduler:daysOfWeek')}
                 </label>
                 <div className="flex space-x-1 text-[10px] text-slate-500 font-mono">
                   <button
@@ -581,7 +561,7 @@ export const ScheduleBuilderView: React.FC<ScheduleBuilderViewProps> = ({
                     onClick={() => handleSetPresetDays('all')}
                     className="hover:text-[#0284C7] underline cursor-pointer"
                   >
-                    {lang === 'vi' ? 'Tất cả' : 'All'}
+                    {t('scheduler:all')}
                   </button>
                   <span>•</span>
                   <button
@@ -589,7 +569,7 @@ export const ScheduleBuilderView: React.FC<ScheduleBuilderViewProps> = ({
                     onClick={() => handleSetPresetDays('weekdays')}
                     className="hover:text-[#0284C7] underline cursor-pointer"
                   >
-                    {lang === 'vi' ? 'T2-T6' : 'Mon-Fri'}
+                    {t('scheduler:monfri')}
                   </button>
                   <span>•</span>
                   <button
@@ -597,7 +577,7 @@ export const ScheduleBuilderView: React.FC<ScheduleBuilderViewProps> = ({
                     onClick={() => handleSetPresetDays('weekends')}
                     className="hover:text-[#0284C7] underline cursor-pointer"
                   >
-                    {lang === 'vi' ? 'T7-CN' : 'Sat-Sun'}
+                    {t('scheduler:satsun')}
                   </button>
                 </div>
               </div>

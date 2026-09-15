@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../i18n';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Language, PatrolSchedule } from '../../types';
 import { translations } from '../../i18n/translations';
@@ -24,7 +25,7 @@ interface PatrolSchedulerViewProps {
 }
 
 export const PatrolSchedulerView: React.FC<PatrolSchedulerViewProps> = ({ lang }) => {
-  const t = translations[lang];
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
 
   // Primary Navigation Sub-Tabs:
   // 1. 'schedules'    -> Active Schedules
@@ -293,7 +294,7 @@ export const PatrolSchedulerView: React.FC<PatrolSchedulerViewProps> = ({ lang }
       setSelectedScheduleId(null);
       updateHash('schedules');
     }
-    showToast(lang === 'vi' ? 'Đã xóa lịch tuần tra thành công.' : 'Schedule deleted.');
+    showToast(t('common:scheduleDeleted'));
   };
 
   // Duplicate schedule
@@ -365,7 +366,7 @@ export const PatrolSchedulerView: React.FC<PatrolSchedulerViewProps> = ({ lang }
       titleEN: `${sch.nameEN} (Manual Run)`,
       workflowName: sch.workflowName || sch.nameEN,
       robotId: 'OTTO-AMR-01',
-      startTime: lang === 'vi' ? 'Vừa xong' : 'Just now',
+      startTime: t('common:justNow'),
       duration: '4m 10s',
       status: 'SUCCESS',
       completedSteps: sch.waypointsCount || 4,
@@ -414,7 +415,7 @@ export const PatrolSchedulerView: React.FC<PatrolSchedulerViewProps> = ({ lang }
       titleEN: `${wf.name} (Direct Workflow Run)`,
       workflowName: wf.name,
       robotId: 'OTTO-AMR-01',
-      startTime: lang === 'vi' ? 'Vừa xong' : 'Just now',
+      startTime: t('common:justNow'),
       duration: '5m 30s',
       status: 'SUCCESS',
       completedSteps: wf.steps.length,
@@ -442,18 +443,18 @@ export const PatrolSchedulerView: React.FC<PatrolSchedulerViewProps> = ({ lang }
         const updatedSteps = (prev.steps || []).map(s => 
           s.order === prev.currentStepIndex ? { ...s, status: 'paused' as const } : s
         );
-        showToast(lang === 'vi' ? 'Đã tạm dừng robot tuần tra.' : 'Robot patrol paused.');
+        showToast(t('common:robotPatrolPaused'));
         return { ...prev, status: 'paused', steps: updatedSteps };
       }
       if (action === 'resume') {
         const updatedSteps = (prev.steps || []).map(s => 
           s.order === prev.currentStepIndex ? { ...s, status: 'running' as const } : s
         );
-        showToast(lang === 'vi' ? 'Đã tiếp tục phiên tuần tra.' : 'Robot patrol resumed.');
+        showToast(t('common:robotPatrolResumed'));
         return { ...prev, status: 'running', steps: updatedSteps };
       }
       if (action === 'dock') {
-        showToast(lang === 'vi' ? 'Đang điều hướng robot về trạm sạc.' : 'Returning robot to dock.');
+        showToast(t('common:returningRobotToDock'));
         return { ...prev, status: 'returning' };
       }
       return prev;
@@ -561,7 +562,7 @@ export const PatrolSchedulerView: React.FC<PatrolSchedulerViewProps> = ({ lang }
               }`}
             >
               <CalendarClock className="w-4 h-4" />
-              <span>{lang === 'vi' ? 'Lịch tuần tra' : 'Active Schedules'}</span>
+              <span>{t('common:activeSchedules')}</span>
               <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
                 subTab === 'schedules'
                   ? 'bg-white text-[#0284C7] border border-[#BAE6FD]'
@@ -586,7 +587,7 @@ export const PatrolSchedulerView: React.FC<PatrolSchedulerViewProps> = ({ lang }
               }`}
             >
               <Sliders className="w-4 h-4" />
-              <span>{lang === 'vi' ? 'Điều khiển vận hành' : 'Operator Control'}</span>
+              <span>{t('common:operatorControl')}</span>
               <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold ${
                 subTab === 'operator'
                   ? 'bg-white text-[#0284C7] border border-[#BAE6FD]'
@@ -614,7 +615,7 @@ export const PatrolSchedulerView: React.FC<PatrolSchedulerViewProps> = ({ lang }
               }`}
             >
               <Layers className="w-4 h-4" />
-              <span>{lang === 'vi' ? 'Điều phối kịch bản' : 'Workflow Orchestrator'}</span>
+              <span>{t('common:workflowOrchestrator')}</span>
               <span className="px-2 py-0.5 rounded-full bg-[#E0F2FE] text-[#0284C7] border border-[#BAE6FD] text-[10px] font-bold font-mono">
                 OTTO AMR
               </span>
@@ -635,7 +636,7 @@ export const PatrolSchedulerView: React.FC<PatrolSchedulerViewProps> = ({ lang }
               }`}
             >
               <History className="w-4 h-4" />
-              <span>{lang === 'vi' ? 'Lịch sử thực thi' : 'Execution & Mission History'}</span>
+              <span>{t('common:executionMissionHistory')}</span>
               <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
                 subTab === 'history'
                   ? 'bg-white text-[#0284C7] border border-[#BAE6FD]'
@@ -649,7 +650,7 @@ export const PatrolSchedulerView: React.FC<PatrolSchedulerViewProps> = ({ lang }
           <div className="hidden sm:flex items-center space-x-2 text-xs text-[#64748B] pr-2">
             <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             <span className="font-medium">
-              {lang === 'vi' ? 'ROS2 Engine: Sẵn sàng thực thi' : 'ROS2 Task Engine: Ready'}
+              {t('common:ros2TaskEngineReady')}
             </span>
           </div>
         </div>
@@ -730,14 +731,14 @@ export const PatrolSchedulerView: React.FC<PatrolSchedulerViewProps> = ({ lang }
               return (
                 <div className="bg-white rounded-2xl p-12 text-center border border-slate-200">
                   <p className="text-slate-500 mb-4">
-                    {lang === 'vi' ? 'Không tìm thấy lịch trình này.' : 'Schedule not found.'}
+                    {t('common:scheduleNotFound')}
                   </p>
                   <button
                     type="button"
                     onClick={handleBackToScheduleList}
                     className="px-4 py-2 bg-sky-600 text-white rounded-xl font-bold text-xs"
                   >
-                    {lang === 'vi' ? 'Quay lại danh sách' : 'Back to list'}
+                    {t('common:backToList')}
                   </button>
                 </div>
               );

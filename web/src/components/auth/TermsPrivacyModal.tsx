@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../i18n';
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, ShieldCheck, FileText, Lock, CheckCircle2, EyeOff } from 'lucide-react';
@@ -16,6 +17,7 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
   lang,
   initialTab = 'privacy'
 }) => {
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
   const [tab, setTab] = useState<'terms' | 'privacy'>(initialTab);
 
   if (!isOpen) return null;
@@ -36,7 +38,7 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
                 <ShieldCheck className="w-4 h-4" />
               </div>
               <h3 className="text-sm font-extrabold text-slate-900">
-                {lang === 'vi' ? 'Chính Sách Pháp Lý & Bảo Mật Dữ Liệu' : 'Legal Terms & Data Privacy Policy'}
+                {t('auth:legalTermsDataPrivacyPolicy')}
               </h3>
             </div>
             <button
@@ -55,7 +57,7 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
                 tab === 'privacy' ? 'bg-white text-blue-600 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              {lang === 'vi' ? 'Chính Sách Bảo Mật (Zero-Cloud)' : 'Privacy Policy (Zero-Cloud)'}
+              {t('auth:privacyPolicyZerocloud')}
             </button>
             <button
               onClick={() => setTab('terms')}
@@ -63,7 +65,7 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
                 tab === 'terms' ? 'bg-white text-blue-600 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              {lang === 'vi' ? 'Điều Khoản Sử Dụng' : 'Terms of Service'}
+              {t('auth:termsOfService')}
             </button>
           </div>
 
@@ -76,9 +78,7 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
                   <div>
                     <div className="font-bold text-xs">Zero-Knowledge Local Storage</div>
                     <p className="text-[11px] text-blue-700 mt-0.5">
-                      {lang === 'vi'
-                        ? 'Dữ liệu camera, bản đồ LiDAR SLAM và vector khuôn mặt được mã hóa trên chip NPU cục bộ của Robot. Không gửi video lên đám mây khi chưa có sự cho phép rõ ràng của Quản trị viên.'
-                        : 'Camera streams, 3D LiDAR point clouds, and face vectors are processed and encrypted locally on the robot Edge NPU.'}
+                      {t('auth:cameraStreams3dLidarPoint')}
                     </p>
                   </div>
                 </div>
@@ -122,7 +122,7 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
               onClick={onClose}
               className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition cursor-pointer"
             >
-              {lang === 'vi' ? 'Đã Hiểu & Đóng' : 'I Understand & Close'}
+              {t('auth:iUnderstandClose')}
             </button>
           </div>
         </motion.div>

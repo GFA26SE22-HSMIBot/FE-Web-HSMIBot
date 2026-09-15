@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../../../i18n';
 import React from 'react';
 import { Check, Loader2 } from 'lucide-react';
 import { WorkflowStepItem, STEP_TYPE_METAS } from './workflowTypes';
@@ -17,13 +18,14 @@ export const WorkflowTimeline: React.FC<WorkflowTimelineProps> = ({
   testActiveIndex = null,
   lang = 'vi'
 }) => {
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
   if (steps.length === 0) return null;
 
   return (
     <div className="bg-white border-b border-[#E2E8F0] px-6 py-2.5 overflow-x-auto">
       <div className="flex items-center min-w-max space-x-2 text-xs">
         <span className="text-[11px] font-bold text-[#64748B] uppercase tracking-wider mr-2 shrink-0">
-          {lang === 'vi' ? 'Tiến trình thực thi:' : 'Pipeline Flow:'}
+          {t('workflow:pipelineFlow')}
         </span>
 
         {steps.map((step, idx) => {

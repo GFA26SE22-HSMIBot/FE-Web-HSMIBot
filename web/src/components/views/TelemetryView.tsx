@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../i18n';
 import React from 'react';
 import { 
   Activity, 
@@ -19,7 +20,7 @@ interface TelemetryViewProps {
 }
 
 export const TelemetryView: React.FC<TelemetryViewProps> = ({ lang, telemetry }) => {
-  const t = translations[lang];
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
 
   const rosNodes = [
     { name: '/nav2_controller_server', status: 'ACTIVE', hz: '20.0 Hz', pid: 1402 },
@@ -40,7 +41,7 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ lang, telemetry })
           </div>
           <div>
             <h2 className="text-base font-extrabold text-slate-900">
-              {lang === 'vi' ? 'Chẩn Đoán ROS2 Galactic & Phần Cứng' : 'ROS2 Galactic Telemetry & Hardware Health'}
+              {t('telemetry:ros2GalacticTelemetryHardwareHealth')}
             </h2>
             <p className="text-xs text-slate-500 font-medium">
               Real-time DDS middleware ping • Hardware sensor bus telemetry
@@ -101,7 +102,7 @@ export const TelemetryView: React.FC<TelemetryViewProps> = ({ lang, telemetry })
       {/* Active ROS2 Nodes Table */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-5 space-y-4">
         <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-          {lang === 'vi' ? 'Danh Sách ROS2 Nodes Đang Chạy' : 'Active ROS2 Execution Nodes'}
+          {t('telemetry:activeRos2ExecutionNodes')}
         </h3>
 
         <div className="overflow-x-auto">

@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../i18n';
 import React from 'react';
 import { 
   ChevronRight, 
@@ -34,7 +35,7 @@ export const Header: React.FC<HeaderProps> = ({
   unresolvedIncidentsCount,
   onOpenNotifications
 }) => {
-  const t = translations[lang];
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
 
   // Get current breadcrumb tab title
   const getTabTitle = (tab: NavTabId) => {

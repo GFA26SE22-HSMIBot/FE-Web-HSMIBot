@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../../i18n';
 import React, { useState } from 'react';
 import { PatrolSchedule } from '../../../types';
 import {
@@ -60,6 +61,7 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
   onNavigateToOperatorControl,
   lang
 }) => {
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState('');
   const [filterCategory, setFilterCategory] = useState<'all' | 'daily' | 'away' | 'weekend'>('all');
@@ -173,7 +175,7 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
                 </span>
                 <div>
                   <div className="text-[11px] font-mono uppercase font-black tracking-wider text-slate-400">
-                    {lang === 'vi' ? 'NHIỆM VỤ ĐANG THỰC THI' : 'CURRENTLY PATROLLING'}
+                    {t('scheduler:currentlyPatrolling')}
                   </div>
                   <h2 className="text-base font-black text-slate-900 tracking-tight flex items-center space-x-2">
                     <span>{lang === 'vi' ? executionState.titleVI : executionState.titleEN}</span>
@@ -199,16 +201,10 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
                   <Radio className="w-3 h-3" />
                   <span>
                     {isPaused
-                      ? lang === 'vi'
-                        ? 'Đang Tạm Dừng'
-                        : 'Paused'
+                      ? t('scheduler:paused_1')
                       : isReturning
-                        ? lang === 'vi'
-                          ? 'Đang Về Dock Sạc'
-                          : 'Returning to Dock'
-                        : lang === 'vi'
-                          ? 'Đang Tuần Tra'
-                          : 'Active Patrol'}
+                        ? t('scheduler:returningToDock')
+                        : t('scheduler:activePatrol')}
                   </span>
                 </span>
               </div>
@@ -218,7 +214,7 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
             {executionState.workflowName && (
               <div className="mt-2.5 flex items-center space-x-2 text-xs">
                 <span className="text-slate-400 text-[11px]">
-                  {lang === 'vi' ? 'Kịch bản nguồn:' : 'Source workflow:'}
+                  {t('scheduler:sourceWorkflow_1')}
                 </span>
                 <button
                   type="button"
@@ -239,7 +235,7 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
               <div className="flex items-center justify-between text-xs">
                 <div className="flex items-center space-x-2 font-mono">
                   <span className="text-slate-500">
-                    {lang === 'vi' ? 'Tiến độ Waypoint' : 'Waypoints progress'}:
+                    {t('scheduler:waypointsProgress')}:
                   </span>
                   <strong className="text-slate-900 font-extrabold">
                     {executionState.currentStepIndex}/{executionState.totalSteps} — {progressPercent}%
@@ -278,7 +274,7 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
           <div className="mt-5 pt-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center space-x-3 text-[11px] text-slate-500 font-mono">
               <div>
-                {lang === 'vi' ? 'Thời gian còn lại' : 'Est. Remaining'}:{' '}
+                {t('scheduler:estRemaining')}:{' '}
                 <strong className="text-slate-800 font-bold">
                   {Math.floor(executionState.estRemainingSeconds / 60)}m {executionState.estRemainingSeconds % 60}s
                 </strong>
@@ -306,12 +302,12 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
                 {isPaused ? (
                   <>
                     <Play className="w-3.5 h-3.5 fill-current" />
-                    <span>{lang === 'vi' ? 'Tiếp tục' : 'Resume'}</span>
+                    <span>{t('scheduler:resume')}</span>
                   </>
                 ) : (
                   <>
                     <Pause className="w-3.5 h-3.5 fill-current" />
-                    <span>{lang === 'vi' ? 'Tạm dừng' : 'Pause'}</span>
+                    <span>{t('scheduler:pause')}</span>
                   </>
                 )}
               </button>
@@ -323,7 +319,7 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
                 className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer shadow-2xs"
               >
                 <Anchor className="w-3.5 h-3.5 text-slate-500" />
-                <span>{lang === 'vi' ? 'Về Trạm Sạc' : 'Return to Dock'}</span>
+                <span>{t('scheduler:btnReturnDock')}</span>
               </button>
 
               <button
@@ -332,7 +328,7 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
                 onClick={() => onNavigateToOperatorControl?.(executionState.missionId)}
                 className="px-3.5 py-1.5 bg-[#0284C7] hover:bg-[#0369A1] text-white rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer shadow-2xs"
               >
-                <span>{lang === 'vi' ? 'Điều Khiển Vận Hành' : 'Operator Control'}</span>
+                <span>{t('scheduler:operatorControl_1')}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -345,10 +341,10 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex items-center justify-between">
             <div className="min-w-0 pr-2">
               <span className="text-[11px] font-mono font-bold text-slate-400 uppercase tracking-wider block">
-                {lang === 'vi' ? 'Bước Hiện Tại' : 'Current Step'}
+                {t('scheduler:currentStep_1')}
               </span>
               <div className="text-xl font-black text-slate-900 mt-1 flex items-baseline space-x-1.5">
-                <span>{lang === 'vi' ? `Bước ${executionState.currentStepIndex}` : `Step ${executionState.currentStepIndex}`}</span>
+                <span>{t('scheduler:stepOrderNumber', { order: executionState.currentStepIndex })}</span>
                 <span className="text-xs font-semibold text-slate-400 font-mono">/ {executionState.totalSteps}</span>
               </div>
               <div
@@ -367,16 +363,14 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex items-center justify-between">
             <div className="min-w-0 pr-2">
               <span className="text-[11px] font-mono font-bold text-slate-400 uppercase tracking-wider block">
-                {lang === 'vi' ? 'Số Bước Đã Thực Hiện Xong' : 'Completed Steps'}
+                {t('scheduler:completedSteps')}
               </span>
               <div className="text-xl font-black text-[#10B981] mt-1 flex items-baseline space-x-1.5">
                 <span>{completedStepsCount}</span>
-                <span className="text-xs font-semibold text-slate-400 font-mono">/ {executionState.totalSteps} {lang === 'vi' ? 'bước' : 'steps'}</span>
+                <span className="text-xs font-semibold text-slate-400 font-mono">/ {executionState.totalSteps} {t('scheduler:steps')}</span>
               </div>
               <div className="text-[11px] font-medium text-slate-500 mt-1">
-                {lang === 'vi'
-                  ? `Đã hoàn tất ${completionPercent}% toàn bộ kịch bản`
-                  : `${completionPercent}% of workflow steps completed`}
+                {t('scheduler:completionPercentWorkflow', { percent: completionPercent })}
               </div>
             </div>
             <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#10B981] flex items-center justify-center font-black shrink-0">
@@ -388,13 +382,13 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex items-center justify-between">
             <div className="min-w-0 pr-2">
               <span className="text-[11px] font-mono font-bold text-slate-400 uppercase tracking-wider block">
-                {lang === 'vi' ? 'Kịch Bản Tiếp Theo Thực Hiện' : 'Next Scheduled Workflow'}
+                {t('scheduler:nextScheduledWorkflow')}
               </span>
               <div className="text-xs font-bold text-slate-900 mt-1 truncate max-w-[210px]">
                 {nextScheduled ? (lang === 'vi' ? (nextScheduled.workflowName || nextScheduled.nameVI) : (nextScheduled.workflowName || nextScheduled.nameEN)) : '—'}
               </div>
               <div className="text-[11px] font-mono text-slate-500 mt-0.5">
-                {nextScheduled ? `${lang === 'vi' ? 'Giờ chạy' : 'Time'}: ${nextScheduled.time || nextScheduled.nextRun || '01:00 AM'}` : '—'}
+                {nextScheduled ? `${t('scheduler:time')}: ${nextScheduled.time || nextScheduled.nextRun || '01:00 AM'}` : '—'}
               </div>
             </div>
             <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center font-black shrink-0">
@@ -418,7 +412,7 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
               id="input-search-schedules"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={lang === 'vi' ? 'Tìm lịch, workflow, tuyến...' : 'Search schedules, workflows...'}
+              placeholder={t('scheduler:searchSchedulesWorkflows')}
               className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0284C7] focus:bg-white transition"
             />
           </div>
@@ -466,7 +460,7 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
           onClick={onCreateNewSchedule}
           className="w-full md:w-auto px-4.5 py-2.5 bg-[#0284C7] hover:bg-sky-700 text-white rounded-xl text-xs font-bold transition flex items-center justify-center shadow-sm shadow-sky-500/20 cursor-pointer"
         >
-          <span>{lang === 'vi' ? 'Tạo Lịch Tuần Tra Mới' : 'Create New Schedule'}</span>
+          <span>{t('scheduler:createNewSchedule')}</span>
         </button>
       </div>
 
@@ -481,18 +475,16 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
             </div>
             <div>
               <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">
-                {lang === 'vi' ? 'Ma Trận Lịch Trình Tuần Tra' : 'Schedule Matrix'}
+                {t('scheduler:scheduleMatrix')}
               </h3>
               <p className="text-[11px] text-slate-500">
-                {lang === 'vi'
-                  ? 'Quản lý lịch định kỳ, bấm vào tên để sửa hoặc bấm "Chạy Ngay" để điều động robot tức thì'
-                  : 'Manage schedules, click to configure or click "Run Now" to execute immediately'}
+                {t('scheduler:manageSchedulesClickToConfigure')}
               </p>
             </div>
           </div>
 
           <span className="text-[11px] font-mono text-slate-400 font-semibold">
-            {filteredSchedules.length} {lang === 'vi' ? 'nhiệm vụ' : 'schedules'}
+            {filteredSchedules.length} {t('scheduler:schedules')}
           </span>
         </div>
 
@@ -502,25 +494,25 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
             <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-black text-slate-500 uppercase tracking-wider font-mono">
               <tr>
                 <th className="py-3.5 px-5">
-                  {lang === 'vi' ? 'Tên Lịch & Chế Độ' : 'Schedule Name & Mode'}
+                  {t('scheduler:scheduleNameMode')}
                 </th>
                 <th className="py-3.5 px-4">
-                  {lang === 'vi' ? 'Kịch Bản Liên Kết' : 'Linked Workflow'}
+                  {t('scheduler:linkedWorkflow')}
                 </th>
                 <th className="py-3.5 px-4">
-                  {lang === 'vi' ? 'Kích Hoạt / Giờ' : 'Trigger / Time'}
+                  {t('scheduler:triggerTime')}
                 </th>
                 <th className="py-3.5 px-4">
-                  {lang === 'vi' ? 'Tuyến Đường' : 'Route Preset'}
+                  {t('scheduler:routePreset')}
                 </th>
                 <th className="py-3.5 px-4">
-                  {lang === 'vi' ? 'Tần Suất' : 'Frequency'}
+                  {t('scheduler:thFrequency')}
                 </th>
                 <th className="py-3.5 px-4">
-                  {lang === 'vi' ? 'Trạng Thái' : 'Status'}
+                  {t('scheduler:thStatus')}
                 </th>
                 <th className="py-3.5 px-5 text-right">
-                  {lang === 'vi' ? 'Thao Tác' : 'Actions'}
+                  {t('scheduler:actions')}
                 </th>
               </tr>
             </thead>
@@ -530,9 +522,7 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-slate-400">
                     <p className="text-xs font-semibold">
-                      {lang === 'vi'
-                        ? 'Không tìm thấy lịch tuần tra phù hợp.'
-                        : 'No patrol schedules match your query.'}
+                      {t('scheduler:noPatrolSchedulesMatchYour')}
                     </p>
                   </td>
                 </tr>
@@ -581,20 +571,14 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
                                 }`}
                               >
                                 {sch.mode === 'stealth'
-                                  ? lang === 'vi'
-                                    ? 'TĨNH LẶNG'
-                                    : 'STEALTH'
+                                  ? t('scheduler:stealth')
                                   : sch.mode === 'deterrent'
-                                    ? lang === 'vi'
-                                      ? 'CẢNH BÁO'
-                                      : 'DETERRENT'
-                                    : lang === 'vi'
-                                      ? 'TIÊU CHUẨN'
-                                      : 'STANDARD'}
+                                    ? t('scheduler:deterrent')
+                                    : t('scheduler:standard')}
                               </span>
                               <span className="text-[10px] font-mono text-slate-400">
                                 {sch.waypoints?.length || sch.waypointsCount}{' '}
-                                {lang === 'vi' ? 'điểm dừng' : 'pts'}
+                                {t('scheduler:pts')}
                               </span>
                             </div>
                           </div>
@@ -619,7 +603,7 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
                           </button>
                         ) : (
                           <span className="text-slate-400 text-[11px] italic font-mono">
-                            {lang === 'vi' ? 'Tuyến tùy chỉnh' : 'Custom Route'}
+                            {t('scheduler:customRoute')}
                           </span>
                         )}
                       </td>
@@ -683,14 +667,14 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
                             <>
                               <ToggleRight className="w-7 h-7 text-[#10B981]" />
                               <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                                {lang === 'vi' ? 'Hoạt động' : 'Active'}
+                                {t('scheduler:active')}
                               </span>
                             </>
                           ) : (
                             <>
                               <ToggleLeft className="w-7 h-7 text-slate-300" />
                               <span className="text-[11px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
-                                {lang === 'vi' ? 'Ngưng' : 'Inactive'}
+                                {t('scheduler:inactive')}
                               </span>
                             </>
                           )}
@@ -733,10 +717,10 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
                               onRunNow(sch);
                             }}
                             className="px-2.5 py-1.5 bg-[#0284C7] hover:bg-sky-700 text-white rounded-lg text-[11px] font-bold transition flex items-center space-x-1.5 cursor-pointer shadow-xs"
-                            title={lang === 'vi' ? 'Điều động chạy ngay trên robot' : 'Dispatch mission now'}
+                            title={t('scheduler:dispatchMissionNow')}
                           >
                             <Play className="w-3 h-3 fill-white text-white" />
-                            <span>{lang === 'vi' ? 'Chạy ngay' : 'Run Now'}</span>
+                            <span>{t('scheduler:runNow')}</span>
                           </button>
 
                           {/* View Detail / Edit Button */}
@@ -744,7 +728,7 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
                             type="button"
                             onClick={() => (onEditSchedule ? onEditSchedule(sch.id) : onSelectSchedule(sch.id))}
                             className="p-1.5 text-slate-500 hover:text-[#0284C7] rounded-lg hover:bg-slate-100 transition cursor-pointer"
-                            title={lang === 'vi' ? 'Chỉnh sửa lịch trình' : 'Edit schedule'}
+                            title={t('scheduler:editSchedule')}
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
@@ -754,17 +738,13 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
                             type="button"
                             onClick={() => {
                               if (
-                                confirm(
-                                  lang === 'vi'
-                                    ? `Xóa lịch trình ${name}?`
-                                    : `Delete schedule ${name}?`
-                                )
+                                confirm(t('scheduler:confirmDeleteScheduleShort', { name }))
                               ) {
                                 onDeleteSchedule(sch.id);
                               }
                             }}
                             className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition cursor-pointer"
-                            title={lang === 'vi' ? 'Xóa' : 'Delete'}
+                            title={t('scheduler:delete')}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>

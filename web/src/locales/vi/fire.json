@@ -1,0 +1,12 @@
+{
+  "fireHubTitle": "Giám Sát Hỏa Hoạn & Cấu Hình Ma Trận Đa Cấp Độ Nguy Cơ",
+  "fireHubSubtitle": "Phát hiện sớm tiền cháy nổ, khói âm ỉ, ngọn lửa quang học & cấu hình phản ứng tự động 4 cấp độ.",
+  "restoredFireSeverityMatrixTo": "Đã khôi phục ma trận ngưỡng theo chuẩn PCCC ISO 7240 / NFPA 72.",
+  "simulationStopped": "Đã dừng thử nghiệm mô phỏng.",
+  "stopSimulation": "Dừng Thử Nghiệm",
+  "isoStandardDefaults": "Chuẩn ISO 7240",
+  "stopTest": "Dừng Thử Nghiệm",
+  "currentTemp274cSmoke110": "Nhiệt độ hiện tại: 27.4°C • Khói: 110 ppm • Đang ghi nhận 100 mẫu/giây",
+  "exportedFireTelemetryLogCsvjson": "Đã xuất file log PCCC (.csv/.json) thành công!",
+  "exportSafetyAuditLogCsvjson": "Xuất Báo Cáo PCCC (CSV / JSON)"
+}

@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../../i18n';
 import React, { useState } from 'react';
 import { 
   ExecutionState, 
@@ -56,6 +57,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
   onToast,
   lang
 }) => {
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
   // Active Step Index (1-indexed)
   const currentStep = execution.steps?.find(s => s.order === execution.currentStepIndex) || execution.steps?.[0];
 
@@ -121,7 +123,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
         activityLogs: [newLog, ...(prev.activityLogs || [])]
       };
     });
-    onToast?.(lang === 'vi' ? 'Đã tạm dừng phiên thực thi.' : 'Execution paused.');
+    onToast?.(t('scheduler:executionPaused'));
   };
 
   const handleResume = () => {
@@ -149,7 +151,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
         activityLogs: [newLog, ...(prev.activityLogs || [])]
       };
     });
-    onToast?.(lang === 'vi' ? 'Đã tiếp tục phiên thực thi.' : 'Execution resumed.');
+    onToast?.(t('scheduler:executionResumed'));
   };
 
   const handleRetryCurrentStep = () => {
@@ -178,7 +180,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
         activityLogs: [newLog, ...(prev.activityLogs || [])]
       };
     });
-    onToast?.(lang === 'vi' ? `Đã thực hiện lại Bước ${execution.currentStepIndex}.` : `Retried Step ${execution.currentStepIndex}.`);
+    onToast?.(t('scheduler:toastRetriedStep', { step: execution.currentStepIndex }));
   };
 
   const handleSkipCurrentStep = () => {
@@ -219,7 +221,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
         activityLogs: [newLog, ...(prev.activityLogs || [])]
       };
     });
-    onToast?.(lang === 'vi' ? `Đã bỏ qua Bước ${execution.currentStepIndex}.` : `Skipped Step ${execution.currentStepIndex}.`);
+    onToast?.(t('scheduler:toastSkippedStep', { step: execution.currentStepIndex }));
   };
 
   const handleRestartCurrentStep = () => {
@@ -242,7 +244,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
         activityLogs: [newLog, ...(prev.activityLogs || [])]
       };
     });
-    onToast?.(lang === 'vi' ? `Đã khởi động lại Bước ${execution.currentStepIndex}.` : `Restarted Step ${execution.currentStepIndex}.`);
+    onToast?.(t('scheduler:toastRestartedStep', { step: execution.currentStepIndex }));
   };
 
   // -------------------------------------------------------------------------
@@ -307,7 +309,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
     });
 
     setIsOverrideModalOpen(false);
-    onToast?.(lang === 'vi' ? 'Runtime override applied. Không thay đổi Workflow gốc.' : 'Runtime override applied. Workflow definition untouched.');
+    onToast?.(t('scheduler:runtimeOverrideAppliedWorkflowDefinition'));
   };
 
   // -------------------------------------------------------------------------
@@ -352,7 +354,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
       };
     });
     setIsMarkCompleteModalOpen(false);
-    onToast?.(lang === 'vi' ? 'Đã đánh dấu bước hoàn thành.' : 'Step marked as complete.');
+    onToast?.(t('scheduler:stepMarkedAsComplete'));
   };
 
   const handleConfirmMarkFailed = () => {
@@ -383,7 +385,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
       };
     });
     setIsMarkFailedModalOpen(false);
-    onToast?.(lang === 'vi' ? 'Đã đánh dấu bước thất bại.' : 'Step marked as failed.');
+    onToast?.(t('scheduler:stepMarkedAsFailed'));
   };
 
   // -------------------------------------------------------------------------
@@ -410,11 +412,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
       };
     });
     setIsGoToLocationModalOpen(false);
-    onToast?.(
-      lang === 'vi'
-        ? `Đã phát lệnh di chuyển tới ${targetLocation} (Can thiệp tức thì).`
-        : `Sent robot to ${targetLocation} (Immediate intervention).`
-    );
+    onToast?.(t('scheduler:toastSentToLocation', { location: targetLocation }));
   };
 
   const handleAddInspection = () => {
@@ -471,9 +469,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
 
     setIsAddInspectionModalOpen(false);
     onToast?.(
-      lang === 'vi'
-        ? 'Đã chèn thêm bước kiểm tra vào phiên thực thi hiện tại.'
-        : 'Inspection step added to current execution pipeline.'
+      t('scheduler:inspectionStepAddedToCurrent')
     );
   };
 
@@ -498,7 +494,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
         activityLogs: [newLog, ...(prev.activityLogs || [])]
       };
     });
-    onToast?.(lang === 'vi' ? 'Đang điều hướng robot về trạm sạc.' : 'Returning robot to dock.');
+    onToast?.(t('scheduler:returningRobotToDock'));
   };
 
   const handleEmergencyStop = () => {
@@ -528,9 +524,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
     });
     setIsEmergencyStopModalOpen(false);
     onToast?.(
-      lang === 'vi' 
-        ? 'DỪNG KHẨN CẤP ĐÃ ĐƯỢC KÍCH HOẠT! Robot đã ngắt động cơ.' 
-        : 'EMERGENCY STOP ACTIVATED! Robot motors halted.'
+      t('scheduler:emergencyStopActivatedRobotMotors')
     );
   };
 
@@ -564,7 +558,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
           activityLogs: [newLog, ...(prev.activityLogs || [])]
         };
       });
-      onToast?.(lang === 'vi' ? 'Đã cập nhật dữ liệu cảm biến mới.' : 'Sensor data refreshed.');
+      onToast?.(t('scheduler:sensorDataRefreshed'));
     }, 800);
   };
 
@@ -596,11 +590,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
       };
     });
     setIsBranchOverrideModalOpen(null);
-    onToast?.(
-      lang === 'vi'
-        ? `Đã ghi đè điều kiện rẽ nhánh thành ${mode === 'safe' ? 'AN TOÀN' : 'CẢNH BÁO'}.`
-        : `Branch condition overridden to ${mode === 'safe' ? 'SAFE' : 'ALERT'}.`
-    );
+    onToast?.(t('scheduler:toastBranchOverridden', { mode: mode === 'safe' ? t('scheduler:safe') : t('scheduler:alertMode') }));
   };
 
   const isRunning = execution.status === 'running';
@@ -623,7 +613,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
             className="inline-flex items-center space-x-2 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 font-bold text-xs shadow-2xs transition cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>{lang === 'vi' ? 'Quay lại Lịch tuần tra' : 'Back to Active Schedules'}</span>
+            <span>{t('scheduler:backToActiveSchedules')}</span>
           </button>
           <span className="text-slate-300">/</span>
           <div className="flex items-center space-x-2">
@@ -638,7 +628,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
 
         <div className="flex items-center space-x-2.5">
           <span className="text-xs text-slate-500 font-mono">
-            {lang === 'vi' ? 'Robot điều phối:' : 'Dispatched AMR:'}
+            {t('scheduler:dispatchedAmr')}
           </span>
           <span className="px-2.5 py-1 rounded-xl bg-slate-100 border border-slate-200 text-slate-800 text-xs font-mono font-bold flex items-center space-x-1.5">
             <Activity className="w-3.5 h-3.5 text-[#0284C7]" />
@@ -658,11 +648,11 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
           <div className="space-y-2">
             <div className="flex items-center space-x-2">
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-black uppercase tracking-wider bg-sky-50 text-[#0284C7] border border-sky-200">
-                {lang === 'vi' ? 'BẢNG ĐIỀU KHIỂN VẬN HÀNH THỜI GIAN THỰC' : 'OPERATOR CONTROL'}
+                {t('scheduler:operatorControl')}
               </span>
               <span className="text-slate-300">•</span>
               <span className="text-xs font-mono text-slate-500">
-                {lang === 'vi' ? 'Khởi chạy lúc:' : 'Started:'} <strong className="text-slate-800">{execution.startedAt || '22:03'}</strong>
+                {t('scheduler:started')} <strong className="text-slate-800">{execution.startedAt || '22:03'}</strong>
               </span>
             </div>
 
@@ -688,14 +678,14 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                 <Radio className={`w-3.5 h-3.5 ${isRunning ? 'animate-pulse' : ''}`} />
                 <span>
                   {isRunning
-                    ? lang === 'vi' ? 'ĐANG CHẠY' : 'RUNNING'
+                    ? t('scheduler:running')
                     : isPaused
-                    ? lang === 'vi' ? 'TẠM DỪNG' : 'PAUSED'
+                    ? t('scheduler:paused')
                     : isReturning
-                    ? lang === 'vi' ? 'VỀ TRẠM SẠC' : 'RETURNING'
+                    ? t('scheduler:returning')
                     : isCompleted
-                    ? lang === 'vi' ? 'HOÀN TẤT' : 'COMPLETED'
-                    : lang === 'vi' ? 'LỖI / DỪNG' : 'FAILED / HALTED'}
+                    ? t('scheduler:completed')
+                    : t('scheduler:failedHalted')}
                 </span>
               </span>
             </div>
@@ -703,19 +693,19 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
             {/* Source Workflow Chip */}
             <div className="flex items-center space-x-2 text-xs">
               <span className="text-slate-400 text-[11px]">
-                {lang === 'vi' ? 'Định nghĩa kịch bản:' : 'Workflow Definition:'}
+                {t('scheduler:workflowDefinition')}
               </span>
               <button
                 type="button"
                 onClick={() => onNavigateToWorkflow?.(execution.workflowId, execution.workflowName)}
                 className="inline-flex items-center space-x-1.5 px-2.5 py-1 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-lg border border-slate-200 font-bold text-[11px] transition cursor-pointer"
-                title={lang === 'vi' ? 'Xem định nghĩa gốc (Không chỉnh sửa khi override)' : 'Inspect definition (Untouched by overrides)'}
+                title={t('scheduler:inspectDefinitionUntouchedByOverrides')}
               >
                 <Layers className="w-3.5 h-3.5 text-[#0284C7]" />
                 <span>{execution.workflowName}</span>
               </button>
               <span className="text-slate-400 text-[11px] italic">
-                {lang === 'vi' ? '(Mọi can thiệp chỉ ảnh hưởng phiên thực thi này)' : '(Changes affect this execution only)'}
+                {t('scheduler:changesAffectThisExecutionOnly')}
               </span>
             </div>
           </div>
@@ -724,7 +714,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
             <div>
               <div className="text-[10px] font-mono text-slate-400 uppercase font-bold">
-                {lang === 'vi' ? 'Tiến trình' : 'Progress'}
+                {t('scheduler:progress')}
               </div>
               <div className="text-sm font-black text-slate-900 font-mono">
                 {execution.currentStepIndex} / {execution.totalSteps} — {execution.stepProgressPercent}%
@@ -732,7 +722,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
             </div>
             <div>
               <div className="text-[10px] font-mono text-slate-400 uppercase font-bold">
-                {lang === 'vi' ? 'Pin robot' : 'Battery'}
+                {t('scheduler:battery')}
               </div>
               <div className="text-sm font-black text-emerald-600 font-mono flex items-center space-x-1">
                 <BatteryCharging className="w-3.5 h-3.5" />
@@ -741,7 +731,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
             </div>
             <div>
               <div className="text-[10px] font-mono text-slate-400 uppercase font-bold">
-                {lang === 'vi' ? 'Tốc độ' : 'Speed'}
+                {t('scheduler:speed')}
               </div>
               <div className="text-sm font-black text-slate-900 font-mono flex items-center space-x-1">
                 <Gauge className="w-3.5 h-3.5 text-[#0284C7]" />
@@ -750,7 +740,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
             </div>
             <div>
               <div className="text-[10px] font-mono text-slate-400 uppercase font-bold">
-                {lang === 'vi' ? 'Dự kiến còn' : 'Remaining'}
+                {t('scheduler:remaining')}
               </div>
               <div className="text-sm font-black text-slate-900 font-mono">
                 {Math.floor(execution.estRemainingSeconds / 60)}m {execution.estRemainingSeconds % 60}s
@@ -767,16 +757,14 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-sm font-black text-slate-900 uppercase tracking-wider font-mono flex items-center space-x-2">
-              <span>{lang === 'vi' ? 'TIẾN TRÌNH THỰC THI HIỆN TẠI' : 'CURRENT EXECUTION'}</span>
+              <span>{t('scheduler:currentExecution')}</span>
             </h2>
             <p className="text-xs text-slate-500">
-              {lang === 'vi' 
-                ? 'Lộ trình các bước trong phiên thực thi. Bước đang chạy được làm nổi bật.' 
-                : 'Execution steps pipeline. The active step is prominently highlighted.'}
+              {t('scheduler:executionStepsPipelineTheActive')}
             </p>
           </div>
           <span className="text-xs font-mono font-bold text-[#0284C7]">
-            {lang === 'vi' ? 'Bước hiện tại:' : 'Current Step:'} {execution.currentStepIndex}/{execution.totalSteps}
+            {t('scheduler:currentStep')} {execution.currentStepIndex}/{execution.totalSteps}
           </span>
         </div>
 
@@ -828,7 +816,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                   <div className="space-y-1">
                     <div className="flex items-center space-x-2">
                       <span className="text-xs font-mono font-bold text-slate-400">
-                        {lang === 'vi' ? `Bước ${st.order}` : `Step ${st.order}`}
+                        {t('scheduler:stepOrderNumber', { order: st.order })}
                       </span>
                       <span className="text-slate-300">•</span>
                       <h4 className="text-xs font-extrabold text-slate-900">
@@ -836,7 +824,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                       </h4>
                       {st.injectedByOperator && (
                         <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-purple-100 text-purple-700 border border-purple-200">
-                          {lang === 'vi' ? 'Can thiệp thêm' : 'Operator Injected'}
+                          {t('scheduler:operatorInjected')}
                         </span>
                       )}
                     </div>
@@ -920,10 +908,10 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
           <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
             <div>
               <div className="text-[11px] font-mono uppercase font-black tracking-wider text-slate-400">
-                {lang === 'vi' ? 'ĐIỀU KHIỂN PHIÊN' : 'EXECUTION CONTROL'}
+                {t('scheduler:executionControl')}
               </div>
               <h3 className="text-sm font-black text-slate-900">
-                {lang === 'vi' ? 'Thao tác trạng thái phiên thực thi' : 'Mission State Controls'}
+                {t('scheduler:missionStateControls')}
               </h3>
             </div>
 
@@ -941,7 +929,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                 }`}
               >
                 <Pause className="w-4 h-4 fill-current" />
-                <span>{lang === 'vi' ? 'Tạm Dừng' : 'Pause'}</span>
+                <span>{t('scheduler:pause')}</span>
               </button>
 
               {/* Resume */}
@@ -957,7 +945,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                 }`}
               >
                 <Play className="w-4 h-4 fill-current" />
-                <span>{lang === 'vi' ? 'Tiếp Tục' : 'Resume'}</span>
+                <span>{t('scheduler:resume')}</span>
               </button>
 
               {/* Retry Current Step */}
@@ -973,7 +961,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                 }`}
               >
                 <RotateCcw className="w-4 h-4 text-[#0284C7]" />
-                <span>{lang === 'vi' ? 'Thử Lại Bước' : 'Retry Step'}</span>
+                <span>{t('scheduler:retryStep')}</span>
               </button>
 
               {/* Skip Current Step */}
@@ -989,7 +977,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                 }`}
               >
                 <SkipForward className="w-4 h-4 text-amber-600" />
-                <span>{lang === 'vi' ? 'Bỏ Qua Bước' : 'Skip Step'}</span>
+                <span>{t('scheduler:skipStep')}</span>
               </button>
 
               {/* Restart Current Step */}
@@ -1005,7 +993,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                 }`}
               >
                 <RefreshCw className="w-4 h-4 text-emerald-600" />
-                <span>{lang === 'vi' ? 'Khởi Động Lại Bước' : 'Restart Step'}</span>
+                <span>{t('scheduler:restartStep')}</span>
               </button>
 
               {/* Return to Dock */}
@@ -1021,7 +1009,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                 }`}
               >
                 <Anchor className="w-4 h-4" />
-                <span>{lang === 'vi' ? 'Về Dock Sạc' : 'Return Dock'}</span>
+                <span>{t('scheduler:returnDock')}</span>
               </button>
             </div>
           </div>
@@ -1030,10 +1018,10 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
           <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
             <div>
               <div className="text-[11px] font-mono uppercase font-black tracking-wider text-slate-400">
-                {lang === 'vi' ? 'CAN THIỆP BƯỚC THỰC THI' : 'STEP INTERVENTION'}
+                {t('scheduler:stepIntervention')}
               </div>
               <h3 className="text-sm font-black text-slate-900">
-                {lang === 'vi' ? 'Can thiệp trực tiếp vào kết quả bước' : 'Direct Step Outcome Interventions'}
+                {t('scheduler:directStepOutcomeInterventions')}
               </h3>
             </div>
 
@@ -1046,7 +1034,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                 className="px-4 py-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold text-xs flex items-center justify-center space-x-2 transition cursor-pointer shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span>{lang === 'vi' ? 'Đánh dấu bước: HOÀN THÀNH' : 'Mark Step Complete'}</span>
+                <span>{t('scheduler:markStepComplete')}</span>
               </button>
 
               <button
@@ -1057,7 +1045,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                 className="px-4 py-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-300 font-bold text-xs flex items-center justify-center space-x-2 transition cursor-pointer shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <XCircle className="w-4 h-4 text-rose-600" />
-                <span>{lang === 'vi' ? 'Đánh dấu bước: THẤT BÀI' : 'Mark Step Failed'}</span>
+                <span>{t('scheduler:markStepFailed')}</span>
               </button>
             </div>
           </div>
@@ -1066,10 +1054,10 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
           <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
             <div>
               <div className="text-[11px] font-mono uppercase font-black tracking-wider text-slate-400">
-                {lang === 'vi' ? 'CAN THIỆP ROBOT' : 'ROBOT INTERVENTION'}
+                {t('scheduler:robotIntervention')}
               </div>
               <h3 className="text-sm font-black text-slate-900">
-                {lang === 'vi' ? 'Điều hướng mục tiêu và chèn bước nhiệm vụ' : 'Dynamic Waypoint & Inspection Injections'}
+                {t('scheduler:dynamicWaypointInspectionInjections')}
               </h3>
             </div>
 
@@ -1081,7 +1069,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                 className="px-4 py-3 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-200 font-bold text-xs flex items-center justify-center space-x-2 transition cursor-pointer shadow-2xs"
               >
                 <MapPin className="w-4 h-4 text-[#0284C7]" />
-                <span>{lang === 'vi' ? 'Điều Xe Tới Vị Trí' : 'Go To Location'}</span>
+                <span>{t('scheduler:goToLocation')}</span>
               </button>
 
               <button
@@ -1091,7 +1079,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                 className="px-4 py-3 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-200 font-bold text-xs flex items-center justify-center space-x-2 transition cursor-pointer shadow-2xs"
               >
                 <PlusCircle className="w-4 h-4 text-purple-600" />
-                <span>{lang === 'vi' ? 'Chèn Thêm Kiểm Tra' : 'Add Inspection'}</span>
+                <span>{t('scheduler:addInspection')}</span>
               </button>
             </div>
 
@@ -1099,12 +1087,10 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
             <div className="mt-4 pt-4 border-t border-rose-200 bg-rose-50/50 p-4 rounded-xl border">
               <div className="flex items-center space-x-2 text-rose-800 font-black text-xs uppercase tracking-wider font-mono">
                 <AlertTriangle className="w-4 h-4 text-rose-600" />
-                <span>{lang === 'vi' ? 'KHU VỰC NGUY HIỂM (DANGER ZONE)' : 'DANGER ZONE'}</span>
+                <span>{t('scheduler:dangerZone')}</span>
               </div>
               <p className="text-[11px] text-rose-700 mt-1 mb-3">
-                {lang === 'vi'
-                  ? 'Dừng khẩn cấp ngắt toàn bộ động cơ lái và khóa bánh tức thì. Phải có xác nhận người vận hành.'
-                  : 'Emergency Stop immediately cuts motor torque and engages physical brakes.'}
+                {t('scheduler:emergencyStopImmediatelyCutsMotor')}
               </p>
               <button
                 type="button"
@@ -1113,7 +1099,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                 className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black text-xs uppercase tracking-wider shadow-sm transition flex items-center justify-center space-x-2 cursor-pointer"
               >
                 <Octagon className="w-4 h-4 fill-current text-white" />
-                <span>{lang === 'vi' ? 'DỪNG KHẨN CẤP ROBOT (EMERGENCY STOP)' : 'EMERGENCY STOP'}</span>
+                <span>{t('scheduler:emergencyStop')}</span>
               </button>
             </div>
           </div>
@@ -1126,10 +1112,10 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
             <div className="flex items-start justify-between">
               <div>
                 <div className="text-[11px] font-mono uppercase font-black tracking-wider text-slate-400">
-                  {lang === 'vi' ? 'THAY ĐỔI THỜI GIAN THỰC' : 'RUNTIME OVERRIDE'}
+                  {t('scheduler:runtimeOverride')}
                 </div>
                 <h3 className="text-sm font-black text-slate-900">
-                  {lang === 'vi' ? 'Điều chỉnh tham số bước đang chạy' : 'Override Running Step Parameters'}
+                  {t('scheduler:overrideRunningStepParameters')}
                 </h3>
               </div>
               <span className="px-2 py-0.5 rounded bg-sky-50 text-[#0284C7] font-mono text-[10px] font-bold border border-sky-200">
@@ -1138,9 +1124,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
             </div>
 
             <p className="text-xs text-slate-500">
-              {lang === 'vi'
-                ? 'Cho phép can thiệp thông số bước hiện tại của Robot ROS2. Không thay đổi định nghĩa Workflow gốc.'
-                : 'Modify live execution parameters without altering the original Workflow Definition.'}
+              {t('scheduler:modifyLiveExecutionParametersWithout')}
             </p>
 
             {/* Override Controls Form */}
@@ -1148,26 +1132,26 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
               {/* Destination Override */}
               <div className="space-y-1">
                 <label className="text-xs font-bold text-slate-700">
-                  {lang === 'vi' ? 'Điểm đến (Destination)' : 'Destination'}
+                  {t('scheduler:destination')}
                 </label>
                 <select
                   value={overrideDestination}
                   onChange={(e) => setOverrideDestination(e.target.value)}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:outline-none focus:border-[#0284C7]"
                 >
-                  <option value="Main Entrance Door">{lang === 'vi' ? 'Cửa Chính' : 'Main Entrance Door'}</option>
-                  <option value="Living Room">{lang === 'vi' ? 'Phòng Khách' : 'Living Room'}</option>
-                  <option value="Kitchen">{lang === 'vi' ? 'Khu Bếp' : 'Kitchen'}</option>
-                  <option value="Master Bedroom">{lang === 'vi' ? 'Phòng Ngủ Gia Chủ' : 'Master Bedroom'}</option>
-                  <option value="Balcony">{lang === 'vi' ? 'Ban Công' : 'Balcony'}</option>
-                  <option value="Charging Station">{lang === 'vi' ? 'Trạm Sạc Tự Động' : 'Charging Station'}</option>
+                  <option value="Main Entrance Door">{t('scheduler:mainEntranceDoor')}</option>
+                  <option value="Living Room">{t('scheduler:livingRoom')}</option>
+                  <option value="Kitchen">{t('scheduler:kitchen')}</option>
+                  <option value="Master Bedroom">{t('scheduler:masterBedroom')}</option>
+                  <option value="Balcony">{t('scheduler:balcony')}</option>
+                  <option value="Charging Station">{t('scheduler:chargingStation')}</option>
                 </select>
               </div>
 
               {/* Scan Mode Override */}
               <div className="space-y-1">
                 <label className="text-xs font-bold text-slate-700">
-                  {lang === 'vi' ? 'Chế độ quét (Scan Mode)' : 'Scan Mode'}
+                  {t('scheduler:scanMode')}
                 </label>
                 <select
                   value={overrideScanMode}
@@ -1185,7 +1169,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                 {/* Dwell Time Override */}
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-slate-700">
-                    {lang === 'vi' ? 'Thời gian dừng (Dwell)' : 'Dwell Time'}
+                    {t('scheduler:dwellTime')}
                   </label>
                   <div className="flex items-center space-x-2">
                     <input
@@ -1203,7 +1187,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                 {/* Speed Limit Override */}
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-slate-700">
-                    {lang === 'vi' ? 'Tốc độ tối đa' : 'Max Speed'}
+                    {t('scheduler:maxSpeed')}
                   </label>
                   <div className="flex items-center space-x-2">
                     <input
@@ -1229,7 +1213,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                 className="w-full mt-2 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs shadow-xs transition flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Sliders className="w-4 h-4" />
-                <span>{lang === 'vi' ? 'Áp Dụng Thay Đổi Thời Gian Thực' : 'Apply Override'}</span>
+                <span>{t('scheduler:applyOverride')}</span>
               </button>
             </div>
           </div>
@@ -1239,10 +1223,10 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
             <div className="flex items-center justify-between">
               <div>
                 <div className="text-[11px] font-mono uppercase font-black tracking-wider text-slate-400">
-                  {lang === 'vi' ? 'ĐIỀU KIỆN & RẼ NHÁNH SỰ KIỆN' : 'CONDITION / BRANCH OVERRIDE'}
+                  {t('scheduler:conditionBranchOverride')}
                 </div>
                 <h3 className="text-sm font-black text-slate-900">
-                  {lang === 'vi' ? 'Cảm biến nồng độ gas & nhiệt độ' : 'Live Sensor Readings & Branch Override'}
+                  {t('scheduler:liveSensorReadingsBranchOverride')}
                 </h3>
               </div>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -1255,7 +1239,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
               <div className="space-y-1">
                 <div className="text-[11px] text-slate-500 flex items-center space-x-1">
                   <Flame className="w-3.5 h-3.5 text-amber-500" />
-                  <span>{lang === 'vi' ? 'Nồng độ gas (MQ-2):' : 'Gas (MQ-2):'}</span>
+                  <span>{t('scheduler:gasMq2')}</span>
                 </div>
                 <div className="text-sm font-black font-mono text-slate-900">
                   {execution.sensorData?.gasPpm || 85} ppm <span className="text-[10px] text-emerald-600 font-normal">(&lt; 300 safe)</span>
@@ -1265,7 +1249,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
               <div className="space-y-1">
                 <div className="text-[11px] text-slate-500 flex items-center space-x-1">
                   <Activity className="w-3.5 h-3.5 text-sky-500" />
-                  <span>{lang === 'vi' ? 'Nhiệt độ FLIR:' : 'FLIR Temp:'}</span>
+                  <span>{t('scheduler:flirTemp')}</span>
                 </div>
                 <div className="text-sm font-black font-mono text-slate-900">
                   {execution.sensorData?.tempCelsius || 31.5}°C <span className="text-[10px] text-emerald-600 font-normal">(&lt; 50° safe)</span>
@@ -1283,7 +1267,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                 className="px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer shadow-2xs"
               >
                 <RefreshCw className={`w-3.5 h-3.5 text-[#0284C7] ${isRetryingSensor ? 'animate-spin' : ''}`} />
-                <span>{lang === 'vi' ? 'Đo lại cảm biến' : 'Retry Sensor'}</span>
+                <span>{t('scheduler:retrySensor')}</span>
               </button>
 
               <button
@@ -1293,7 +1277,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                 className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer shadow-2xs"
               >
                 <Check className="w-3.5 h-3.5 text-emerald-600" />
-                <span>{lang === 'vi' ? 'Ghi đè → An Toàn' : 'Override → Safe'}</span>
+                <span>{t('scheduler:overrideSafe')}</span>
               </button>
 
               <button
@@ -1303,7 +1287,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                 className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-300 text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer shadow-2xs"
               >
                 <AlertTriangle className="w-3.5 h-3.5 text-rose-600" />
-                <span>{lang === 'vi' ? 'Ghi đè → Báo Động' : 'Override → Alert'}</span>
+                <span>{t('scheduler:overrideAlert')}</span>
               </button>
             </div>
           </div>
@@ -1317,14 +1301,14 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
         <div className="flex items-center justify-between">
           <div>
             <div className="text-[11px] font-mono uppercase font-black tracking-wider text-slate-400">
-              {lang === 'vi' ? 'NHẬT KÝ VẬN HÀNH' : 'OPERATOR ACTIVITY'}
+              {t('scheduler:operatorActivity')}
             </div>
             <h3 className="text-sm font-black text-slate-900">
-              {lang === 'vi' ? 'Lịch sử can thiệp và biến đổi tham số thời gian thực' : 'Real-time Intervention & Override Audit Trail'}
+              {t('scheduler:realtimeInterventionOverrideAuditTrail')}
             </h3>
           </div>
           <span className="text-xs font-mono text-slate-400">
-            {execution.activityLogs?.length || 0} {lang === 'vi' ? 'sự kiện' : 'events recorded'}
+            {execution.activityLogs?.length || 0} {t('scheduler:eventsRecorded')}
           </span>
         </div>
 
@@ -1381,9 +1365,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
               </div>
               <div>
                 <h4 className="text-sm font-black">
-                  {lang === 'vi' 
-                    ? `Áp dụng thay đổi cho Phiên ${execution.missionId}?` 
-                    : `Apply runtime override to Execution ${execution.missionId}?`}
+                  {t('scheduler:applyRuntimeOverrideTitle', { missionId: execution.missionId })}
                 </h4>
                 <p className="text-[11px] text-slate-500">
                   Step {execution.currentStepIndex} • {currentStep?.nameEN}
@@ -1392,9 +1374,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
             </div>
 
             <p className="text-xs text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-200">
-              {lang === 'vi'
-                ? 'Các thay đổi này chỉ áp dụng cho phiên thực thi hiện tại và TUYỆT ĐỐI KHÔNG làm thay đổi định nghĩa Kịch bản (Workflow Definition).'
-                : 'These changes affect the current execution only and will not modify the Workflow Definition.'}
+              {t('scheduler:theseChangesAffectTheCurrent')}
             </p>
 
             <div className="text-xs space-y-1.5 font-mono bg-sky-50/50 p-3 rounded-xl border border-sky-100">
@@ -1410,14 +1390,14 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                 onClick={() => setIsOverrideModalOpen(false)}
                 className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer"
               >
-                {lang === 'vi' ? 'Hủy' : 'Cancel'}
+                {t('scheduler:cancel')}
               </button>
               <button
                 type="button"
                 onClick={handleConfirmOverride}
                 className="px-4 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs shadow-xs transition cursor-pointer"
               >
-                {lang === 'vi' ? 'Xác Nhận Thay Đổi' : 'Confirm Override'}
+                {t('scheduler:confirmOverride')}
               </button>
             </div>
           </div>
@@ -1434,18 +1414,16 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
               </div>
               <div>
                 <h4 className="text-sm font-black">
-                  {lang === 'vi' ? 'Xác nhận hoàn thành bước thủ công?' : 'Mark Step Complete?'}
+                  {t('scheduler:markStepComplete_1')}
                 </h4>
                 <p className="text-[11px] text-slate-500">
-                  {lang === 'vi' ? 'Bước' : 'Step'} {execution.currentStepIndex}: {currentStep?.nameEN}
+                  {t('scheduler:step')} {execution.currentStepIndex}: {currentStep?.nameEN}
                 </p>
               </div>
             </div>
 
             <p className="text-xs text-slate-600">
-              {lang === 'vi'
-                ? 'Bạn có chắc chắn muốn xác nhận bước này đã hoàn thành? Robot sẽ lập tức chuyển sang thực hiện bước kế tiếp.'
-                : 'Are you sure you want to manually complete this step? The robot will proceed to the next step immediately.'}
+              {t('scheduler:areYouSureYouWant')}
             </p>
 
             <div className="flex items-center justify-end space-x-2 pt-2">
@@ -1454,14 +1432,14 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                 onClick={() => setIsMarkCompleteModalOpen(false)}
                 className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer"
               >
-                {lang === 'vi' ? 'Hủy' : 'Cancel'}
+                {t('scheduler:cancel')}
               </button>
               <button
                 type="button"
                 onClick={handleConfirmMarkComplete}
                 className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition cursor-pointer"
               >
-                {lang === 'vi' ? 'Xác Nhận Hoàn Thành' : 'Confirm'}
+                {t('scheduler:confirm')}
               </button>
             </div>
           </div>
@@ -1478,18 +1456,16 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
               </div>
               <div>
                 <h4 className="text-sm font-black">
-                  {lang === 'vi' ? 'Đánh dấu bước thất bại?' : 'Mark Step Failed?'}
+                  {t('scheduler:markStepFailed_1')}
                 </h4>
                 <p className="text-[11px] text-slate-500">
-                  {lang === 'vi' ? 'Bước' : 'Step'} {execution.currentStepIndex}: {currentStep?.nameEN}
+                  {t('scheduler:step')} {execution.currentStepIndex}: {currentStep?.nameEN}
                 </p>
               </div>
             </div>
 
             <p className="text-xs text-slate-600">
-              {lang === 'vi'
-                ? 'Bạn có chắc chắn muốn đánh dấu bước này bị lỗi? Phiên thực thi sẽ tạm ngưng để kiểm tra.'
-                : 'Are you sure you want to manually mark this step as failed? The mission will pause for inspection.'}
+              {t('scheduler:areYouSureYouWant_1')}
             </p>
 
             <div className="flex items-center justify-end space-x-2 pt-2">
@@ -1498,14 +1474,14 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                 onClick={() => setIsMarkFailedModalOpen(false)}
                 className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer"
               >
-                {lang === 'vi' ? 'Hủy' : 'Cancel'}
+                {t('scheduler:cancel')}
               </button>
               <button
                 type="button"
                 onClick={handleConfirmMarkFailed}
                 className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs transition cursor-pointer"
               >
-                {lang === 'vi' ? 'Xác Nhận Thất Bại' : 'Confirm'}
+                {t('scheduler:confirm')}
               </button>
             </div>
           </div>
@@ -1522,17 +1498,17 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
               </div>
               <div>
                 <h4 className="text-sm font-black">
-                  {lang === 'vi' ? 'ĐIỀU ROBOT TỚI VỊ TRÍ' : 'GO TO LOCATION'}
+                  {t('scheduler:goToLocation_1')}
                 </h4>
                 <p className="text-[11px] text-slate-500">
-                  {lang === 'vi' ? 'Can thiệp lộ trình thời gian thực' : 'Operator Waypoint Intervention'}
+                  {t('scheduler:operatorWaypointIntervention')}
                 </p>
               </div>
             </div>
 
             <div className="space-y-2">
               <label className="text-xs font-bold text-slate-700">
-                {lang === 'vi' ? 'Chọn điểm đích đến:' : 'Select destination:'}
+                {t('scheduler:selectDestination')}
               </label>
               <select
                 value={targetLocation}
@@ -1548,9 +1524,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
             </div>
 
             <p className="text-[11px] text-slate-500 italic">
-              {lang === 'vi' 
-                ? 'Thao tác này là can thiệp vận hành đối với phiên chạy hiện tại. Không tạo Workflow mới.'
-                : 'This is an operator intervention on the current execution. Does not create a new Workflow.'}
+              {t('scheduler:thisIsAnOperatorIntervention')}
             </p>
 
             <div className="flex items-center justify-end space-x-2 pt-2">
@@ -1559,14 +1533,14 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                 onClick={() => setIsGoToLocationModalOpen(false)}
                 className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer"
               >
-                {lang === 'vi' ? 'Hủy' : 'Cancel'}
+                {t('scheduler:cancel')}
               </button>
               <button
                 type="button"
                 onClick={handleSendRobotToLocation}
                 className="px-4 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs shadow-xs transition cursor-pointer"
               >
-                {lang === 'vi' ? 'Điều Xe Đi' : 'Send Robot'}
+                {t('scheduler:sendRobot')}
               </button>
             </div>
           </div>
@@ -1583,10 +1557,10 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
               </div>
               <div>
                 <h4 className="text-sm font-black">
-                  {lang === 'vi' ? 'CHÈN BƯỚC KIỂM TRA MỚI' : 'ADD INSPECTION'}
+                  {t('scheduler:addInspection_1')}
                 </h4>
                 <p className="text-[11px] text-slate-500">
-                  {lang === 'vi' ? 'Bổ sung bước ngắn vào phiên hiện tại' : 'Inject task into current execution'}
+                  {t('scheduler:injectTaskIntoCurrentExecution')}
                 </p>
               </div>
             </div>
@@ -1594,7 +1568,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
             <div className="space-y-3">
               <div className="space-y-1">
                 <label className="text-xs font-bold text-slate-700">
-                  {lang === 'vi' ? 'Vị trí kiểm tra:' : 'Select location:'}
+                  {t('scheduler:selectLocation')}
                 </label>
                 <select
                   value={inspectionLocation}
@@ -1610,7 +1584,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
 
               <div className="space-y-1">
                 <label className="text-xs font-bold text-slate-700">
-                  {lang === 'vi' ? 'Loại kiểm tra:' : 'Inspection type:'}
+                  {t('scheduler:inspectionType')}
                 </label>
                 <select
                   value={inspectionType}
@@ -1626,7 +1600,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
 
               <div className="space-y-1">
                 <label className="text-xs font-bold text-slate-700">
-                  {lang === 'vi' ? 'Thời lượng (Duration):' : 'Duration:'}
+                  {t('scheduler:duration_1')}
                 </label>
                 <div className="flex items-center space-x-2">
                   <input
@@ -1643,9 +1617,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
             </div>
 
             <p className="text-[10px] text-slate-400 italic">
-              {lang === 'vi'
-                ? '* Chức năng can thiệp thời gian thực (Runtime intervention) chèn bước ngay sau bước hiện tại.'
-                : '* Runtime intervention capability inserted directly after active step in pipeline.'}
+              {t('scheduler:runtimeInterventionCapabilityInsertedDirectly')}
             </p>
 
             <div className="flex items-center justify-end space-x-2 pt-2">
@@ -1654,14 +1626,14 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                 onClick={() => setIsAddInspectionModalOpen(false)}
                 className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer"
               >
-                {lang === 'vi' ? 'Hủy' : 'Cancel'}
+                {t('scheduler:cancel')}
               </button>
               <button
                 type="button"
                 onClick={handleAddInspection}
                 className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-xs transition cursor-pointer"
               >
-                {lang === 'vi' ? 'Thêm Vào Phiên Chạy' : 'Add to Current Execution'}
+                {t('scheduler:addToCurrentExecution')}
               </button>
             </div>
           </div>
@@ -1678,7 +1650,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
               </div>
               <div>
                 <h4 className="text-sm font-black uppercase">
-                  {lang === 'vi' ? 'XÁC NHẬN DỪNG KHẨN CẤP?' : 'CONFIRM EMERGENCY STOP?'}
+                  {t('scheduler:confirmEmergencyStop')}
                 </h4>
                 <p className="text-[11px] text-rose-600 font-mono font-bold">
                   Robot: {execution.robotId}
@@ -1687,9 +1659,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
             </div>
 
             <p className="text-xs text-slate-700 bg-rose-50 p-3 rounded-xl border border-rose-200 leading-relaxed">
-              {lang === 'vi'
-                ? 'Lệnh này sẽ ngắt toàn bộ nguồn cung cấp động cơ điều hướng của Robot ngay tức thì. Robot sẽ dừng tại chỗ và bật còi cảnh báo.'
-                : 'This will immediately de-energize all drive motors and lock the brakes. Manual or software reset will be required.'}
+              {t('scheduler:thisWillImmediatelyDeenergizeAll')}
             </p>
 
             <div className="flex items-center justify-end space-x-2 pt-2">
@@ -1698,14 +1668,14 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                 onClick={() => setIsEmergencyStopModalOpen(false)}
                 className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer"
               >
-                {lang === 'vi' ? 'Hủy Bỏ' : 'Cancel'}
+                {t('scheduler:cancel')}
               </button>
               <button
                 type="button"
                 onClick={handleEmergencyStop}
                 className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black text-xs uppercase tracking-wider shadow-sm transition cursor-pointer"
               >
-                {lang === 'vi' ? 'DỪNG KHẨN CẤP NGAY' : 'HALT ROBOT NOW'}
+                {t('scheduler:haltRobotNow')}
               </button>
             </div>
           </div>
@@ -1724,9 +1694,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
               </div>
               <div>
                 <h4 className="text-sm font-black">
-                  {lang === 'vi'
-                    ? `Ghi đè rẽ nhánh thành ${isBranchOverrideModalOpen === 'safe' ? 'AN TOÀN' : 'BÁO ĐỘNG'}?`
-                    : `Override condition to ${isBranchOverrideModalOpen === 'safe' ? 'SAFE' : 'ALERT'}?`}
+                  {t('scheduler:overrideBranchConditionTitle', { mode: isBranchOverrideModalOpen === 'safe' ? t('scheduler:safe') : t('scheduler:alertMode') })}
                 </h4>
                 <p className="text-[11px] text-slate-500">
                   Execution {execution.missionId} • Step 4
@@ -1735,9 +1703,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
             </div>
 
             <p className="text-xs text-slate-600">
-              {lang === 'vi'
-                ? 'Thao tác này ghi đè kết quả phân tích cảm biến gas/nhiệt của phiên chạy hiện tại. Không sửa đổi logic trong Workflow Definition.'
-                : 'This action overrides the evaluated sensor condition for the current execution only. Workflow Definition remains unchanged.'}
+              {t('scheduler:thisActionOverridesTheEvaluated')}
             </p>
 
             <div className="flex items-center justify-end space-x-2 pt-2">
@@ -1746,7 +1712,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                 onClick={() => setIsBranchOverrideModalOpen(null)}
                 className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer"
               >
-                {lang === 'vi' ? 'Hủy' : 'Cancel'}
+                {t('scheduler:cancel')}
               </button>
               <button
                 type="button"
@@ -1755,7 +1721,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                   isBranchOverrideModalOpen === 'safe' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-rose-600 hover:bg-rose-700'
                 }`}
               >
-                {lang === 'vi' ? 'Xác Nhận Ghi Đè' : 'Confirm Override'}
+                {t('scheduler:confirmOverride')}
               </button>
             </div>
           </div>

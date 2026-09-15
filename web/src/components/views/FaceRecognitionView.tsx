@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../i18n';
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   Shield, 
@@ -169,7 +170,7 @@ const INITIAL_ALERTS: IntruderAlert[] = [
 ];
 
 export const FaceRecognitionView: React.FC<FaceRecognitionViewProps> = ({ lang }) => {
-  const t = translations[lang];
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
 
   // State
   const [securityMode, setSecurityMode] = useState<SecurityMode>('away');
@@ -260,7 +261,7 @@ export const FaceRecognitionView: React.FC<FaceRecognitionViewProps> = ({ lang }
     if (isSirenActive) {
       setIsSirenActive(false);
       stopSirenAudio();
-      showToast(lang === 'vi' ? 'Đã tắt còi báo động và đèn cảnh báo.' : 'Siren and strobe lights silenced.');
+      showToast(t('face:sirenAndStrobeLightsSilenced'));
     } else {
       setIsSirenActive(true);
       startSirenAudio();
@@ -287,7 +288,7 @@ export const FaceRecognitionView: React.FC<FaceRecognitionViewProps> = ({ lang }
   // Actions for alerts
   const handleMarkAsFamily = (alert: IntruderAlert) => {
     setConvertingAlert(alert);
-    setConvertName(lang === 'vi' ? 'Khách / Người Thân Mới' : 'New Family Member');
+    setConvertName(t('face:newFamilyMember'));
   };
 
   const handleConfirmConvert = () => {
@@ -295,7 +296,7 @@ export const FaceRecognitionView: React.FC<FaceRecognitionViewProps> = ({ lang }
 
     const newProfile: FaceProfile = {
       id: `face_${Date.now()}`,
-      name: convertName || (lang === 'vi' ? 'Thành viên mới' : 'New Member'),
+      name: convertName || (t('face:newMember')),
       relationship: convertRelationship,
       relationshipVI: convertRelationship === 'spouse' ? 'Vợ/Chồng' : convertRelationship === 'child' ? 'Con cái' : 'Người thân',
       relationshipEN: convertRelationship === 'spouse' ? 'Spouse' : convertRelationship === 'child' ? 'Child' : 'Relative',
@@ -323,7 +324,7 @@ export const FaceRecognitionView: React.FC<FaceRecognitionViewProps> = ({ lang }
 
   const handleDeleteProfile = (id: string) => {
     setProfiles(prev => prev.filter(p => p.id !== id));
-    showToast(lang === 'vi' ? 'Đã xóa hồ sơ khuôn mặt khỏi robot.' : 'Face profile deleted from robot memory.');
+    showToast(t('face:faceProfileDeletedFromRobot'));
   };
 
   const handleEnrollSubmit = (e: React.FormEvent) => {
@@ -368,7 +369,7 @@ export const FaceRecognitionView: React.FC<FaceRecognitionViewProps> = ({ lang }
         leftPhoto: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=300&auto=format&fit=crop&q=80',
         rightPhoto: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=300&auto=format&fit=crop&q=80'
       });
-      showToast(lang === 'vi' ? `Đã đồng bộ thành công hồ sơ ${newProfile.name} vào ROS2!` : `Face profile for ${newProfile.name} synced to ROS2!`);
+      showToast(t('face:toastFaceProfileSynced', { name: newProfile.name }));
     }, 1400);
 
     return () => {
@@ -398,7 +399,7 @@ export const FaceRecognitionView: React.FC<FaceRecognitionViewProps> = ({ lang }
             <Volume2 className="w-6 h-6 animate-spin text-amber-300" />
             <div>
               <div className="text-xs font-black tracking-widest uppercase text-amber-200">
-                {lang === 'vi' ? '🚨 ĐANG PHÁT CÒI HÚ BÁO ĐỘNG KHẨN CẤP 105dB & ĐÈN CHỚP' : '🚨 EMERGENCY 105dB DETERRENT SIREN & HIGH-BEAM STROBE ACTIVE'}
+                {t('face:emergency105dbDeterrentSirenHighbeam')}
               </div>
               <div className="text-[11px] text-red-100 font-mono">
                 ROS2 Command: /butler/siren_active=TRUE • AMR-01 Defense Posture Engaged
@@ -458,7 +459,7 @@ export const FaceRecognitionView: React.FC<FaceRecognitionViewProps> = ({ lang }
             type="button"
             onClick={() => {
               setSecurityMode('home');
-              showToast(lang === 'vi' ? 'Đã chuyển sang Chế độ Ở Nhà (Cảm biến cơ bản)' : 'Switched to Home Mode (Disarmed)');
+              showToast(t('face:switchedToHomeModeDisarmed'));
             }}
             className={`p-4 rounded-2xl border text-left transition-all relative cursor-pointer ${
               securityMode === 'home'
@@ -481,7 +482,7 @@ export const FaceRecognitionView: React.FC<FaceRecognitionViewProps> = ({ lang }
                   </span>
                   {securityMode === 'home' && (
                     <span className="text-[9px] font-mono font-bold text-emerald-700 uppercase tracking-wide">
-                      {lang === 'vi' ? 'Đang hoạt động' : 'Active'}
+                      {t('face:active')}
                     </span>
                   )}
                 </div>
@@ -500,7 +501,7 @@ export const FaceRecognitionView: React.FC<FaceRecognitionViewProps> = ({ lang }
             type="button"
             onClick={() => {
               setSecurityMode('away');
-              showToast(lang === 'vi' ? 'Đã kích hoạt CHẾ ĐỘ VẮNG NHÀ (High Alert)!' : 'AWAY MODE ARMED! All sensors on high alert.');
+              showToast(t('face:awayModeArmedAllSensors'));
             }}
             className={`p-4 rounded-2xl border text-left transition-all relative cursor-pointer ${
               securityMode === 'away'
@@ -523,7 +524,7 @@ export const FaceRecognitionView: React.FC<FaceRecognitionViewProps> = ({ lang }
                   </span>
                   {securityMode === 'away' && (
                     <span className="text-[9px] font-mono font-bold text-rose-700 uppercase tracking-wide">
-                      {lang === 'vi' ? 'Cảnh giác cao' : 'High Alert'}
+                      {t('face:highAlert')}
                     </span>
                   )}
                 </div>
@@ -545,7 +546,7 @@ export const FaceRecognitionView: React.FC<FaceRecognitionViewProps> = ({ lang }
             type="button"
             onClick={() => {
               setSecurityMode('night');
-              showToast(lang === 'vi' ? 'Đã chuyển sang Canh gác Ban đêm (Stealth Watch)' : 'Night Guard mode armed (Stealth watch)');
+              showToast(t('face:nightGuardModeArmedStealth'));
             }}
             className={`p-4 rounded-2xl border text-left transition-all relative cursor-pointer ${
               securityMode === 'night'
@@ -568,7 +569,7 @@ export const FaceRecognitionView: React.FC<FaceRecognitionViewProps> = ({ lang }
                   </span>
                   {securityMode === 'night' && (
                     <span className="text-[9px] font-mono font-bold text-indigo-700 uppercase tracking-wide">
-                      {lang === 'vi' ? 'Chế độ Đêm' : 'Night Mode'}
+                      {t('face:nightMode')}
                     </span>
                   )}
                 </div>
@@ -608,7 +609,7 @@ export const FaceRecognitionView: React.FC<FaceRecognitionViewProps> = ({ lang }
               <div className="flex items-center space-x-2">
                 <h3 className="text-sm font-extrabold text-slate-900">{t.whitelistSectionTitle}</h3>
                 <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-50 text-purple-700 border border-purple-200">
-                  {profiles.length} {lang === 'vi' ? 'Hồ sơ đã duyệt' : 'Authorized Profiles'}
+                  {profiles.length} {t('face:authorizedProfiles')}
                 </span>
               </div>
               <p className="text-xs text-slate-500 font-medium">{t.whitelistSubtitle}</p>
@@ -718,7 +719,7 @@ export const FaceRecognitionView: React.FC<FaceRecognitionViewProps> = ({ lang }
                   <button
                     type="button"
                     title={t.btnRetrain}
-                    onClick={() => showToast(lang === 'vi' ? `Đang huấn luyện lại vector cho ${profile.name}...` : `Retraining embedding model for ${profile.name}...`)}
+                    onClick={() => showToast(t('face:toastRetrainingEmbedding', { name: profile.name }))}
                     className="p-1 text-slate-400 hover:text-blue-600 rounded transition cursor-pointer"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
@@ -752,7 +753,7 @@ export const FaceRecognitionView: React.FC<FaceRecognitionViewProps> = ({ lang }
                 <h3 className="text-sm font-extrabold text-slate-900">{t.intruderSectionTitle}</h3>
                 {unverifiedCount > 0 && (
                   <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-red-600 text-white animate-pulse">
-                    {unverifiedCount} {lang === 'vi' ? 'CHƯA XÁC THỰC' : 'UNVERIFIED'}
+                    {unverifiedCount} {t('face:unverified')}
                   </span>
                 )}
               </div>
@@ -804,10 +805,10 @@ export const FaceRecognitionView: React.FC<FaceRecognitionViewProps> = ({ lang }
             <div className="text-center py-12 bg-slate-50 rounded-xl border border-slate-200">
               <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto mb-2" />
               <div className="text-xs font-bold text-slate-700">
-                {lang === 'vi' ? 'Không có sự cố nào trong bộ lọc này.' : 'No alert incidents found in this filter.'}
+                {t('face:noAlertIncidentsFoundIn')}
               </div>
               <p className="text-[11px] text-slate-400 mt-1">
-                {lang === 'vi' ? 'Hệ thống an ninh và camera đang hoạt động ổn định.' : 'All surveillance feeds and whitelist models are nominal.'}
+                {t('face:allSurveillanceFeedsAndWhitelist')}
               </p>
             </div>
           ) : (
@@ -893,7 +894,7 @@ export const FaceRecognitionView: React.FC<FaceRecognitionViewProps> = ({ lang }
                         ) : (
                           <span className="px-2.5 py-0.5 bg-emerald-600 text-white text-xs font-black rounded-full flex items-center space-x-1 shadow-xs">
                             <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>{lang === 'vi' ? 'ĐÃ XÁC NHẬN GIA ĐÌNH' : 'AUTHORIZED RESIDENT'}</span>
+                            <span>{t('face:authorizedResident')}</span>
                           </span>
                         )}
 
@@ -1133,7 +1134,7 @@ export const FaceRecognitionView: React.FC<FaceRecognitionViewProps> = ({ lang }
               <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
                 <button
                   type="button"
-                  onClick={() => showToast(lang === 'vi' ? 'Đã yêu cầu robot chụp ảnh trực tiếp 4K...' : 'Capturing 3 angles directly from robot RealSense camera...')}
+                  onClick={() => showToast(t('face:capturing3AnglesDirectlyFrom'))}
                   className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer"
                 >
                   <Camera className="w-4 h-4 text-blue-600" />
@@ -1146,7 +1147,7 @@ export const FaceRecognitionView: React.FC<FaceRecognitionViewProps> = ({ lang }
                     onClick={() => setIsEnrollModalOpen(false)}
                     className="px-4 py-2 text-slate-600 hover:text-slate-900 text-xs font-bold cursor-pointer"
                   >
-                    {lang === 'vi' ? 'Hủy' : 'Cancel'}
+                    {t('face:cancel')}
                   </button>
                   <button
                     type="submit"
@@ -1174,10 +1175,10 @@ export const FaceRecognitionView: React.FC<FaceRecognitionViewProps> = ({ lang }
                 </div>
                 <div>
                   <h3 className="text-sm font-extrabold text-slate-900">
-                    {lang === 'vi' ? 'Thêm Kẻ Lạ Vào Danh Sách Người Thân' : 'Enroll Stranger Into Family Whitelist'}
+                    {t('face:enrollStrangerIntoFamilyWhitelist')}
                   </h3>
                   <p className="text-xs text-slate-500">
-                    {lang === 'vi' ? 'Lưu trữ embedding khuôn mặt đã chụp để robot nhận diện' : 'Save cropped face tensor into authorized whitelist'}
+                    {t('face:saveCroppedFaceTensorInto')}
                   </p>
                 </div>
               </div>
@@ -1242,7 +1243,7 @@ export const FaceRecognitionView: React.FC<FaceRecognitionViewProps> = ({ lang }
                 onClick={() => setConvertingAlert(null)}
                 className="px-4 py-2 text-slate-600 hover:text-slate-900 text-xs font-bold cursor-pointer"
               >
-                {lang === 'vi' ? 'Hủy' : 'Cancel'}
+                {t('face:cancel')}
               </button>
               <button
                 type="button"
@@ -1250,7 +1251,7 @@ export const FaceRecognitionView: React.FC<FaceRecognitionViewProps> = ({ lang }
                 className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-600/25 flex items-center space-x-1.5 cursor-pointer"
               >
                 <CheckCircle2 className="w-4 h-4" />
-                <span>{lang === 'vi' ? 'Lưu Vào Whitelist Gia Đình' : 'Save to Family Whitelist'}</span>
+                <span>{t('face:saveToFamilyWhitelist')}</span>
               </button>
             </div>
           </div>
@@ -1268,7 +1269,7 @@ export const FaceRecognitionView: React.FC<FaceRecognitionViewProps> = ({ lang }
                 </div>
                 <div>
                   <h3 className="text-sm font-extrabold text-white">
-                    {lang === 'vi' ? 'Ma Trận Vector 512-D NPU' : 'NPU 512-D Embedding Matrix'}
+                    {t('face:npu512dEmbeddingMatrix')}
                   </h3>
                   <p className="text-xs text-slate-400 font-mono">
                     Profile: {selectedProfileForInspect.name} (SHA-256 Hash Locked)
@@ -1337,7 +1338,7 @@ export const FaceRecognitionView: React.FC<FaceRecognitionViewProps> = ({ lang }
                 onClick={() => setIsInspectModalOpen(false)}
                 className="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold cursor-pointer"
               >
-                {lang === 'vi' ? 'Đóng' : 'Close'}
+                {t('face:close')}
               </button>
             </div>
           </div>

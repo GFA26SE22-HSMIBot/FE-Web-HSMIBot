@@ -56,3 +56,9 @@ npm install
 npm run start
 ```
 Hoặc mở file `mobile/index.html` trực tiếp trên trình duyệt để trải nghiệm bộ giả lập iPhone.
+
+---
+
+## 📖 3. Tài Liệu Kỹ Thuật (Documentation)
+- **Kiến trúc i18n & Hướng dẫn đa ngôn ngữ**: Xem chi tiết tại [docs/I18N_ARCHITECTURE_GUIDE.md](docs/I18N_ARCHITECTURE_GUIDE.md).
+- **Quy chuẩn kịch bản tuần tra (Workflows)**: Xem chi tiết tại [web/docs/OTTO_WORKFLOW_STEP_TYPES.md](web/docs/OTTO_WORKFLOW_STEP_TYPES.md).

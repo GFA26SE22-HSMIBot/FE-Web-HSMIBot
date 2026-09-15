@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../../i18n';
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { 
   Bot, 
@@ -150,6 +151,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
   setRulerPoints,
   onToast
 }) => {
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
   // State for dragging/resizing a zone or wall or waypoint
   const [dragAction, setDragAction] = useState<{
     type: 'resize' | 'move' | 'wall_p1' | 'wall_p2' | 'wall_move' | 'waypoint_move';

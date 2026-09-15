@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../i18n';
 import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -42,7 +43,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
   onLoginSuccess,
   onSwitchToLogin
 }) => {
-  const t = translations[lang];
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
 
   // Wizard Step: 1 (Admin Profile) | 2 (Robot Hardware Pairing) | 3 (Activation Handshake)
   const [currentStep, setCurrentStep] = useState<number>(1);
@@ -122,19 +123,19 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
     setErrorMessage(null);
 
     if (!fullName.trim()) {
-      setErrorMessage(lang === 'vi' ? 'Vui lòng nhập Họ và tên.' : 'Please enter your full name.');
+      setErrorMessage(t('auth:pleaseEnterYourFullName'));
       return;
     }
     if (!isEmailValid) {
-      setErrorMessage(lang === 'vi' ? 'Địa chỉ email không hợp lệ.' : 'Please enter a valid email address.');
+      setErrorMessage(t('auth:pleaseEnterAValidEmail'));
       return;
     }
     if (strengthScore < 2) {
-      setErrorMessage(lang === 'vi' ? 'Mật khẩu còn quá yếu. Vui lòng thêm chữ hoa, số hoặc ký tự đặc biệt.' : 'Password is too weak. Please meet more security requirements.');
+      setErrorMessage(t('auth:passwordIsTooWeakPlease'));
       return;
     }
     if (password !== confirmPassword) {
-      setErrorMessage(lang === 'vi' ? 'Mật khẩu xác nhận không khớp.' : 'Passwords do not match.');
+      setErrorMessage(t('auth:passwordsDoNotMatch'));
       return;
     }
     if (!agreeTerms) {
@@ -151,7 +152,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
     setErrorMessage(null);
 
     if (!isSerialValid) {
-      setErrorMessage(lang === 'vi' ? 'Mã định danh Robot không hợp lệ.' : 'Please enter a valid Robot Serial.');
+      setErrorMessage(t('auth:pleaseEnterAValidRobot'));
       return;
     }
 
@@ -760,7 +761,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
             <div className="space-y-2">
               <h3 className="text-lg font-black text-slate-900">
                 {activeStep3Stage >= 4 ? (
-                  lang === 'vi' ? '🎉 Kích Hoạt Phần Cứng Thành Công!' : '🎉 Robot Hardware Activated!'
+                  t('auth:robotHardwareActivated')
                 ) : (
                   t.activatingRobot
                 )}

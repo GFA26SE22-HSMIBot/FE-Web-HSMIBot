@@ -1,3 +1,4 @@
+import { useAppTranslation } from '../../../../i18n';
 import React, { useState } from 'react';
 import { 
   Search, 
@@ -39,6 +40,7 @@ export const WorkflowListView: React.FC<WorkflowListViewProps> = ({
   onOpenBuilder,
   lang = 'vi'
 }) => {
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState<'ALL' | 'ACTIVE' | 'DRAFT' | 'INACTIVE'>('ALL');
   const [filterType, setFilterType] = useState<'ALL' | 'DEFAULT' | 'CUSTOM'>('ALL');
@@ -84,7 +86,7 @@ export const WorkflowListView: React.FC<WorkflowListViewProps> = ({
       return (
         <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]">
           <span className="w-1.5 h-1.5 rounded-full bg-[#059669]" />
-          <span>{lang === 'vi' ? 'Hoạt động' : 'Active'}</span>
+          <span>{t('workflow:active_1')}</span>
         </span>
       );
     }
@@ -92,14 +94,14 @@ export const WorkflowListView: React.FC<WorkflowListViewProps> = ({
       return (
         <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-[#475569] border border-slate-200">
           <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
-          <span>{lang === 'vi' ? 'Bản nháp' : 'Draft'}</span>
+          <span>{t('workflow:draft')}</span>
         </span>
       );
     }
     return (
       <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#FEF3C7] text-[#D97706] border border-[#FDE68A]">
         <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-        <span>{lang === 'vi' ? 'Tạm ngưng' : 'Inactive'}</span>
+        <span>{t('workflow:inactive_1')}</span>
       </span>
     );
   };
@@ -108,13 +110,13 @@ export const WorkflowListView: React.FC<WorkflowListViewProps> = ({
     if (type === 'DEFAULT') {
       return (
         <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[#475569] border border-slate-200 text-[10px] font-mono font-bold uppercase tracking-wider inline-block">
-          {lang === 'vi' ? 'Mặc định' : 'DEFAULT'}
+          {t('workflow:default')}
         </span>
       );
     }
     return (
       <span className="px-2 py-0.5 rounded-md bg-[#E0F2FE] text-[#0284C7] border border-[#BAE6FD] text-[10px] font-mono font-bold uppercase tracking-wider inline-block">
-        {lang === 'vi' ? 'Tùy chỉnh' : 'CUSTOM'}
+        {t('workflow:custom')}
       </span>
     );
   };
@@ -127,12 +129,10 @@ export const WorkflowListView: React.FC<WorkflowListViewProps> = ({
           <div>
             <h2 className="text-base font-black text-[#0F172A] flex items-center space-x-2">
               <Layers className="w-4 h-4 text-[#0284C7]" />
-              <span>{lang === 'vi' ? 'DANH SÁCH KỊCH BẢN' : 'WORKFLOW DIRECTORY'}</span>
+              <span>{t('workflow:workflowDirectory_1')}</span>
             </h2>
             <p className="text-xs text-[#64748B] mt-0.5">
-              {lang === 'vi' 
-                ? 'Quản lý các định nghĩa quy trình thực thi của robot (Không giới hạn kịch bản tùy chỉnh).'
-                : 'Manage robot task sequence definitions and custom autonomous routines.'}
+              {t('workflow:manageRobotTaskSequenceDefinitions')}
             </p>
           </div>
 
@@ -144,7 +144,7 @@ export const WorkflowListView: React.FC<WorkflowListViewProps> = ({
             className="px-4 py-2 bg-[#0284C7] hover:bg-[#0369A1] text-white rounded-xl text-xs font-bold transition shadow-xs shadow-sky-600/20 cursor-pointer flex items-center space-x-1.5"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>{lang === 'vi' ? 'Tạo kịch bản mới' : 'Create Workflow'}</span>
+            <span>{t('workflow:createWorkflow')}</span>
           </button>
         </div>
 
@@ -158,7 +158,7 @@ export const WorkflowListView: React.FC<WorkflowListViewProps> = ({
               id="input-search-workflow"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={lang === 'vi' ? 'Tìm theo tên kịch bản, mô tả, ID...' : 'Search by workflow name, description, ID...'}
+              placeholder={t('workflow:searchPlaceholder')}
               className="w-full pl-9 pr-4 py-2 bg-white border border-[#CBD5E1] rounded-xl text-xs font-medium text-[#0F172A] placeholder-[#94A3B8] focus:outline-none focus:border-[#0EA5E9] focus:ring-1 focus:ring-[#0EA5E9]"
             />
           </div>
@@ -174,17 +174,13 @@ export const WorkflowListView: React.FC<WorkflowListViewProps> = ({
                 className="appearance-none pl-3 pr-8 py-2 bg-white border border-[#CBD5E1] hover:border-[#0284C7] rounded-xl text-xs font-bold text-[#0F172A] focus:outline-none focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/20 cursor-pointer shadow-2xs transition"
               >
                 <option value="ALL">
-                  {lang === 'vi' ? `Phân loại: Tất cả (${workflows.length})` : `Type: All (${workflows.length})`}
+                  {t('workflow:typeAllWithCount', { count: workflows.length })}
                 </option>
                 <option value="DEFAULT">
-                  {lang === 'vi' 
-                    ? `Phân loại: Mặc định (${workflows.filter(w => w.type === 'DEFAULT').length})` 
-                    : `Type: Default (${workflows.filter(w => w.type === 'DEFAULT').length})`}
+                  {t('workflow:typeDefaultWithCount', { count: workflows.filter(w => w.type === 'DEFAULT').length })}
                 </option>
                 <option value="CUSTOM">
-                  {lang === 'vi' 
-                    ? `Phân loại: Tùy chỉnh (${workflows.filter(w => w.type === 'CUSTOM').length})` 
-                    : `Type: Custom (${workflows.filter(w => w.type === 'CUSTOM').length})`}
+                  {t('workflow:typeCustomWithCount', { count: workflows.filter(w => w.type === 'CUSTOM').length })}
                 </option>
               </select>
               <ChevronDown className="w-3.5 h-3.5 text-slate-500 absolute right-2.5 pointer-events-none" />
@@ -199,16 +195,16 @@ export const WorkflowListView: React.FC<WorkflowListViewProps> = ({
                 className="appearance-none pl-3 pr-8 py-2 bg-white border border-[#CBD5E1] hover:border-[#0284C7] rounded-xl text-xs font-bold text-[#0F172A] focus:outline-none focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/20 cursor-pointer shadow-2xs transition"
               >
                 <option value="ALL">
-                  {lang === 'vi' ? 'Trạng thái: Tất cả' : 'Status: All'}
+                  {t('workflow:statusAll')}
                 </option>
                 <option value="ACTIVE">
-                  {lang === 'vi' ? 'Trạng thái: Đang hoạt động' : 'Status: Active'}
+                  {t('workflow:statusActive')}
                 </option>
                 <option value="DRAFT">
-                  {lang === 'vi' ? 'Trạng thái: Bản nháp' : 'Status: Draft'}
+                  {t('workflow:statusDraft')}
                 </option>
                 <option value="INACTIVE">
-                  {lang === 'vi' ? 'Trạng thái: Tạm ngưng' : 'Status: Inactive'}
+                  {t('workflow:statusInactive')}
                 </option>
               </select>
               <ChevronDown className="w-3.5 h-3.5 text-slate-500 absolute right-2.5 pointer-events-none" />
@@ -224,9 +220,9 @@ export const WorkflowListView: React.FC<WorkflowListViewProps> = ({
                   setSearch('');
                 }}
                 className="px-2.5 py-2 text-xs font-bold text-slate-500 hover:text-rose-600 bg-slate-100 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 rounded-xl transition cursor-pointer"
-                title={lang === 'vi' ? 'Đặt lại bộ lọc' : 'Reset filters'}
+                title={t('workflow:resetFilters')}
               >
-                {lang === 'vi' ? 'Đặt lại' : 'Reset'}
+                {t('workflow:simulationReset')}
               </button>
             )}
           </div>
@@ -238,13 +234,13 @@ export const WorkflowListView: React.FC<WorkflowListViewProps> = ({
         <table className="w-full text-left text-xs">
           <thead className="bg-[#F8FAFC] text-[#64748B] uppercase tracking-wider font-mono text-[10px] border-b border-[#E2E8F0]">
             <tr>
-              <th className="px-6 py-3.5">{lang === 'vi' ? 'TÊN KỊCH BẢN' : 'NAME'}</th>
-              <th className="px-4 py-3.5">{lang === 'vi' ? 'PHÂN LOẠI' : 'TYPE'}</th>
-              <th className="px-4 py-3.5 text-center">{lang === 'vi' ? 'SỐ BƯỚC' : 'STEPS'}</th>
-              <th className="px-4 py-3.5">{lang === 'vi' ? 'TRẠNG THÁI' : 'STATUS'}</th>
-              <th className="px-4 py-3.5">{lang === 'vi' ? 'KÍCH HOẠT / LỊCH' : 'TRIGGER / SCHEDULE'}</th>
-              <th className="px-4 py-3.5">{lang === 'vi' ? 'CẬP NHẬT' : 'LAST UPDATED'}</th>
-              <th className="px-6 py-3.5 text-right">{lang === 'vi' ? 'THAO TÁC' : 'ACTIONS'}</th>
+              <th className="px-6 py-3.5">{t('workflow:name')}</th>
+              <th className="px-4 py-3.5">{t('workflow:type_1')}</th>
+              <th className="px-4 py-3.5 text-center">{t('workflow:steps_2')}</th>
+              <th className="px-4 py-3.5">{t('workflow:status')}</th>
+              <th className="px-4 py-3.5">{t('workflow:triggerSchedule')}</th>
+              <th className="px-4 py-3.5">{t('workflow:lastUpdated')}</th>
+              <th className="px-6 py-3.5 text-right">{t('workflow:actions')}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 font-medium">
@@ -253,7 +249,7 @@ export const WorkflowListView: React.FC<WorkflowListViewProps> = ({
                 <td colSpan={7} className="px-6 py-12 text-center text-slate-400">
                   <div className="space-y-2">
                     <p className="font-semibold text-slate-600">
-                      {lang === 'vi' ? 'Không tìm thấy kịch bản nào phù hợp bộ lọc.' : 'No workflows match the current filters.'}
+                      {t('workflow:noWorkflowsMatchTheCurrent')}
                     </p>
                     <button
                       type="button"
@@ -264,7 +260,7 @@ export const WorkflowListView: React.FC<WorkflowListViewProps> = ({
                       }}
                       className="text-xs text-[#0284C7] underline font-bold cursor-pointer"
                     >
-                      {lang === 'vi' ? 'Đặt lại bộ lọc' : 'Reset filters'}
+                      {t('workflow:resetFilters')}
                     </button>
                   </div>
                 </td>
@@ -288,7 +284,7 @@ export const WorkflowListView: React.FC<WorkflowListViewProps> = ({
                           id={`btn-open-detail-${wf.id}`}
                           onClick={() => onSelectWorkflow(wf.id)}
                           className="text-xs font-bold text-[#0F172A] hover:text-[#0284C7] transition text-left cursor-pointer flex items-center space-x-1.5 group"
-                          title={lang === 'vi' ? 'Xem chi tiết kịch bản' : 'View workflow details'}
+                          title={t('workflow:viewWorkflowDetails')}
                         >
                           <span className="underline decoration-transparent group-hover:decoration-[#0284C7] underline-offset-2">
                             {lang === 'vi' ? (wf.nameVI || wf.name) : (wf.nameEN || wf.name)}
@@ -307,7 +303,7 @@ export const WorkflowListView: React.FC<WorkflowListViewProps> = ({
                           <span>ID: {wf.id}</span>
                           {isSelected && (
                             <span className="px-1.5 py-0.2 rounded bg-sky-100 text-[#0284C7] text-[9px] font-bold">
-                              {lang === 'vi' ? 'Đang chọn' : 'Viewing'}
+                              {t('workflow:viewing')}
                             </span>
                           )}
                         </div>
@@ -336,12 +332,12 @@ export const WorkflowListView: React.FC<WorkflowListViewProps> = ({
                       <div className="space-y-0.5">
                         <div className="font-bold text-[#0F172A] text-[11px]">
                           {wf.trigger === 'time' 
-                            ? (lang === 'vi' ? 'Định kỳ theo giờ' : 'Scheduled Time')
+                            ? (t('workflow:scheduledTime'))
                             : wf.trigger === 'away_mode' 
-                            ? (lang === 'vi' ? 'Chế độ vắng nhà' : 'Away Mode')
+                            ? (t('workflow:awayMode'))
                             : wf.trigger === 'sensor_event' 
-                            ? (lang === 'vi' ? 'Sự kiện cảm biến' : 'Sensor Event')
-                            : (lang === 'vi' ? 'Kích hoạt thủ công' : 'Manual Dispatch')}
+                            ? (t('workflow:sensorEvent'))
+                            : (t('workflow:manualDispatch'))}
                         </div>
                         <div className="text-[10px] font-mono text-slate-500 truncate max-w-[160px]">
                           {lang === 'vi' ? (wf.scheduleVI || wf.schedule) : (wf.scheduleEN || wf.schedule)}
@@ -350,8 +346,8 @@ export const WorkflowListView: React.FC<WorkflowListViewProps> = ({
                           <CalendarClock className="w-3 h-3 text-slate-400" />
                           <span>
                             {linkedSchedules > 0 
-                              ? (lang === 'vi' ? `Dùng trong ${linkedSchedules} lịch` : `Used by ${linkedSchedules} schedule${linkedSchedules > 1 ? 's' : ''}`)
-                              : (lang === 'vi' ? 'Chưa gán vào lịch' : 'No schedules linked')}
+                              ? (t('workflow:schedulesLinkedCount', { count: linkedSchedules }))
+                              : (t('workflow:noSchedulesLinked'))}
                           </span>
                         </div>
                       </div>
@@ -371,10 +367,10 @@ export const WorkflowListView: React.FC<WorkflowListViewProps> = ({
                           id={`btn-edit-wf-${wf.id}`}
                           onClick={() => onOpenBuilder(wf.id)}
                           className="px-2.5 py-1 text-xs font-bold text-[#0284C7] bg-[#E0F2FE] hover:bg-sky-100 border border-[#BAE6FD] rounded-lg transition cursor-pointer flex items-center space-x-1 shadow-2xs"
-                          title={lang === 'vi' ? 'Chỉnh sửa kịch bản' : 'Edit Workflow'}
+                          title={t('workflow:editWorkflow')}
                         >
                           <Edit3 className="w-3 h-3" />
-                          <span>{lang === 'vi' ? 'Sửa' : 'Edit'}</span>
+                          <span>{t('workflow:edit')}</span>
                         </button>
 
                         {/* Duplicate */}
@@ -383,10 +379,10 @@ export const WorkflowListView: React.FC<WorkflowListViewProps> = ({
                           id={`btn-dup-wf-${wf.id}`}
                           onClick={() => onDuplicateWorkflow(wf.id)}
                           className="px-2.5 py-1 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition cursor-pointer flex items-center space-x-1 shadow-2xs"
-                          title={lang === 'vi' ? 'Nhân bản kịch bản' : 'Duplicate Workflow'}
+                          title={t('workflow:duplicateWorkflow')}
                         >
                           <Copy className="w-3 h-3 text-slate-500" />
-                          <span>{lang === 'vi' ? 'Nhân bản' : 'Duplicate'}</span>
+                          <span>{t('workflow:duplicate')}</span>
                         </button>
 
                         {/* Run Now */}
@@ -395,10 +391,10 @@ export const WorkflowListView: React.FC<WorkflowListViewProps> = ({
                           id={`btn-run-wf-${wf.id}`}
                           onClick={() => onRunWorkflow(wf)}
                           className="px-2.5 py-1 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition cursor-pointer flex items-center space-x-1 shadow-2xs"
-                          title={lang === 'vi' ? 'Chạy kịch bản ngay' : 'Run Workflow Now'}
+                          title={t('workflow:runWorkflowNow')}
                         >
                           <Play className="w-3 h-3 fill-current" />
-                          <span>{lang === 'vi' ? 'Chạy' : 'Run'}</span>
+                          <span>{t('workflow:run')}</span>
                         </button>
 
                         {/* Delete */}
@@ -408,7 +404,7 @@ export const WorkflowListView: React.FC<WorkflowListViewProps> = ({
                             id={`btn-del-wf-${wf.id}`}
                             onClick={() => onDeleteWorkflow(wf.id)}
                             className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 rounded-lg transition cursor-pointer"
-                            title={lang === 'vi' ? 'Xóa kịch bản' : 'Delete Workflow'}
+                            title={t('workflow:deleteWorkflow')}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
