@@ -15,12 +15,19 @@ import { AppLayout } from './components/layout/AppLayout';
 import { MobileSimulatorView } from './components/mobile/MobileSimulatorView';
 
 export default function App() {
-  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
+  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity, i18n } = useAppTranslation();
   // Global Language state (Default to Vietnamese 'vi' as requested, toggleable to 'en')
   const [lang, setLang] = useState<Language>(() => {
     const saved = localStorage.getItem('hsmibot_lang');
     return (saved === 'en' || saved === 'vi') ? saved : 'vi';
   });
+
+  // Keep i18n in sync with state & local storage
+  useEffect(() => {
+    if (i18n.language !== lang) {
+      i18n.changeLanguage(lang);
+    }
+  }, [lang, i18n]);
 
   // Display Mode: 'web' (default) | 'mobile'
   const [viewMode, setViewMode] = useState<'web' | 'mobile'>('web');
@@ -56,6 +63,7 @@ export default function App() {
   const handleLanguageChange = (newLang: Language) => {
     setLang(newLang);
     localStorage.setItem('hsmibot_lang', newLang);
+    i18n.changeLanguage(newLang);
   };
 
   // Handle Login success

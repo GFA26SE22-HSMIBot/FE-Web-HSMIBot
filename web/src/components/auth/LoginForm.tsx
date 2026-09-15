@@ -246,7 +246,9 @@ export const LoginForm: React.FC<LoginFormProps> = ({
             <button
               onClick={() => onLanguageChange('vi')}
               className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-all flex items-center space-x-1 ${
-                t('auth:textslate600Hovertextslate900Hoverbgslate50')
+                lang === 'vi'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
               <span>🇻🇳</span>

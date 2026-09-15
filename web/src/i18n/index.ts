@@ -42,11 +42,14 @@ export const resources = {
   },
 } as const;
 
+const initialLang = (typeof window !== 'undefined' && localStorage.getItem('hsmibot_lang') === 'en') ? 'en' : 'vi';
+
 i18n
   .use(LanguageDetector)
   .use(initReactI18next)
   .init({
     resources,
+    lng: initialLang,
     fallbackLng: 'vi',
     defaultNS: 'translation',
     detection: {
