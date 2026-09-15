@@ -7,12 +7,8 @@ import { useAppTranslation } from './i18n';
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Language, UserProfile } from './types';
-import { LoginHero } from './components/auth/LoginHero';
-import { LoginForm } from './components/auth/LoginForm';
-import { RegisterHero } from './components/auth/RegisterHero';
-import { RegisterForm } from './components/auth/RegisterForm';
-import { AppLayout } from './components/layout/AppLayout';
-import { MobileSimulatorView } from './components/mobile/MobileSimulatorView';
+import { LoginHero, LoginForm, RegisterHero, RegisterForm } from './features/auth';
+import { AppLayout } from './layouts/MainLayout';
 
 export default function App() {
   const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity, i18n } = useAppTranslation();
@@ -28,9 +24,6 @@ export default function App() {
       i18n.changeLanguage(lang);
     }
   }, [lang, i18n]);
-
-  // Display Mode: 'web' (default) | 'mobile'
-  const [viewMode, setViewMode] = useState<'web' | 'mobile'>('web');
 
   // Auth Screen Mode: 'login' | 'register'
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -78,17 +71,6 @@ export default function App() {
     localStorage.removeItem('hsmibot_user');
   };
 
-  // If user is viewing Mobile Simulator mode
-  if (viewMode === 'mobile') {
-    return (
-      <MobileSimulatorView
-        lang={lang}
-        onLanguageChange={handleLanguageChange}
-        onExitMobileSimulator={() => setViewMode('web')}
-      />
-    );
-  }
-
   // If user is authenticated, show Full HSMIBot OS Portal Layout
   if (currentUser) {
     return (
@@ -97,7 +79,6 @@ export default function App() {
         onLogout={handleLogout}
         lang={lang}
         onLanguageChange={handleLanguageChange}
-        onSwitchToMobile={() => setViewMode('mobile')}
       />
     );
   }
@@ -124,7 +105,6 @@ export default function App() {
               onLanguageChange={handleLanguageChange}
               onLoginSuccess={handleLoginSuccess}
               onSwitchToRegister={() => setAuthMode('register')}
-              onSwitchToMobile={() => setViewMode('mobile')}
             />
           </motion.div>
         ) : (
