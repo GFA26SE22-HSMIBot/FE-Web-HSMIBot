@@ -69,12 +69,15 @@ export type IncidentSeverity = 'danger' | 'warning' | 'info' | 'safe';
 export interface SecurityIncident {
   id: string;
   severity: IncidentSeverity;
+  title?: string;
   titleVI: string;
   titleEN: string;
+  desc?: string;
   descVI: string;
   descEN: string;
   timestamp: string;
   date?: string;
+  zone?: string;
   zoneVI: string;
   zoneEN: string;
   snapshotType: 'person' | 'fire' | 'pet' | 'door' | 'system';
@@ -82,6 +85,7 @@ export interface SecurityIncident {
   snapshotUrl?: string;
   videoClipUrl?: string;
   videoDurationSec?: number;
+  actionTaken?: string;
   actionTakenVI?: string;
   actionTakenEN?: string;
   sensorData?: {
