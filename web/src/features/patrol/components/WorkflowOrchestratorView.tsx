@@ -604,11 +604,11 @@ export const WorkflowOrchestratorView: React.FC<WorkflowOrchestratorViewProps> =
         <SimulationWorkspaceView
           workflow={activeWorkflow}
           onBack={() => {
-            setViewMode('detail');
+            setViewMode('list');
             try {
-              window.history.replaceState(null, '', `#workflows/${activeWorkflow.id}`);
+              window.history.replaceState(null, '', `#workflows`);
             } catch (e) {
-              window.location.hash = `workflows/${activeWorkflow.id}`;
+              window.location.hash = `workflows`;
             }
           }}
           onEditWorkflow={(id) => handleStartEditWorkflow(id)}

@@ -37,7 +37,8 @@ import {
   Terminal,
   Check,
   X,
-  Sparkles
+  Sparkles,
+  Bot
 } from 'lucide-react';
 
 interface OperatorControlViewProps {
@@ -602,148 +603,136 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6 animate-in fade-in duration-200">
       {/* =========================================================================
-          TOP BREADCRUMB & BACK BUTTON
+          1. HEADER: OPERATOR CONTROL BANNER & MISSION SUMMARY (REDESIGNED)
           ========================================================================= */}
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-2 border-b border-slate-200">
-        <div className="flex items-center space-x-3">
-          <button
-            type="button"
-            id="btn-back-to-schedules"
-            onClick={onBackToSchedules}
-            className="inline-flex items-center space-x-2 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 font-bold text-xs shadow-2xs transition cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>{t('scheduler:backToActiveSchedules')}</span>
-          </button>
-          <span className="text-slate-300">/</span>
-          <div className="flex items-center space-x-2">
-            <span className="px-2 py-0.5 rounded-md bg-sky-100 text-[#0284C7] font-mono font-black text-xs">
-              {execution.missionId}
-            </span>
-            <span className="text-xs font-bold text-slate-800">
-              {lang === 'vi' ? execution.titleVI : execution.titleEN}
-            </span>
-          </div>
-        </div>
-
-        <div className="flex items-center space-x-2.5">
-          <span className="text-xs text-slate-500 font-mono">
-            {t('scheduler:dispatchedAmr')}
-          </span>
-          <span className="px-2.5 py-1 rounded-xl bg-slate-100 border border-slate-200 text-slate-800 text-xs font-mono font-bold flex items-center space-x-1.5">
-            <Activity className="w-3.5 h-3.5 text-[#0284C7]" />
-            <span>{execution.robotId}</span>
-          </span>
-        </div>
-      </div>
-
-      {/* =========================================================================
-          1. HEADER: OPERATOR CONTROL BANNER & MISSION SUMMARY
-          ========================================================================= */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs relative overflow-hidden">
+      <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs relative overflow-hidden">
         <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#0284C7] via-[#06B6D4] to-[#10B981]" />
 
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          {/* Left info */}
-          <div className="space-y-2">
-            <div className="flex items-center space-x-2">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          {/* Left: Mission & Robot Info */}
+          <div className="space-y-2.5">
+            {/* Meta Tags Row */}
+            <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-black uppercase tracking-wider bg-sky-50 text-[#0284C7] border border-sky-200">
-                {t('scheduler:operatorControl')}
+                {isVI ? 'ĐIỀU KHIỂN VẬN HÀNH' : 'OPERATOR CONTROL'}
               </span>
-              <span className="text-slate-300">•</span>
-              <span className="text-xs font-mono text-slate-500">
-                {t('scheduler:started')} <strong className="text-slate-800">{execution.startedAt || '22:03'}</strong>
+
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200 flex items-center space-x-1.5">
+                <Bot className="w-3.5 h-3.5 text-[#0284C7]" />
+                <span>{execution.robotId || 'OTTO-AMR-01'}</span>
+              </span>
+
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono text-slate-600 bg-slate-50 border border-slate-200 flex items-center space-x-1">
+                <Clock className="w-3 h-3 text-slate-400" />
+                <span>{isVI ? 'Bắt đầu:' : 'Started:'} <strong>{execution.startedAt || '22:03'}</strong></span>
               </span>
             </div>
 
+            {/* Mission Title & Status */}
             <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-xl font-black text-slate-900 tracking-tight">
-                {execution.missionId} — {lang === 'vi' ? execution.titleVI : execution.titleEN}
+              <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+                #{execution.missionId || '1024'} — {isVI ? (execution.titleVI || execution.missionId) : (execution.titleEN || execution.missionId)}
               </h1>
 
               {/* Status Badge */}
               <span
-                className={`px-3 py-1 rounded-full text-xs font-mono font-bold border flex items-center space-x-1.5 ${
+                className={`px-3 py-1 rounded-full text-xs font-mono font-bold border flex items-center space-x-1.5 shadow-2xs ${
                   isRunning
-                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
                     : isPaused
-                    ? 'bg-amber-50 text-amber-700 border-amber-200'
+                    ? 'bg-amber-50 text-amber-700 border-amber-300'
                     : isReturning
-                    ? 'bg-sky-50 text-sky-700 border-sky-200'
+                    ? 'bg-sky-50 text-sky-700 border-sky-300'
                     : isCompleted
-                    ? 'bg-blue-50 text-blue-700 border-blue-200'
-                    : 'bg-rose-50 text-rose-700 border-rose-200'
+                    ? 'bg-blue-50 text-blue-700 border-blue-300'
+                    : 'bg-rose-50 text-rose-700 border-rose-300'
                 }`}
               >
-                <Radio className={`w-3.5 h-3.5 ${isRunning ? 'animate-pulse' : ''}`} />
+                <Radio className={`w-3.5 h-3.5 ${isRunning ? 'animate-pulse text-emerald-600' : ''}`} />
                 <span>
                   {isRunning
-                    ? t('scheduler:running')
+                    ? (isVI ? 'Đang thực thi' : 'Running')
                     : isPaused
-                    ? t('scheduler:paused')
+                    ? (isVI ? 'Tạm dừng' : 'Paused')
                     : isReturning
-                    ? t('scheduler:returning')
+                    ? (isVI ? 'Đang về trạm' : 'Returning to Dock')
                     : isCompleted
-                    ? t('scheduler:completed')
-                    : t('scheduler:failedHalted')}
+                    ? (isVI ? 'Hoàn thành' : 'Completed')
+                    : (isVI ? 'Sự cố / Đã dừng' : 'Failed / Halted')}
                 </span>
               </span>
             </div>
 
             {/* Source Workflow Chip */}
-            <div className="flex items-center space-x-2 text-xs">
-              <span className="text-slate-400 text-[11px]">
-                {t('scheduler:workflowDefinition')}
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+              <span className="font-medium text-slate-400">
+                {isVI ? 'Kịch bản gốc:' : 'Workflow Definition:'}
               </span>
               <button
                 type="button"
                 onClick={() => onNavigateToWorkflow?.(execution.workflowId, execution.workflowName)}
-                className="inline-flex items-center space-x-1.5 px-2.5 py-1 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-lg border border-slate-200 font-bold text-[11px] transition cursor-pointer"
-                title={t('scheduler:inspectDefinitionUntouchedByOverrides')}
+                className="inline-flex items-center space-x-1.5 px-2.5 py-1 bg-slate-50 hover:bg-slate-100 text-slate-700 hover:text-[#0284C7] rounded-lg border border-slate-200 font-bold text-xs transition cursor-pointer shadow-2xs"
+                title={isVI ? 'Xem kịch bản gốc trong danh mục' : 'Inspect definition untouched by overrides'}
               >
                 <Layers className="w-3.5 h-3.5 text-[#0284C7]" />
                 <span>{execution.workflowName}</span>
               </button>
-              <span className="text-slate-400 text-[11px] italic">
-                {t('scheduler:changesAffectThisExecutionOnly')}
+              <span className="text-[11px] text-slate-400 italic">
+                {isVI ? '(Tùy chỉnh chỉ tác động lên lượt chạy này)' : '(Changes affect this execution only)'}
               </span>
             </div>
           </div>
 
-          {/* Right Metrics Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-            <div>
-              <div className="text-[10px] font-mono text-slate-400 uppercase font-bold">
-                {t('scheduler:progress')}
+          {/* Right: Modern Responsive 3-Card Metrics Panel */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full lg:w-auto shrink-0 pt-2 lg:pt-0">
+            {/* 1. Progress Card */}
+            <div className="bg-slate-50/80 border border-slate-200/90 rounded-2xl p-3.5 min-w-[135px] flex flex-col justify-between shadow-2xs">
+              <div className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider">
+                {isVI ? 'TIẾN ĐỘ' : 'PROGRESS'}
               </div>
-              <div className="text-sm font-black text-slate-900 font-mono">
-                {execution.currentStepIndex} / {execution.totalSteps} — {execution.stepProgressPercent}%
-              </div>
-            </div>
-            <div>
-              <div className="text-[10px] font-mono text-slate-400 uppercase font-bold">
-                {t('scheduler:battery')}
-              </div>
-              <div className="text-sm font-black text-emerald-600 font-mono flex items-center space-x-1">
-                <BatteryCharging className="w-3.5 h-3.5" />
-                <span>{execution.batteryPercent}%</span>
-              </div>
-            </div>
-            <div>
-              <div className="text-[10px] font-mono text-slate-400 uppercase font-bold">
-                {t('scheduler:speed')}
-              </div>
-              <div className="text-sm font-black text-slate-900 font-mono flex items-center space-x-1">
-                <Gauge className="w-3.5 h-3.5 text-[#0284C7]" />
-                <span>{execution.speedMps} m/s</span>
+              <div className="mt-1">
+                <div className="text-base font-black text-slate-900 font-mono flex items-baseline justify-between">
+                  <span>{execution.currentStepIndex} / {execution.totalSteps}</span>
+                  <span className="text-xs font-bold text-[#0284C7]">{execution.stepProgressPercent}%</span>
+                </div>
+                <div className="w-full bg-slate-200/90 h-1.5 rounded-full overflow-hidden mt-1.5">
+                  <div 
+                    className="bg-[#0284C7] h-full rounded-full transition-all duration-300"
+                    style={{ width: `${Math.min(100, Math.max(0, execution.stepProgressPercent))}%` }}
+                  />
+                </div>
               </div>
             </div>
-            <div>
-              <div className="text-[10px] font-mono text-slate-400 uppercase font-bold">
-                {t('scheduler:remaining')}
+
+            {/* 2. Speed Card */}
+            <div className="bg-slate-50/80 border border-slate-200/90 rounded-2xl p-3.5 min-w-[125px] flex flex-col justify-between shadow-2xs">
+              <div className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider">
+                {isVI ? 'TỐC ĐỘ' : 'SPEED'}
               </div>
-              <div className="text-sm font-black text-slate-900 font-mono">
-                {Math.floor(execution.estRemainingSeconds / 60)}m {execution.estRemainingSeconds % 60}s
+              <div className="mt-1">
+                <div className="text-base font-black text-slate-900 font-mono flex items-center space-x-1.5">
+                  <Gauge className="w-4 h-4 text-[#0284C7]" />
+                  <span>{execution.speedMps} m/s</span>
+                </div>
+                <div className="text-[10px] text-slate-400 mt-1 font-medium truncate">
+                  {isVI ? 'Tự hành ổn định' : 'Autonomous'}
+                </div>
+              </div>
+            </div>
+
+            {/* 3. Remaining Time Card */}
+            <div className="bg-slate-50/80 border border-slate-200/90 rounded-2xl p-3.5 min-w-[125px] flex flex-col justify-between shadow-2xs">
+              <div className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider">
+                {isVI ? 'CÒN LẠI' : 'REMAINING'}
+              </div>
+              <div className="mt-1">
+                <div className="text-base font-black text-slate-900 font-mono flex items-center space-x-1.5">
+                  <Clock className="w-4 h-4 text-emerald-600" />
+                  <span>{Math.floor(execution.estRemainingSeconds / 60)}m {execution.estRemainingSeconds % 60}s</span>
+                </div>
+                <div className="text-[10px] text-slate-400 mt-1 font-medium truncate">
+                  {isVI ? 'Ước tính kết thúc' : 'Estimated ETA'}
+                </div>
               </div>
             </div>
           </div>

@@ -7,8 +7,8 @@ import {
 } from './workflowTypes';
 import { INITIAL_WORKFLOWS, INITIAL_ACTIVE_MISSION, MISSION_HISTORY } from './initialData';
 
-const WORKFLOWS_STORAGE_KEY = 'hsmibot_otto_fleet_workflows';
-const MISSIONS_STORAGE_KEY = 'hsmibot_otto_fleet_missions';
+const WORKFLOWS_STORAGE_KEY = 'hsmibot_otto_fleet_workflows_v5_landscape';
+const MISSIONS_STORAGE_KEY = 'hsmibot_otto_fleet_missions_v5_landscape';
 
 export class WorkflowService {
   /**
@@ -16,6 +16,7 @@ export class WorkflowService {
    * These are ALWAYS DEFAULT and cannot be deleted.
    */
   private static readonly DEFAULT_WORKFLOW_IDS = [
+    'wf_mini_villa_patrol',
     'wf_fire_security',
     'wf_away_patrol',
     'wf_away_security',
@@ -26,25 +27,36 @@ export class WorkflowService {
   /**
    * Simulates GET /api/workflows
    * Returns all workflows (DEFAULT + CUSTOM) dynamically.
-   * Reconciles data to guarantee system default workflows always have type: 'DEFAULT'.
+   * Reconciles data to guarantee system default workflows always have latest landscape steps.
    */
   static async getWorkflows(): Promise<WorkflowDefinition[]> {
+    // Purge outdated vertical local storage caches
+    try {
+      localStorage.removeItem('hsmibot_otto_fleet_workflows');
+      localStorage.removeItem('hsmibot_otto_fleet_workflows_v2');
+      localStorage.removeItem('hsmibot_otto_fleet_workflows_v3');
+    } catch {
+      // ignore
+    }
+
     try {
       const stored = localStorage.getItem(WORKFLOWS_STORAGE_KEY);
       if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          // Reconcile types: ensure default system workflows are marked DEFAULT
+          // Reconcile types and steps: ensure system default workflows have the latest landscape coordinates
           const reconciled: WorkflowDefinition[] = parsed.map(w => {
-            if (this.DEFAULT_WORKFLOW_IDS.includes(w.id)) {
-              return { ...w, type: 'DEFAULT' as const };
+            const systemDefault = INITIAL_WORKFLOWS.find(init => init.id === w.id);
+            if (systemDefault && this.DEFAULT_WORKFLOW_IDS.includes(w.id)) {
+              return { 
+                ...systemDefault,
+                type: 'DEFAULT' as const 
+              };
             }
             // Workflows starting with wf_custom_ or user created are CUSTOM
             return {
               ...w,
-              type: (w.type === 'DEFAULT' && !this.DEFAULT_WORKFLOW_IDS.includes(w.id))
-                ? 'CUSTOM'
-                : w.type || 'CUSTOM'
+              type: 'CUSTOM' as const
             };
           });
 
