@@ -280,11 +280,6 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
                 </strong>
               </div>
               <span>•</span>
-              <div className="flex items-center space-x-1 text-slate-600">
-                <BatteryCharging className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Pin: <strong>{executionState.batteryPercent}%</strong></span>
-              </div>
-              <span>•</span>
               <div>Tốc độ: <strong>{executionState.speedMps} m/s</strong></div>
             </div>
 

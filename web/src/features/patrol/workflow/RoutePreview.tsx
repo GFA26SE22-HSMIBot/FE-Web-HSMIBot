@@ -2,6 +2,7 @@ import { useAppTranslation } from '../../../i18n';
 import React from 'react';
 import { MapPin, Navigation, Compass, Layers } from 'lucide-react';
 import { WorkflowStepItem } from './workflowTypes';
+import { normalizeToLandscapeFloorplan } from './SimulationWorkspaceView';
 
 interface RoutePreviewProps {
   steps: WorkflowStepItem[];
@@ -19,13 +20,19 @@ export const RoutePreview: React.FC<RoutePreviewProps> = ({
   lang = 'vi'
 }) => {
   const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
+  
+  const safeSteps = steps.map((s, idx) => {
+    const { x, y } = normalizeToLandscapeFloorplan(s, idx);
+    return { ...s, x, y };
+  });
+
   // SVG route path calculation
-  const pathD = steps
+  const pathD = safeSteps
     .filter(s => s.x !== undefined && s.y !== undefined)
     .map((s, idx) => `${idx === 0 ? 'M' : 'L'} ${s.x} ${s.y}`)
     .join(' ');
 
-  const selectedStep = steps.find(s => s.id === selectedStepId);
+  const selectedStep = safeSteps.find(s => s.id === selectedStepId);
 
   return (
     <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-xs overflow-hidden">
@@ -34,15 +41,15 @@ export const RoutePreview: React.FC<RoutePreviewProps> = ({
         <div className="flex items-center space-x-2">
           <Navigation className="w-3.5 h-3.5 text-[#0284C7]" />
           <span className="text-xs font-bold text-[#0F172A]">
-            {t('workflow:routePreview2dMap')}
+            {isVI ? 'Sơ đồ lộ trình 2D' : 'Route Preview (2D Map)'}
           </span>
           <span className="px-2 py-0.5 rounded-md bg-[#E0F2FE] text-[#0284C7] font-semibold text-[10px] border border-[#BAE6FD]">
-            {t('workflow:floor1')}
+            {isVI ? 'Tầng 1' : 'Floor 1'}
           </span>
         </div>
 
         <div className="flex items-center space-x-1.5 text-[10px] text-[#64748B] font-mono">
-          <span>{steps.length} {t('workflow:waypoints')}</span>
+          <span>{safeSteps.length} {isVI ? 'điểm dừng' : 'waypoints'}</span>
         </div>
       </div>
 
@@ -58,40 +65,61 @@ export const RoutePreview: React.FC<RoutePreviewProps> = ({
             }} 
           />
 
-          {/* Room Boundaries & Labels */}
-          <div className="absolute inset-2 border border-slate-800/80 rounded pointer-events-none">
+          {/* Room Boundaries & Labels - Mini Villa 8m x 5m Landscape */}
+          <div className="absolute inset-1.5 border border-slate-800/80 rounded pointer-events-none">
+            {/* Sân Vườn Area */}
+            <div className="absolute top-[22%] left-[6%] w-[11%] h-[55%] border border-emerald-900/60 rounded bg-emerald-950/20 px-0.5 py-1 flex items-center justify-center">
+              <span className="text-[7px] font-semibold text-emerald-400 uppercase tracking-wider rotate-[-90deg]">
+                Sân Vườn
+              </span>
+            </div>
+
             {/* Living Room Area */}
-            <div className="absolute top-2 left-2 w-[42%] h-[45%] border border-slate-800/60 rounded bg-slate-900/40 p-1.5">
-              <span className="text-[9px] font-semibold text-slate-500 uppercase tracking-wider">
-                {t('workflow:livingRoom')}
+            <div className="absolute top-[22%] left-[17%] w-[33%] h-[33%] border border-sky-900/60 rounded bg-slate-900/40 p-1">
+              <span className="text-[7.5px] font-semibold text-sky-400 uppercase tracking-wider">
+                P. Khách (3x3m)
+              </span>
+            </div>
+
+            {/* Dining Room Area */}
+            <div className="absolute top-[22%] left-[50%] w-[22%] h-[33%] border border-slate-800/60 rounded bg-slate-900/40 p-1">
+              <span className="text-[7.5px] font-semibold text-slate-300 uppercase tracking-wider">
+                P. Ăn (2x3m)
               </span>
             </div>
 
             {/* Kitchen Area */}
-            <div className="absolute bottom-2 left-2 w-[38%] h-[45%] border border-slate-800/60 rounded bg-slate-900/40 p-1.5">
-              <span className="text-[9px] font-semibold text-slate-500 uppercase tracking-wider">
-                {t('workflow:kitchen')}
+            <div className="absolute top-[22%] left-[72%] w-[22%] h-[33%] border border-orange-900/60 rounded bg-slate-900/40 p-1">
+              <span className="text-[7.5px] font-semibold text-orange-400 uppercase tracking-wider">
+                P. Bếp (2x3m)
               </span>
             </div>
 
-            {/* Master Bedroom */}
-            <div className="absolute top-2 right-2 w-[45%] h-[45%] border border-slate-800/60 rounded bg-slate-900/40 p-1.5">
-              <span className="text-[9px] font-semibold text-slate-500 uppercase tracking-wider">
-                {t('workflow:masterBed')}
+            {/* Master Bedroom 1 */}
+            <div className="absolute top-[55%] left-[17%] w-[33%] h-[22%] border border-indigo-900/60 rounded bg-slate-900/40 p-1">
+              <span className="text-[7.5px] font-semibold text-indigo-400 uppercase tracking-wider">
+                P. Ngủ 1 (3x2m)
               </span>
             </div>
 
-            {/* Entrance Area */}
-            <div className="absolute bottom-2 left-[44%] w-[26%] h-[38%] border border-slate-800/60 rounded bg-slate-900/40 p-1.5">
-              <span className="text-[9px] font-semibold text-slate-500 uppercase tracking-wider">
-                {t('workflow:entrance')}
+            {/* Bedroom 2 */}
+            <div className="absolute top-[55%] left-[50%] w-[22%] h-[22%] border border-purple-900/60 rounded bg-slate-900/40 p-1">
+              <span className="text-[7.5px] font-semibold text-purple-400 uppercase tracking-wider">
+                P. Ngủ 2 (2x2m)
               </span>
             </div>
 
-            {/* Dock Area */}
-            <div className="absolute bottom-2 right-2 w-[24%] h-[40%] border border-emerald-900/40 rounded bg-emerald-950/20 p-1.5">
-              <span className="text-[9px] font-semibold text-emerald-600/80 uppercase tracking-wider">
-                {t('workflow:dockBase')}
+            {/* Restroom (Cấm vào) */}
+            <div className="absolute top-[55%] left-[72%] w-[22%] h-[22%] border border-rose-900/60 rounded bg-[#0B132B]/80 p-1 flex items-center justify-center">
+              <span className="text-[7px] font-mono text-rose-400 font-bold">
+                ⛔ WC (CẤM)
+              </span>
+            </div>
+
+            {/* Charging Dock Area */}
+            <div className="absolute top-[24%] left-[19%] w-[7%] h-[7%] border border-amber-900/60 rounded bg-amber-950/40 flex items-center justify-center">
+              <span className="text-[6.5px] font-mono text-amber-400 font-bold">
+                ⚡ DOCK
               </span>
             </div>
           </div>
@@ -179,12 +207,13 @@ export const RoutePreview: React.FC<RoutePreviewProps> = ({
           <div className="flex items-center space-x-1.5 truncate">
             <MapPin className="w-3 h-3 text-[#0284C7] shrink-0" />
             <span className="truncate">
-              {t('workflow:selected')} <strong className="text-[#0F172A]">{selectedStep ? selectedStep.endpointName : (t('workflow:none'))}</strong>
+              {isVI ? 'Điểm chọn:' : 'Selected:'}{' '}
+              <strong className="text-[#0F172A]">{selectedStep ? selectedStep.endpointName : (isVI ? 'Chưa chọn' : 'None')}</strong>
             </span>
           </div>
 
           <span className="text-[10px] text-[#94A3B8] font-mono shrink-0">
-            {t('workflow:interactiveNodeSync')}
+            {isVI ? 'Đồng bộ nút tương tác' : 'Interactive Node Sync'}
           </span>
         </div>
       </div>

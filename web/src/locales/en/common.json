@@ -228,7 +228,7 @@
   "streamBitrate": "4.8 Mbps",
   "streamFps": "30 FPS",
   "streamWifi": "Wi-Fi 5GHz (-42 dBm)",
-  "streamBattery": "Battery 88% (Operating)",
+  "streamBattery": "Power Stable",
   "driveControlTitle": "Robot Motion Teleoperation (D-Pad / Joystick)",
   "btnForward": "Forward (W)",
   "btnBackward": "Reverse (S)",

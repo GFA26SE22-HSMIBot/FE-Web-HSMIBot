@@ -606,13 +606,22 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
     >
       {/* 1. Explored Free Space Shading (Inside Rooms) */}
       {showOccupancyGrid && (
-        <svg className="absolute inset-0 w-full h-full pointer-events-none opacity-80 z-5">
-          {/* Left wing free space */}
-          <polygon points="16,50 34,50 34,60 30,68 30,86 16,86" fill="#141822" />
-          {/* Central corridor free space */}
-          <polygon points="30,32 66,30 66,50 70,52 70,86 44,86 44,68 30,68" fill="#151A26" />
-          {/* Right wing free space */}
-          <polygon points="70,52 86,52 86,86 70,86" fill="#141822" />
+        <svg className="absolute inset-0 w-full h-full pointer-events-none opacity-85 z-5">
+          {/* Sân Vườn */}
+          <rect x="6%" y="22%" width="11%" height="55%" fill="#0A1F17" />
+          {/* Phòng Khách */}
+          <rect x="17%" y="22%" width="33%" height="33%" fill="#0F172A" />
+          {/* Phòng Ăn */}
+          <rect x="50%" y="22%" width="22%" height="33%" fill="#111827" />
+          {/* Phòng Bếp */}
+          <rect x="72%" y="22%" width="22%" height="33%" fill="#1C1824" />
+          {/* Phòng Ngủ 1 */}
+          <rect x="17%" y="55%" width="33%" height="22%" fill="#131629" />
+          {/* Phòng Ngủ 2 */}
+          <rect x="50%" y="55%" width="22%" height="22%" fill="#16142B" />
+          {/* Nhà Vệ Sinh - Khối đặc cấm vào */}
+          <rect x="72%" y="55%" width="22%" height="22%" fill="#050811" />
+          <rect x="74%" y="57%" width="18%" height="18%" fill="#0F172A" stroke="#EF4444" strokeWidth="0.8" strokeDasharray="3,3" opacity="0.6" />
         </svg>
       )}
 

@@ -37,7 +37,7 @@ import { calculateSmartPatrolPath } from '../utils/slamPathfinding';
 import { SlamCanvas } from '../components/SlamCanvas';
 import { MonitorRightSidebar } from '../components/MonitorRightSidebar';
 import { ConfigureRightSidebar, ConfigureTabId } from '../components/ConfigureRightSidebar';
-import { INITIAL_SLAM_MAPS, SlamMap } from '../data/slamMapsData';
+import { INITIAL_SLAM_MAPS, MINI_VILLA_8X5_MAP, SlamMap } from '../data/slamMapsData';
 import { SlamMapModal } from '../components/SlamMapModal';
 
 interface SlamStudioViewProps {
@@ -54,7 +54,13 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({ lang }) => {
       const saved = localStorage.getItem('hsmibot_slam_maps');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const hasVilla = parsed.some((m: SlamMap) => m.id === 'map-mini-villa-8x5');
+          if (!hasVilla) {
+            return [MINI_VILLA_8X5_MAP, ...parsed];
+          }
+          return parsed;
+        }
       }
     } catch (e) {
       console.error(e);
@@ -64,7 +70,10 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({ lang }) => {
 
   const [activeMapId, setActiveMapId] = useState<string>(() => {
     const saved = localStorage.getItem('hsmibot_active_slam_map_id');
-    return saved || 'map-warehouse-l1';
+    if (saved && saved !== 'map-warehouse-l1') {
+      return saved;
+    }
+    return 'map-mini-villa-8x5';
   });
 
   const [isMapModalOpen, setIsMapModalOpen] = useState<boolean>(false);
@@ -77,8 +86,9 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({ lang }) => {
   // Initial Map based on activeMapId
   const initialMap = useMemo(() => {
     const savedId = localStorage.getItem('hsmibot_active_slam_map_id');
-    return maps.find(m => m.id === savedId) || maps[0] || INITIAL_SLAM_MAPS[0];
-  }, []);
+    const effectiveId = (savedId && savedId !== 'map-warehouse-l1') ? savedId : 'map-mini-villa-8x5';
+    return maps.find(m => m.id === effectiveId) || maps[0] || INITIAL_SLAM_MAPS[0];
+  }, [maps]);
 
   // Top Mode Tab: 'monitor' | 'configure' (Persisted across F5 reload)
   const [topTab, setTopTab] = useState<TopTab>(() => {

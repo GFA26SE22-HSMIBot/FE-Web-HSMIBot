@@ -3,7 +3,6 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { 
   MapPin, 
   Navigation, 
-  Compass, 
   Layers,
   Bot,
   Radio,
@@ -19,8 +18,6 @@ import {
   Shield,
   Coffee,
   Route,
-  Edit3,
-  Check,
   RotateCcw,
   Sparkles,
   Home,
@@ -33,7 +30,6 @@ import {
   ArrowRight,
   RotateCw,
   Sliders,
-  Keyboard,
   Gamepad2,
   Volume2,
   AlertCircle
@@ -67,7 +63,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
   // Smart Butler Activities State
   const [currentActivity, setCurrentActivity] = useState<ButlerActivity>('patrol');
   const [isAvailable, setIsAvailable] = useState<boolean>(true);
-  const [activeTab, setActiveTab] = useState<'monitor' | 'room_management'>('monitor');
+
 
   // Layer Visibility Controls
   const [layers, setLayers] = useState({
@@ -83,114 +79,112 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
 
   // Butler Robot Position & Kinematics (Percentage Coordinates on 1440x840 viewbox)
   // Standard Cartesian/SVG: 0 deg = Facing Right (+X), 90 deg = Facing Down (+Y), 180 deg = Facing Left (-X), 270 deg = Facing Up (-Y)
-  const [robotPos, setRobotPos] = useState({ x: 52.8, y: 79.8, angle: 270 });
+  const [robotPos, setRobotPos] = useState({ x: 25.0, y: 15.5, angle: 0 });
   const [isNavigating, setIsNavigating] = useState(false);
   const [linearSpeed, setLinearSpeed] = useState<number>(0.8); // m/s
   const [activeKey, setActiveKey] = useState<'up' | 'down' | 'left' | 'right' | 'stop' | null>(null);
   const [lastActionText, setLastActionText] = useState<string>(t('common:readyForControl'));
   const [actionCounter, setActionCounter] = useState<number>(0);
 
-  // Editable Home Room Zones State
+  // Editable Home Room Zones State - Mini Villa 8m x 5m Landscape (Width 8.00m, Height 5.00m)
   const [homeZones, setHomeZones] = useState<HomeRoomZone[]>([
     {
-      id: 'zone_dock',
-      key: 'dock',
-      nameVI: 'Trạm Sạc Thông Minh',
-      nameEN: 'Smart Charging Dock',
-      type: 'dock',
-      color: '#EAB308',
-      borderColor: '#EAB308',
-      textColor: '#FDE047',
-      rect: { x: 238, y: 80, width: 105, height: 90 },
-      icon: 'zap'
+      id: 'zone_garden',
+      key: 'garden',
+      nameVI: 'Sân Vườn & Cây Cảnh (1.00m x 5.00m)',
+      nameEN: 'Garden & Patio (1.00m x 5.00m)',
+      type: 'patio',
+      color: '#064E3B',
+      borderColor: '#10B981',
+      textColor: '#6EE7B7',
+      rect: { x: 160, y: 70, width: 140, height: 700 },
+      icon: 'sparkles'
     },
     {
       id: 'zone_living',
       key: 'living',
-      nameVI: 'Phòng Khách & Tiếp Khách',
-      nameEN: 'Main Living Room & Lounge',
+      nameVI: 'Phòng Khách (3.00m x 3.00m)',
+      nameEN: 'Living Room (3.00m x 3.00m)',
       type: 'living',
       color: '#111827',
-      borderColor: '#475569',
-      textColor: '#94A3B8',
-      rect: { x: 448, y: 80, width: 260, height: 490 },
+      borderColor: '#38BDF8',
+      textColor: '#7DD3FC',
+      rect: { x: 300, y: 70, width: 420, height: 420 },
       icon: 'home'
     },
     {
-      id: 'zone_bedroom',
-      key: 'bedroom',
-      nameVI: 'Phòng Ngủ Master',
-      nameEN: 'Master Bedroom Suite',
-      type: 'bedroom',
-      color: '#131B2B',
-      borderColor: '#334155',
-      textColor: '#94A3B8',
-      rect: { x: 858, y: 80, width: 400, height: 420 },
-      icon: 'bed'
-    },
-    {
-      id: 'zone_study',
-      key: 'study',
-      nameVI: 'Phòng Đọc Sách & Làm Việc',
-      nameEN: 'Study & Home Office',
+      id: 'zone_dining',
+      key: 'dining',
+      nameVI: 'Phòng Ăn (2.00m x 3.00m)',
+      nameEN: 'Dining Area (2.00m x 3.00m)',
       type: 'study',
       color: '#0F172A',
-      borderColor: '#475569',
+      borderColor: '#64748B',
       textColor: '#94A3B8',
-      rect: { x: 870, y: 580, width: 150, height: 180 },
-      icon: 'book'
+      rect: { x: 720, y: 70, width: 280, height: 420 },
+      icon: 'utensils'
     },
     {
       id: 'zone_kitchen',
       key: 'kitchen',
-      nameVI: 'Phòng Bếp & Bàn Ăn',
-      nameEN: 'Kitchen & Dining Room',
+      nameVI: 'Phòng Bếp & Gas (2.00m x 3.00m)',
+      nameEN: 'Kitchen & Gas (2.00m x 3.00m)',
       type: 'kitchen',
-      color: '#0C2333',
-      borderColor: '#0284C7',
-      textColor: '#38BDF8',
-      rect: { x: 1100, y: 610, width: 160, height: 160 },
+      color: '#1E1B4B',
+      borderColor: '#F97316',
+      textColor: '#FDBA74',
+      rect: { x: 1000, y: 70, width: 280, height: 420 },
       icon: 'utensils'
     },
     {
-      id: 'zone_foyer',
-      key: 'foyer',
-      nameVI: 'Sảnh Chính & Nút Giao Trung Tâm',
-      nameEN: 'Main Foyer & Corridor Hub',
+      id: 'zone_bed1',
+      key: 'bed1',
+      nameVI: 'Phòng Ngủ 1 (3.00m x 2.00m)',
+      nameEN: 'Master Bedroom 1 (3.00m x 2.00m)',
+      type: 'bedroom',
+      color: '#131B2B',
+      borderColor: '#818CF8',
+      textColor: '#C7D2FE',
+      rect: { x: 300, y: 490, width: 420, height: 280 },
+      icon: 'bed'
+    },
+    {
+      id: 'zone_bed2',
+      key: 'bed2',
+      nameVI: 'Phòng Ngủ 2 (2.00m x 2.00m)',
+      nameEN: 'Bedroom 2 (2.00m x 2.00m)',
+      type: 'bedroom',
+      color: '#172033',
+      borderColor: '#6366F1',
+      textColor: '#A5B4FC',
+      rect: { x: 720, y: 490, width: 280, height: 280 },
+      icon: 'bed'
+    },
+    {
+      id: 'zone_wc',
+      key: 'wc',
+      nameVI: 'Nhà Vệ Sinh (Cấm vào)',
+      nameEN: 'Restroom (No Entry)',
       type: 'foyer',
-      color: '#84CC16',
-      borderColor: '#84CC16',
-      textColor: '#BEF264',
-      rect: { x: 710, y: 490, width: 150, height: 120 },
+      color: '#0B132B',
+      borderColor: '#475569',
+      textColor: '#EF4444',
+      rect: { x: 1000, y: 490, width: 280, height: 280 },
       icon: 'compass'
+    },
+    {
+      id: 'zone_dock',
+      key: 'dock',
+      nameVI: 'Trạm Sạc Tự Động (Dock Base)',
+      nameEN: 'Smart Charging Dock',
+      type: 'dock',
+      color: '#713F12',
+      borderColor: '#EAB308',
+      textColor: '#FDE047',
+      rect: { x: 320, y: 90, width: 90, height: 80 },
+      icon: 'zap'
     }
   ]);
-
-  // Zone Editing Modal / Inline State
-  const [editingZoneId, setEditingZoneId] = useState<string | null>(null);
-  const [editNameVI, setEditNameVI] = useState('');
-  const [editNameEN, setEditNameEN] = useState('');
-
-  const startEditZone = (zone: HomeRoomZone) => {
-    setEditingZoneId(zone.id);
-    setEditNameVI(zone.nameVI);
-    setEditNameEN(zone.nameEN);
-  };
-
-  const saveEditZone = (id: string) => {
-    setHomeZones(prev => prev.map(z => {
-      if (z.id === id) {
-        return {
-          ...z,
-          nameVI: editNameVI.trim() || z.nameVI,
-          nameEN: editNameEN.trim() || z.nameEN
-        };
-      }
-      return z;
-    }));
-    setEditingZoneId(null);
-    setDispatchStatus(t('common:roomNameUpdatedSuccessfully'));
-  };
 
   // Click-to-Dispatch Target
   const [dispatchTarget, setDispatchTarget] = useState<{
@@ -203,17 +197,18 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
 
   const [dispatchStatus, setDispatchStatus] = useState<string | null>(null);
 
-  // Preset Waypoints for Butler
+  // Preset Waypoints for Mini Villa Blueprint (Strictly inside navigable rooms, NO WC)
   const [waypoints] = useState<MapWaypoint[]>([
-    { id: 'wp_dock', nameVI: 'Trạm Sạc Tự Động', nameEN: 'Smart Charging Dock', x: 19.5, y: 15.0, type: 'dock' },
-    { id: 'wp_living', nameVI: 'Bàn Trà Phòng Khách', nameEN: 'Living Room Coffee Table', x: 40.0, y: 38.0, type: 'checkpoint' },
-    { id: 'wp_bedroom', nameVI: 'Cửa Phòng Ngủ Master', nameEN: 'Master Suite Entrance', x: 71.0, y: 39.0, type: 'patrol_point' },
-    { id: 'wp_study', nameVI: 'Bàn Làm Việc & Sách', nameEN: 'Home Office Desk', x: 65.5, y: 80.0, type: 'patrol_point' },
-    { id: 'wp_kitchen', nameVI: 'Quầy Bếp & Bàn Ăn', nameEN: 'Kitchen Island & Dining', x: 82.0, y: 78.0, type: 'checkpoint' },
-    { id: 'wp_foyer', nameVI: 'Sảnh Chính Trung Tâm', nameEN: 'Central Foyer Junction', x: 55.5, y: 66.5, type: 'checkpoint' },
+    { id: 'wp_dock', nameVI: 'Trạm Sạc Tự Động (Dock Base)', nameEN: 'Smart Charging Dock', x: 25.0, y: 15.5, type: 'dock' },
+    { id: 'wp_garden', nameVI: 'Sân Vườn & Cửa Trước', nameEN: 'Garden & Main Entrance', x: 16.0, y: 50.0, type: 'patrol_point' },
+    { id: 'wp_living', nameVI: 'Bàn Trà Phòng Khách', nameEN: 'Living Room Coffee Table', x: 35.4, y: 38.0, type: 'checkpoint' },
+    { id: 'wp_dining', nameVI: 'Bàn Ăn Gia Đình', nameEN: 'Dining Room Table', x: 59.7, y: 38.0, type: 'checkpoint' },
+    { id: 'wp_kitchen', nameVI: 'Bếp Nấu & Cảm Biến Gas', nameEN: 'Kitchen Stove & Gas Sensor', x: 79.2, y: 38.0, type: 'patrol_point' },
+    { id: 'wp_bed1', nameVI: 'Phòng Ngủ 1 Master', nameEN: 'Master Bedroom 1', x: 35.4, y: 75.0, type: 'patrol_point' },
+    { id: 'wp_bed2', nameVI: 'Phòng Ngủ 2', nameEN: 'Bedroom 2', x: 59.7, y: 75.0, type: 'patrol_point' },
   ]);
 
-  const [selectedWaypoint, setSelectedWaypoint] = useState<MapWaypoint | null>(waypoints[5]);
+  const [selectedWaypoint, setSelectedWaypoint] = useState<MapWaypoint | null>(waypoints[0]);
 
   // =========================================================================
   // REAL-TIME MOTION CONTROLLER: STEP & CONTINUOUS DRIVE
@@ -354,30 +349,38 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
     const xPct = Number((((e.clientX - rect.left) / rect.width) * 100).toFixed(1));
     const yPct = Number((((e.clientY - rect.top) / rect.height) * 100).toFixed(1));
 
-    // Calculate simulated meter coordinates (Origin at center)
-    const xMeters = Number(((xPct - 50) * 1.6).toFixed(2));
-    const yMeters = Number(((50 - yPct) * 1.2).toFixed(2));
+    // Calculate simulated meter coordinates (Origin at villa top-left: x from 0m to 8m, y from 0m to 5m)
+    const xMeters = Number(Math.max(0, Math.min(8, ((xPct - 11.1) / 77.8) * 8.0)).toFixed(2));
+    const yMeters = Number(Math.max(0, Math.min(5, ((yPct - 8.3) / 83.3) * 5.0)).toFixed(2));
 
     // Match Zone Name from dynamic zones list
     let matchedZone = t('common:transitCorridor');
     
-    if (xPct < 25 && yPct < 25) {
-      const z = homeZones.find(item => item.id === 'zone_dock');
+    if (xPct >= 11.1 && xPct <= 20.8) {
+      const z = homeZones.find(item => item.id === 'zone_garden');
       if (z) matchedZone = isVI ? z.nameVI : z.nameEN;
-    } else if (xPct >= 31 && xPct <= 50 && yPct <= 68) {
-      const z = homeZones.find(item => item.id === 'zone_living');
+    } else if (xPct > 20.8 && xPct <= 50.0 && yPct <= 58.3) {
+      if (xPct <= 28.5 && yPct <= 20.2) {
+        const z = homeZones.find(item => item.id === 'zone_dock');
+        if (z) matchedZone = isVI ? z.nameVI : z.nameEN;
+      } else {
+        const z = homeZones.find(item => item.id === 'zone_living');
+        if (z) matchedZone = isVI ? z.nameVI : z.nameEN;
+      }
+    } else if (xPct > 50.0 && xPct <= 69.4 && yPct <= 58.3) {
+      const z = homeZones.find(item => item.id === 'zone_dining');
       if (z) matchedZone = isVI ? z.nameVI : z.nameEN;
-    } else if (xPct >= 60 && yPct <= 60) {
-      const z = homeZones.find(item => item.id === 'zone_bedroom');
-      if (z) matchedZone = isVI ? z.nameVI : z.nameEN;
-    } else if (xPct >= 60 && xPct <= 73 && yPct >= 69) {
-      const z = homeZones.find(item => item.id === 'zone_study');
-      if (z) matchedZone = isVI ? z.nameVI : z.nameEN;
-    } else if (xPct >= 76 && yPct >= 70) {
+    } else if (xPct > 69.4 && xPct <= 88.9 && yPct <= 58.3) {
       const z = homeZones.find(item => item.id === 'zone_kitchen');
       if (z) matchedZone = isVI ? z.nameVI : z.nameEN;
-    } else if (xPct >= 49 && xPct <= 60 && yPct >= 58 && yPct <= 73) {
-      const z = homeZones.find(item => item.id === 'zone_foyer');
+    } else if (xPct > 20.8 && xPct <= 50.0 && yPct > 58.3) {
+      const z = homeZones.find(item => item.id === 'zone_bed1');
+      if (z) matchedZone = isVI ? z.nameVI : z.nameEN;
+    } else if (xPct > 50.0 && xPct <= 69.4 && yPct > 58.3) {
+      const z = homeZones.find(item => item.id === 'zone_bed2');
+      if (z) matchedZone = isVI ? z.nameVI : z.nameEN;
+    } else if (xPct > 69.4 && xPct <= 88.9 && yPct > 58.3) {
+      const z = homeZones.find(item => item.id === 'zone_wc');
       if (z) matchedZone = isVI ? z.nameVI : z.nameEN;
     }
 
@@ -490,31 +493,10 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
 
           <div className="h-6 w-px bg-slate-800"></div>
 
-          {/* Mode Tabs */}
-          <div className="flex items-center space-x-1 bg-[#0B0F17] p-1 rounded-xl border border-slate-800">
-            <button
-              onClick={() => setActiveTab('monitor')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer ${
-                activeTab === 'monitor' 
-                  ? 'bg-sky-600 text-white shadow-md shadow-sky-600/30' 
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Navigation className="w-3.5 h-3.5" />
-              <span>{t('common:liveNavigationTeleop')}</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('room_management')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer ${
-                activeTab === 'room_management' 
-                  ? 'bg-sky-600 text-white shadow-md shadow-sky-600/30' 
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <Edit3 className="w-3.5 h-3.5" />
-              <span>{t('common:manageRenameRooms')}</span>
-            </button>
+          {/* Navigation Mode Indicator */}
+          <div className="flex items-center space-x-1.5 bg-[#0B0F17] px-3 py-1.5 rounded-xl border border-slate-800 text-xs font-bold text-sky-400">
+            <Navigation className="w-3.5 h-3.5" />
+            <span>{t('common:liveNavigationTeleop')}</span>
           </div>
         </div>
 
@@ -572,9 +554,9 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
               <Crosshair className="w-3.5 h-3.5" />
             </div>
             <div className="text-slate-300 font-semibold space-x-2">
-              <span>X: <strong className="text-cyan-300 font-bold">{((robotPos.x - 50) * 1.6).toFixed(2)} m</strong></span>
+              <span>X: <strong className="text-cyan-300 font-bold">{Math.max(0, Math.min(8, ((robotPos.x - 11.1) / 77.8) * 8.0)).toFixed(2)} m</strong></span>
               <span className="text-slate-600">|</span>
-              <span>Y: <strong className="text-cyan-300 font-bold">{((50 - robotPos.y) * 1.2).toFixed(2)} m</strong></span>
+              <span>Y: <strong className="text-cyan-300 font-bold">{Math.max(0, Math.min(5, ((robotPos.y - 8.3) / 83.3) * 5.0)).toFixed(2)} m</strong></span>
               <span className="text-slate-600">|</span>
               <span className="text-yellow-400 font-bold">θ: {robotPos.angle}°</span>
             </div>
@@ -689,14 +671,6 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
                 <Minus className="w-3.5 h-3.5" />
               </button>
             </div>
-
-            {/* Compass North Arrow */}
-            <div className="w-10 h-10 rounded-xl bg-[#151D2A]/90 border border-slate-700/80 text-slate-300 flex items-center justify-center backdrop-blur shadow-xl">
-              <div className="flex flex-col items-center">
-                <Compass className="w-4 h-4 text-red-500" />
-                <span className="text-[7px] font-mono font-bold text-slate-400">N</span>
-              </div>
-            </div>
           </div>
 
           {/* SVG 2D HOME FLOORPLAN (ViewBox 0 0 1440 840) */}
@@ -728,28 +702,81 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
               <rect width="1440" height="840" fill="#0B0F17" />
               {layers.gridMesh && <rect width="1440" height="840" fill="url(#homeGridPattern)" />}
 
-              {/* 1. Villa Outer Structural Wall Footprint */}
-              <path 
-                d="M 120 70 H 230 V 40 H 860 V 70 H 1320 V 620 H 1170 V 780 H 160 V 670 H 120 Z" 
-                fill="#0F172A" 
-                stroke="#475569" 
-                strokeWidth="2.5" 
-              />
+              {/* 1. Villa Outer Structural Wall Footprint (8.00m x 5.00m Landscape) */}
+              <g stroke="#64748B" strokeWidth="3" fill="#0B132B">
+                {/* Outer House Wall */}
+                <rect x="160" y="70" width="1120" height="700" rx="6" />
+                
+                {/* Sân Vườn Dividing Wall at X = 300 */}
+                <line x1="300" y1="70" x2="300" y2="230" stroke="#64748B" strokeWidth="3.5" />
+                <line x1="300" y1="330" x2="300" y2="770" stroke="#64748B" strokeWidth="3.5" />
+                {/* Main Double Entrance Door Swing Arc (Y: 230 to 330) */}
+                <path d="M 300 230 A 100 100 0 0 1 400 330" stroke="#38BDF8" strokeWidth="1.8" strokeDasharray="4,4" fill="none" />
+                <line x1="300" y1="230" x2="400" y2="330" stroke="#38BDF8" strokeWidth="2.5" />
 
-              {/* 2. LAYER 1: DENSE 360° LIDAR LASER SCAN RAYS */}
+                {/* Main Horizontal Dividing Wall (Separates Top 3m and Bottom 2m at Y = 490) */}
+                <line x1="300" y1="490" x2="470" y2="490" stroke="#64748B" strokeWidth="3.5" />
+                {/* Door 1 (Ngủ 1) Swing Arc (X: 470 to 550) */}
+                <path d="M 470 490 A 80 80 0 0 1 550 570" stroke="#818CF8" strokeWidth="1.8" strokeDasharray="4,4" fill="none" />
+                <line x1="470" y1="490" x2="550" y2="570" stroke="#818CF8" strokeWidth="2.5" />
+
+                {/* Middle segment between Ngủ 1 & Ngủ 2 doors */}
+                <line x1="550" y1="490" x2="810" y2="490" stroke="#64748B" strokeWidth="3.5" />
+                {/* Door 2 (Ngủ 2) Swing Arc (X: 810 to 890) */}
+                <path d="M 810 490 A 80 80 0 0 1 890 570" stroke="#818CF8" strokeWidth="1.8" strokeDasharray="4,4" fill="none" />
+                <line x1="810" y1="490" x2="890" y2="570" stroke="#818CF8" strokeWidth="2.5" />
+
+                {/* Solid closed wall along Nhà Vệ Sinh (X: 890 to 1280) - NO DOOR, ROBOT FORBIDDEN */}
+                <line x1="890" y1="490" x2="1280" y2="490" stroke="#64748B" strokeWidth="4" />
+
+                {/* Vertical Dividing Wall between Khách & Ăn (X = 720, Y: 70 to 490 with open archway) */}
+                <line x1="720" y1="70" x2="720" y2="210" stroke="#64748B" strokeWidth="3" />
+                <line x1="720" y1="350" x2="720" y2="490" stroke="#64748B" strokeWidth="3" />
+
+                {/* Vertical Dividing Wall between Ngủ 1 & Ngủ 2 (X = 720, Y: 490 to 770) */}
+                <line x1="720" y1="490" x2="720" y2="770" stroke="#64748B" strokeWidth="3" />
+
+                {/* Vertical Dividing Wall between Ngủ 2 & Nhà Vệ Sinh (X = 1000, Y: 490 to 770) */}
+                <line x1="1000" y1="490" x2="1000" y2="770" stroke="#64748B" strokeWidth="3.5" />
+
+                {/* Low Counter partition between Ăn & Bếp (X = 1000, Y: 70 to 350) */}
+                <line x1="1000" y1="70" x2="1000" y2="350" stroke="#F97316" strokeWidth="2.5" strokeDasharray="5,5" opacity="0.6" />
+
+                {/* Windows (Cửa sổ kính) */}
+                <rect x="420" y="67" width="140" height="6" fill="#38BDF8" stroke="#38BDF8" strokeWidth="1" />
+                <rect x="790" y="67" width="120" height="6" fill="#38BDF8" stroke="#38BDF8" strokeWidth="1" />
+                <rect x="1277" y="160" width="6" height="140" fill="#38BDF8" stroke="#38BDF8" strokeWidth="1" />
+                <rect x="440" y="767" width="140" height="6" fill="#38BDF8" stroke="#38BDF8" strokeWidth="1" />
+                <rect x="800" y="767" width="120" height="6" fill="#38BDF8" stroke="#38BDF8" strokeWidth="1" />
+              </g>
+
+              {/* 2. LAYER 1: DENSE 360° LIDAR LASER SCAN RAYS & SLAM CLOUD (Horizontal, No Rays in WC) */}
               {layers.lidarRays && (
-                <g opacity="0.75" stroke="#1E293B" strokeWidth="0.5">
-                  <path d="M 120 70 L 450 350 M 130 90 L 440 370 M 140 120 L 460 380 M 150 150 L 430 400 M 120 200 L 470 420" />
-                  <path d="M 120 300 L 440 450 M 120 400 L 480 480 M 120 500 L 450 520 M 120 600 L 460 560 M 160 670 L 480 600" />
-                  <path d="M 450 70 L 720 200 M 470 70 L 740 220 M 500 70 L 760 250 M 550 70 L 780 280 M 600 70 L 800 300" />
-                  <path d="M 860 120 L 450 350 M 860 180 L 460 380 M 860 240 L 470 410 M 860 300 L 480 440 M 860 360 L 500 480" />
-                  <path d="M 450 480 L 860 480 M 450 510 L 860 520 M 450 540 L 860 560 M 450 570 L 860 600 M 450 600 L 860 630" />
-                  <path d="M 720 70 L 860 480 M 740 70 L 850 500 M 760 70 L 840 520 M 780 70 L 860 540 M 800 70 L 850 560" />
-                  <path d="M 860 70 L 720 480 M 850 90 L 730 490 M 840 120 L 740 500 M 830 150 L 750 520 M 820 180 L 760 540" />
-                  <path d="M 860 70 L 1320 480 M 880 70 L 1310 500 M 920 70 L 1300 520 M 960 70 L 1290 540 M 1000 70 L 1280 560" />
-                  <path d="M 1320 100 L 900 450 M 1320 160 L 920 470 M 1320 220 L 940 490 M 1320 280 L 960 510 M 1320 340 L 980 530" />
-                  <path d="M 900 620 L 1320 620 M 900 650 L 1300 670 M 900 680 L 1280 700 M 900 720 L 1240 740 M 900 760 L 1200 780" />
-                  <path d="M 160 780 L 720 620 M 200 780 L 740 620 M 250 780 L 760 620 M 300 780 L 780 620 M 350 780 L 800 620" />
+                <g opacity="0.8">
+                  {/* Laser Scan Rays from Central Hallway bouncing off Villa Walls */}
+                  <g stroke="#1E293B" strokeWidth="0.6">
+                    {/* From Garden into Living Room */}
+                    <path d="M 230 280 L 160 120 M 230 280 L 160 200 M 230 280 L 160 380 M 230 280 L 160 520 M 230 280 L 160 680 M 230 280 L 300 120 M 230 280 L 300 450" />
+                    {/* From Living Room 360° fan */}
+                    <path d="M 510 320 L 300 150 M 510 320 L 300 240 M 510 320 L 300 380 M 510 320 L 400 70 M 510 320 L 520 70 M 510 320 L 640 70 M 510 320 L 720 150 M 510 320 L 720 250" />
+                    {/* Rays through door into Ngủ 1 */}
+                    <path d="M 510 320 L 380 560 M 510 320 L 440 650 M 510 320 L 520 770 M 510 320 L 620 770 M 510 320 L 700 680" />
+                    {/* From Dining Area */}
+                    <path d="M 860 320 L 720 180 M 860 320 L 780 70 M 860 320 L 880 70 M 860 320 L 960 70 M 860 320 L 1000 180 M 860 320 L 1000 280" />
+                    {/* Rays through door into Ngủ 2 */}
+                    <path d="M 860 320 L 760 560 M 860 320 L 820 680 M 860 320 L 880 770 M 860 320 L 950 720" />
+                    {/* From Kitchen Area */}
+                    <path d="M 1140 320 L 1050 70 M 1140 320 L 1180 70 M 1140 320 L 1280 120 M 1140 320 L 1280 240 M 1140 320 L 1280 380 M 1140 320 L 1280 470" />
+                  </g>
+                  {/* Point Cloud Sparkles on Walls */}
+                  <g fill="#38BDF8" opacity="0.6">
+                    <circle cx="160" cy="180" r="1.2" /><circle cx="160" cy="350" r="1.2" /><circle cx="160" cy="550" r="1.2" />
+                    <circle cx="300" cy="140" r="1.2" /><circle cx="300" cy="400" r="1.2" /><circle cx="300" cy="620" r="1.2" />
+                    <circle cx="480" cy="70" r="1.2" /><circle cx="620" cy="70" r="1.2" /><circle cx="850" cy="70" r="1.2" /><circle cx="1120" cy="70" r="1.2" />
+                    <circle cx="1280" cy="180" r="1.2" /><circle cx="1280" cy="350" r="1.2" /><circle cx="1280" cy="550" r="1.2" />
+                    <circle cx="480" cy="770" r="1.2" /><circle cx="620" cy="770" r="1.2" /><circle cx="850" cy="770" r="1.2" />
+                    <circle cx="720" cy="140" r="1.2" /><circle cx="720" cy="620" r="1.2" /><circle cx="1000" cy="620" r="1.2" />
+                  </g>
                 </g>
               )}
 
@@ -769,95 +796,104 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
                           width={rect.width} 
                           height={rect.height} 
                           fill={color} 
-                          fillOpacity={zone.type === 'dock' ? 0.12 : zone.type === 'foyer' ? 0.15 : 0.6} 
+                          fillOpacity={zone.type === 'dock' ? 0.35 : zone.type === 'patio' ? 0.2 : 0.4} 
                           stroke={borderColor} 
-                          strokeWidth={zone.type === 'dock' || zone.type === 'foyer' ? 1.5 : 1.8} 
-                          strokeDasharray={zone.type === 'dock' || zone.type === 'foyer' ? '4,4' : '6,6'} 
-                          rx="6" 
+                          strokeWidth={zone.type === 'dock' ? 1.8 : 1.4} 
+                          strokeDasharray={zone.type === 'dock' ? '4,4' : '6,6'} 
+                          rx="4" 
                         />
-
-                        {/* Room Label */}
-                        {zone.type === 'dock' ? (
-                          <g transform={`translate(${rect.x + rect.width / 2}, ${rect.y + 35})`}>
-                            <rect x="-11" y="-18" width="22" height="14" rx="2" fill="#EAB308" />
-                            <path d="M -5 -4 L 0 4 L 5 -4 Z" fill="#EAB308" />
-                            <text x="0" y="24" fill={textColor} fontSize="11" fontFamily="'Inter'" fontWeight="bold" textAnchor="middle">
-                              {zoneDisplayName}
-                            </text>
-                          </g>
-                        ) : (
-                          <g transform={`translate(${rect.x + rect.width / 2}, ${rect.y + rect.height / 2})`}>
-                            <text 
-                              x="0" 
-                              y="0" 
-                              fill={textColor} 
-                              fontSize={zone.type === 'living' || zone.type === 'bedroom' ? 14 : 12} 
-                              fontFamily="'Inter'" 
-                              fontWeight="700" 
-                              textAnchor="middle" 
-                              letterSpacing="0.5"
-                            >
-                              {zoneDisplayName}
-                            </text>
-                          </g>
-                        )}
                       </g>
                     );
                   })}
                 </g>
               )}
 
-              {/* 4. STATIC FURNITURE & HOME FIXTURES */}
+              {/* 4. STATIC FURNITURE & BLUEPRINT FIXTURES (No WC Fixtures!) */}
               {layers.staticObstacles && (
-                <g fill="#1E293B" stroke="#334155" strokeWidth="1.2">
-                  {/* Living Room Sofas & TV Console */}
-                  <rect x="465" y="110" width="40" height="18" rx="2" />
-                  <rect x="465" y="145" width="40" height="18" rx="2" />
-                  <rect x="465" y="180" width="40" height="18" rx="2" />
-                  <rect x="465" y="215" width="40" height="18" rx="2" />
-                  <rect x="465" y="250" width="40" height="18" rx="2" />
+                <g fill="#1E293B" stroke="#475569" strokeWidth="1.2">
+                  {/* SÂN VƯỜN: Chậu cây cảnh & bồn hoa */}
+                  <circle cx="230" cy="130" r="22" fill="#064E3B" stroke="#10B981" strokeWidth="1.8" />
+                  <circle cx="230" cy="130" r="10" fill="#10B981" />
+                  <circle cx="230" cy="710" r="22" fill="#064E3B" stroke="#10B981" strokeWidth="1.8" />
+                  <circle cx="230" cy="710" r="10" fill="#10B981" />
+                  <circle cx="230" cy="420" r="15" fill="#064E3B" stroke="#10B981" strokeWidth="1.5" />
+                  {/* Paving blocks */}
+                  <rect x="210" y="240" width="40" height="25" fill="#1E293B" stroke="#334155" rx="3" />
+                  <rect x="210" y="320" width="40" height="25" fill="#1E293B" stroke="#334155" rx="3" />
+                  <rect x="210" y="520" width="40" height="25" fill="#1E293B" stroke="#334155" rx="3" />
+                  <rect x="210" y="600" width="40" height="25" fill="#1E293B" stroke="#334155" rx="3" />
 
-                  <rect x="525" y="110" width="55" height="22" rx="3" />
-                  <rect x="600" y="110" width="55" height="22" rx="3" />
+                  {/* PHÒNG KHÁCH: Sofa góc (3.00m x 3.00m) */}
+                  <rect x="420" y="110" width="220" height="50" rx="5" />
+                  <rect x="430" y="120" width="60" height="30" rx="3" fill="#334155" />
+                  <rect x="500" y="120" width="60" height="30" rx="3" fill="#334155" />
+                  <rect x="570" y="120" width="60" height="30" rx="3" fill="#334155" />
+                  {/* Bàn trà chữ nhật ở giữa */}
+                  <rect x="480" y="190" width="100" height="60" rx="4" fill="#1E293B" stroke="#38BDF8" strokeWidth="1.6" />
+                  {/* Kệ TV dài cạnh tường ngăn */}
+                  <rect x="695" y="120" width="18" height="150" rx="3" fill="#334155" />
 
-                  {/* Master Bedroom Wardrobe & Bed */}
-                  <rect x="880" y="180" width="20" height="80" rx="3" />
-                  <rect x="990" y="180" width="16" height="120" rx="3" />
-                  <rect x="1100" y="180" width="16" height="140" rx="3" />
+                  {/* PHÒNG ĂN: Bàn ăn 6 ghế ở trung tâm (2.00m x 3.00m) */}
+                  <rect x="790" y="180" width="140" height="85" rx="5" fill="#1E293B" stroke="#94A3B8" strokeWidth="1.6" />
+                  {/* Ghế 2 bên */}
+                  <rect x="805" y="155" width="25" height="18" rx="2" />
+                  <rect x="845" y="155" width="25" height="18" rx="2" />
+                  <rect x="885" y="155" width="25" height="18" rx="2" />
+                  <rect x="805" y="272" width="25" height="18" rx="2" />
+                  <rect x="845" y="272" width="25" height="18" rx="2" />
+                  <rect x="885" y="272" width="25" height="18" rx="2" />
 
-                  {/* Kitchen Island & Refrigerator */}
-                  <rect x="1050" y="690" width="18" height="24" rx="3" stroke="#0284C7" />
-                  <rect x="1135" y="690" width="18" height="24" rx="3" stroke="#0284C7" />
+                  {/* PHÒNG BẾP: Bếp chữ L, Bếp gas 4 lò & Chậu rửa bát (2.00m x 3.00m) */}
+                  <rect x="1030" y="85" width="230" height="50" rx="4" fill="#1E1B4B" stroke="#F97316" strokeWidth="1.6" />
+                  {/* 4 họng bếp gas */}
+                  <circle cx="1120" cy="110" r="9" fill="#F97316" fillOpacity="0.4" stroke="#F97316" />
+                  <circle cx="1155" cy="110" r="9" fill="#F97316" fillOpacity="0.4" stroke="#F97316" />
+                  <circle cx="1190" cy="110" r="9" fill="#F97316" fillOpacity="0.4" stroke="#F97316" />
+                  <circle cx="1225" cy="110" r="9" fill="#F97316" fillOpacity="0.4" stroke="#F97316" />
+                  {/* Chậu rửa bát đôi ở tường phải */}
+                  <rect x="1215" y="165" width="55" height="120" rx="4" fill="#0C2333" stroke="#38BDF8" strokeWidth="1.4" />
+                  <rect x="1225" y="180" width="35" height="40" rx="3" fill="#1E293B" />
+                  <rect x="1225" y="230" width="35" height="40" rx="3" fill="#1E293B" />
+
+                  {/* PHÒNG NGỦ 1: Giường lớn Master + Tủ đồ (3.00m x 2.00m) */}
+                  <rect x="360" y="560" width="180" height="160" rx="5" fill="#1E293B" stroke="#818CF8" strokeWidth="1.6" />
+                  {/* 2 gối ngủ */}
+                  <rect x="380" y="575" width="60" height="30" rx="3" fill="#334155" />
+                  <rect x="460" y="575" width="60" height="30" rx="3" fill="#334155" />
+                  {/* Tủ quần áo */}
+                  <rect x="580" y="690" width="120" height="50" rx="4" fill="#1E293B" stroke="#64748B" />
+
+                  {/* PHÒNG NGỦ 2: Giường ngủ + Bàn học (2.00m x 2.00m) */}
+                  <rect x="760" y="570" width="150" height="130" rx="5" fill="#1E293B" stroke="#6366F1" strokeWidth="1.6" />
+                  <rect x="780" y="585" width="50" height="25" rx="3" fill="#334155" />
+                  {/* Bàn học */}
+                  <rect x="930" y="570" width="50" height="90" rx="4" fill="#1E293B" stroke="#64748B" />
+
+                  {/* NHÀ VỆ SINH: KHỐI ĐẶC CẤM VÀO (NO TOILET, NO LAVABO, NO DETAILS) */}
+                  <rect x="1000" y="490" width="280" height="280" fill="#0B132B" stroke="#475569" strokeWidth="2" />
+                  <rect x="1020" y="510" width="240" height="240" fill="#1E293B" fillOpacity="0.5" stroke="#EF4444" strokeWidth="1.5" strokeDasharray="6,6" rx="6" />
+                  <text x="1140" y="615" fill="#94A3B8" fontSize="18" fontFamily="'Inter', monospace" fontWeight="bold" textAnchor="middle">NHÀ VỆ SINH</text>
+                  <text x="1140" y="650" fill="#EF4444" fontSize="13" fontFamily="'Inter', monospace" fontWeight="bold" textAnchor="middle">⛔ CẤM VÀO (NO ENTRY)</text>
                 </g>
               )}
 
-              {/* 5. LAYER 3: HOME CORRIDORS & FLOW CHEVRONS */}
+              {/* 5. LAYER 3: BLUE TRANSIT TRAFFIC LANES & CHEVRONS (Horizontal) */}
               {layers.corridors && (
                 <g>
-                  {/* Transit Corridor Bands */}
-                  <rect x="180" y="180" width="250" height="95" fill="#0EA5E9" fillOpacity="0.18" rx="6" />
-                  <rect x="180" y="275" width="80" height="320" fill="#0EA5E9" fillOpacity="0.18" rx="6" />
-                  <rect x="340" y="275" width="85" height="240" fill="#0EA5E9" fillOpacity="0.18" rx="6" />
-                  <rect x="330" y="490" width="130" height="120" fill="#0EA5E9" fillOpacity="0.18" rx="6" />
-                  <rect x="320" y="630" width="450" height="90" fill="#0EA5E9" fillOpacity="0.18" rx="6" />
-                  
-                  <rect x="730" y="180" width="55" height="320" fill="#3B82F6" fillOpacity="0.25" rx="6" />
-                  <rect x="805" y="180" width="55" height="320" fill="#0EA5E9" fillOpacity="0.22" rx="6" />
-                  <rect x="730" y="100" width="130" height="80" fill="#64748B" fillOpacity="0.3" rx="6" />
-
-                  <rect x="460" y="520" width="260" height="60" fill="#0EA5E9" fillOpacity="0.18" rx="4" />
-                  <rect x="860" y="515" width="370" height="70" fill="#0EA5E9" fillOpacity="0.18" rx="4" />
-                  <rect x="1190" y="430" width="110" height="230" fill="#0EA5E9" fillOpacity="0.25" rx="6" />
+                  {/* Main Corridor Highway: Sân Vườn -> Cửa -> Khách -> Ăn -> Bếp */}
+                  <rect x="260" y="280" width="960" height="75" fill="#0284C7" fillOpacity="0.18" rx="8" />
+                  {/* Branch into Ngủ 1 */}
+                  <rect x="470" y="355" width="75" height="240" fill="#0284C7" fillOpacity="0.15" rx="6" />
+                  {/* Branch into Ngủ 2 */}
+                  <rect x="815" y="355" width="75" height="240" fill="#0284C7" fillOpacity="0.15" rx="6" />
 
                   {/* Flow Chevrons */}
-                  <g fill="#0284C7" fillOpacity="0.7">
-                    <path d="M 220 220 L 235 228 L 220 236 L 225 228 Z" />
-                    <path d="M 220 380 L 228 395 L 236 380 L 228 385 Z" />
-                    <path d="M 220 520 L 228 535 L 236 520 L 228 525 Z" />
-                    <path d="M 520 670 L 535 678 L 520 686 L 525 678 Z" />
-                    <path d="M 680 670 L 695 678 L 680 686 L 685 678 Z" />
-                    <path d="M 750 320 L 758 305 L 766 320 L 758 315 Z" />
-                    <path d="M 830 320 L 838 335 L 846 320 L 838 325 Z" />
+                  <g fill="#0284C7" fillOpacity="0.8">
+                    <path d="M 370 318 L 390 310 L 390 326 Z" />
+                    <path d="M 640 318 L 660 310 L 660 326 Z" />
+                    <path d="M 950 318 L 970 310 L 970 326 Z" />
+                    <path d="M 507 430 L 499 448 L 515 448 Z" />
+                    <path d="M 852 430 L 844 448 L 860 448 Z" />
                   </g>
                 </g>
               )}
@@ -865,7 +901,94 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
               {/* 6. LAYER 4: NAV2 BEZIER CURVE TRAJECTORIES */}
               {layers.bezierPaths && (
                 <g stroke="#00F0FF" strokeWidth="2.5" fill="none" strokeDasharray="6,6" opacity="0.85">
-                  <path d="M 290 125 C 290 230, 220 230, 220 350 C 220 670, 220 670, 480 670 C 650 670, 755 600, 755 450 C 755 230, 755 230, 755 200 C 755 120, 835 120, 835 200 C 835 350, 835 550, 1180 550 C 1240 550, 1240 400, 1240 300" />
+                  <path d="M 360 130 C 260 200, 230 420, 360 320 C 510 320, 720 320, 860 320 C 1000 320, 1140 280, 1140 320 C 1140 420, 950 550, 860 630 C 720 630, 620 520, 510 630 C 400 630, 360 420, 360 130" />
+                </g>
+              )}
+
+              {/* Architectural CAD Annotations & Dimension Labels */}
+              <g fill="#94A3B8" fontFamily="'Inter', monospace" fontSize="11">
+                {/* Width dimension 8.00m at top */}
+                <line x1="160" y1="40" x2="1280" y2="40" stroke="#64748B" strokeWidth="1.2" />
+                <line x1="160" y1="34" x2="160" y2="46" stroke="#64748B" strokeWidth="1.2" />
+                <line x1="1280" y1="34" x2="1280" y2="46" stroke="#64748B" strokeWidth="1.2" />
+                <text x="720" y="32" textAnchor="middle" fill="#E2E8F0" fontWeight="bold">8.00m (Sân 1m + Nhà 7m)</text>
+
+                {/* Length dimension 5.00m at left */}
+                <line x1="130" y1="70" x2="130" y2="770" stroke="#64748B" strokeWidth="1.2" />
+                <line x1="124" y1="70" x2="136" y2="70" stroke="#64748B" strokeWidth="1.2" />
+                <line x1="124" y1="770" x2="136" y2="770" stroke="#64748B" strokeWidth="1.2" />
+                <text x="118" y="420" textAnchor="middle" fill="#E2E8F0" fontWeight="bold" transform="rotate(-90, 118, 420)">5.00m</text>
+              </g>
+
+              {/* 6b. PROMINENT ROOM LABELS (Rendered ON TOP of Furniture, Zones & Corridors) */}
+              {layers.zones && (
+                <g className="pointer-events-none select-none">
+                  {/* Sân Vườn */}
+                  <g transform="translate(230, 420) rotate(-90)">
+                    <rect x="-110" y="-14" width="220" height="28" rx="6" fill="#064E3B" fillOpacity="0.9" stroke="#10B981" strokeWidth="1.5" />
+                    <text x="0" y="5" fill="#6EE7B7" fontSize="12" fontFamily="'Inter', monospace" fontWeight="bold" textAnchor="middle">
+                      {isVI ? 'SÂN VƯỜN & CÂY CẢNH (1.00m x 5.00m)' : 'GARDEN & PATIO (1.00m x 5.00m)'}
+                    </text>
+                  </g>
+
+                  {/* Phòng Khách */}
+                  <g transform="translate(510, 105)">
+                    <rect x="-105" y="-14" width="210" height="28" rx="6" fill="#0F172A" fillOpacity="0.9" stroke="#38BDF8" strokeWidth="1.5" />
+                    <text x="0" y="5" fill="#7DD3FC" fontSize="12" fontFamily="'Inter', monospace" fontWeight="bold" textAnchor="middle">
+                      {isVI ? 'PHÒNG KHÁCH (3.00m x 3.00m)' : 'LIVING ROOM (3.00m x 3.00m)'}
+                    </text>
+                  </g>
+
+                  {/* Charging Dock Station Badge */}
+                  <g transform="translate(365, 130)">
+                    <rect x="-35" y="-12" width="70" height="24" rx="5" fill="#713F12" fillOpacity="0.95" stroke="#EAB308" strokeWidth="1.5" />
+                    <text x="0" y="4" fill="#FDE047" fontSize="10.5" fontFamily="'Inter', monospace" fontWeight="bold" textAnchor="middle">
+                      ⚡ DOCK BASE
+                    </text>
+                  </g>
+
+                  {/* Phòng Ăn */}
+                  <g transform="translate(860, 105)">
+                    <rect x="-95" y="-14" width="190" height="28" rx="6" fill="#0F172A" fillOpacity="0.9" stroke="#94A3B8" strokeWidth="1.5" />
+                    <text x="0" y="5" fill="#E2E8F0" fontSize="12" fontFamily="'Inter', monospace" fontWeight="bold" textAnchor="middle">
+                      {isVI ? 'PHÒNG ĂN (2.00m x 3.00m)' : 'DINING AREA (2.00m x 3.00m)'}
+                    </text>
+                  </g>
+
+                  {/* Phòng Bếp (Spacious lower area) */}
+                  <g transform="translate(1140, 390)">
+                    <rect x="-100" y="-14" width="200" height="28" rx="6" fill="#1E1B4B" fillOpacity="0.9" stroke="#F97316" strokeWidth="1.5" />
+                    <text x="0" y="5" fill="#FDBA74" fontSize="12" fontFamily="'Inter', monospace" fontWeight="bold" textAnchor="middle">
+                      {isVI ? 'PHÒNG BẾP & GAS (2.00m x 3.00m)' : 'KITCHEN & GAS (2.00m x 3.00m)'}
+                    </text>
+                  </g>
+
+                  {/* Phòng Ngủ 1 (Top area clear of bed) */}
+                  <g transform="translate(510, 525)">
+                    <rect x="-105" y="-14" width="210" height="28" rx="6" fill="#1E1B4B" fillOpacity="0.9" stroke="#818CF8" strokeWidth="1.5" />
+                    <text x="0" y="5" fill="#C7D2FE" fontSize="12" fontFamily="'Inter', monospace" fontWeight="bold" textAnchor="middle">
+                      {isVI ? 'PHÒNG NGỦ 1 MASTER (3.00m x 2.00m)' : 'MASTER BEDROOM 1 (3.00m x 2.00m)'}
+                    </text>
+                  </g>
+
+                  {/* Phòng Ngủ 2 (Top area clear of bed) */}
+                  <g transform="translate(860, 525)">
+                    <rect x="-95" y="-14" width="190" height="28" rx="6" fill="#1E1B4B" fillOpacity="0.9" stroke="#8B5CF6" strokeWidth="1.5" />
+                    <text x="0" y="5" fill="#DDD6FE" fontSize="12" fontFamily="'Inter', monospace" fontWeight="bold" textAnchor="middle">
+                      {isVI ? 'PHÒNG NGỦ 2 (2.00m x 2.00m)' : 'BEDROOM 2 (2.00m x 2.00m)'}
+                    </text>
+                  </g>
+
+                  {/* Nhà Vệ Sinh (Cấm vào) */}
+                  <g transform="translate(1140, 620)">
+                    <rect x="-85" y="-14" width="170" height="28" rx="6" fill="#0B132B" fillOpacity="0.95" stroke="#EF4444" strokeWidth="1.5" />
+                    <text x="0" y="5" fill="#F87171" fontSize="12" fontFamily="'Inter', monospace" fontWeight="bold" textAnchor="middle">
+                      {isVI ? 'NHÀ VỆ SINH' : 'RESTROOM'}
+                    </text>
+                    <text x="0" y="24" fill="#EF4444" fontSize="10" fontFamily="'Inter', monospace" fontWeight="bold" textAnchor="middle">
+                      ⛔ CẤM VÀO (NO ENTRY)
+                    </text>
+                  </g>
                 </g>
               )}
 
@@ -1012,24 +1135,12 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
           )}
 
           {/* Bottom Map Status & Floorplan Version */}
-          <div className="p-2.5 bg-[#0B0F17]/95 border-t border-slate-800/80 flex items-center justify-between text-xs font-mono">
-            <div className="flex items-center space-x-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              <span className="text-slate-300 font-medium text-[11px]">
-                {t('common:smartVillaSlamMap005mpx')}
-              </span>
-            </div>
-
+          <div className="p-2.5 bg-[#0B0F17]/95 border-t border-slate-800/80 flex items-center justify-center text-xs font-mono">
             <div className="flex items-center space-x-2 bg-[#111827] border border-slate-700 px-3 py-1 rounded-full text-slate-200 text-xs">
               <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
               <span className="font-bold">{t('common:liveSynced')}</span>
               <span className="text-slate-500">&gt;</span>
               <span className="text-emerald-400 font-bold">Floor 1</span>
-            </div>
-
-            <div className="flex items-center space-x-2 text-cyan-300 text-[11px] font-black bg-cyan-950/80 border border-cyan-500/50 px-3 py-1 rounded-xl">
-              <Keyboard className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
-              <span>{t('common:driveWithWAS')}</span>
             </div>
           </div>
 
@@ -1077,9 +1188,7 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
               </button>
             </div>
 
-            {/* TAB 1: NAVIGATION, TELEOP CONTROLLER & ACTIVITIES */}
-            {activeTab === 'monitor' && (
-              <>
+            {/* NAVIGATION, TELEOP CONTROLLER & ACTIVITIES */}
                 {/* 1. PERMANENT TELEOP D-PAD CONTROLLER IN RIGHT PANEL */}
                 <div className="bg-[#0B0F17] p-3 rounded-2xl border-2 border-cyan-500/60 shadow-lg space-y-2.5">
                   <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
@@ -1309,101 +1418,9 @@ export const NavigationMapView: React.FC<NavigationMapViewProps> = ({ lang }) =>
                     })}
                   </div>
                 </div>
-              </>
-            )}
 
-            {/* TAB 2: ROOM MANAGEMENT & RENAMING */}
-            {activeTab === 'room_management' && (
-              <div className="space-y-3 bg-[#0B0F17] p-3.5 rounded-2xl border border-slate-800">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                  <span className="text-xs font-mono font-bold text-white uppercase flex items-center space-x-1.5">
-                    <Edit3 className="w-4 h-4 text-sky-400" />
-                    <span>{t('common:manageRenameRooms')}</span>
-                  </span>
-                  <span className="text-[10px] font-mono text-slate-400">{homeZones.length} {t('common:zones')}</span>
-                </div>
 
-                <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
-                  {homeZones.map((zone) => {
-                    const isEditing = editingZoneId === zone.id;
 
-                    return (
-                      <div 
-                        key={zone.id}
-                        className="bg-[#111827] border border-slate-800 rounded-xl p-2.5 space-y-2 transition hover:border-slate-700"
-                      >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center space-x-2">
-                            <span 
-                              className="w-3 h-3 rounded-full" 
-                              style={{ backgroundColor: zone.borderColor }}
-                            ></span>
-                            <span className="text-xs font-mono font-bold text-white">
-                              {isVI ? zone.nameVI : zone.nameEN}
-                            </span>
-                          </div>
-
-                          {!isEditing ? (
-                            <button
-                              onClick={() => startEditZone(zone)}
-                              className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer"
-                              title={t('common:editRoomName')}
-                            >
-                              <Edit3 className="w-3 h-3" />
-                            </button>
-                          ) : (
-                            <div className="flex items-center space-x-1">
-                              <button
-                                onClick={() => saveEditZone(zone.id)}
-                                className="p-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer"
-                                title={t('common:save_1')}
-                              >
-                                <Check className="w-3 h-3" />
-                              </button>
-                              <button
-                                onClick={() => setEditingZoneId(null)}
-                                className="p-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-300 transition cursor-pointer"
-                                title={t('common:cancel')}
-                              >
-                                ✕
-                              </button>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Editable Form */}
-                        {isEditing && (
-                          <div className="space-y-2 pt-1 border-t border-slate-800/80">
-                            <div>
-                              <label className="text-[10px] font-mono text-slate-400 block mb-1">
-                                {t('common:vietnameseName')}
-                              </label>
-                              <input
-                                type="text"
-                                value={editNameVI}
-                                onChange={(e) => setEditNameVI(e.target.value)}
-                                className="w-full bg-[#0B0F17] border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none focus:border-sky-500 font-mono"
-                              />
-                            </div>
-                            <div>
-                              <label className="text-[10px] font-mono text-slate-400 block mb-1">
-                                {t('common:englishName')}
-                              </label>
-                              <input
-                                type="text"
-                                value={editNameEN}
-                                onChange={(e) => setEditNameEN(e.target.value)}
-                                className="w-full bg-[#0B0F17] border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none focus:border-sky-500 font-mono"
-                              />
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
 
           </div>
 

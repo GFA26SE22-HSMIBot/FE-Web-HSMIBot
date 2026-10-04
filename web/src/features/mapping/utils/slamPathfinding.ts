@@ -8,8 +8,16 @@ export interface NavGraphNode {
   isDoor?: boolean;
 }
 
-// Pre-mapped standard doorways and corridor junctions for factory floorplan
+// Pre-mapped standard doorways and corridor junctions
 export const FACTORY_DOORWAYS: MapDoorway[] = [
+  // Mini Villa 8m x 5m Doorways
+  { id: 'v_door_garden', name: 'Cửa Chính Sân Vườn', x: 17, y: 38, width: 8, orientation: 'vertical', swingAngle: 45 },
+  { id: 'v_door_dining', name: 'Cửa Vòm Khách - Ăn', x: 50, y: 38, width: 10, orientation: 'vertical', swingAngle: 0 },
+  { id: 'v_door_kitchen', name: 'Lối Vào Bếp', x: 72, y: 46, width: 6, orientation: 'vertical', swingAngle: 0 },
+  { id: 'v_door_bed1', name: 'Cửa Phòng Ngủ 1', x: 33, y: 55, width: 6, orientation: 'horizontal', swingAngle: 45 },
+  { id: 'v_door_bed2', name: 'Cửa Phòng Ngủ 2', x: 61, y: 55, width: 6, orientation: 'horizontal', swingAngle: 45 },
+
+  // Industrial warehouse doorways
   { id: 'door_1', name: 'Door A (Cleanroom)', x: 34, y: 55, width: 6, orientation: 'vertical', swingAngle: 45 },
   { id: 'door_2', name: 'Door B (Assembly)', x: 24.5, y: 50, width: 5, orientation: 'horizontal', swingAngle: -45 },
   { id: 'door_3', name: 'Door C (Warehouse)', x: 70, y: 60, width: 8, orientation: 'vertical', swingAngle: 90 },
@@ -19,7 +27,20 @@ export const FACTORY_DOORWAYS: MapDoorway[] = [
 
 // Corridor spine and room navigation nodes for automatic bypass routing
 export const NAV_GRAPH_NODES: NavGraphNode[] = [
-  // Central Arterial Corridor Nodes
+  // Mini Villa 8m x 5m Nodes
+  { id: 'villa_garden', x: 12, y: 38, label: 'Sân Vườn' },
+  { id: 'villa_door_main', x: 17, y: 38, isDoor: true, label: 'Cửa Chính Sân Vườn' },
+  { id: 'villa_living', x: 33, y: 38, label: 'Phòng Khách' },
+  { id: 'villa_dock', x: 22, y: 28, label: 'Trạm Sạc Dock' },
+  { id: 'villa_arch', x: 50, y: 38, isDoor: true, label: 'Cửa Vòm Khách - Ăn' },
+  { id: 'villa_dining', x: 61, y: 38, label: 'Phòng Ăn' },
+  { id: 'villa_kitchen', x: 83, y: 38, label: 'Phòng Bếp' },
+  { id: 'villa_door_bed1', x: 33, y: 55, isDoor: true, label: 'Cửa Ngủ 1' },
+  { id: 'villa_bed1', x: 33, y: 66, label: 'Phòng Ngủ 1' },
+  { id: 'villa_door_bed2', x: 61, y: 55, isDoor: true, label: 'Cửa Ngủ 2' },
+  { id: 'villa_bed2', x: 61, y: 66, label: 'Phòng Ngủ 2' },
+
+  // Industrial Central Arterial Corridor Nodes
   { id: 'corridor_w', x: 22, y: 58, label: 'West Corridor' },
   { id: 'corridor_cw', x: 34, y: 58, label: 'Cleanroom Junction' },
   { id: 'corridor_center', x: 50, y: 58, label: 'Central Hub' },
@@ -50,6 +71,19 @@ export const NAV_GRAPH_NODES: NavGraphNode[] = [
 
 // Corridor Graph Adjacency Connections
 export const NAV_GRAPH_EDGES: [string, string][] = [
+  // Mini Villa 8x5 Connections
+  ['villa_garden', 'villa_door_main'],
+  ['villa_door_main', 'villa_living'],
+  ['villa_living', 'villa_dock'],
+  ['villa_living', 'villa_door_bed1'],
+  ['villa_door_bed1', 'villa_bed1'],
+  ['villa_living', 'villa_arch'],
+  ['villa_arch', 'villa_dining'],
+  ['villa_dining', 'villa_door_bed2'],
+  ['villa_door_bed2', 'villa_bed2'],
+  ['villa_dining', 'villa_kitchen'],
+
+  // Industrial Warehouse Connections
   ['corridor_w', 'door_node_2'],
   ['door_node_2', 'room_assembly'],
   ['corridor_w', 'corridor_cw'],

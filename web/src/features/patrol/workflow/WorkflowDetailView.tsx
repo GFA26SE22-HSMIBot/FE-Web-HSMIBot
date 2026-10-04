@@ -97,31 +97,26 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
-      {/* 1. TOP HEADER & BREADCRUMBS */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+      {/* 1. TOP HEADER & NAVIGATION (SIMPLIFIED & CLEANED) */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 px-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-2">
-          {/* Breadcrumb Navigation */}
-          <div className="flex items-center space-x-2 text-xs">
+          {/* Back Button */}
+          <div className="flex items-center space-x-2">
             <button
               type="button"
+              id="btn-back-to-workflows-list"
               onClick={onBack}
-              className="text-slate-500 hover:text-[#0284C7] font-medium transition cursor-pointer flex items-center space-x-1"
+              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 hover:text-sky-600 font-semibold text-xs transition cursor-pointer shadow-2xs"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>{t('workflow:backToWorkflows')}</span>
+              <span>{isVI ? 'Quay lại Danh sách Kịch bản' : 'Back to Workflow List'}</span>
             </button>
-            <span className="text-slate-300">/</span>
-            <span className="text-slate-400 font-mono text-[11px]">{workflow.id}</span>
-            <span className="text-slate-300">/</span>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-sky-50 text-[#0284C7] border border-sky-200">
-              {t('workflow:viewMode')}
-            </span>
           </div>
 
           {/* Workflow Title & Badges */}
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-xl font-black text-slate-900 tracking-tight">
-              {lang === 'vi' ? (workflow.nameVI || workflow.name) : (workflow.nameEN || workflow.name)}
+              {isVI ? (workflow.nameVI || workflow.name) : (workflow.nameEN || workflow.name)}
             </h1>
 
             {/* Type Badge */}
@@ -130,7 +125,7 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
                 ? 'bg-slate-100 text-slate-700 border-slate-200'
                 : 'bg-purple-50 text-purple-700 border-purple-200'
             }`}>
-              {isDefault ? t('workflow:badgeDefaultWorkflow') : t('workflow:badgeCustomWorkflow')}
+              {isDefault ? (isVI ? 'Kịch bản Mặc định' : 'Default Workflow') : (isVI ? 'Kịch bản Tùy chỉnh' : 'Custom Workflow')}
             </span>
 
             {/* Status Badge */}
@@ -145,18 +140,18 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
                 isActive ? 'bg-emerald-500' : workflow.status.toUpperCase() === 'DRAFT' ? 'bg-slate-400' : 'bg-amber-500'
               }`} />
               <span>
-                {translateStatus(workflow.status)}
+                {isActive ? (isVI ? 'Hoạt động' : 'Active') : (isVI ? 'Tạm dừng' : 'Paused')}
               </span>
             </span>
           </div>
 
           {/* Description */}
           <p className="text-xs text-slate-600 max-w-3xl leading-relaxed">
-            {(lang === 'vi' ? (workflow.descriptionVI || workflow.description) : (workflow.descriptionEN || workflow.description)) || (t('workflow:noDescriptionProvided'))}
+            {(isVI ? (workflow.descriptionVI || workflow.description) : (workflow.descriptionEN || workflow.description)) || (isVI ? 'Không có mô tả chi tiết.' : 'No description provided.')}
           </p>
         </div>
 
-        {/* Top Actions: Edit Workflow (PRIMARY), Run Now, Duplicate, Toggle Active */}
+        {/* Top Actions: Edit Workflow, Run Now, Duplicate, Toggle Active */}
         <div className="flex flex-wrap items-center gap-2 pt-2 md:pt-0 shrink-0">
           {/* PRIMARY ACTION: EDIT WORKFLOW */}
           <button
@@ -166,7 +161,7 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
             className="px-4 py-2 bg-[#0284C7] hover:bg-sky-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-2 shadow-sm shadow-sky-500/20 cursor-pointer"
           >
             <Edit3 className="w-3.5 h-3.5" />
-            <span>{t('workflow:editWorkflow')}</span>
+            <span>{isVI ? 'Chỉnh sửa' : 'Edit Workflow'}</span>
           </button>
 
           {/* RUN NOW BUTTON */}
@@ -175,10 +170,10 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
             id="btn-run-workflow-now"
             onClick={() => onRunNow(workflow)}
             className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-sm shadow-emerald-600/20 cursor-pointer"
-            title={t('workflow:openSimulationWorkspaceBeforeReal')}
+            title={isVI ? 'Mở không gian mô phỏng trước khi chạy thực tế' : 'Open Simulation Workspace before real execution'}
           >
             <Play className="w-3.5 h-3.5 fill-white" />
-            <span>{t('workflow:runWorkflow_1')}</span>
+            <span>{isVI ? 'Chạy mô phỏng' : 'Simulate & Run'}</span>
           </button>
 
           {/* DUPLICATE */}
@@ -186,10 +181,10 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
             type="button"
             onClick={() => onDuplicateWorkflow(workflow.id)}
             className="px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer shadow-2xs"
-            title={t('workflow:duplicateIntoNewCustomWorkflow')}
+            title={isVI ? 'Nhân bản thành kịch bản tùy chỉnh mới' : 'Duplicate into new custom workflow'}
           >
             <Copy className="w-3.5 h-3.5 text-slate-500" />
-            <span>{t('workflow:duplicate')}</span>
+            <span>{isVI ? 'Nhân bản' : 'Duplicate'}</span>
           </button>
 
           {/* ACTIVATE / DEACTIVATE */}
@@ -202,8 +197,8 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
                 : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
             }`}
             title={isActive 
-              ? (t('workflow:activeClickToPause')) 
-              : (t('workflow:pausedClickToActivate'))}
+              ? (isVI ? 'Đang hoạt động (Bấm để tạm dừng)' : 'Active (Click to pause)') 
+              : (isVI ? 'Đang tạm dừng (Bấm để kích hoạt)' : 'Paused (Click to activate)')}
           >
             {isActive ? <ToggleRight className="w-5 h-5 text-emerald-600" /> : <ToggleLeft className="w-5 h-5 text-slate-400" />}
           </button>
@@ -213,13 +208,13 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
             <button
               type="button"
               onClick={() => {
-                const wfName = lang === 'vi' ? (workflow.nameVI || workflow.name) : (workflow.nameEN || workflow.name);
-                if (confirm(t('workflow:confirmDeleteWorkflow', { name: wfName }))) {
+                const wfName = isVI ? (workflow.nameVI || workflow.name) : (workflow.nameEN || workflow.name);
+                if (confirm(isVI ? `Bạn có chắc chắn muốn xóa kịch bản "${wfName}"?` : `Are you sure you want to delete workflow "${wfName}"?`)) {
                   onDeleteWorkflow(workflow.id);
                 }
               }}
               className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 rounded-xl transition cursor-pointer"
-              title={t('workflow:deleteThisCustomWorkflow')}
+              title={isVI ? 'Xóa kịch bản tùy chỉnh này' : 'Delete this custom workflow'}
             >
               <Trash2 className="w-4 h-4" />
             </button>
@@ -232,70 +227,70 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
         {/* Metric 1: Step Count */}
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
           <span className="text-[11px] font-mono font-bold text-slate-400 uppercase tracking-wider">
-            {t('workflow:numberOfSteps')}
+            {isVI ? 'SỐ BƯỚC THỰC THI' : 'NUMBER OF STEPS'}
           </span>
           <div className="text-2xl font-black text-slate-900 mt-1 flex items-baseline space-x-1.5">
             <span>{workflow.steps.length}</span>
             <span className="text-xs font-semibold text-slate-500 font-sans">
-              {t('workflow:steps_1')}
+              {isVI ? 'bước tuần tự' : 'steps'}
             </span>
           </div>
           <div className="text-[11px] text-slate-500 mt-1">
-            {t('workflow:orderedRos2Pipeline')}
+            {isVI ? 'Quy trình thực thi ROS2 tuần tự' : 'Ordered ROS2 Pipeline'}
           </div>
         </div>
 
         {/* Metric 2: Associated Active Schedules */}
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
           <span className="text-[11px] font-mono font-bold text-slate-400 uppercase tracking-wider">
-            {t('workflow:linkedSchedules')}
+            {isVI ? 'LỊCH TRÌNH LIÊN KẾT' : 'LINKED SCHEDULES'}
           </span>
           <div className="text-2xl font-black text-[#0284C7] mt-1 flex items-baseline space-x-1.5">
             <span>{activeSchedules.length}</span>
             <span className="text-xs font-semibold text-slate-500 font-sans">
-              {t('workflow:schedules')}
+              {isVI ? 'lịch' : 'schedules'}
             </span>
           </div>
           <div className="text-[11px] text-slate-500 mt-1 truncate">
             {activeSchedules.length > 0 
-              ? (t('workflow:schedulesActiveCount', { count: activeSchedules.filter(s => s.active).length }))
-              : (t('workflow:notLinkedToAnySchedule'))}
+              ? (isVI ? `${activeSchedules.filter(s => s.active).length} lịch đang hoạt động` : `${activeSchedules.filter(s => s.active).length} active`)
+              : (isVI ? 'Chưa liên kết lịch nào' : 'Not linked to any schedule')}
           </div>
         </div>
 
         {/* Metric 3: Execution Trigger & Frequency */}
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
           <span className="text-[11px] font-mono font-bold text-slate-400 uppercase tracking-wider">
-            {t('workflow:triggerMode')}
+            {isVI ? 'CHẾ ĐỘ KÍCH HOẠT' : 'TRIGGER MODE'}
           </span>
           <div className="text-sm font-black text-slate-900 mt-1.5 flex items-center space-x-1.5">
             <Clock className="w-4 h-4 text-[#0284C7]" />
             <span>
               {workflow.trigger === 'time'
-                ? (t('workflow:scheduledTime'))
+                ? (isVI ? 'Định kỳ theo giờ' : 'Scheduled Time')
                 : workflow.trigger === 'away_mode'
-                ? (t('workflow:awayMode'))
+                ? (isVI ? 'Chế độ vắng nhà' : 'Away Mode')
                 : workflow.trigger === 'sensor_event'
-                ? (t('workflow:sensorEvent'))
-                : (t('workflow:manualDispatch'))}
+                ? (isVI ? 'Sự kiện cảm biến' : 'Sensor Event')
+                : (isVI ? 'Kích hoạt thủ công' : 'Manual Dispatch')}
             </span>
           </div>
           <div className="text-[11px] text-slate-500 mt-1 font-mono truncate">
-            {lang === 'vi' ? (workflow.scheduleVI || workflow.schedule) : (workflow.scheduleEN || workflow.schedule)}
+            {isVI ? (workflow.scheduleVI || workflow.schedule) : (workflow.scheduleEN || workflow.schedule)}
           </div>
         </div>
 
         {/* Metric 4: Last Execution Status */}
         <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
           <span className="text-[11px] font-mono font-bold text-slate-400 uppercase tracking-wider">
-            {t('workflow:lastExecution')}
+            {isVI ? 'LẦN CHẠY GẦN NHẤT' : 'LAST EXECUTION'}
           </span>
           <div className="text-sm font-black text-emerald-700 mt-1.5 flex items-center space-x-1.5">
             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-            <span>{t('workflow:completed_1')}</span>
+            <span>{isVI ? 'Hoàn thành' : 'Completed'}</span>
           </div>
           <div className="text-[11px] text-slate-500 mt-1 font-mono">
-            {lang === 'vi' ? (workflow.updatedAtVI || workflow.updatedAt) : (workflow.updatedAtEN || workflow.updatedAt)}
+            {isVI ? (workflow.updatedAtVI || workflow.updatedAt) : (workflow.updatedAtEN || workflow.updatedAt)}
           </div>
         </div>
       </div>
@@ -306,7 +301,7 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
           <div className="flex items-center space-x-2">
             <CalendarClock className="w-4 h-4 text-[#0284C7]" />
             <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">
-              {t('workflow:activeSchedulesUsingThisWorkflow')}
+              {isVI ? 'LỊCH TUẦN TRA ÁP DỤNG KỊCH BẢN NÀY' : 'ACTIVE SCHEDULES USING THIS WORKFLOW'}
             </h3>
             <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
               {activeSchedules.length}
@@ -320,7 +315,7 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
               className="px-3 py-1.5 bg-sky-50 hover:bg-sky-100 text-[#0284C7] rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer border border-sky-200"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>{t('workflow:createScheduleFromThisWorkflow')}</span>
+              <span>{isVI ? '+ Tạo lịch trình mới' : '+ Create Schedule'}</span>
             </button>
           )}
         </div>
@@ -328,7 +323,7 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
         {activeSchedules.length === 0 ? (
           <div className="py-6 text-center text-slate-400">
             <p className="text-xs font-medium">
-              {t('workflow:noSchedulesAreCurrentlyConfigured')}
+              {isVI ? 'Chưa có lịch tuần tra nào được cấu hình cho kịch bản này.' : 'No patrol schedules currently configured for this workflow.'}
             </p>
           </div>
         ) : (
@@ -342,26 +337,26 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
                 <div>
                   <div className="flex items-center space-x-2">
                     <span className="text-xs font-bold text-slate-900 group-hover:text-[#0284C7] transition">
-                      {lang === 'vi' ? sch.nameVI : sch.nameEN}
+                      {isVI ? sch.nameVI : sch.nameEN}
                     </span>
                     <span className={`px-2 py-0.2 rounded-full text-[10px] font-mono font-bold ${
                       sch.active ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500'
                     }`}>
                       {sch.active 
-                        ? (t('workflow:active')) 
-                        : (t('workflow:inactive'))}
+                        ? (isVI ? 'Hoạt động' : 'Active') 
+                        : (isVI ? 'Tạm dừng' : 'Paused')}
                     </span>
                   </div>
                   <div className="text-[11px] text-slate-500 mt-1 flex items-center space-x-2 font-mono">
                     <Clock className="w-3 h-3 text-slate-400" />
-                    <span>{lang === 'vi' ? sch.triggerDisplayVI : sch.triggerDisplayEN}</span>
+                    <span>{isVI ? sch.triggerDisplayVI : sch.triggerDisplayEN}</span>
                     <span>•</span>
-                    <span>{lang === 'vi' ? sch.frequencyVI : sch.frequencyEN}</span>
+                    <span>{isVI ? sch.frequencyVI : sch.frequencyEN}</span>
                   </div>
                 </div>
 
                 <div className="flex items-center space-x-1 text-xs text-slate-400 group-hover:text-[#0284C7] font-semibold">
-                  <span>{t('workflow:view')}</span>
+                  <span>{isVI ? 'Xem lịch' : 'View'}</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </div>
               </div>
@@ -377,10 +372,10 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
               <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">
-                {t('workflow:orderedStepSequence')}
+                {isVI ? 'DANH SÁCH CÁC BƯỚC TUẦN TỰ' : 'ORDERED STEP SEQUENCE'}
               </h3>
               <p className="text-[11px] text-slate-500 mt-0.5">
-                {t('workflow:robotExecutesSequentiallyFromStep')}
+                {isVI ? 'Robot sẽ thực thi lần lượt từ bước đầu đến bước cuối' : 'Robot executes sequentially from first to last step'}
               </p>
             </div>
 
@@ -390,21 +385,21 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
               className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer"
             >
               <Edit3 className="w-3.5 h-3.5" />
-              <span>{t('workflow:editSteps')}</span>
+              <span>{isVI ? 'Chỉnh sửa các bước' : 'Edit Steps'}</span>
             </button>
           </div>
 
           {workflow.steps.length === 0 ? (
             <div className="py-12 text-center text-slate-400 border border-dashed border-slate-200 rounded-xl">
               <p className="text-xs font-semibold">
-                {t('workflow:thisWorkflowHasNoSteps')}
+                {isVI ? 'Kịch bản này chưa có bước nào.' : 'This workflow has no steps.'}
               </p>
               <button
                 type="button"
                 onClick={() => onEditWorkflow(workflow.id)}
                 className="mt-3 px-3.5 py-1.5 bg-[#0284C7] text-white rounded-lg text-xs font-bold"
               >
-                {t('workflow:addFirstStep')}
+                {isVI ? '+ Thêm Bước Đầu Tiên' : '+ Add First Step'}
               </button>
             </div>
           ) : (
@@ -432,7 +427,7 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
                         <div className="flex items-center space-x-2">
                           <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-black uppercase tracking-wider flex items-center space-x-1 ${meta?.badgeClass || 'bg-slate-100 text-slate-700'}`}>
                             {getStepIcon(step.type)}
-                            <span>{lang === 'vi' ? meta?.labelVI || step.type : step.type}</span>
+                            <span>{isVI ? meta?.labelVI || step.type : step.type}</span>
                           </span>
 
                           <span className="text-xs font-extrabold text-slate-900 truncate">
@@ -449,9 +444,9 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
                       {/* Config summary & Parameters */}
                       <div className="mt-2 text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100 font-medium">
                         <div className="flex items-center justify-between text-[11px] text-slate-500 font-mono mb-1">
-                          <span>{t('workflow:dwell')} <strong>{step.dwellSeconds}s</strong></span>
-                          <span>{t('workflow:speed')} <strong>{step.speedLimit} m/s</strong></span>
-                          <span>{t('workflow:pos')} <strong>({step.x}%, {step.y}%)</strong></span>
+                          <span>{isVI ? 'Dừng:' : 'Dwell:'} <strong>{step.dwellSeconds}s</strong></span>
+                          <span>{isVI ? 'Tốc độ:' : 'Speed:'} <strong>{step.speedLimit} m/s</strong></span>
+                          <span>{isVI ? 'Vị trí:' : 'Pos:'} <strong>({step.x}%, {step.y}%)</strong></span>
                         </div>
                         <p className="text-slate-800">{step.configSummary}</p>
 
@@ -459,14 +454,14 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
                         {isConditional && step.conditionalConfig && (
                           <div className="mt-2 pt-2 border-t border-slate-200 text-[11px] font-mono space-y-1">
                             <div className="text-amber-800 font-bold">
-                              {t('workflow:if')} {step.conditionalConfig.ifCondition}
-                              {step.conditionalConfig.secondCondition && ` ${t('workflow:or')} ${step.conditionalConfig.secondCondition}`}
+                              {isVI ? 'NẾU:' : 'IF:'} {step.conditionalConfig.ifCondition}
+                              {step.conditionalConfig.secondCondition && ` ${isVI ? 'HOẶC' : 'OR'} ${step.conditionalConfig.secondCondition}`}
                             </div>
                             <div className="text-emerald-700">
-                              ├── {t('workflow:true_1')} {step.conditionalConfig.thenAction}
+                              ├── {isVI ? 'ĐÚNG ➔' : 'TRUE ➔'} {step.conditionalConfig.thenAction}
                             </div>
                             <div className="text-slate-600">
-                              └── {t('workflow:false_1')} {step.conditionalConfig.elseAction}
+                              └── {isVI ? 'SAI ➔' : 'FALSE ➔'} {step.conditionalConfig.elseAction}
                             </div>
                           </div>
                         )}
@@ -485,7 +480,7 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
             <div className="flex items-center space-x-2 pb-3 mb-3 border-b border-slate-100">
               <Compass className="w-4 h-4 text-[#0284C7]" />
               <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">
-                {t('workflow:2dRouteMapPreview')}
+                {isVI ? 'BẢN ĐỒ LỘ TRÌNH 2D' : '2D ROUTE MAP PREVIEW'}
               </h3>
             </div>
 

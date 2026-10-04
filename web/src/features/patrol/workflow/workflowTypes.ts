@@ -97,12 +97,17 @@ export interface WaypointEndpoint {
 }
 
 export const PRESET_ENDPOINTS: WaypointEndpoint[] = [
-  { id: 'ep_entrance', nameVI: 'Cửa Chính Ra Vào', nameEN: 'Main Entrance Door', x: 50, y: 84 },
-  { id: 'ep_living', nameVI: 'Tâm Phòng Khách', nameEN: 'Living Room Center', x: 32, y: 32 },
-  { id: 'ep_kitchen', nameVI: 'Khu Bếp & Bếp Gas', nameEN: 'Kitchen Stove Endpoint', x: 24, y: 74 },
-  { id: 'ep_balcony', nameVI: 'Ban Công Ngoài', nameEN: 'Outdoor Balcony', x: 14, y: 44 },
-  { id: 'ep_master', nameVI: 'Phòng Ngủ Master', nameEN: 'Master Bedroom', x: 68, y: 30 },
-  { id: 'ep_dock', nameVI: 'Trạm Sạc Tự Động', nameEN: 'Home Base Docking Station', x: 86, y: 82 }
+  { id: 'ep_garden', nameVI: 'Sân Vườn & Cửa Trước (1m x 5m)', nameEN: 'Outdoor Garden & Entrance (1m x 5m)', x: 12.0, y: 38.0 },
+  { id: 'ep_living', nameVI: 'Phòng Khách & Bàn Trà (3m x 3m)', nameEN: 'Living Room & Coffee Table (3m x 3m)', x: 33.0, y: 38.0 },
+  { id: 'ep_dining', nameVI: 'Phòng Ăn Gia Đình (2m x 3m)', nameEN: 'Dining Area (2m x 3m)', x: 61.0, y: 38.0 },
+  { id: 'ep_kitchen', nameVI: 'Phòng Bếp & Cảm Biến Gas (2m x 3m)', nameEN: 'Kitchen & Gas Range (2m x 3m)', x: 83.0, y: 38.0 },
+  { id: 'ep_bed1', nameVI: 'Phòng Ngủ 1 Master (3m x 2m)', nameEN: 'Master Bedroom 1 (3m x 2m)', x: 33.0, y: 66.0 },
+  { id: 'ep_bed2', nameVI: 'Phòng Ngủ 2 (2m x 2m)', nameEN: 'Bedroom 2 (2m x 2m)', x: 61.0, y: 66.0 },
+  { id: 'ep_dock', nameVI: 'Trạm Sạc Tự Động (Dock Base)', nameEN: 'Smart Charging Dock', x: 22.0, y: 28.0 },
+  // Legacy aliases
+  { id: 'ep_entrance', nameVI: 'Cửa Chính Ra Vào', nameEN: 'Main Entrance Door', x: 12.0, y: 38.0 },
+  { id: 'ep_balcony', nameVI: 'Ban Công / Sân Vườn', nameEN: 'Garden & Balcony', x: 12.0, y: 38.0 },
+  { id: 'ep_master', nameVI: 'Phòng Ngủ Master', nameEN: 'Master Bedroom', x: 33.0, y: 66.0 }
 ];
 
 export interface WorkflowStepItem {
