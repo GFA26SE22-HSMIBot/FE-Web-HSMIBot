@@ -1,22 +1,23 @@
 import { useAppTranslation } from '../../../i18n';
-import React from 'react';
+import React, { useState } from 'react';
 import { 
-  FileText, 
-  Truck, 
+  Building2, 
+  Bot, 
   Route, 
   Type, 
-  MapPin, 
   ShieldAlert, 
   Gauge, 
   BatteryCharging, 
-  Radio, 
-  Layers
+  Layers,
+  ChevronRight,
+  ChevronLeft,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 import { Language } from '../../../types';
 
 interface MonitorRightSidebarProps {
   lang: Language;
-  // Layers state & toggles
   showPointClouds: boolean;
   setShowPointClouds: React.Dispatch<React.SetStateAction<boolean>>;
   showVehicles: boolean;
@@ -25,8 +26,8 @@ interface MonitorRightSidebarProps {
   setShowWaypoints: React.Dispatch<React.SetStateAction<boolean>>;
   showAnnotations: boolean;
   setShowAnnotations: React.Dispatch<React.SetStateAction<boolean>>;
-  showPoiPins: boolean;
-  setShowPoiPins: React.Dispatch<React.SetStateAction<boolean>>;
+  showPoiPins?: boolean;
+  setShowPoiPins?: React.Dispatch<React.SetStateAction<boolean>>;
   showKeepoutZones: boolean;
   setShowKeepoutZones: React.Dispatch<React.SetStateAction<boolean>>;
   showLanes: boolean;
@@ -35,8 +36,8 @@ interface MonitorRightSidebarProps {
   setShowSpeedZones: React.Dispatch<React.SetStateAction<boolean>>;
   showDocks: boolean;
   setShowDocks: React.Dispatch<React.SetStateAction<boolean>>;
-  showLaserRays: boolean;
-  setShowLaserRays: React.Dispatch<React.SetStateAction<boolean>>;
+  showLaserRays?: boolean;
+  setShowLaserRays?: React.Dispatch<React.SetStateAction<boolean>>;
   onToast: (msg: string) => void;
 }
 
@@ -50,8 +51,6 @@ export const MonitorRightSidebar: React.FC<MonitorRightSidebarProps> = ({
   setShowWaypoints,
   showAnnotations,
   setShowAnnotations,
-  showPoiPins,
-  setShowPoiPins,
   showKeepoutZones,
   setShowKeepoutZones,
   showLanes,
@@ -60,151 +59,254 @@ export const MonitorRightSidebar: React.FC<MonitorRightSidebarProps> = ({
   setShowSpeedZones,
   showDocks,
   setShowDocks,
-  showLaserRays,
-  setShowLaserRays,
   onToast
 }) => {
-  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
-  // isVI provided by useAppTranslation
+  const { isVI } = useAppTranslation();
+  const [isExpanded, setIsExpanded] = useState<boolean>(true);
 
   const layersList = [
     {
       id: 'pointclouds',
-      name: t('slam:slamPointClouds'),
-      icon: FileText,
+      name: isVI ? 'Tường kết cấu SLAM' : 'SLAM Structural Walls',
+      desc: isVI ? 'Tường vật lý & vùng an toàn' : 'Physical walls & safety buffer',
+      icon: Building2,
+      color: 'text-sky-400',
       visible: showPointClouds,
       toggle: () => {
         const next = !showPointClouds;
         setShowPointClouds(next);
-        onToast(next ? (t('slam:enabledSlamPointCloud')) : (t('slam:hiddenPointCloud')));
+        onToast(next ? (isVI ? 'Đã bật hiển thị tường SLAM' : 'Enabled SLAM walls') : (isVI ? 'Đã ẩn tường SLAM' : 'Hidden SLAM walls'));
       }
     },
     {
-      id: 'vehicles',
-      name: t('slam:fleetTelemetryAgvamr'),
-      icon: Truck,
-      visible: showVehicles,
-      toggle: () => {
-        const next = !showVehicles;
-        setShowVehicles(next);
-        onToast(next ? (t('slam:enabledAgvFleet')) : (t('slam:hiddenAgvFleet')));
-      }
-    },
-    {
-      id: 'waypoints',
-      name: t('slam:patrolRouteWaypoints'),
-      icon: Route,
-      visible: showWaypoints,
-      toggle: () => {
-        const next = !showWaypoints;
-        setShowWaypoints(next);
-        onToast(next ? (t('slam:enabledPatrolRoute')) : (t('slam:hiddenRoute')));
-      }
-    },
-    {
-      id: 'annotations',
-      name: t('slam:textAnnotations'),
-      icon: Type,
-      visible: showAnnotations,
-      toggle: () => {
-        const next = !showAnnotations;
-        setShowAnnotations(next);
-        onToast(next ? (t('slam:enabledTextLabels')) : (t('slam:hiddenTextLabels')));
-      }
-    },
-    {
-      id: 'poi',
-      name: t('slam:pointsOfInterestPoi'),
-      icon: MapPin,
-      visible: showPoiPins,
-      toggle: () => {
-        const next = !showPoiPins;
-        setShowPoiPins(next);
-        onToast(next ? (t('slam:enabledPoiPins')) : (t('slam:hiddenPoiPins')));
-      }
-    },
-    {
-      id: 'keepout',
-      name: t('slam:keepoutForbiddenZones'),
+      id: 'keepouts',
+      name: isVI ? 'Vùng cấm (Keep-out)' : 'Keep-Out Forbidden Zones',
+      desc: isVI ? 'Khối WC cấm robot & rào cản' : 'Restroom no-entry zone & barriers',
       icon: ShieldAlert,
+      color: 'text-rose-400',
       visible: showKeepoutZones,
       toggle: () => {
         const next = !showKeepoutZones;
         setShowKeepoutZones(next);
-        onToast(next ? (t('slam:enabledKeepoutZones')) : (t('slam:hiddenKeepoutZones')));
+        onToast(next ? (isVI ? 'Đã bật vùng cấm' : 'Enabled Keep-Out') : (isVI ? 'Đã ẩn vùng cấm' : 'Hidden Keep-Out'));
       }
     },
     {
       id: 'lanes',
-      name: t('slam:trafficArterialLanes'),
-      icon: Layers,
+      name: isVI ? 'Làn đường di chuyển' : 'Traffic Highway Corridors',
+      desc: isVI ? 'Hành lang phân luồng AGV/AMR' : 'Blue Highway navigation corridors',
+      icon: Route,
+      color: 'text-cyan-400',
       visible: showLanes,
       toggle: () => {
         const next = !showLanes;
         setShowLanes(next);
-        onToast(next ? (t('slam:enabledTrafficLanes')) : (t('slam:hiddenTrafficLanes')));
+        onToast(next ? (isVI ? 'Đã bật làn đường' : 'Enabled traffic lanes') : (isVI ? 'Đã ẩn làn đường' : 'Hidden traffic lanes'));
       }
     },
     {
-      id: 'speed',
-      name: t('slam:speedLimitZones'),
-      icon: Gauge,
-      visible: showSpeedZones,
+      id: 'waypoints',
+      name: isVI ? 'Điểm mốc & Lộ trình' : 'Waypoints & Trajectory',
+      desc: isVI ? '5 vị trí trạm tuần tra Nav2' : '5 Nav2 patrol waypoints',
+      icon: Route,
+      color: 'text-emerald-400',
+      visible: showWaypoints,
       toggle: () => {
-        const next = !showSpeedZones;
-        setShowSpeedZones(next);
-        onToast(next ? (t('slam:enabledSpeedZones')) : (t('slam:hiddenSpeedZones')));
+        const next = !showWaypoints;
+        setShowWaypoints(next);
+        onToast(next ? (isVI ? 'Đã bật điểm tuần tra' : 'Enabled waypoints') : (isVI ? 'Đã ẩn điểm tuần tra' : 'Hidden waypoints'));
+      }
+    },
+    {
+      id: 'annotations',
+      name: isVI ? 'Nhãn tên phòng' : 'Room Name Badges',
+      desc: isVI ? 'Hiển thị tên các khu vực' : 'Architectural room tags',
+      icon: Type,
+      color: 'text-blue-400',
+      visible: showAnnotations,
+      toggle: () => {
+        const next = !showAnnotations;
+        setShowAnnotations(next);
+        onToast(next ? (isVI ? 'Đã bật nhãn phòng' : 'Enabled room labels') : (isVI ? 'Đã ẩn nhãn phòng' : 'Hidden room labels'));
       }
     },
     {
       id: 'docks',
-      name: t('slam:chargingDockStations'),
+      name: isVI ? 'Trạm sạc tự động' : 'Charging Dock Stations',
+      desc: isVI ? 'Vị trí Home Dock 24V' : 'Home Dock Base station',
       icon: BatteryCharging,
+      color: 'text-amber-400',
       visible: showDocks,
       toggle: () => {
         const next = !showDocks;
         setShowDocks(next);
-        onToast(next ? (t('slam:enabledDockStations')) : (t('slam:hiddenDockStations')));
+        onToast(next ? (isVI ? 'Đã bật trạm sạc' : 'Enabled dock') : (isVI ? 'Đã ẩn trạm sạc' : 'Hidden dock'));
       }
     },
     {
-      id: 'laserrays',
-      name: t('slam:lidarLaserRayFans'),
-      icon: Radio,
-      visible: showLaserRays,
+      id: 'speedzones',
+      name: isVI ? 'Vùng giảm tốc độ' : 'Speed Limit Zones',
+      desc: isVI ? 'Giới hạn tốc độ qua cửa' : 'Doorway speed restriction',
+      icon: Gauge,
+      color: 'text-yellow-400',
+      visible: showSpeedZones,
       toggle: () => {
-        const next = !showLaserRays;
-        setShowLaserRays(next);
-        onToast(next ? (t('slam:enabledLaserFans')) : (t('slam:hiddenLaserFans')));
+        const next = !showSpeedZones;
+        setShowSpeedZones(next);
+        onToast(next ? (isVI ? 'Đã bật vùng tốc độ' : 'Enabled speed zones') : (isVI ? 'Đã ẩn vùng tốc độ' : 'Hidden speed zones'));
+      }
+    },
+    {
+      id: 'vehicles',
+      name: isVI ? 'Robot AMR thực tế' : 'Live AMR Robot',
+      desc: isVI ? 'Vị trí & cảm biến xe tự hành' : 'AMR-01 live pose & status',
+      icon: Bot,
+      color: 'text-sky-300',
+      visible: showVehicles,
+      toggle: () => {
+        const next = !showVehicles;
+        setShowVehicles(next);
+        onToast(next ? (isVI ? 'Đã bật hiển thị AMR' : 'Enabled AMR') : (isVI ? 'Đã ẩn AMR' : 'Hidden AMR'));
       }
     }
   ];
 
+  const handleToggleAll = (enabled: boolean) => {
+    setShowPointClouds(enabled);
+    setShowKeepoutZones(enabled);
+    setShowLanes(enabled);
+    setShowWaypoints(enabled);
+    setShowAnnotations(enabled);
+    setShowDocks(enabled);
+    setShowSpeedZones(enabled);
+    setShowVehicles(enabled);
+    onToast(enabled ? (isVI ? 'Đã bật tất cả lớp bản đồ' : 'Enabled all layers') : (isVI ? 'Đã tắt tất cả lớp bản đồ' : 'Disabled all layers'));
+  };
+
+  if (!isExpanded) {
+    return (
+      <div 
+        className="w-10 bg-[#0A0D16]/95 border-l border-slate-800/80 flex flex-col items-center py-4 shrink-0 z-40 select-none shadow-2xl h-full backdrop-blur-md"
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <button
+          onClick={() => setIsExpanded(true)}
+          className="p-2 rounded-xl bg-slate-900 text-sky-400 hover:text-white hover:bg-sky-600 transition shadow-md border border-slate-700/60 cursor-pointer"
+          title={isVI ? 'Mở bảng lớp bản đồ' : 'Open Map Layers Panel'}
+        >
+          <ChevronLeft className="w-4 h-4" />
+        </button>
+
+        <div className="mt-8 flex flex-col items-center space-y-4">
+          <Layers className="w-4 h-4 text-slate-400" />
+          <span 
+            className="text-[10px] font-mono tracking-wider font-bold text-slate-400 uppercase transform rotate-90 whitespace-nowrap mt-4"
+          >
+            {isVI ? 'Lớp Bản Đồ' : 'Layers'}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div 
-      className="w-11 min-w-[44px] max-w-[44px] bg-[#0A0D15] border-l border-slate-800/80 flex flex-col items-center py-2.5 space-y-1.5 shrink-0 z-40 select-none shadow-2xl h-full"
+      className="w-72 min-w-[288px] max-w-[288px] bg-[#0A0D16]/95 border-l border-slate-800/80 flex flex-col shrink-0 z-40 select-none shadow-2xl h-full backdrop-blur-md"
       onMouseDown={(e) => e.stopPropagation()}
     >
-      {layersList.map((item) => {
-        const Icon = item.icon;
-        return (
-          <button
-            key={item.id}
-            onClick={item.toggle}
-            className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all cursor-pointer relative group ${
-              item.visible
-                ? 'bg-sky-500 text-white shadow-[0_0_12px_rgba(14,165,233,0.6)] ring-1.5 ring-sky-300'
-                : 'text-slate-500 hover:text-slate-300 hover:bg-slate-900 border border-transparent'
-            }`}
-            title={`${item.name} (${item.visible ? (t('slam:onClickToHide')) : (t('slam:offClickToShow'))})`}
-          >
-            <Icon className="w-4 h-4" />
-            {item.visible && (
-              <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-white shadow-sm" />
-            )}
-          </button>
-        );
-      })}
+      {/* Header */}
+      <div className="p-3.5 border-b border-slate-800/80 flex items-center justify-between bg-slate-900/40">
+        <div className="flex items-center space-x-2">
+          <div className="w-7 h-7 rounded-lg bg-sky-500/10 border border-sky-500/30 flex items-center justify-center text-sky-400">
+            <Layers className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className="text-xs font-bold text-slate-200">
+              {isVI ? 'Lớp Bản Đồ SLAM' : 'SLAM Map Layers'}
+            </h3>
+            <p className="text-[10px] text-slate-400 font-mono">
+              {layersList.filter(l => l.visible).length}/{layersList.length} {isVI ? 'lớp đang bật' : 'layers active'}
+            </p>
+          </div>
+        </div>
+
+        <button
+          onClick={() => setIsExpanded(false)}
+          className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition cursor-pointer"
+          title={isVI ? 'Thu gọn bảng' : 'Collapse panel'}
+        >
+          <ChevronRight className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Quick Actions (All On / All Off) */}
+      <div className="px-3.5 py-2 border-b border-slate-800/60 bg-slate-950/40 flex items-center justify-between text-[11px]">
+        <button
+          onClick={() => handleToggleAll(true)}
+          className="text-sky-400 hover:text-sky-300 transition font-medium flex items-center space-x-1 cursor-pointer"
+        >
+          <Eye className="w-3 h-3" />
+          <span>{isVI ? 'Bật tất cả' : 'Show All'}</span>
+        </button>
+        <span className="text-slate-700">|</span>
+        <button
+          onClick={() => handleToggleAll(false)}
+          className="text-slate-400 hover:text-slate-300 transition font-medium flex items-center space-x-1 cursor-pointer"
+        >
+          <EyeOff className="w-3 h-3" />
+          <span>{isVI ? 'Tắt tất cả' : 'Hide All'}</span>
+        </button>
+      </div>
+
+      {/* Layers List */}
+      <div className="flex-1 overflow-y-auto custom-scrollbar p-3 space-y-2">
+        {layersList.map((item) => {
+          const Icon = item.icon;
+          return (
+            <div
+              key={item.id}
+              onClick={item.toggle}
+              className={`p-2.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between group ${
+                item.visible
+                  ? 'bg-slate-900/80 border-slate-700/80 hover:border-sky-500/50 shadow-sm'
+                  : 'bg-slate-950/40 border-slate-900 opacity-60 hover:opacity-100 hover:bg-slate-900/40'
+              }`}
+            >
+              <div className="flex items-center space-x-2.5 min-w-0">
+                <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                  item.visible ? 'bg-slate-800/80' : 'bg-slate-900'
+                }`}>
+                  <Icon className={`w-3.5 h-3.5 ${item.visible ? item.color : 'text-slate-600'}`} />
+                </div>
+                <div className="min-w-0">
+                  <span className={`text-xs font-semibold block leading-tight truncate ${
+                    item.visible ? 'text-slate-200' : 'text-slate-400'
+                  }`}>
+                    {item.name}
+                  </span>
+                  <span className="text-[10px] text-slate-400 block leading-tight truncate mt-0.5">
+                    {item.desc}
+                  </span>
+                </div>
+              </div>
+
+              {/* iOS Style Toggle Switch */}
+              <div className={`w-8 h-4.5 rounded-full transition-colors relative shrink-0 ml-2 ${
+                item.visible ? 'bg-sky-500' : 'bg-slate-800'
+              }`}>
+                <div className={`absolute top-0.5 w-3.5 h-3.5 rounded-full bg-white transition-transform ${
+                  item.visible ? 'translate-x-4' : 'translate-x-0.5'
+                }`} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Footer Info */}
+      <div className="p-3 border-t border-slate-800/80 bg-slate-900/30 text-[10px] font-mono text-slate-400 text-center">
+        ROS2 Cartographer • Map Engine 2D
+      </div>
     </div>
   );
 };

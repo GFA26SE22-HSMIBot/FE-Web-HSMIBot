@@ -124,7 +124,6 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({ lang }) => {
   // Layer Visibility Toggles (Monitor & Canvas)
   const [showOccupancyGrid, setShowOccupancyGrid] = useState<boolean>(true);
   const [showPointClouds, setShowPointClouds] = useState<boolean>(true);
-  const [showLaserRays, setShowLaserRays] = useState<boolean>(true);
   const [showKeepoutZones, setShowKeepoutZones] = useState<boolean>(true);
   const [showSpeedZones, setShowSpeedZones] = useState<boolean>(true);
   const [showLanes, setShowLanes] = useState<boolean>(true);
@@ -556,9 +555,8 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({ lang }) => {
               {/* 1. Quick Layers Toggle */}
               <button
                 onClick={() => {
-                  const allOn = showPointClouds && showLaserRays && showKeepoutZones;
+                  const allOn = showPointClouds && showKeepoutZones;
                   setShowPointClouds(!allOn);
-                  setShowLaserRays(!allOn);
                   setShowKeepoutZones(!allOn);
                   showToast(allOn 
                     ? (t('common:dimmedMapLayers')) 
@@ -635,7 +633,6 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({ lang }) => {
             selectedZone={selectedZone}
             setSelectedZone={setSelectedZone}
             showOccupancyGrid={showOccupancyGrid}
-            showLaserRays={showLaserRays}
             showPointClouds={showPointClouds}
             showKeepoutZones={showKeepoutZones}
             showSpeedZones={showSpeedZones}
@@ -791,8 +788,6 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({ lang }) => {
             setShowSpeedZones={setShowSpeedZones}
             showDocks={showDocks}
             setShowDocks={setShowDocks}
-            showLaserRays={showLaserRays}
-            setShowLaserRays={setShowLaserRays}
             onToast={showToast}
           />
         ) : (
@@ -808,8 +803,6 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({ lang }) => {
             setShowOccupancyGrid={setShowOccupancyGrid}
             showPointClouds={showPointClouds}
             setShowPointClouds={setShowPointClouds}
-            showLaserRays={showLaserRays}
-            setShowLaserRays={setShowLaserRays}
             showKeepoutZones={showKeepoutZones}
             setShowKeepoutZones={setShowKeepoutZones}
             showSpeedZones={showSpeedZones}
