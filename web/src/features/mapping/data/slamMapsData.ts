@@ -8,7 +8,8 @@ import {
   TextAnnotation, 
   DockStation, 
   CustomZone,
-  FLOORPLAN_WALLS 
+  FLOORPLAN_WALLS,
+  WAREHOUSE_FLOORPLAN_WALLS
 } from '../types';
 
 export interface SlamMap {
@@ -38,7 +39,78 @@ export interface SlamMap {
 }
 
 // =========================================================================
-// MAP 1: KHO LOGISTICS & PHÒNG SẠCH TẦNG 1 (Warehouse L1)
+// MAP 1: BIỆT THỰ MINI VILLA 8M X 5M (Mini Villa 8m x 5m Smart Floorplan)
+// ĐỒNG BỘ VỚI MÀN HÌNH ĐIỀU HƯỚNG VÀ GIẢ LẬP WORKFLOW
+// =========================================================================
+export const MINI_VILLA_8X5_MAP: SlamMap = {
+  id: 'map-mini-villa-8x5',
+  name: 'Mini Villa 8m x 5m Smart Floorplan',
+  nameVI: 'Mặt Bằng Biệt Thự Mini Villa 8m x 5m',
+  description: 'Synchronized residential AMR floorplan (8m x 5m) with 6 functional rooms, solid restricted restroom, charging dock, and autonomous Nav2 waypoints.',
+  descriptionVI: 'Mặt bằng biệt thự mini 8m x 5m đồng bộ hệ thống, gồm 6 khu vực phòng, khối đặc WC cấm vào, trạm sạc Dock và 5 điểm tuần tra.',
+  floor: 'Ground Floor (Tầng Trệt)',
+  floorVI: 'Tầng Trệt',
+  resolution: '0.05m/px',
+  areaSqM: 40,
+  createdAt: '2026-10-04',
+  lastUpdated: '10:00 Hôm nay',
+  badgeType: 'residential',
+  walls: [
+    ...FLOORPLAN_WALLS,
+    { id: 'vwall-wc', name: 'Rào chắn ảo Nhà Vệ Sinh', x1: 72, y1: 55, x2: 94, y2: 55, isVirtual: true, color: '#EF4444', thickness: 2.5 }
+  ],
+  keepoutZones: [
+    { id: 'kz-wc', name: 'CẤM VÀO - NHÀ VỆ SINH', x: 72, y: 55, w: 22, h: 22, reason: 'Khu vực vệ sinh cấm robot (Khối đặc)' }
+  ],
+  speedZones: [
+    { id: 'sz-living', name: 'Vùng Giảm Tốc Khách & Ăn', x: 20, y: 32, w: 48, h: 16, maxSpeed: 0.3 }
+  ],
+  customZones: [
+    { id: 'cz-garden', name: 'Sân Vườn (1m x 5m)', type: 'storage', x: 6, y: 22, w: 11, h: 55, color: '#10B981', description: 'Khu vực sân hiên trước nhà' },
+    { id: 'cz-living', name: 'Phòng Khách (3m x 3m)', type: 'workstation', x: 17, y: 22, w: 33, h: 33, color: '#38BDF8', description: 'Phòng khách & Trạm sạc Dock' },
+    { id: 'cz-dining', name: 'Phòng Ăn (2m x 3m)', type: 'custom', x: 50, y: 22, w: 22, h: 33, color: '#94A3B8', description: 'Khu vực bàn ăn gia đình' },
+    { id: 'cz-kitchen', name: 'Phòng Bếp (2m x 3m)', type: 'custom', x: 72, y: 22, w: 22, h: 33, color: '#F97316', description: 'Bếp nấu & cảm biến gas/nhiệt' },
+    { id: 'cz-bed1', name: 'Phòng Ngủ 1 (3m x 2m)', type: 'workstation', x: 17, y: 55, w: 33, h: 22, color: '#818CF8', description: 'Phòng ngủ Master' },
+    { id: 'cz-bed2', name: 'Phòng Ngủ 2 (2m x 2m)', type: 'workstation', x: 50, y: 55, w: 22, h: 22, color: '#8B5CF6', description: 'Phòng ngủ nhỏ' },
+    { id: 'cz-wc', name: 'Nhà Vệ Sinh (Cấm vào)', type: 'storage', x: 72, y: 55, w: 22, h: 22, color: '#EF4444', description: 'Khối đặc cấm Robot' }
+  ],
+  trafficLanes: [
+    { id: 'lane-main', name: 'Hành Lang Chính Khách - Ăn - Bếp', x1: 20, y1: 38, x2: 83, y2: 38, direction: 'bidirectional', width: 1.8 },
+    { id: 'lane-bed', name: 'Hành Lang Xuống Phòng Ngủ', x1: 33, y1: 38, x2: 33, y2: 66, direction: 'bidirectional', width: 1.5 },
+    { id: 'lane-garden', name: 'Lối Ra Sân Vườn', x1: 20, y1: 38, x2: 12, y2: 38, direction: 'bidirectional', width: 1.5 }
+  ],
+  waypoints: [
+    { id: 'wp-1', name: 'WP-01: Sân Vườn (Cửa Chính)', x: 12, y: 38, dwellSec: 5, action: 'Kiểm Tra Cửa Ra Vào' },
+    { id: 'wp-2', name: 'WP-02: Phòng Khách (Sofa Hub)', x: 33, y: 38, dwellSec: 8, action: 'Quét Camera 360°' },
+    { id: 'wp-3', name: 'WP-03: Phòng Bếp (Bếp Nấu)', x: 83, y: 38, dwellSec: 10, action: 'Đọc Cảm Biến Khí Gas & Nhiệt' },
+    { id: 'wp-4', name: 'WP-04: Phòng Ngủ Master', x: 33, y: 66, dwellSec: 6, action: 'Quét An Ninh Đêm' },
+    { id: 'wp-5', name: 'WP-05: Trạm Sạc (Home Dock)', x: 22, y: 28, dwellSec: 15, action: 'Cập Cảng Sạc Pin Tự Động' }
+  ],
+  patrolLinks: [
+    { fromId: 'wp-1', toId: 'wp-2' },
+    { fromId: 'wp-2', toId: 'wp-3' },
+    { fromId: 'wp-3', toId: 'wp-4' },
+    { fromId: 'wp-4', toId: 'wp-5' },
+    { fromId: 'wp-5', toId: 'wp-1' }
+  ],
+  annotations: [
+    { id: 'ann-1', text: 'SÂN VƯỜN (1m x 5m)', x: 12, y: 50, color: '#10B981', fontSize: 10 },
+    { id: 'ann-2', text: 'PHÒNG KHÁCH (3m x 3m)', x: 34, y: 27, color: '#38BDF8', fontSize: 11 },
+    { id: 'ann-3', text: 'PHÒNG ĂN (2m x 3m)', x: 61, y: 27, color: '#E2E8F0', fontSize: 10 },
+    { id: 'ann-4', text: 'PHÒNG BẾP (2m x 3m)', x: 83, y: 46, color: '#F97316', fontSize: 10 },
+    { id: 'ann-5', text: 'PHÒNG NGỦ 1 (3m x 2m)', x: 33, y: 59, color: '#818CF8', fontSize: 10 },
+    { id: 'ann-6', text: 'PHÒNG NGỦ 2 (2m x 2m)', x: 61, y: 59, color: '#8B5CF6', fontSize: 10 },
+    { id: 'ann-7', text: 'NHÀ VỆ SINH (CẤM VÀO)', x: 83, y: 65, color: '#EF4444', fontSize: 10 }
+  ],
+  dockStations: [
+    { id: 'dock-1', name: 'HOME-DOCK (24V)', x: 22, y: 28, heading: 90, voltage: 24.8, status: 'available' }
+  ],
+  robotPose: { x: 22, y: 28, heading: 90, speed: 0.35 },
+  agvPose: { x: 33, y: 38, heading: 0 }
+};
+
+// =========================================================================
+// MAP 2: KHO LOGISTICS & PHÒNG SẠCH TẦNG 1 (Warehouse L1)
 // =========================================================================
 export const WAREHOUSE_MAP: SlamMap = {
   id: 'map-warehouse-l1',
@@ -54,7 +126,7 @@ export const WAREHOUSE_MAP: SlamMap = {
   lastUpdated: '14:20 Hôm nay',
   badgeType: 'industrial',
   walls: [
-    ...FLOORPLAN_WALLS,
+    ...WAREHOUSE_FLOORPLAN_WALLS,
     { id: 'vwall-1', name: 'Virtual Barrier Alpha', x1: 34, y1: 60, x2: 44, y2: 68, isVirtual: true, color: '#F43F5E', thickness: 2.5 }
   ],
   keepoutZones: [
@@ -286,6 +358,7 @@ export const OFFICE_MAP: SlamMap = {
 };
 
 export const INITIAL_SLAM_MAPS: SlamMap[] = [
+  MINI_VILLA_8X5_MAP,
   WAREHOUSE_MAP,
   VILLA_MAP,
   OFFICE_MAP
@@ -297,15 +370,15 @@ export const INITIAL_SLAM_MAPS: SlamMap[] = [
 export function createNewSlamMapInstance(
   name: string,
   floor: string,
-  template: 'blank' | 'warehouse' | 'villa' | 'office' = 'blank',
-  areaSqM: number = 450
+  template: 'blank' | 'warehouse' | 'villa' | 'office' = 'villa',
+  areaSqM: number = 40
 ): SlamMap {
   const timestamp = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + ' Hôm nay';
   const id = `map-custom-${Date.now()}`;
 
   if (template === 'villa') {
     return {
-      ...VILLA_MAP,
+      ...MINI_VILLA_8X5_MAP,
       id,
       name,
       nameVI: name,
