@@ -51,7 +51,24 @@ i18n
     resources,
     lng: initialLang,
     fallbackLng: 'vi',
+    ns: [
+      'translation',
+      'common',
+      'status',
+      'auth',
+      'workflow',
+      'scheduler',
+      'slam',
+      'patrol',
+      'face',
+      'fire',
+      'incidents',
+      'telemetry',
+      'settings',
+      'user',
+    ],
     defaultNS: 'translation',
+    fallbackNS: 'translation',
     detection: {
       order: ['localStorage', 'navigator'],
       lookupLocalStorage: 'hsmibot_lang',
@@ -124,7 +141,26 @@ export function useAppTranslation(ns?: string) {
   // Hybrid function/proxy supporting both t('key') and legacy t.key
   const dict = translations[currentLang] || translations.vi;
   const tCallable: any = (key: string, options?: any) => {
-    return i18nT(key, options);
+    if (!key) return '';
+    let res = i18nT(key, options);
+    const strippedKey = key.includes(':') ? key.split(':')[1] : key;
+    if (res === key || res === strippedKey) {
+      const fallbackRes = i18nT(strippedKey, options);
+      if (fallbackRes !== strippedKey) {
+        return fallbackRes;
+      }
+      if (dict) {
+        if ((dict as any)[key]) return (dict as any)[key];
+        if ((dict as any)[strippedKey]) return (dict as any)[strippedKey];
+        if (key.includes(':')) {
+          const [subNs, subKey] = key.split(':');
+          if ((dict as any)[subNs] && (dict as any)[subNs][subKey]) {
+            return (dict as any)[subNs][subKey];
+          }
+        }
+      }
+    }
+    return res;
   };
 
   const tProxy = new Proxy(tCallable, {

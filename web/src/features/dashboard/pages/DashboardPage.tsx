@@ -193,9 +193,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     ? t('common:charging') 
                     : t('common:ready')}
               </span>
-              <span className="text-xs font-medium text-blue-600 shrink-0 font-mono">
-                {telemetry.battery}%
-              </span>
             </div>
           </div>
         </div>

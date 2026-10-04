@@ -591,8 +591,8 @@ export const LiveTeleopVoiceView: React.FC<LiveTeleopVoiceViewProps> = ({ lang }
         let photo: string | undefined = undefined;
 
         if (detectedAction === 'STATUS_QUERY') {
-          robotMsgVI = `Tôi đang ở Tọa độ X: ${robotCoords.x}m, Y: ${robotCoords.y}m (Phòng Khách), Pin còn ${ptz.batteryPct}%, tất cả cảm biến bình thường.`;
-          robotMsgEN = `I am at Coords X: ${robotCoords.x}m, Y: ${robotCoords.y}m (Living Room), Battery is at ${ptz.batteryPct}%, all sensors nominal.`;
+          robotMsgVI = `Tôi đang ở Tọa độ X: ${robotCoords.x}m, Y: ${robotCoords.y}m (Phòng Khách), tất cả cảm biến bình thường.`;
+          robotMsgEN = `I am at Coords X: ${robotCoords.x}m, Y: ${robotCoords.y}m (Living Room), all sensors nominal.`;
         } else if (detectedAction === 'DOCK_CHARGING') {
           robotMsgVI = `Đang điều hướng về Trạm sạc tự động tại Phòng Khách. Ước tính 15 giây.`;
           robotMsgEN = `Navigating back to Autonomous Charging Base. Estimated ETA: 15s.`;
