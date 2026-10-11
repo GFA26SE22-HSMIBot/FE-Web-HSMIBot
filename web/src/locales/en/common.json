@@ -380,7 +380,7 @@
   "ready": "Ready",
   "ambientTemperature": "Ambient Temperature",
   "optimal": "Optimal",
-  "mq2GasSmoke": "Gas & Smoke Level",
+  "mq2GasSmoke": "Gas & Smoke",
   "acousticSoundLevel": "Ambient Noise Level",
   "quiet": "Quiet",
   "airQualityIndex": "Air Quality (AQI)",

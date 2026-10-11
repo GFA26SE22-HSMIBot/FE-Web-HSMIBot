@@ -20,10 +20,9 @@ import {
   UserCheck,
   Smartphone
 } from 'lucide-react';
-import confetti from 'canvas-confetti';
 import { Language, UserProfile } from '../../../types';
-import { translations } from '../../../i18n/translations';
 import { ForgotPasswordModal } from './ForgotPasswordModal';
+import { authApi } from '../../../services/authApi';
 
 interface LoginFormProps {
   lang: Language;
@@ -76,7 +75,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({
   };
 
   // Submit Login
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
 
@@ -90,42 +89,16 @@ export const LoginForm: React.FC<LoginFormProps> = ({
       return;
     }
 
-    // Role check for Web OS: Only Admin (Homeowner / Gia chủ) can log in to Web OS
-    const isMemberRole = cleanEmail.includes('member');
-    if (isMemberRole) {
-      setErrorMessage(
-        t('auth:memberAccountsAreOnlyAuthorized')
-      );
-      return;
-    }
-
     setLoading(true);
 
-    // Simulate backend auth check
-    setTimeout(() => {
+    try {
+      const { user } = await authApi.login(cleanEmail, password);
+      onLoginSuccess(user);
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Đăng nhập không thành công.');
+    } finally {
       setLoading(false);
-      
-      // Determine user name based on credentials
-      const username = cleanEmail.includes('khang') || cleanEmail.includes('owner') || cleanEmail.includes('homeowner')
-        ? 'Luan H. Bao Khang (Homeowner)' 
-        : cleanEmail.split('@')[0] || 'Homeowner Admin';
-
-      confetti({
-        particleCount: 80,
-        spread: 70,
-        origin: { y: 0.6 }
-      });
-
-      onLoginSuccess({
-        id: 'usr_01_homeowner',
-        name: username,
-        email: cleanEmail,
-        role: 'admin',
-        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-        robotId: 'HSMI-BOT-9042-X',
-        robotName: 'HSMIBot Alpha Sentry'
-      });
-    }, 950);
+    }
   };
 
   // Quick Face ID / Biometric Login Mock
@@ -136,11 +109,6 @@ export const LoginForm: React.FC<LoginFormProps> = ({
     setTimeout(() => {
       setBiometricScanning(false);
       setBiometricSuccess(true);
-      confetti({
-        particleCount: 100,
-        spread: 80,
-        origin: { y: 0.6 }
-      });
 
       setTimeout(() => {
         onLoginSuccess({
@@ -172,11 +140,6 @@ export const LoginForm: React.FC<LoginFormProps> = ({
 
     setTimeout(() => {
       setLoading(false);
-      confetti({
-        particleCount: 110,
-        spread: 90,
-        origin: { y: 0.6 }
-      });
 
       onLoginSuccess({
         id: 'usr_new_homeowner',
@@ -195,7 +158,6 @@ export const LoginForm: React.FC<LoginFormProps> = ({
     setLoading(true);
     setTimeout(() => {
       setLoading(false);
-      confetti({ particleCount: 70, spread: 60 });
       onLoginSuccess({
         id: `usr_${provider.toLowerCase()}`,
         name: `${provider} Homeowner`,

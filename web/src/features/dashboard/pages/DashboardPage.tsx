@@ -171,23 +171,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         {/* Card 1: Current Robot Status */}
         <div className="p-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md transition-all duration-200 flex flex-col justify-between group">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center space-x-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 border border-sky-100 flex items-center justify-center shrink-0">
-                <Bot className="w-4 h-4" />
-              </div>
-              <span className="text-xs font-semibold text-slate-500 truncate">
-                {t('common:robotStatus')}
-              </span>
+          {/* Row 1: Icon on left, Status badge on right */}
+          <div className="flex items-center justify-between">
+            <div className="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 border border-sky-100 flex items-center justify-center shrink-0">
+              <Bot className="w-4.5 h-4.5" />
             </div>
-            <span className="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70 flex items-center space-x-1">
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70 flex items-center space-x-1 shrink-0">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
               <span>{t('common:onlineStatus')}</span>
             </span>
           </div>
 
-          <div className="my-2.5">
-            <div className="text-xl font-black text-slate-900 tracking-tight flex items-center space-x-2">
+          {/* Row 2: Title & Big Value */}
+          <div className="mt-3">
+            <div className="text-xs font-semibold text-slate-500">
+              {t('common:robotStatus')}
+            </div>
+            <div className="mt-1 text-xl font-black text-slate-900 tracking-tight flex items-center space-x-2">
               <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${
                 telemetry.mode === 'patrol' 
                   ? 'bg-blue-500 animate-pulse' 
@@ -205,9 +205,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
           </div>
 
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+          {/* Row 3: Footer Context */}
+          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
             <span>{t('common:currentZoneLabel')}</span>
-            <span className="font-semibold text-slate-700 truncate max-w-[110px]">
+            <span className="font-semibold text-slate-700 truncate max-w-[120px]">
               {telemetry.currentZone || (isVI ? 'Trạm sạc' : 'Docking')}
             </span>
           </div>
@@ -215,28 +216,31 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         {/* Card 2: Ambient Temperature */}
         <div className="p-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md transition-all duration-200 flex flex-col justify-between group">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center space-x-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 border border-amber-100 flex items-center justify-center shrink-0">
-                <Thermometer className="w-4 h-4" />
-              </div>
-              <span className="text-xs font-semibold text-slate-500 truncate">
-                {t('common:ambientTemperature')}
-              </span>
+          {/* Row 1: Icon on left, Status badge on right */}
+          <div className="flex items-center justify-between">
+            <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 border border-amber-100 flex items-center justify-center shrink-0">
+              <Thermometer className="w-4.5 h-4.5" />
             </div>
-            <span className="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70 shrink-0">
               {t('common:optimal')}
             </span>
           </div>
 
-          <div className="my-2.5 flex items-baseline space-x-1 font-mono">
-            <span className="text-2xl font-black text-slate-900 tracking-tight">
-              {env.temperatureC}
-            </span>
-            <span className="text-xs font-bold text-slate-400">°C</span>
+          {/* Row 2: Title & Big Value */}
+          <div className="mt-3">
+            <div className="text-xs font-semibold text-slate-500">
+              {t('common:ambientTemperature')}
+            </div>
+            <div className="mt-1 flex items-baseline space-x-1.5 font-mono">
+              <span className="text-2xl font-black text-slate-900 tracking-tight">
+                {env.temperatureC}
+              </span>
+              <span className="text-xs font-bold text-slate-400">°C</span>
+            </div>
           </div>
 
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+          {/* Row 3: Footer Context */}
+          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
             <span>{t('common:benchmarkTarget')}</span>
             <span className="font-medium text-slate-600 font-mono">
               {t('common:idealRange')}
@@ -246,28 +250,31 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         {/* Card 3: Gas & Smoke Level */}
         <div className="p-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md transition-all duration-200 flex flex-col justify-between group">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center space-x-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-orange-50 text-orange-600 border border-orange-100 flex items-center justify-center shrink-0">
-                <Flame className="w-4 h-4" />
-              </div>
-              <span className="text-xs font-semibold text-slate-500 truncate">
-                {t('common:mq2GasSmoke')}
-              </span>
+          {/* Row 1: Icon on left, Status badge on right */}
+          <div className="flex items-center justify-between">
+            <div className="w-9 h-9 rounded-xl bg-orange-50 text-orange-600 border border-orange-100 flex items-center justify-center shrink-0">
+              <Flame className="w-4.5 h-4.5" />
             </div>
-            <span className="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70 shrink-0">
               {t('common:safeBadge')}
             </span>
           </div>
 
-          <div className="my-2.5 flex items-baseline space-x-1 font-mono">
-            <span className="text-2xl font-black text-slate-900 tracking-tight">
-              {env.gasMq2Ppm}
-            </span>
-            <span className="text-xs font-bold text-slate-400">PPM</span>
+          {/* Row 2: Title & Big Value */}
+          <div className="mt-3">
+            <div className="text-xs font-semibold text-slate-500">
+              {t('common:mq2GasSmoke')}
+            </div>
+            <div className="mt-1 flex items-baseline space-x-1.5 font-mono">
+              <span className="text-2xl font-black text-slate-900 tracking-tight">
+                {env.gasMq2Ppm}
+              </span>
+              <span className="text-xs font-bold text-slate-400">PPM</span>
+            </div>
           </div>
 
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+          {/* Row 3: Footer Context */}
+          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
             <span>{t('common:benchmarkTarget')}</span>
             <span className="font-medium text-slate-600 font-mono">
               {t('common:safeGasThreshold')}
@@ -277,28 +284,31 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         {/* Card 4: Acoustic Noise Level */}
         <div className="p-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md transition-all duration-200 flex flex-col justify-between group">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center space-x-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center shrink-0">
-                <Volume2 className="w-4 h-4" />
-              </div>
-              <span className="text-xs font-semibold text-slate-500 truncate">
-                {t('common:acousticSoundLevel')}
-              </span>
+          {/* Row 1: Icon on left, Status badge on right */}
+          <div className="flex items-center justify-between">
+            <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center shrink-0">
+              <Volume2 className="w-4.5 h-4.5" />
             </div>
-            <span className="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70 shrink-0">
               {t('common:quiet')}
             </span>
           </div>
 
-          <div className="my-2.5 flex items-baseline space-x-1 font-mono">
-            <span className="text-2xl font-black text-slate-900 tracking-tight">
-              {env.soundNoiseDb}
-            </span>
-            <span className="text-xs font-bold text-slate-400">dB</span>
+          {/* Row 2: Title & Big Value */}
+          <div className="mt-3">
+            <div className="text-xs font-semibold text-slate-500">
+              {t('common:acousticSoundLevel')}
+            </div>
+            <div className="mt-1 flex items-baseline space-x-1.5 font-mono">
+              <span className="text-2xl font-black text-slate-900 tracking-tight">
+                {env.soundNoiseDb}
+              </span>
+              <span className="text-xs font-bold text-slate-400">dB</span>
+            </div>
           </div>
 
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+          {/* Row 3: Footer Context */}
+          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
             <span>{t('common:benchmarkTarget')}</span>
             <span className="font-medium text-slate-600 font-mono">
               {t('common:quietSoundThreshold')}
@@ -308,28 +318,31 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         {/* Card 5: Air Quality (AQI) */}
         <div className="p-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md transition-all duration-200 flex flex-col justify-between group">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center space-x-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center shrink-0">
-                <Wind className="w-4 h-4" />
-              </div>
-              <span className="text-xs font-semibold text-slate-500 truncate">
-                {t('common:airQualityIndex')}
-              </span>
+          {/* Row 1: Icon on left, Status badge on right */}
+          <div className="flex items-center justify-between">
+            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center shrink-0">
+              <Wind className="w-4.5 h-4.5" />
             </div>
-            <span className="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70 shrink-0">
               {t('common:cleanFresh')}
             </span>
           </div>
 
-          <div className="my-2.5 flex items-baseline space-x-1 font-mono">
-            <span className="text-2xl font-black text-slate-900 tracking-tight">
-              {env.airQualityAqi}
-            </span>
-            <span className="text-xs font-bold text-slate-400">AQI</span>
+          {/* Row 2: Title & Big Value */}
+          <div className="mt-3">
+            <div className="text-xs font-semibold text-slate-500">
+              {t('common:airQualityIndex')}
+            </div>
+            <div className="mt-1 flex items-baseline space-x-1.5 font-mono">
+              <span className="text-2xl font-black text-slate-900 tracking-tight">
+                {env.airQualityAqi}
+              </span>
+              <span className="text-xs font-bold text-slate-400">AQI</span>
+            </div>
           </div>
 
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+          {/* Row 3: Footer Context */}
+          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
             <span>{t('common:benchmarkTarget')}</span>
             <span className="font-medium text-slate-600 font-mono">
               {t('common:cleanAirThreshold')}

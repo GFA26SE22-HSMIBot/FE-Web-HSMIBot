@@ -9,6 +9,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Language, UserProfile } from './types';
 import { LoginHero, LoginForm, RegisterHero, RegisterForm } from './features/auth';
 import { AppLayout } from './layouts/MainLayout';
+import { authApi } from './services/authApi';
 
 export default function App() {
   const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity, i18n } = useAppTranslation();
@@ -38,18 +39,7 @@ export default function App() {
         return null;
       }
     }
-    // Default mock user if not logged in
-    return {
-      id: 'usr_admin_khang',
-      name: 'Luan H. Bao Khang',
-      email: 'khang.luan@hsmibot.io',
-      role: 'admin',
-      avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
-      robotId: 'HSMI-BOT-9042-X',
-      robotName: 'HSMIBot Alpha Sentry',
-      createdAt: '2025-08-15',
-      twoFactorEnabled: true
-    };
+    return null;
   });
 
   // Handle language switch
@@ -61,14 +51,26 @@ export default function App() {
 
   // Handle Login success
   const handleLoginSuccess = (user: UserProfile) => {
+    localStorage.setItem('hsmibot_active_tab', 'dashboard');
+    try {
+      window.history.replaceState(null, '', '#dashboard');
+    } catch (e) {
+      window.location.hash = 'dashboard';
+    }
     setCurrentUser(user);
     localStorage.setItem('hsmibot_user', JSON.stringify(user));
   };
 
   // Handle Logout
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await authApi.logout();
+    localStorage.setItem('hsmibot_active_tab', 'dashboard');
+    try {
+      window.history.replaceState(null, '', window.location.pathname);
+    } catch (e) {
+      window.location.hash = '';
+    }
     setCurrentUser(null);
-    localStorage.removeItem('hsmibot_user');
   };
 
   // If user is authenticated, show Full HSMIBot OS Portal Layout
