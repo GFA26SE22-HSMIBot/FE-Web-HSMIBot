@@ -129,8 +129,62 @@ export const authApi = {
       id: `usr_${data.account.accountId}`,
       name: data.account.fullName || data.account.email,
       email: data.account.email,
-      avatar: data.account.avatarUrl || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
+      avatar: data.account.avatarUrl || '/avatars/robot-blue.jpg',
       role: 'admin', // Web Dashboard là quyền Admin / Gia chủ
+      robotId: 'HSMI-BOT-9042-X',
+      robotName: 'HSMIBot Alpha Sentry',
+    };
+
+    localStorage.setItem(USER_KEY, JSON.stringify(user));
+    return { user, accessToken: data.accessToken, account: data.account };
+  },
+
+  /**
+   * Đăng nhập bằng Google ID Token qua Backend HSMIBot
+   * Method: POST /api/auth/google (Public)
+   * Body: { idToken }
+   */
+  async loginWithGoogle(idToken: string): Promise<{ user: UserProfile; accessToken: string; account: BackendAccount }> {
+    const res = await fetch('/api/auth/google', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Client-Type': 'web',
+      },
+      credentials: 'include',
+      body: JSON.stringify({
+        idToken: idToken.trim(),
+      }),
+    });
+
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      const code = resJson?.code;
+      let errorMsg = resJson?.message;
+      if (res.status === 409 || code === 'GOOGLE_LINK_REQUIRED') {
+        errorMsg = 'Email tài khoản Google này đã tồn tại trong hệ thống. Vui lòng đăng nhập bằng mật khẩu trước để liên kết Google.';
+      } else if (res.status === 401 || code === 'INVALID_GOOGLE_TOKEN') {
+        errorMsg = 'Google ID Token không hợp lệ hoặc đã hết hạn.';
+      } else if (res.status === 403) {
+        errorMsg = 'Tài khoản chưa được kích hoạt hoặc bị vô hiệu hóa.';
+      } else if (!errorMsg) {
+        errorMsg = 'Đăng nhập bằng Google không thành công.';
+      }
+      throw new Error(errorMsg);
+    }
+
+    const data: LoginResponseData = resJson.data;
+    if (data.accessToken) {
+      this.setAccessToken(data.accessToken);
+    }
+
+    const user: UserProfile = {
+      id: `usr_${data.account.accountId}`,
+      name: data.account.fullName || data.account.email,
+      email: data.account.email,
+      avatar: data.account.avatarUrl || '/avatars/robot-blue.jpg',
+      role: 'admin',
       robotId: 'HSMI-BOT-9042-X',
       robotName: 'HSMIBot Alpha Sentry',
     };

@@ -7,18 +7,11 @@ import {
   Eye, 
   EyeOff, 
   X, 
-  ScanFace, 
   ArrowRight, 
   AlertCircle, 
   Cpu, 
-  Sparkles,
-  QrCode,
   ShieldCheck,
-  CheckCircle2,
-  Globe2,
-  Radio,
-  UserCheck,
-  Smartphone
+  CheckCircle2
 } from 'lucide-react';
 import { Language, UserProfile } from '../../../types';
 import { ForgotPasswordModal } from './ForgotPasswordModal';
@@ -37,46 +30,38 @@ export const LoginForm: React.FC<LoginFormProps> = ({
   onLoginSuccess,
   onSwitchToRegister
 }) => {
-  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
+  const { t } = useAppTranslation();
 
-  // Form Fields
-  const [email, setEmail] = useState('khang.luan@hsmibot.io');
-  const [password, setPassword] = useState('HSMIBot2026!#');
+  // Form Fields - clean state without mock hardcoded values
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
 
   // UI States
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [biometricScanning, setBiometricScanning] = useState(false);
-  const [biometricSuccess, setBiometricSuccess] = useState(false);
   const [showForgotModal, setShowForgotModal] = useState(false);
 
-  // Quick Demo Filler
-  const handleFillDemo = (type: 'owner' | 'member') => {
-    if (type === 'owner') {
-      setEmail('khang.luan@hsmibot.io');
-      setPassword('HSMIBot2026!#');
-      setErrorMessage(null);
-    } else {
-      setEmail('member.family@hsmibot.io');
-      setPassword('FamilyMemberPass2026!');
-      setErrorMessage(null);
-    }
-  };
+  // Google Sign-In States
+  const [showGoogleModal, setShowGoogleModal] = useState(false);
+  const [googleToken, setGoogleToken] = useState('');
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [googleError, setGoogleError] = useState<string | null>(null);
+  const [googleLinkWarning, setGoogleLinkWarning] = useState<string | null>(null);
 
-  // Submit Login
+  // Submit Login with Email & Password
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
 
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail) {
-      setErrorMessage(t('auth:pleaseEnterEmailOrUsername'));
+      setErrorMessage(t('auth:pleaseEnterEmailOrUsername', 'Vui lòng nhập Email hoặc Tên người dùng.'));
       return;
     }
     if (!password) {
-      setErrorMessage(t('auth:pleaseEnterPassword'));
+      setErrorMessage(t('auth:pleaseEnterPassword', 'Vui lòng nhập Mật khẩu.'));
       return;
     }
 
@@ -92,44 +77,32 @@ export const LoginForm: React.FC<LoginFormProps> = ({
     }
   };
 
-  // Quick Face ID / Biometric Login Mock
-  const handleBiometricAuth = () => {
-    setBiometricScanning(true);
-    setErrorMessage(null);
+  // Submit Login with Google ID Token
+  const handleGoogleLogin = async (tokenToUse?: string) => {
+    const token = (tokenToUse || googleToken).trim();
+    if (!token) {
+      setGoogleError(t('auth:googleIdTokenPlaceholder', 'Vui lòng nhập Google ID Token.'));
+      return;
+    }
 
-    setTimeout(() => {
-      setBiometricScanning(false);
-      setBiometricSuccess(true);
+    setGoogleLoading(true);
+    setGoogleError(null);
+    setGoogleLinkWarning(null);
 
-      setTimeout(() => {
-        onLoginSuccess({
-          id: 'usr_bio_homeowner',
-          name: 'Luan H. Bao Khang (Homeowner)',
-          email: 'se181855luanhbaokhang@gmail.com',
-          role: 'admin',
-          avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
-          robotId: 'HSMI-BOT-9042-X',
-          robotName: 'HSMIBot Alpha Sentry'
-        });
-      }, 700);
-    }, 1400);
-  };
-
-  // SSO Social Login simulations
-  const handleSocialLogin = (provider: 'Google' | 'Apple') => {
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      onLoginSuccess({
-        id: `usr_${provider.toLowerCase()}`,
-        name: `${provider} Homeowner`,
-        email: `homeowner@${provider.toLowerCase()}.com`,
-        role: 'admin',
-        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-        robotId: 'HSMI-BOT-9042-X',
-        robotName: 'HSMIBot Alpha Sentry'
-      });
-    }, 800);
+    try {
+      const { user } = await authApi.loginWithGoogle(token);
+      setShowGoogleModal(false);
+      onLoginSuccess(user);
+    } catch (err: any) {
+      const msg = err.message || 'Đăng nhập bằng Google không thành công.';
+      if (msg.includes('liên kết') || msg.includes('GOOGLE_LINK_REQUIRED')) {
+        setGoogleLinkWarning(msg);
+      } else {
+        setGoogleError(msg);
+      }
+    } finally {
+      setGoogleLoading(false);
+    }
   };
 
   return (
@@ -245,36 +218,6 @@ export const LoginForm: React.FC<LoginFormProps> = ({
           )}
         </AnimatePresence>
 
-        {/* Biometric Scanning Overlay Animation */}
-        <AnimatePresence>
-          {biometricScanning && (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="mb-6 p-6 bg-blue-50 border border-blue-200 rounded-2xl flex flex-col items-center justify-center text-center shadow-inner"
-            >
-              <div className="relative w-16 h-16 rounded-full bg-blue-600 text-white flex items-center justify-center mb-3 shadow-lg shadow-blue-500/30">
-                <ScanFace className="w-8 h-8 animate-pulse" />
-                <div className="absolute inset-0 rounded-full border-2 border-sky-300 animate-ping opacity-60" />
-              </div>
-              <p className="text-sm font-bold text-slate-900">{t.biometricScanning}</p>
-              <p className="text-xs text-blue-600 mt-1">NPU AI Face Verification active</p>
-            </motion.div>
-          )}
-
-          {biometricSuccess && (
-            <motion.div
-              initial={{ opacity: 0, y: -10 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="mb-6 p-4 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center space-x-3 text-emerald-800"
-            >
-              <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
-              <div className="text-xs font-bold">{t.biometricSuccess}</div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
         {/* LOGIN FORM */}
         <form onSubmit={handleLogin} className="space-y-4">
             {/* Email / Username Input */}
@@ -336,8 +279,8 @@ export const LoginForm: React.FC<LoginFormProps> = ({
               </div>
             </div>
 
-            {/* Checkbox Row: Remember Me & Biometrics Chip */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            {/* Checkbox Row: Remember Me */}
+            <div className="flex items-center justify-between pt-1">
               <label className="flex items-center space-x-2 text-xs font-medium text-slate-600 cursor-pointer select-none">
                 <input
                   type="checkbox"
@@ -347,23 +290,12 @@ export const LoginForm: React.FC<LoginFormProps> = ({
                 />
                 <span>{t.rememberMe}</span>
               </label>
-
-              {/* Biometrics Quick Action Chip */}
-              <button
-                type="button"
-                onClick={handleBiometricAuth}
-                disabled={biometricScanning}
-                className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 hover:bg-blue-100 text-xs font-bold transition shadow-2xs"
-              >
-                <ScanFace className="w-3.5 h-3.5 text-blue-600" />
-                <span>{t.useBiometrics}</span>
-              </button>
             </div>
 
             {/* Primary Sign In Button with Framer Motion Spring */}
             <motion.button
               type="submit"
-              disabled={loading || biometricScanning}
+              disabled={loading}
               whileHover={{ scale: 1.01 }}
               whileTap={{ scale: 0.98 }}
               className="w-full py-3 px-5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md shadow-blue-600/25 flex items-center justify-center space-x-2 transition cursor-pointer disabled:opacity-70 mt-2"
@@ -381,33 +313,6 @@ export const LoginForm: React.FC<LoginFormProps> = ({
               )}
             </motion.button>
 
-            {/* Quick Demo Credentials Fillers */}
-            <div className="pt-2">
-              <div className="flex items-center space-x-2 mb-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  {t.demoQuickLogin}
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleFillDemo('owner')}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 flex items-center justify-center space-x-1.5 transition shadow-2xs"
-                >
-                  <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>{t.demoOwner}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleFillDemo('member')}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 flex items-center justify-center space-x-1.5 transition shadow-2xs"
-                >
-                  <Radio className="w-3.5 h-3.5 text-blue-600" />
-                  <span>{t.demoSecurity}</span>
-                </button>
-              </div>
-            </div>
-
             {/* Divider */}
             <div className="relative my-4 flex items-center justify-center">
               <div className="border-t border-slate-200 w-full" />
@@ -416,47 +321,36 @@ export const LoginForm: React.FC<LoginFormProps> = ({
               </span>
             </div>
 
-            {/* SSO Social Sign-In (2 Columns) */}
-            <div className="grid grid-cols-2 gap-3">
-              {/* Google Sign-In */}
-              <button
-                type="button"
-                onClick={() => handleSocialLogin('Google')}
-                className="flex items-center justify-center space-x-2 py-2.5 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 font-semibold text-xs text-slate-700 transition shadow-2xs"
-              >
-                <svg className="w-4 h-4" viewBox="0 0 24 24">
-                  <path
-                    fill="#4285F4"
-                    d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24Z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.98 0 12s.45 3.82 1.25 5.42l4.03-3.15Z"
-                  />
-                  <path
-                    fill="#EA4335"
-                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98Z"
-                  />
-                </svg>
-                <span>Google</span>
-              </button>
-
-              {/* Apple ID Sign-In */}
-              <button
-                type="button"
-                onClick={() => handleSocialLogin('Apple')}
-                className="flex items-center justify-center space-x-2 py-2.5 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 font-semibold text-xs text-slate-700 transition shadow-2xs"
-              >
-                <svg className="w-4 h-4 fill-current text-slate-900" viewBox="0 0 24 24">
-                  <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.85c.62-.75 1.04-1.8 0.92-2.85-.9.04-2 0.6-2.65 1.35-.58.66-1.08 1.73-.95 2.76 1.01.08 2.05-.51 2.68-1.26Z" />
-                </svg>
-                <span>Apple ID</span>
-              </button>
-            </div>
+            {/* SSO Google Sign-In Button (Single Provider) */}
+            <button
+              type="button"
+              onClick={() => {
+                setGoogleError(null);
+                setGoogleLinkWarning(null);
+                setShowGoogleModal(true);
+              }}
+              className="w-full flex items-center justify-center space-x-3 py-3 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs shadow-2xs transition hover:border-slate-400 cursor-pointer"
+            >
+              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                <path
+                  fill="#4285F4"
+                  d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24Z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.98 0 12s.45 3.82 1.25 5.42l4.03-3.15Z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98Z"
+                />
+              </svg>
+              <span>{t('auth:signInWithGoogle', 'Đăng nhập bằng tài khoản Google')}</span>
+            </button>
           </form>
       </motion.div>
 
@@ -480,6 +374,157 @@ export const LoginForm: React.FC<LoginFormProps> = ({
         onClose={() => setShowForgotModal(false)}
         lang={lang}
       />
+
+      {/* Google Sign-In Modal */}
+      <AnimatePresence>
+        {showGoogleModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            {/* Backdrop */}
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => {
+                if (!googleLoading) setShowGoogleModal(false);
+              }}
+              className="absolute inset-0 bg-slate-900/60 backdrop-blur-xs"
+            />
+
+            {/* Modal Box */}
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 15 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 15 }}
+              className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden z-10"
+            >
+              {/* Header */}
+              <div className="flex items-center justify-between p-5 border-b border-slate-100 bg-slate-50/50">
+                <div className="flex items-center space-x-3">
+                  <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center justify-center">
+                    <svg className="w-5 h-5" viewBox="0 0 24 24">
+                      <path
+                        fill="#4285F4"
+                        d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                      />
+                      <path
+                        fill="#34A853"
+                        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24Z"
+                      />
+                      <path
+                        fill="#FBBC05"
+                        d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.98 0 12s.45 3.82 1.25 5.42l4.03-3.15Z"
+                      />
+                      <path
+                        fill="#EA4335"
+                        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98Z"
+                      />
+                    </svg>
+                  </div>
+                  <div>
+                    <h3 className="font-extrabold text-base text-slate-900">
+                      {t('auth:googleSignInModalTitle', 'Đăng nhập với Google')}
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      HSMIBot RS256 Identity Authentication
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowGoogleModal(false)}
+                  disabled={googleLoading}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Body */}
+              <div className="p-6 space-y-4">
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  {t('auth:googleSignInModalDesc', 'Đăng nhập nhanh và an toàn qua Google OAuth 2.0. Hệ thống xác thực bằng Google ID Token (RS256) chuẩn hóa theo chính sách HSMIBot.')}
+                </p>
+
+                {/* Conflict / Link required Alert (409) */}
+                {googleLinkWarning && (
+                  <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl flex items-start space-x-2.5 text-amber-800 text-xs">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
+                    <div className="space-y-1">
+                      <p className="font-bold">{t('auth:googleLinkRequiredTitle', 'Tài khoản cần liên kết mật khẩu')}</p>
+                      <p className="leading-relaxed">{googleLinkWarning}</p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Standard Error Alert */}
+                {googleError && (
+                  <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl flex items-start space-x-2.5 text-red-700 text-xs">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-red-600 mt-0.5" />
+                    <span>{googleError}</span>
+                  </div>
+                )}
+
+                {/* Input Google ID Token */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                      {t('auth:googleIdTokenLabel', 'Google ID Token (JWT)')} <span className="text-red-500">*</span>
+                    </label>
+                  </div>
+                  <textarea
+                    rows={4}
+                    value={googleToken}
+                    onChange={(e) => {
+                      setGoogleToken(e.target.value);
+                      setGoogleError(null);
+                      setGoogleLinkWarning(null);
+                    }}
+                    placeholder={t('auth:googleIdTokenPlaceholder', 'Dán chuỗi Google ID Token (eyJhbGciOiJSUzI1NiIsImtpZCI6...)')}
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition resize-none"
+                  />
+                  <p className="text-[11px] text-slate-400">
+                    {t('auth:googleIdTokenHelp', 'Nhập Google ID Token hợp lệ từ Google Sign-In SDK hoặc môi trường phát triển.')}
+                  </p>
+                </div>
+
+                <div className="p-3 bg-blue-50/70 border border-blue-100 rounded-xl text-[11px] text-blue-700 leading-relaxed">
+                  💡 {t('auth:googleLinkRequiredTip', 'Lưu ý: Nếu email Google của bạn đã được đăng ký bằng mật khẩu trước đây, vui lòng đăng nhập bằng mật khẩu và liên kết Google trong mục Hồ sơ cá nhân (Profile).')}
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div className="flex items-center justify-end space-x-2.5 px-6 py-4 bg-slate-50 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setShowGoogleModal(false)}
+                  disabled={googleLoading}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200/60 transition cursor-pointer"
+                >
+                  {t('common:cancel', 'Hủy')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleGoogleLogin()}
+                  disabled={googleLoading || !googleToken.trim()}
+                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-500/20 flex items-center space-x-1.5 transition cursor-pointer disabled:opacity-50"
+                >
+                  {googleLoading ? (
+                    <>
+                      <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                      <span>{t('auth:verifyingGoogle', 'Đang xác thực Google...')}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>{t('auth:btnGoogleLogin', 'Xác thực & Đăng nhập')}</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </>
+                  )}
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };
