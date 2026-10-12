@@ -191,24 +191,5 @@ export const WAREHOUSE_FLOORPLAN_WALLS: WallLine[] = [
   { id: 'floor_wall_36', x1: 16, y1: 86, x2: 86, y2: 86 }
 ];
 
-export const LIDAR_RAY_FANS: RayFanOrigin[] = [
-  // Sân Vườn LiDAR fan
-  { cx: 12, cy: 38, startAngleDeg: 120, endAngleDeg: 240, rayCount: 35, maxDistance: 16, intensity: 0.35 },
-  { cx: 12, cy: 62, startAngleDeg: 140, endAngleDeg: 220, rayCount: 25, maxDistance: 14, intensity: 0.3 },
-
-  // Phòng Khách 360° LiDAR scan
-  { cx: 33, cy: 38, startAngleDeg: 0, endAngleDeg: 360, rayCount: 65, maxDistance: 24, intensity: 0.4 },
-  { cx: 22, cy: 28, startAngleDeg: 45, endAngleDeg: 225, rayCount: 35, maxDistance: 16, intensity: 0.35 },
-
-  // Phòng Ăn LiDAR scan
-  { cx: 61, cy: 38, startAngleDeg: 0, endAngleDeg: 360, rayCount: 50, maxDistance: 22, intensity: 0.35 },
-
-  // Phòng Bếp LiDAR scan
-  { cx: 83, cy: 38, startAngleDeg: 60, endAngleDeg: 300, rayCount: 50, maxDistance: 22, intensity: 0.4 },
-
-  // Phòng Ngủ 1 LiDAR scan
-  { cx: 33, cy: 66, startAngleDeg: 0, endAngleDeg: 360, rayCount: 50, maxDistance: 20, intensity: 0.35 },
-
-  // Phòng Ngủ 2 LiDAR scan
-  { cx: 61, cy: 66, startAngleDeg: 0, endAngleDeg: 360, rayCount: 45, maxDistance: 18, intensity: 0.35 }
-];
+// Legacy ray fan interface (deprecated - laser ray fans removed per request)
+export const LIDAR_RAY_FANS: RayFanOrigin[] = [];

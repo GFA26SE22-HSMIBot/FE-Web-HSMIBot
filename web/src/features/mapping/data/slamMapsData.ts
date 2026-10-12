@@ -63,7 +63,7 @@ export const MINI_VILLA_8X5_MAP: SlamMap = {
     { id: 'kz-wc', name: 'CẤM VÀO - NHÀ VỆ SINH', x: 72, y: 55, w: 22, h: 22, reason: 'Khu vực vệ sinh cấm robot (Khối đặc)' }
   ],
   speedZones: [
-    { id: 'sz-living', name: 'Vùng Giảm Tốc Khách & Ăn', x: 20, y: 32, w: 48, h: 16, maxSpeed: 0.3 }
+    { id: 'sz-entrance', name: 'Vùng Giảm Tốc Cửa Ra Vào', x: 14, y: 34, w: 9, h: 12, maxSpeed: 0.25 }
   ],
   customZones: [
     { id: 'cz-garden', name: 'Sân Vườn (1m x 5m)', type: 'storage', x: 6, y: 22, w: 11, h: 55, color: '#10B981', description: 'Khu vực sân hiên trước nhà' },
@@ -93,20 +93,12 @@ export const MINI_VILLA_8X5_MAP: SlamMap = {
     { fromId: 'wp-4', toId: 'wp-5' },
     { fromId: 'wp-5', toId: 'wp-1' }
   ],
-  annotations: [
-    { id: 'ann-1', text: 'SÂN VƯỜN (1m x 5m)', x: 12, y: 50, color: '#10B981', fontSize: 10 },
-    { id: 'ann-2', text: 'PHÒNG KHÁCH (3m x 3m)', x: 34, y: 27, color: '#38BDF8', fontSize: 11 },
-    { id: 'ann-3', text: 'PHÒNG ĂN (2m x 3m)', x: 61, y: 27, color: '#E2E8F0', fontSize: 10 },
-    { id: 'ann-4', text: 'PHÒNG BẾP (2m x 3m)', x: 83, y: 46, color: '#F97316', fontSize: 10 },
-    { id: 'ann-5', text: 'PHÒNG NGỦ 1 (3m x 2m)', x: 33, y: 59, color: '#818CF8', fontSize: 10 },
-    { id: 'ann-6', text: 'PHÒNG NGỦ 2 (2m x 2m)', x: 61, y: 59, color: '#8B5CF6', fontSize: 10 },
-    { id: 'ann-7', text: 'NHÀ VỆ SINH (CẤM VÀO)', x: 83, y: 65, color: '#EF4444', fontSize: 10 }
-  ],
+  annotations: [],
   dockStations: [
-    { id: 'dock-1', name: 'HOME-DOCK (24V)', x: 22, y: 28, heading: 90, voltage: 24.8, status: 'available' }
+    { id: 'dock-1', name: 'Trạm Sạc Home Base (24V)', x: 22, y: 28, heading: 90, voltage: 24.8, status: 'available' }
   ],
   robotPose: { x: 22, y: 28, heading: 90, speed: 0.35 },
-  agvPose: { x: 33, y: 38, heading: 0 }
+  agvPose: { x: 22, y: 28, heading: 90 }
 };
 
 // =========================================================================

@@ -1,0 +1,252 @@
+import { UserProfile } from '../types';
+
+export interface BackendAccount {
+  accountId: number;
+  email: string;
+  fullName: string;
+  phone?: string | null;
+  avatarUrl?: string | null;
+  status: 'ACTIVE' | 'INACTIVE' | 'PENDING_VERIFICATION';
+  emailVerified: boolean;
+  emailVerifiedAt?: string | null;
+  hasPassword?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface RegisterRequest {
+  email: string;
+  password: string;
+  fullName: string;
+  phone?: string | null;
+}
+
+export interface LoginResponseData {
+  accessToken: string;
+  tokenType: string;
+  expiresIn: number;
+  refreshToken?: string | null;
+  account: BackendAccount;
+}
+
+const ACCESS_TOKEN_KEY = 'hsmibot_access_token';
+const USER_KEY = 'hsmibot_user';
+
+export const authApi = {
+  getAccessToken(): string | null {
+    return localStorage.getItem(ACCESS_TOKEN_KEY);
+  },
+
+  setAccessToken(token: string): void {
+    localStorage.setItem(ACCESS_TOKEN_KEY, token);
+  },
+
+  clearSession(): void {
+    localStorage.removeItem(ACCESS_TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+  },
+
+  /**
+   * Đăng ký tài khoản mới qua Backend HSMIBot
+   * Method: POST /api/auth/register (Public)
+   * Body: { email, password, fullName, phone }
+   * Tạo tài khoản ở trạng thái PENDING_VERIFICATION và tự động gửi mã OTP xác minh qua email.
+   */
+  async register(data: RegisterRequest): Promise<BackendAccount> {
+    const res = await fetch('/api/auth/register', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Client-Type': 'web',
+      },
+      credentials: 'include',
+      body: JSON.stringify({
+        email: data.email.trim().toLowerCase(),
+        password: data.password,
+        fullName: data.fullName.trim(),
+        phone: data.phone && data.phone.trim() ? data.phone.trim() : null,
+      }),
+    });
+
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      const code = resJson?.code;
+      let errorMsg = resJson?.message;
+      if (res.status === 409 || code === 'DUPLICATE_EMAIL') {
+        errorMsg = 'Email này đã tồn tại trong hệ thống.';
+      } else if (!errorMsg) {
+        errorMsg = 'Đăng ký tài khoản không thành công. Vui lòng thử lại.';
+      }
+      throw new Error(errorMsg);
+    }
+
+    return resJson.data as BackendAccount;
+  },
+
+  /**
+   * Đăng nhập bằng email và mật khẩu qua Backend HSMIBot
+   * Method: POST /api/auth/login (Public)
+   * Body: { email, password }
+   * Chỉ cho phép đăng nhập nếu tài khoản đã ACTIVE (đã xác minh email).
+   * Trả về Access Token (JWT 15 phút), Refresh Token (7 ngày - qua cookie HttpOnly trên Web).
+   */
+  async login(email: string, password: string): Promise<{ user: UserProfile; accessToken: string; account: BackendAccount }> {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Client-Type': 'web',
+      },
+      credentials: 'include', // Gửi và nhận HttpOnly cookie refresh token
+      body: JSON.stringify({
+        email: email.trim().toLowerCase(),
+        password,
+      }),
+    });
+
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      const code = resJson?.code;
+      let errorMsg = resJson?.message;
+      if (res.status === 401 || code === 'INVALID_CREDENTIALS') {
+        errorMsg = 'Email hoặc mật khẩu không chính xác.';
+      } else if (res.status === 403 || code === 'EMAIL_NOT_VERIFIED') {
+        errorMsg = 'Tài khoản chưa được kích hoạt hoặc chưa xác minh email.';
+      } else if (!errorMsg) {
+        errorMsg = 'Đăng nhập không thành công.';
+      }
+      throw new Error(errorMsg);
+    }
+
+    const data: LoginResponseData = resJson.data;
+    if (data.accessToken) {
+      this.setAccessToken(data.accessToken);
+    }
+
+    const user: UserProfile = {
+      id: `usr_${data.account.accountId}`,
+      name: data.account.fullName || data.account.email,
+      email: data.account.email,
+      avatar: data.account.avatarUrl || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
+      role: 'admin', // Web Dashboard là quyền Admin / Gia chủ
+      robotId: 'HSMI-BOT-9042-X',
+      robotName: 'HSMIBot Alpha Sentry',
+    };
+
+    localStorage.setItem(USER_KEY, JSON.stringify(user));
+    return { user, accessToken: data.accessToken, account: data.account };
+  },
+
+  /**
+   * Cấp mới JWT và xoay vòng Refresh Token
+   * Method: POST /api/auth/refresh (Không cần Bearer, xác thực bằng cookie HttpOnly)
+   * Web: gửi body {}, nhận refresh token từ cookie HttpOnly hsmibot_refresh.
+   * Cơ chế Token Family / Rotation: phát hiện reuse token đã thu hồi sẽ thu hồi toàn bộ phiên.
+   */
+  async refresh(): Promise<string> {
+    const res = await fetch('/api/auth/refresh', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Client-Type': 'web',
+      },
+      credentials: 'include',
+      body: JSON.stringify({}),
+    });
+
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      this.clearSession();
+      const errorMsg = resJson?.message || 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+      throw new Error(errorMsg);
+    }
+
+    const data: LoginResponseData = resJson.data;
+    if (data.accessToken) {
+      this.setAccessToken(data.accessToken);
+    }
+    return data.accessToken;
+  },
+
+  /**
+   * Đăng xuất phiên làm việc hiện tại
+   * Method: POST /api/auth/logout (Không cần Bearer, xác thực bằng cookie)
+   * Web: xóa cookie hsmibot_refresh và thu hồi token family ở BE.
+   */
+  async logout(): Promise<void> {
+    try {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Client-Type': 'web',
+        },
+        credentials: 'include',
+        body: JSON.stringify({}),
+      });
+    } catch (e) {
+      // Bỏ qua lỗi network khi logout
+    } finally {
+      this.clearSession();
+    }
+  },
+
+  /**
+   * Lấy thông tin tài khoản hiện tại từ Backend qua JWT
+   * Method: GET /api/accounts/me (Yêu cầu Bearer JWT)
+   */
+  async getMe(): Promise<BackendAccount> {
+    const res = await this.authFetch('/api/accounts/me', {
+      method: 'GET',
+    });
+
+    const resJson = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(resJson?.message || 'Không thể lấy thông tin tài khoản.');
+    }
+    return resJson.data;
+  },
+
+  /**
+   * Fetch helper tự động kèm Access Token và tự động refresh nếu token hết hạn (401)
+   */
+  async authFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+    let token = this.getAccessToken();
+
+    const headers = new Headers(init?.headers || {});
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`);
+    }
+    if (!headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json');
+    }
+
+    let response = await fetch(input, {
+      ...init,
+      headers,
+      credentials: 'include',
+    });
+
+    // Nếu trả về 401 UNAUTHORIZED, tự động thử xoay vòng refresh token một lần
+    if (response.status === 401) {
+      try {
+        const newToken = await this.refresh();
+        headers.set('Authorization', `Bearer ${newToken}`);
+        response = await fetch(input, {
+          ...init,
+          headers,
+          credentials: 'include',
+        });
+      } catch (refreshErr) {
+        // Refresh token cũng hết hạn -> xóa session
+        this.clearSession();
+        throw refreshErr;
+      }
+    }
+
+    return response;
+  },
+};

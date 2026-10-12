@@ -20,10 +20,9 @@ import {
   UserCheck,
   Smartphone
 } from 'lucide-react';
-import confetti from 'canvas-confetti';
 import { Language, UserProfile } from '../../../types';
-import { translations } from '../../../i18n/translations';
 import { ForgotPasswordModal } from './ForgotPasswordModal';
+import { authApi } from '../../../services/authApi';
 
 interface LoginFormProps {
   lang: Language;
@@ -40,20 +39,11 @@ export const LoginForm: React.FC<LoginFormProps> = ({
 }) => {
   const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
 
-  // Tab State: 'login' | 'register'
-  const [activeTab, setActiveTab] = useState<'login' | 'register'>('login');
-
   // Form Fields
   const [email, setEmail] = useState('khang.luan@hsmibot.io');
   const [password, setPassword] = useState('HSMIBot2026!#');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
-
-  // Register Fields
-  const [fullName, setFullName] = useState('');
-  const [registerEmail, setRegisterEmail] = useState('');
-  const [robotSerial, setRobotSerial] = useState('HSMI-BOT-9042-X');
-  const [regPassword, setRegPassword] = useState('');
 
   // UI States
   const [loading, setLoading] = useState(false);
@@ -65,8 +55,8 @@ export const LoginForm: React.FC<LoginFormProps> = ({
   // Quick Demo Filler
   const handleFillDemo = (type: 'owner' | 'member') => {
     if (type === 'owner') {
-      setEmail('homeowner.khang@hsmibot.io');
-      setPassword('HomeOwnerSecure99!');
+      setEmail('khang.luan@hsmibot.io');
+      setPassword('HSMIBot2026!#');
       setErrorMessage(null);
     } else {
       setEmail('member.family@hsmibot.io');
@@ -76,7 +66,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({
   };
 
   // Submit Login
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
 
@@ -90,42 +80,16 @@ export const LoginForm: React.FC<LoginFormProps> = ({
       return;
     }
 
-    // Role check for Web OS: Only Admin (Homeowner / Gia chủ) can log in to Web OS
-    const isMemberRole = cleanEmail.includes('member');
-    if (isMemberRole) {
-      setErrorMessage(
-        t('auth:memberAccountsAreOnlyAuthorized')
-      );
-      return;
-    }
-
     setLoading(true);
 
-    // Simulate backend auth check
-    setTimeout(() => {
+    try {
+      const { user } = await authApi.login(cleanEmail, password);
+      onLoginSuccess(user);
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Đăng nhập không thành công.');
+    } finally {
       setLoading(false);
-      
-      // Determine user name based on credentials
-      const username = cleanEmail.includes('khang') || cleanEmail.includes('owner') || cleanEmail.includes('homeowner')
-        ? 'Luan H. Bao Khang (Homeowner)' 
-        : cleanEmail.split('@')[0] || 'Homeowner Admin';
-
-      confetti({
-        particleCount: 80,
-        spread: 70,
-        origin: { y: 0.6 }
-      });
-
-      onLoginSuccess({
-        id: 'usr_01_homeowner',
-        name: username,
-        email: cleanEmail,
-        role: 'admin',
-        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-        robotId: 'HSMI-BOT-9042-X',
-        robotName: 'HSMIBot Alpha Sentry'
-      });
-    }, 950);
+    }
   };
 
   // Quick Face ID / Biometric Login Mock
@@ -136,11 +100,6 @@ export const LoginForm: React.FC<LoginFormProps> = ({
     setTimeout(() => {
       setBiometricScanning(false);
       setBiometricSuccess(true);
-      confetti({
-        particleCount: 100,
-        spread: 80,
-        origin: { y: 0.6 }
-      });
 
       setTimeout(() => {
         onLoginSuccess({
@@ -156,46 +115,11 @@ export const LoginForm: React.FC<LoginFormProps> = ({
     }, 1400);
   };
 
-  // Handle Register & Pair Robot
-  const handleRegisterAndPair = (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMessage(null);
-
-    if (!fullName.trim() || !registerEmail.trim() || !regPassword.trim() || !robotSerial.trim()) {
-      setErrorMessage(
-        t('auth:pleaseFillInAllFields')
-      );
-      return;
-    }
-
-    setLoading(true);
-
-    setTimeout(() => {
-      setLoading(false);
-      confetti({
-        particleCount: 110,
-        spread: 90,
-        origin: { y: 0.6 }
-      });
-
-      onLoginSuccess({
-        id: 'usr_new_homeowner',
-        name: fullName.trim(),
-        email: registerEmail.trim(),
-        role: 'admin',
-        avatar: 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?w=150&auto=format&fit=crop&q=80',
-        robotId: robotSerial.trim().toUpperCase(),
-        robotName: `HSMIBot (${robotSerial.slice(-4)})`
-      });
-    }, 1200);
-  };
-
   // SSO Social Login simulations
   const handleSocialLogin = (provider: 'Google' | 'Apple') => {
     setLoading(true);
     setTimeout(() => {
       setLoading(false);
-      confetti({ particleCount: 70, spread: 60 });
       onLoginSuccess({
         id: `usr_${provider.toLowerCase()}`,
         name: `${provider} Homeowner`,
@@ -282,49 +206,20 @@ export const LoginForm: React.FC<LoginFormProps> = ({
           </p>
         </div>
 
-        {/* Segmented Tab Switcher with Framer Motion morphing pill */}
+        {/* Segmented Tab Switcher */}
         <div className="relative flex bg-slate-200/80 p-1 rounded-xl mb-6 border border-slate-300/50">
           <button
             type="button"
-            onClick={() => {
-              setActiveTab('login');
-              setErrorMessage(null);
-            }}
-            className={`relative z-10 flex-1 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors text-center ${
-              activeTab === 'login' ? 'text-slate-900' : 'text-slate-600 hover:text-slate-900'
-            }`}
+            className="relative z-10 flex-1 py-2 text-xs sm:text-sm font-semibold rounded-lg text-center text-slate-900 bg-white shadow-xs"
           >
-            {activeTab === 'login' && (
-              <motion.div
-                layoutId="activeTabPill"
-                className="absolute inset-0 bg-white rounded-lg shadow-xs"
-                transition={{ type: 'spring', stiffness: 450, damping: 35 }}
-              />
-            )}
             <span className="relative z-10">{t.tabLogin}</span>
           </button>
 
           <button
             type="button"
-            onClick={() => {
-              if (onSwitchToRegister) {
-                onSwitchToRegister();
-              } else {
-                setActiveTab('register');
-                setErrorMessage(null);
-              }
-            }}
-            className={`relative z-10 flex-1 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors text-center ${
-              activeTab === 'register' ? 'text-slate-900' : 'text-slate-600 hover:text-slate-900'
-            }`}
+            onClick={onSwitchToRegister}
+            className="relative z-10 flex-1 py-2 text-xs sm:text-sm font-semibold rounded-lg text-center text-slate-600 hover:text-slate-900 cursor-pointer transition-colors"
           >
-            {activeTab === 'register' && (
-              <motion.div
-                layoutId="activeTabPill"
-                className="absolute inset-0 bg-white rounded-lg shadow-xs"
-                transition={{ type: 'spring', stiffness: 450, damping: 35 }}
-              />
-            )}
             <span className="relative z-10">{t.tabRegister}</span>
           </button>
         </div>
@@ -380,9 +275,8 @@ export const LoginForm: React.FC<LoginFormProps> = ({
           )}
         </AnimatePresence>
 
-        {/* Tab 1: LOGIN FORM */}
-        {activeTab === 'login' ? (
-          <form onSubmit={handleLogin} className="space-y-4">
+        {/* LOGIN FORM */}
+        <form onSubmit={handleLogin} className="space-y-4">
             {/* Email / Username Input */}
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
@@ -564,139 +458,20 @@ export const LoginForm: React.FC<LoginFormProps> = ({
               </button>
             </div>
           </form>
-        ) : (
-          /* Tab 2: REGISTER & PAIR ROBOT */
-          <form onSubmit={handleRegisterAndPair} className="space-y-3.5">
-            {/* Full Name */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                {t.fullName}
-              </label>
-              <input
-                type="text"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                placeholder={t.fullNamePlaceholder}
-                required
-                className="w-full px-3.5 py-2.5 bg-white rounded-xl border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-blue-600 focus:ring-3 focus:ring-blue-500/15 transition shadow-2xs font-medium"
-              />
-            </div>
-
-            {/* Email */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Email
-              </label>
-              <input
-                type="email"
-                value={registerEmail}
-                onChange={(e) => setRegisterEmail(e.target.value)}
-                placeholder="newowner@domain.com"
-                required
-                className="w-full px-3.5 py-2.5 bg-white rounded-xl border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-blue-600 focus:ring-3 focus:ring-blue-500/15 transition shadow-2xs font-medium"
-              />
-            </div>
-
-            {/* Robot Serial / QR Pairing */}
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                  {t.robotSerial}
-                </label>
-                <span className="text-[10px] text-blue-600 font-bold bg-blue-50 px-2 py-0.5 rounded">
-                  {t('auth:underDockStation')}
-                </span>
-              </div>
-              <div className="relative flex items-center">
-                <QrCode className="w-4 h-4 text-slate-400 absolute left-3.5" />
-                <input
-                  type="text"
-                  value={robotSerial}
-                  onChange={(e) => setRobotSerial(e.target.value.toUpperCase())}
-                  placeholder={t.robotSerialPlaceholder}
-                  required
-                  className="w-full pl-10 pr-20 py-2.5 bg-white rounded-xl border border-slate-300 text-sm font-mono text-slate-900 uppercase focus:outline-hidden focus:border-blue-600 focus:ring-3 focus:ring-blue-500/15 transition shadow-2xs"
-                />
-                <span className="absolute right-2 px-2 py-1 text-[10px] font-bold bg-slate-100 text-slate-600 rounded">
-                  VERIFIED
-                </span>
-              </div>
-            </div>
-
-            {/* Password */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                {t.password}
-              </label>
-              <input
-                type="password"
-                value={regPassword}
-                onChange={(e) => setRegPassword(e.target.value)}
-                placeholder="••••••••••••"
-                required
-                className="w-full px-3.5 py-2.5 bg-white rounded-xl border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-blue-600 focus:ring-3 focus:ring-blue-500/15 transition shadow-2xs font-medium"
-              />
-            </div>
-
-            {/* Pair Button */}
-            <motion.button
-              type="submit"
-              disabled={loading}
-              whileHover={{ scale: 1.01 }}
-              whileTap={{ scale: 0.98 }}
-              className="w-full py-3 px-5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md shadow-blue-600/25 flex items-center justify-center space-x-2 transition cursor-pointer disabled:opacity-70 mt-3"
-            >
-              {loading ? (
-                <>
-                  <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  <span>{t.pairingInProgress}</span>
-                </>
-              ) : (
-                <>
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>{t.createAndPairBtn}</span>
-                </>
-              )}
-            </motion.button>
-          </form>
-        )}
       </motion.div>
 
       {/* Bottom Footer Text */}
       <div className="pt-4 border-t border-slate-200/80 text-center">
-        {activeTab === 'login' ? (
-          <p className="text-xs text-slate-600 font-medium">
-            {t.noAccountPrompt}{' '}
-            <button
-              type="button"
-              onClick={() => {
-                if (onSwitchToRegister) {
-                  onSwitchToRegister();
-                } else {
-                  setActiveTab('register');
-                  setErrorMessage(null);
-                }
-              }}
-              className="font-bold text-blue-600 hover:text-blue-700 hover:underline inline-block cursor-pointer"
-            >
-              {t.pairNewRobotPrompt}
-            </button>
-          </p>
-        ) : (
-          <p className="text-xs text-slate-600 font-medium">
-            {t.alreadyHaveAccount}{' '}
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('login');
-                setErrorMessage(null);
-              }}
-              className="font-bold text-blue-600 hover:text-blue-700 hover:underline inline-block"
-            >
-              {t.loginNow}
-            </button>
-          </p>
-        )}
+        <p className="text-xs text-slate-600 font-medium">
+          {t.noAccountPrompt}{' '}
+          <button
+            type="button"
+            onClick={onSwitchToRegister}
+            className="font-bold text-blue-600 hover:text-blue-700 hover:underline inline-block cursor-pointer"
+          >
+            {t.pairNewRobotPrompt}
+          </button>
+        </p>
       </div>
 
       {/* Forgot Password Modal */}

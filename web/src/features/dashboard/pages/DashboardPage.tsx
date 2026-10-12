@@ -64,7 +64,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   lidarData,
   quickRoutes
 }) => {
-  const { t, translateStatus } = useAppTranslation();
+  const { t, translateStatus, isVI } = useAppTranslation();
   
   // Clean Data Source Fallbacks (UI -> State / Model -> Mock Data)
   const env = environmentData || DEFAULT_DASHBOARD_ENVIRONMENT;
@@ -170,16 +170,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* 1. Top Environmental Sensors & Current Robot Status (5 Overview Cards) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         {/* Card 1: Current Robot Status */}
-        <div className="p-4 bg-white rounded-2xl border border-slate-200 shadow-2xs flex items-center space-x-3.5">
-          <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-            <Bot className="w-5 h-5" />
+        <div className="p-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md transition-all duration-200 flex flex-col justify-between group">
+          {/* Row 1: Icon on left, Status badge on right */}
+          <div className="flex items-center justify-between">
+            <div className="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 border border-sky-100 flex items-center justify-center shrink-0">
+              <Bot className="w-4.5 h-4.5" />
+            </div>
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70 flex items-center space-x-1 shrink-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span>{t('common:onlineStatus')}</span>
+            </span>
           </div>
-          <div className="min-w-0 flex-1">
-            <div className="text-xs font-semibold text-slate-500 truncate">
+
+          {/* Row 2: Title & Big Value */}
+          <div className="mt-3">
+            <div className="text-xs font-semibold text-slate-500">
               {t('common:robotStatus')}
             </div>
-            <div className="text-lg font-extrabold text-slate-900 flex items-center space-x-1.5 truncate">
-              <span className={`w-2 h-2 rounded-full shrink-0 ${
+            <div className="mt-1 text-xl font-black text-slate-900 tracking-tight flex items-center space-x-2">
+              <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${
                 telemetry.mode === 'patrol' 
                   ? 'bg-blue-500 animate-pulse' 
                   : telemetry.mode === 'charging' 
@@ -195,65 +204,149 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </span>
             </div>
           </div>
+
+          {/* Row 3: Footer Context */}
+          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+            <span>{t('common:currentZoneLabel')}</span>
+            <span className="font-semibold text-slate-700 truncate max-w-[120px]">
+              {telemetry.currentZone || (isVI ? 'Trạm sạc' : 'Docking')}
+            </span>
+          </div>
         </div>
 
         {/* Card 2: Ambient Temperature */}
-        <div className="p-4 bg-white rounded-2xl border border-slate-200 shadow-2xs flex items-center space-x-3.5">
-          <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-            <Thermometer className="w-5 h-5" />
+        <div className="p-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md transition-all duration-200 flex flex-col justify-between group">
+          {/* Row 1: Icon on left, Status badge on right */}
+          <div className="flex items-center justify-between">
+            <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 border border-amber-100 flex items-center justify-center shrink-0">
+              <Thermometer className="w-4.5 h-4.5" />
+            </div>
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70 shrink-0">
+              {t('common:optimal')}
+            </span>
           </div>
-          <div className="min-w-0 flex-1">
-            <div className="text-xs font-semibold text-slate-500 truncate">
+
+          {/* Row 2: Title & Big Value */}
+          <div className="mt-3">
+            <div className="text-xs font-semibold text-slate-500">
               {t('common:ambientTemperature')}
             </div>
-            <div className="text-lg font-extrabold text-slate-900 truncate">
-              {env.temperatureC} °C <span className="text-xs font-medium text-emerald-600">{t('common:optimal')}</span>
+            <div className="mt-1 flex items-baseline space-x-1.5 font-mono">
+              <span className="text-2xl font-black text-slate-900 tracking-tight">
+                {env.temperatureC}
+              </span>
+              <span className="text-xs font-bold text-slate-400">°C</span>
             </div>
+          </div>
+
+          {/* Row 3: Footer Context */}
+          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+            <span>{t('common:benchmarkTarget')}</span>
+            <span className="font-medium text-slate-600 font-mono">
+              {t('common:idealRange')}
+            </span>
           </div>
         </div>
 
-        {/* Card 3: Gas & Smoke Sensor MQ-2 */}
-        <div className="p-4 bg-white rounded-2xl border border-slate-200 shadow-2xs flex items-center space-x-3.5">
-          <div className="w-10 h-10 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center shrink-0">
-            <Flame className="w-5 h-5" />
+        {/* Card 3: Gas & Smoke Level */}
+        <div className="p-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md transition-all duration-200 flex flex-col justify-between group">
+          {/* Row 1: Icon on left, Status badge on right */}
+          <div className="flex items-center justify-between">
+            <div className="w-9 h-9 rounded-xl bg-orange-50 text-orange-600 border border-orange-100 flex items-center justify-center shrink-0">
+              <Flame className="w-4.5 h-4.5" />
+            </div>
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70 shrink-0">
+              {t('common:safeBadge')}
+            </span>
           </div>
-          <div className="min-w-0 flex-1">
-            <div className="text-xs font-semibold text-slate-500 truncate">
+
+          {/* Row 2: Title & Big Value */}
+          <div className="mt-3">
+            <div className="text-xs font-semibold text-slate-500">
               {t('common:mq2GasSmoke')}
             </div>
-            <div className="text-lg font-extrabold text-slate-900 truncate">
-              {env.gasMq2Ppm} PPM <span className="text-xs font-medium text-emerald-600">{t('common:safeBadge')}</span>
+            <div className="mt-1 flex items-baseline space-x-1.5 font-mono">
+              <span className="text-2xl font-black text-slate-900 tracking-tight">
+                {env.gasMq2Ppm}
+              </span>
+              <span className="text-xs font-bold text-slate-400">PPM</span>
             </div>
+          </div>
+
+          {/* Row 3: Footer Context */}
+          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+            <span>{t('common:benchmarkTarget')}</span>
+            <span className="font-medium text-slate-600 font-mono">
+              {t('common:safeGasThreshold')}
+            </span>
           </div>
         </div>
 
-        {/* Card 4: Acoustic Noise */}
-        <div className="p-4 bg-white rounded-2xl border border-slate-200 shadow-2xs flex items-center space-x-3.5">
-          <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-            <Volume2 className="w-5 h-5" />
+        {/* Card 4: Acoustic Noise Level */}
+        <div className="p-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md transition-all duration-200 flex flex-col justify-between group">
+          {/* Row 1: Icon on left, Status badge on right */}
+          <div className="flex items-center justify-between">
+            <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center shrink-0">
+              <Volume2 className="w-4.5 h-4.5" />
+            </div>
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70 shrink-0">
+              {t('common:quiet')}
+            </span>
           </div>
-          <div className="min-w-0 flex-1">
-            <div className="text-xs font-semibold text-slate-500 truncate">
+
+          {/* Row 2: Title & Big Value */}
+          <div className="mt-3">
+            <div className="text-xs font-semibold text-slate-500">
               {t('common:acousticSoundLevel')}
             </div>
-            <div className="text-lg font-extrabold text-slate-900 truncate">
-              {env.soundNoiseDb} dB <span className="text-xs font-medium text-emerald-600">{t('common:quiet')}</span>
+            <div className="mt-1 flex items-baseline space-x-1.5 font-mono">
+              <span className="text-2xl font-black text-slate-900 tracking-tight">
+                {env.soundNoiseDb}
+              </span>
+              <span className="text-xs font-bold text-slate-400">dB</span>
             </div>
+          </div>
+
+          {/* Row 3: Footer Context */}
+          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+            <span>{t('common:benchmarkTarget')}</span>
+            <span className="font-medium text-slate-600 font-mono">
+              {t('common:quietSoundThreshold')}
+            </span>
           </div>
         </div>
 
-        {/* Card 5: Air Quality Index */}
-        <div className="p-4 bg-white rounded-2xl border border-slate-200 shadow-2xs flex items-center space-x-3.5">
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-            <Wind className="w-5 h-5" />
+        {/* Card 5: Air Quality (AQI) */}
+        <div className="p-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md transition-all duration-200 flex flex-col justify-between group">
+          {/* Row 1: Icon on left, Status badge on right */}
+          <div className="flex items-center justify-between">
+            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center shrink-0">
+              <Wind className="w-4.5 h-4.5" />
+            </div>
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70 shrink-0">
+              {t('common:cleanFresh')}
+            </span>
           </div>
-          <div className="min-w-0 flex-1">
-            <div className="text-xs font-semibold text-slate-500 truncate">
+
+          {/* Row 2: Title & Big Value */}
+          <div className="mt-3">
+            <div className="text-xs font-semibold text-slate-500">
               {t('common:airQualityIndex')}
             </div>
-            <div className="text-lg font-extrabold text-slate-900 truncate">
-              {env.airQualityAqi} AQI <span className="text-xs font-medium text-emerald-600">{t('common:cleanFresh')}</span>
+            <div className="mt-1 flex items-baseline space-x-1.5 font-mono">
+              <span className="text-2xl font-black text-slate-900 tracking-tight">
+                {env.airQualityAqi}
+              </span>
+              <span className="text-xs font-bold text-slate-400">AQI</span>
             </div>
+          </div>
+
+          {/* Row 3: Footer Context */}
+          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+            <span>{t('common:benchmarkTarget')}</span>
+            <span className="font-medium text-slate-600 font-mono">
+              {t('common:cleanAirThreshold')}
+            </span>
           </div>
         </div>
       </div>

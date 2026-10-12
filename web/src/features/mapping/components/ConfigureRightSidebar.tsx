@@ -65,8 +65,6 @@ interface ConfigureRightSidebarProps {
   setShowOccupancyGrid?: React.Dispatch<React.SetStateAction<boolean>>;
   showPointClouds: boolean;
   setShowPointClouds: React.Dispatch<React.SetStateAction<boolean>>;
-  showLaserRays: boolean;
-  setShowLaserRays: React.Dispatch<React.SetStateAction<boolean>>;
   showKeepoutZones: boolean;
   setShowKeepoutZones: React.Dispatch<React.SetStateAction<boolean>>;
   showSpeedZones: boolean;
@@ -123,8 +121,6 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
   setShowOccupancyGrid,
   showPointClouds,
   setShowPointClouds,
-  showLaserRays,
-  setShowLaserRays,
   showKeepoutZones,
   setShowKeepoutZones,
   showSpeedZones,
@@ -698,23 +694,6 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                     onChange={(e) => {
                       setShowWaypoints(e.target.checked);
                       onToast(e.target.checked ? 'Đã bật Tuyến đường tuần tra' : 'Đã ẩn Tuyến đường tuần tra');
-                    }}
-                    className="w-4 h-4 rounded bg-[#0e1828] border-slate-700 text-sky-500 focus:ring-0 focus:ring-offset-0 cursor-pointer accent-sky-500"
-                  />
-                </label>
-
-                {/* 6. LiDAR Laser Rays */}
-                <label className="flex items-center justify-between text-slate-200 hover:text-white cursor-pointer py-0.5 group">
-                  <div className="flex items-center space-x-2.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-orange-400 shrink-0 shadow-[0_0_8px_rgba(251,146,60,0.7)]" />
-                    <span className="font-medium text-slate-200 group-hover:text-white">LiDAR Laser Rays (Tia quét Laser)</span>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={showLaserRays}
-                    onChange={(e) => {
-                      setShowLaserRays(e.target.checked);
-                      onToast(e.target.checked ? (t('slam:enabledLidarLaserRays')) : (t('slam:disabledLaserRays')));
                     }}
                     className="w-4 h-4 rounded bg-[#0e1828] border-slate-700 text-sky-500 focus:ring-0 focus:ring-offset-0 cursor-pointer accent-sky-500"
                   />
