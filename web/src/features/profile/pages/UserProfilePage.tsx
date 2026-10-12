@@ -1,133 +1,85 @@
 import { useAppTranslation } from '../../../i18n';
-import React, { useState, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   User, 
   Mail, 
   Phone, 
-  MapPin, 
-  Globe, 
   Clock, 
   ShieldCheck, 
   ShieldAlert, 
   KeyRound, 
-  Smartphone, 
-  Laptop, 
-  Tablet, 
   Camera, 
   Edit3, 
   Eye, 
   EyeOff, 
   Check, 
   X, 
-  AlertTriangle, 
   Save, 
-  RotateCcw, 
-  QrCode, 
-  LogOut, 
-  Bot, 
   CheckCircle2, 
   Sparkles, 
   Lock, 
-  ExternalLink,
-  ChevronRight,
-  Fingerprint,
-  RefreshCw
+  RefreshCw,
+  Calendar,
+  Layers,
+  AlertCircle,
+  ExternalLink
 } from 'lucide-react';
-import { Language, UserProfile, UserProfileDetails, UserSession } from '../../../types';
-import { translations } from '../../../i18n/translations';
+import { Language, UserProfile } from '../../../types';
+import { BackendAccount, authApi } from '../../../services/authApi';
+import { accountApi } from '../../../services/accountApi';
 
 interface UserProfileViewProps {
   lang: Language;
   currentUser: UserProfile;
   onUpdateUser: (updated: Partial<UserProfile>) => void;
+  onLogout?: () => void;
 }
-
-const DEFAULT_PROFILE_DETAILS: UserProfileDetails = {
-  id: 'usr_01_hsmibot',
-  fullName: 'Luan H. Bao Khang',
-  displayName: 'Khang Luan',
-  email: 'khang.luan@hsmibot.io',
-  phone: '0908123456',
-  dialCode: '+84',
-  avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=250&auto=format&fit=crop&q=80',
-  timezone: 'Asia/Ho_Chi_Minh (GMT+7)',
-  preferredLanguage: 'vi',
-  villaAddress: 'Villa A-12, Saigon Riverside Estate, District 2, Ho Chi Minh City',
-  robotId: 'HSMI-8924-PRO',
-  robotName: 'HSMIBot Alpha Sentry',
-  twoFactorEnabled: true,
-  memberSince: 'Aug 2026',
-  verified: true,
-  sessions: [
-    {
-      id: 'sess_1',
-      device: 'Desktop Web Chrome (v128.0)',
-      os: 'macOS Sonoma 14.6',
-      browser: 'Google Chrome',
-      ip: '118.69.14.88',
-      location: 'Ho Chi Minh City, Vietnam',
-      lastActive: 'Active now',
-      isCurrent: true,
-      type: 'desktop'
-    },
-    {
-      id: 'sess_2',
-      device: 'HSMIBot Mobile App (v2.4.0)',
-      os: 'iOS 18.2 (iPhone 16 Pro)',
-      browser: 'Native App',
-      ip: '14.248.82.110',
-      location: 'Ho Chi Minh City, Vietnam',
-      lastActive: '10 mins ago',
-      isCurrent: false,
-      type: 'mobile'
-    },
-    {
-      id: 'sess_3',
-      device: 'Control Tablet Dashboard',
-      os: 'iPadOS 18.1 (iPad Pro M4 13")',
-      browser: 'Safari WebKit',
-      ip: '118.69.14.88',
-      location: 'Villa A-12 Home Wi-Fi',
-      lastActive: '2 days ago',
-      isCurrent: false,
-      type: 'tablet'
-    }
-  ]
-};
 
 export const UserProfileView: React.FC<UserProfileViewProps> = ({
   lang,
   currentUser,
-  onUpdateUser
+  onUpdateUser,
+  onLogout
 }) => {
-  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
+  const { t } = useAppTranslation();
+
+  // Loading & Error States
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  // Backend Account Data
+  const [account, setAccount] = useState<BackendAccount>({
+    accountId: 0,
+    email: currentUser.email || '',
+    fullName: currentUser.name || '',
+    phone: null,
+    avatarUrl: currentUser.avatar || null,
+    status: 'ACTIVE',
+    emailVerified: true,
+    emailVerifiedAt: null,
+    hasPassword: true,
+    createdAt: undefined,
+    updatedAt: undefined,
+  });
 
   // Primary Mode: 'view' | 'edit'
   const [isEditing, setIsEditing] = useState<boolean>(false);
 
-  // Profile Form State
-  const [profileData, setProfileData] = useState<UserProfileDetails>(() => {
-    return {
-      ...DEFAULT_PROFILE_DETAILS,
-      fullName: currentUser.name || DEFAULT_PROFILE_DETAILS.fullName,
-      email: currentUser.email || DEFAULT_PROFILE_DETAILS.email,
-      avatar: currentUser.avatar || DEFAULT_PROFILE_DETAILS.avatar
-    };
-  });
-
   // Edit Buffer Form State (for cancellation rollback)
-  const [editForm, setEditForm] = useState<UserProfileDetails>(profileData);
+  const [editForm, setEditForm] = useState<{
+    fullName: string;
+    phone: string;
+    avatarUrl: string;
+  }>({
+    fullName: '',
+    phone: '',
+    avatarUrl: '',
+  });
 
   // Toast Notification State
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastType, setToastType] = useState<'success' | 'error'>('success');
   const [isSaving, setIsSaving] = useState(false);
-
-  // Modals State
-  const [showAvatarPickerModal, setShowAvatarPickerModal] = useState(false);
-  const [showEmailChangeModal, setShowEmailChangeModal] = useState(false);
-  const [newEmailInput, setNewEmailInput] = useState('');
-  const [show2FAModal, setShow2FAModal] = useState(false);
-  const [showLogoutOthersConfirm, setShowLogoutOthersConfirm] = useState(false);
 
   // Password Change Form State
   const [currentPassword, setCurrentPassword] = useState('');
@@ -137,69 +89,119 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
   const [showNewPwd, setShowNewPwd] = useState(false);
   const [showConfirmPwd, setShowConfirmPwd] = useState(false);
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  // Google Link Identity State & Modal
+  const [showGoogleLinkModal, setShowGoogleLinkModal] = useState(false);
+  const [googleIdToken, setGoogleIdToken] = useState('');
+  const [googleConfirmPassword, setGoogleConfirmPassword] = useState('');
+  const [showGooglePwd, setShowGooglePwd] = useState(false);
+  const [isLinkingGoogle, setIsLinkingGoogle] = useState(false);
+  const [googleLinkError, setGoogleLinkError] = useState<string | null>(null);
 
-  const showToast = (msg: string) => {
+  // Password Success Modal State
+  const [showPasswordSuccessModal, setShowPasswordSuccessModal] = useState(false);
+  const [redirectCountdown, setRedirectCountdown] = useState(10);
+
+  // Avatar Picker Modal
+  const [showAvatarPickerModal, setShowAvatarPickerModal] = useState(false);
+  const [tempAvatarInput, setTempAvatarInput] = useState('');
+  const [avatarInputError, setAvatarInputError] = useState<string | null>(null);
+
+  const showToast = (msg: string, type: 'success' | 'error' = 'success') => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
+    setToastType(type);
+    setTimeout(() => setToastMessage(null), 4000);
   };
+
+  // Fetch Current Account from Backend
+  const fetchProfile = async () => {
+    setIsLoading(true);
+    setLoadError(null);
+    try {
+      const data = await accountApi.getProfile();
+      setAccount(data);
+      setEditForm({
+        fullName: data.fullName || '',
+        phone: data.phone || '',
+        avatarUrl: data.avatarUrl || '',
+      });
+      // Synchronize with layout user profile
+      onUpdateUser({
+        name: data.fullName || data.email,
+        email: data.email,
+        avatar: data.avatarUrl || currentUser.avatar,
+      });
+    } catch (err: any) {
+      setLoadError(err.message || t('user:loadProfileFailed'));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchProfile();
+  }, []);
 
   // Switch to edit mode with current profile data
   const handleStartEdit = () => {
-    setEditForm({ ...profileData });
+    setEditForm({
+      fullName: account.fullName || '',
+      phone: account.phone || '',
+      avatarUrl: account.avatarUrl || '',
+    });
     setIsEditing(true);
   };
 
   // Cancel edit mode
   const handleCancelEdit = () => {
-    setEditForm({ ...profileData });
+    setEditForm({
+      fullName: account.fullName || '',
+      phone: account.phone || '',
+      avatarUrl: account.avatarUrl || '',
+    });
     setIsEditing(false);
   };
 
-  // Save changes to profile
-  const handleSaveProfile = (e: React.FormEvent) => {
+  // Save changes to profile (PUT /api/accounts/me)
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!editForm.fullName.trim()) {
+      showToast('Họ tên không được để trống.', 'error');
+      return;
+    }
+
     setIsSaving(true);
-
-    setTimeout(() => {
-      setProfileData({ ...editForm });
-      onUpdateUser({
-        name: editForm.fullName,
-        email: editForm.email,
-        avatar: editForm.avatar
+    try {
+      const updated = await accountApi.updateProfile({
+        fullName: editForm.fullName,
+        phone: editForm.phone || null,
+        avatarUrl: editForm.avatarUrl || null,
       });
-      setIsSaving(false);
+
+      setAccount(updated);
+      onUpdateUser({
+        name: updated.fullName,
+        avatar: updated.avatarUrl || currentUser.avatar,
+      });
       setIsEditing(false);
-      showToast(t.toastProfileSaved);
-    }, 600);
-  };
-
-  // Avatar Selection / Upload Mock
-  const handleAvatarSelect = (url: string) => {
-    setProfileData(prev => ({ ...prev, avatar: url }));
-    setEditForm(prev => ({ ...prev, avatar: url }));
-    onUpdateUser({ avatar: url });
-    setShowAvatarPickerModal(false);
-    showToast(t('user:avatarUpdatedSuccessfully'));
-  };
-
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      const reader = new FileReader();
-      reader.onload = (uploadEvent) => {
-        if (uploadEvent.target?.result) {
-          const resultUrl = uploadEvent.target.result as string;
-          handleAvatarSelect(resultUrl);
-        }
-      };
-      reader.readAsDataURL(e.target.files[0]);
+      showToast(t('user:profileUpdatedSuccessfully'));
+    } catch (err: any) {
+      showToast(err.message || 'Cập nhật thất bại.', 'error');
+    } finally {
+      setIsSaving(false);
     }
   };
 
-  // Password Strength Calculation
+  // Avatar Selection / Preset Handler
+  const handleAvatarSelect = (url: string) => {
+    setEditForm(prev => ({ ...prev, avatarUrl: url }));
+    setShowAvatarPickerModal(false);
+  };
+
+  // Password Strength Calculation (Unicode >= 8 chars)
   const getPasswordStrength = (pwd: string) => {
-    if (!pwd) return { score: 0, label: '', color: 'bg-slate-200' };
+    if (!pwd) return { score: 0, label: '', color: 'bg-slate-200', text: 'text-slate-400' };
     let score = 0;
     if (pwd.length >= 8) score += 1;
     if (/[A-Z]/.test(pwd)) score += 1;
@@ -216,116 +218,194 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
       case 4:
         return { score: 4, label: t.pwdStrengthStrong, color: 'bg-emerald-500', text: 'text-emerald-600' };
       default:
-        return { score: 0, label: t.pwdStrengthWeak, color: 'bg-red-500', text: 'text-red-600' };
+        return { score: 1, label: t.pwdStrengthWeak, color: 'bg-red-500', text: 'text-red-600' };
     }
   };
 
   const pwdStrength = getPasswordStrength(newPassword);
   const passwordsMatch = newPassword.length > 0 && newPassword === confirmPassword;
-  const isPasswordValid = newPassword.length >= 8 && /[A-Z]/.test(newPassword) && /[0-9]/.test(newPassword) && /[^A-Za-z0-9]/.test(newPassword) && passwordsMatch;
+  const isPasswordValid = newPassword.length >= 8 && passwordsMatch;
 
-  // Update Password Handler
-  const handleUpdatePassword = (e: React.FormEvent) => {
+  // Change Password Handler (PUT /api/accounts/me/password)
+  const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    setPasswordError(null);
+
     if (!currentPassword) {
-      showToast(t('user:pleaseEnterYourCurrentPassword'));
+      setPasswordError(t('user:pleaseEnterYourCurrentPassword'));
       return;
     }
-    if (!isPasswordValid) {
-      showToast(t('user:newPasswordDoesNotMeet'));
+    if (newPassword.length < 8) {
+      setPasswordError(t('user:newPasswordDoesNotMeet'));
+      return;
+    }
+    if (!passwordsMatch) {
+      setPasswordError(t('user:passwordsDoNotMatch'));
       return;
     }
 
     setIsUpdatingPassword(true);
-    setTimeout(() => {
-      setIsUpdatingPassword(false);
+    try {
+      await accountApi.changePassword({
+        currentPassword,
+        newPassword,
+      });
+
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      showToast(t.toastPasswordUpdated);
-    }, 750);
-  };
-
-  // Toggle 2FA state
-  const handleToggle2FA = () => {
-    if (profileData.twoFactorEnabled) {
-      setProfileData(prev => ({ ...prev, twoFactorEnabled: false }));
-      showToast(t('user:2faAuthenticationDisabled'));
-    } else {
-      setShow2FAModal(true);
+      setShowPasswordSuccessModal(true);
+      setRedirectCountdown(10);
+    } catch (err: any) {
+      setPasswordError(err.message || 'Đổi mật khẩu thất bại.');
+    } finally {
+      setIsUpdatingPassword(false);
     }
   };
 
-  const confirmEnable2FA = () => {
-    setProfileData(prev => ({ ...prev, twoFactorEnabled: true }));
-    setShow2FAModal(false);
-    showToast(t('user:2faAuthenticationEnabledSuccessfully'));
-  };
-
-  // Log out other sessions
-  const handleLogoutOtherSessions = () => {
-    setProfileData(prev => ({
-      ...prev,
-      sessions: prev.sessions.filter(s => s.isCurrent)
-    }));
-    setShowLogoutOthersConfirm(false);
-    showToast(t.toastLoggedOutOther);
-  };
-
-  // Change Email Workflow Mock
-  const handleSubmitEmailChange = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newEmailInput || !newEmailInput.includes('@')) {
-      showToast(t('user:pleaseEnterAValidEmail'));
+  // Auto redirect countdown when password success modal is shown
+  useEffect(() => {
+    if (!showPasswordSuccessModal) return;
+    if (redirectCountdown <= 0) {
+      handleConfirmReLogin();
       return;
     }
-    setEditForm(prev => ({ ...prev, email: newEmailInput }));
-    setShowEmailChangeModal(false);
-    setNewEmailInput('');
-    showToast(t.toastEmailSent);
+    const timer = setInterval(() => {
+      setRedirectCountdown(prev => prev - 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [showPasswordSuccessModal, redirectCountdown]);
+
+  const handleConfirmReLogin = () => {
+    setShowPasswordSuccessModal(false);
+    authApi.clearSession();
+    if (onLogout) {
+      onLogout();
+    } else {
+      window.location.reload();
+    }
+  };
+
+  // Link Google Account Handler (POST /api/accounts/me/identities/google)
+  const handleLinkGoogle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setGoogleLinkError(null);
+
+    if (!googleIdToken.trim()) {
+      setGoogleLinkError('Vui lòng nhập Google ID Token.');
+      return;
+    }
+    if (!googleConfirmPassword) {
+      setGoogleLinkError('Vui lòng nhập mật khẩu hiện tại để xác thực.');
+      return;
+    }
+
+    setIsLinkingGoogle(true);
+    try {
+      const msg = await accountApi.linkGoogle({
+        idToken: googleIdToken,
+        currentPassword: googleConfirmPassword,
+      });
+
+      showToast(msg || t('user:googleLinkSuccess'));
+      setShowGoogleLinkModal(false);
+      setGoogleIdToken('');
+      setGoogleConfirmPassword('');
+      fetchProfile();
+    } catch (err: any) {
+      setGoogleLinkError(err.message || 'Liên kết Google thất bại.');
+    } finally {
+      setIsLinkingGoogle(false);
+    }
+  };
+
+  const toAbsoluteUrl = (path: string) => {
+    if (path.startsWith('http://') || path.startsWith('https://')) return path;
+    const origin = typeof window !== 'undefined' && window.location.origin ? window.location.origin : 'http://localhost:3000';
+    return `${origin}${path.startsWith('/') ? '' : '/'}${path}`;
   };
 
   const AVATAR_PRESETS = [
-    'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=250&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=250&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?w=250&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1580489944761-15a19d654956?w=250&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=250&auto=format&fit=crop&q=80'
+    toAbsoluteUrl('/avatars/robot-blue.jpg'),
+    toAbsoluteUrl('/avatars/robot-orange.jpg'),
+    toAbsoluteUrl('/avatars/robot-pink.jpg'),
+    toAbsoluteUrl('/avatars/robot-green.jpg'),
+    toAbsoluteUrl('/avatars/robot-purple.jpg'),
   ];
+
+  // Format UTC dates cleanly
+  const formatDate = (isoString?: string | null) => {
+    if (!isoString) return '—';
+    try {
+      const d = new Date(isoString);
+      return d.toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    } catch {
+      return isoString;
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-3">
+        <RefreshCw className="w-8 h-8 text-blue-600 animate-spin" />
+        <p className="text-xs font-bold text-slate-500 font-mono">{t('user:loadingProfile')}</p>
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-6 select-none animate-in fade-in duration-300">
       
-      {/* Hidden file input for custom avatar uploads */}
-      <input
-        type="file"
-        ref={fileInputRef}
-        onChange={handleFileUpload}
-        accept="image/*"
-        className="hidden"
-      />
-
       {/* TOAST ALERT NOTIFICATION */}
       {toastMessage && (
-        <div className="fixed top-20 right-8 z-50 bg-slate-900 text-white px-5 py-3.5 rounded-2xl shadow-2xl border border-slate-700 flex items-center space-x-3 text-xs font-bold animate-in fade-in slide-in-from-top-3">
-          <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
+        <div className={`fixed top-20 right-8 z-50 text-white px-5 py-3.5 rounded-2xl shadow-2xl border flex items-center space-x-3 text-xs font-bold animate-in fade-in slide-in-from-top-3 ${
+          toastType === 'success' ? 'bg-slate-900 border-slate-700' : 'bg-red-950 border-red-800'
+        }`}>
+          {toastType === 'success' ? (
+            <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
+          ) : (
+            <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+          )}
           <span>{toastMessage}</span>
         </div>
       )}
 
+      {/* ERROR BANNER IF LOAD FAILED */}
+      {loadError && (
+        <div className="p-4 bg-red-50 border border-red-200 rounded-2xl flex items-center justify-between text-xs text-red-700">
+          <div className="flex items-center space-x-2">
+            <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={fetchProfile}
+            className="px-3 py-1 bg-red-600 text-white rounded-lg font-bold hover:bg-red-700 transition"
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
+
       {/* =========================================================================
-          SECTION 1: HEADER SUMMARY CARD (Always Visible)
+          SECTION 1: HEADER SUMMARY CARD (Profile Overview)
          ========================================================================= */}
       <div className="bg-white rounded-3xl border border-slate-200 shadow-2xs overflow-hidden">
         
         {/* Top Decorative Banner */}
-        <div className="h-28 bg-gradient-to-r from-blue-600 via-indigo-600 to-slate-900 relative px-6 flex items-end justify-between pb-3">
-          <div className="flex items-center space-x-2 text-white/80 font-mono text-[11px] font-semibold">
+        <div className="h-28 bg-gradient-to-r from-blue-700 via-indigo-700 to-slate-900 relative px-6 flex items-end justify-between pb-3">
+          <div className="flex items-center space-x-2 text-white/90 font-mono text-[11px] font-semibold">
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            <span>HSMIBOT OS SECURITY PORTAL • CERTIFIED ADMIN HUB</span>
+            <span>HSMIBOT OS • ACCOUNTS &amp; PROFILE MODULE</span>
           </div>
-          <div className="text-white/60 font-mono text-[10px]">
-            NODE_REV: ROS2-GALACTIC-v2.8
+          <div className="text-white/70 font-mono text-[10px]">
+            API: /api/accounts/me
           </div>
         </div>
 
@@ -334,15 +414,15 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
           
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 -mt-12">
             
-            {/* Left: Avatar + Info */}
+            {/* Left: Avatar + Identity Info */}
             <div className="flex flex-col sm:flex-row items-center sm:items-end space-y-4 sm:space-y-0 sm:space-x-5">
               
-              {/* Large Avatar with Floating Camera Button */}
+              {/* Large Avatar with Floating Edit Camera Button */}
               <div className="relative group">
                 <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl overflow-hidden border-4 border-white shadow-xl bg-slate-100 ring-1 ring-slate-200">
                   <img
-                    src={profileData.avatar}
-                    alt={profileData.fullName}
+                    src={account.avatarUrl || toAbsoluteUrl('/avatars/robot-blue.jpg')}
+                    alt={account.fullName || 'User Avatar'}
                     className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
                   />
                 </div>
@@ -357,20 +437,26 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
                 </button>
               </div>
 
-              {/* Name & Registered Email */}
+              {/* Name, Email & Account ID */}
               <div className="text-center sm:text-left space-y-1">
                 <div className="flex items-center justify-center sm:justify-start space-x-2">
                   <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                    {profileData.fullName}
+                    {account.fullName || account.email}
                   </h1>
-                  <span title={t.verifiedAccount} className="inline-flex">
-                    <CheckCircle2 className="w-5 h-5 text-blue-600 fill-blue-50" />
-                  </span>
+                  {account.emailVerified ? (
+                    <span title={t('user:emailVerifiedBadge')} className="inline-flex">
+                      <CheckCircle2 className="w-5 h-5 text-blue-600 fill-blue-50" />
+                    </span>
+                  ) : (
+                    <span title={t('user:emailNotVerifiedBadge')} className="inline-flex">
+                      <ShieldAlert className="w-5 h-5 text-amber-500" />
+                    </span>
+                  )}
                 </div>
 
                 <div className="text-xs text-slate-500 font-medium flex items-center justify-center sm:justify-start space-x-2">
                   <Mail className="w-3.5 h-3.5 text-slate-400" />
-                  <span className="font-mono text-slate-600">{profileData.email}</span>
+                  <span className="font-mono text-slate-700">{account.email}</span>
                 </div>
               </div>
 
@@ -409,61 +495,81 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
 
           </div>
 
-          {/* Horizontal Info Badges Row */}
+          {/* Horizontal Real Data Badges Row (From BE Fields) */}
           <div className="mt-6 pt-5 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-3">
             
+            {/* Account ID */}
             <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200/80 flex items-center space-x-3">
               <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                <Bot className="w-4 h-4" />
+                <Layers className="w-4 h-4" />
               </div>
               <div className="min-w-0">
                 <div className="text-[10px] uppercase font-mono font-bold text-slate-400 tracking-wider truncate">
-                  {t.pairedRobotId}
+                  {t('user:accountIdLabel')}
                 </div>
                 <div className="text-xs font-mono font-black text-slate-900 truncate">
-                  #{profileData.robotId}
+                  #{account.accountId}
                 </div>
               </div>
             </div>
 
+            {/* Status */}
             <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200/80 flex items-center space-x-3">
-              <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                <Fingerprint className="w-4 h-4" />
+              <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                account.status === 'ACTIVE'
+                  ? 'bg-emerald-50 text-emerald-600'
+                  : account.status === 'PENDING_VERIFICATION'
+                  ? 'bg-amber-50 text-amber-600'
+                  : 'bg-red-50 text-red-600'
+              }`}>
+                <ShieldCheck className="w-4 h-4" />
               </div>
               <div className="min-w-0">
                 <div className="text-[10px] uppercase font-mono font-bold text-slate-400 tracking-wider truncate">
-                  Security Status
+                  {t('user:statusLabel')}
                 </div>
-                <div className="text-xs font-mono font-black text-emerald-600 truncate">
-                  {profileData.twoFactorEnabled ? t.twoFactorBadge : '2FA: Disabled'}
+                <div className={`text-xs font-mono font-black truncate ${
+                  account.status === 'ACTIVE'
+                    ? 'text-emerald-600'
+                    : account.status === 'PENDING_VERIFICATION'
+                    ? 'text-amber-600'
+                    : 'text-red-600'
+                }`}>
+                  {account.status === 'ACTIVE'
+                    ? t('user:statusActive')
+                    : account.status === 'PENDING_VERIFICATION'
+                    ? t('user:statusPending')
+                    : t('user:statusInactive')}
                 </div>
               </div>
             </div>
 
+            {/* Password Status */}
             <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200/80 flex items-center space-x-3">
               <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
-                <Globe className="w-4 h-4" />
+                <KeyRound className="w-4 h-4" />
               </div>
               <div className="min-w-0">
                 <div className="text-[10px] uppercase font-mono font-bold text-slate-400 tracking-wider truncate">
-                  {t.lblLanguage}
+                  {t('user:hasPasswordLabel')}
                 </div>
                 <div className="text-xs font-extrabold text-slate-900 truncate">
-                  {profileData.preferredLanguage === 'vi' ? 'Tiếng Việt (VI)' : 'English (EN)'}
+                  {account.hasPassword ? t('user:hasPasswordYes') : t('user:hasPasswordNo')}
                 </div>
               </div>
             </div>
 
+            {/* Account Created At */}
             <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200/80 flex items-center space-x-3">
               <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-                <Clock className="w-4 h-4" />
+                <Calendar className="w-4 h-4" />
               </div>
               <div className="min-w-0">
                 <div className="text-[10px] uppercase font-mono font-bold text-slate-400 tracking-wider truncate">
-                  Membership
+                  {t('user:createdAtLabel')}
                 </div>
                 <div className="text-xs font-mono font-black text-slate-900 truncate">
-                  {t.memberSinceBadge}
+                  {formatDate(account.createdAt)}
                 </div>
               </div>
             </div>
@@ -475,7 +581,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
       </div>
 
       {/* =========================================================================
-          SECTION 2 & 3: VIEW PROFILE MODE vs EDIT PROFILE MODE
+          SECTION 2 & 3: VIEW PROFILE vs EDIT PROFILE (PUT /api/accounts/me)
          ========================================================================= */}
       <div className="bg-white rounded-3xl border border-slate-200 shadow-2xs p-6 space-y-6">
         
@@ -486,9 +592,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
               <span>{isEditing ? t.sectionEditProfile : t.sectionPersonalDetails}</span>
             </h2>
             <p className="text-xs text-slate-500 font-medium mt-0.5">
-              {isEditing 
-                ? (t('user:fillInNewIdentityDetails'))
-                : t.sectionPersonalDetailsSub}
+              {isEditing ? t('user:fillInNewIdentityDetails') : t.sectionPersonalDetailsSub}
             </p>
           </div>
 
@@ -504,7 +608,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
           )}
         </div>
 
-        {/* VIEW MODE: CLEAN READ-ONLY DATA GRID */}
+        {/* VIEW MODE: REAL DATA FROM BE */}
         {!isEditing ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             
@@ -514,30 +618,28 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
                 <User className="w-3.5 h-3.5 text-blue-600" />
                 <span>{t.lblFullName}</span>
               </div>
-              <div className="text-sm font-extrabold text-slate-900">{profileData.fullName}</div>
+              <div className="text-sm font-extrabold text-slate-900">{account.fullName || '—'}</div>
             </div>
 
-            {/* Display Name / Nickname */}
-            <div className="p-4 bg-slate-50/80 rounded-2xl border border-slate-200/70 space-y-1">
-              <div className="text-[11px] font-extrabold text-slate-400 uppercase tracking-wider flex items-center space-x-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                <span>{t.lblDisplayName}</span>
-              </div>
-              <div className="text-sm font-extrabold text-slate-900">{profileData.displayName}</div>
-            </div>
-
-            {/* Email Address with Verified Badge */}
+            {/* Email (Fixed Identifier) */}
             <div className="p-4 bg-slate-50/80 rounded-2xl border border-slate-200/70 space-y-1">
               <div className="text-[11px] font-extrabold text-slate-400 uppercase tracking-wider flex items-center space-x-1.5">
                 <Mail className="w-3.5 h-3.5 text-indigo-600" />
                 <span>{t.lblEmail}</span>
               </div>
               <div className="flex items-center space-x-2">
-                <span className="text-sm font-mono font-extrabold text-slate-900">{profileData.email}</span>
-                <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                  <Check className="w-3 h-3 text-emerald-600" />
-                  <span>Verified</span>
-                </span>
+                <span className="text-sm font-mono font-extrabold text-slate-900">{account.email}</span>
+                {account.emailVerified ? (
+                  <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                    <Check className="w-3 h-3 text-emerald-600" />
+                    <span>{t('user:emailVerifiedBadge')}</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800">
+                    <X className="w-3 h-3 text-amber-600" />
+                    <span>{t('user:emailNotVerifiedBadge')}</span>
+                  </span>
+                )}
               </div>
             </div>
 
@@ -548,48 +650,50 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
                 <span>{t.lblPhone}</span>
               </div>
               <div className="text-sm font-mono font-extrabold text-slate-900">
-                {profileData.dialCode} {profileData.phone}
+                {account.phone || '—'}
               </div>
             </div>
 
-            {/* Timezone */}
+            {/* Email Verified At */}
             <div className="p-4 bg-slate-50/80 rounded-2xl border border-slate-200/70 space-y-1">
               <div className="text-[11px] font-extrabold text-slate-400 uppercase tracking-wider flex items-center space-x-1.5">
                 <Clock className="w-3.5 h-3.5 text-purple-600" />
-                <span>{t.lblTimezone}</span>
+                <span>{t('user:emailVerifiedAtLabel')}</span>
               </div>
-              <div className="text-sm font-mono font-semibold text-slate-800">{profileData.timezone}</div>
+              <div className="text-sm font-mono font-semibold text-slate-800">
+                {formatDate(account.emailVerifiedAt)}
+              </div>
             </div>
 
-            {/* Language */}
+            {/* Created At */}
             <div className="p-4 bg-slate-50/80 rounded-2xl border border-slate-200/70 space-y-1">
               <div className="text-[11px] font-extrabold text-slate-400 uppercase tracking-wider flex items-center space-x-1.5">
-                <Globe className="w-3.5 h-3.5 text-blue-600" />
-                <span>{t.lblLanguage}</span>
+                <Calendar className="w-3.5 h-3.5 text-amber-500" />
+                <span>{t('user:createdAtLabel')}</span>
               </div>
-              <div className="text-sm font-bold text-slate-900">
-                {profileData.preferredLanguage === 'vi' ? 'Tiếng Việt (VI 🇻🇳)' : 'English (US 🇺🇸)'}
+              <div className="text-sm font-mono font-semibold text-slate-800">
+                {formatDate(account.createdAt)}
               </div>
             </div>
 
-            {/* Villa Address (Full Span) */}
-            <div className="md:col-span-2 p-4 bg-slate-50/80 rounded-2xl border border-slate-200/70 space-y-1">
+            {/* Last Updated */}
+            <div className="p-4 bg-slate-50/80 rounded-2xl border border-slate-200/70 space-y-1">
               <div className="text-[11px] font-extrabold text-slate-400 uppercase tracking-wider flex items-center space-x-1.5">
-                <MapPin className="w-3.5 h-3.5 text-red-500" />
-                <span>{t.lblVillaAddress}</span>
+                <RefreshCw className="w-3.5 h-3.5 text-blue-500" />
+                <span>{t('user:updatedAtLabel')}</span>
               </div>
-              <div className="text-sm font-medium text-slate-800 leading-relaxed">
-                {profileData.villaAddress}
+              <div className="text-sm font-mono font-semibold text-slate-800">
+                {formatDate(account.updatedAt)}
               </div>
             </div>
 
           </div>
         ) : (
-          /* EDIT MODE: INTERACTIVE FORM WITH LIVE VALIDATION */
+          /* EDIT MODE: PUT /api/accounts/me FORM */
           <form onSubmit={handleSaveProfile} className="space-y-5">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               
-              {/* Full Name Input */}
+              {/* Full Name Input (Required) */}
               <div className="space-y-1.5">
                 <label className="text-xs font-extrabold text-slate-700 uppercase tracking-wider">
                   {t.lblFullName} <span className="text-red-500">*</span>
@@ -599,136 +703,79 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
                   <input
                     type="text"
                     required
+                    maxLength={255}
                     value={editForm.fullName}
                     onChange={(e) => setEditForm(prev => ({ ...prev, fullName: e.target.value }))}
                     className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 transition"
-                    placeholder="e.g. Luan H. Bao Khang"
+                    placeholder="Nguyễn An"
                   />
                 </div>
               </div>
 
-              {/* Display Name Input */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-extrabold text-slate-700 uppercase tracking-wider">
-                  {t.lblDisplayName}
-                </label>
-                <div className="relative">
-                  <Sparkles className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={editForm.displayName}
-                    onChange={(e) => setEditForm(prev => ({ ...prev, displayName: e.target.value }))}
-                    className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 transition"
-                    placeholder="e.g. Khang Luan"
-                  />
-                </div>
-              </div>
-
-              {/* Email Input with Workflow Button */}
+              {/* Email (Readonly - Fixed by Backend) */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-extrabold text-slate-700 uppercase tracking-wider">
-                    {t.lblEmail} <span className="text-red-500">*</span>
+                    {t.lblEmail}
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => setShowEmailChangeModal(true)}
-                    className="text-[11px] font-bold text-blue-600 hover:text-blue-800 transition cursor-pointer"
-                  >
-                    {t.btnChangeEmail}
-                  </button>
+                  <span className="text-[10px] text-slate-400 font-medium">
+                    {t('user:cannotChangeEmailNotice')}
+                  </span>
                 </div>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="email"
-                    required
                     readOnly
-                    value={editForm.email}
-                    className="w-full pl-10 pr-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-600 cursor-not-allowed"
+                    value={account.email}
+                    className="w-full pl-10 pr-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-500 cursor-not-allowed"
                   />
                 </div>
               </div>
 
-              {/* Phone Input with Dial Code */}
+              {/* Phone Input (Optional, max 30) */}
               <div className="space-y-1.5">
                 <label className="text-xs font-extrabold text-slate-700 uppercase tracking-wider">
                   {t.lblPhone}
                 </label>
-                <div className="flex space-x-2">
-                  <select
-                    value={editForm.dialCode}
-                    onChange={(e) => setEditForm(prev => ({ ...prev, dialCode: e.target.value }))}
-                    className="w-24 px-2 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-800 focus:bg-white focus:outline-hidden cursor-pointer"
-                  >
-                    <option value="+84">🇻🇳 +84</option>
-                    <option value="+1">🇺🇸 +1</option>
-                    <option value="+65">🇸🇬 +65</option>
-                    <option value="+81">🇯🇵 +81</option>
-                  </select>
-                  <div className="relative flex-1">
-                    <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="tel"
-                      value={editForm.phone}
-                      onChange={(e) => setEditForm(prev => ({ ...prev, phone: e.target.value }))}
-                      className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 transition"
-                      placeholder="0908 123 456"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Timezone Select */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-extrabold text-slate-700 uppercase tracking-wider">
-                  {t.lblTimezone}
-                </label>
                 <div className="relative">
-                  <Clock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <select
-                    value={editForm.timezone}
-                    onChange={(e) => setEditForm(prev => ({ ...prev, timezone: e.target.value }))}
-                    className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:bg-white focus:outline-hidden cursor-pointer"
-                  >
-                    <option value="Asia/Ho_Chi_Minh (GMT+7)">Asia/Ho_Chi_Minh (GMT+7)</option>
-                    <option value="Asia/Singapore (GMT+8)">Asia/Singapore (GMT+8)</option>
-                    <option value="America/New_York (GMT-5)">America/New_York (GMT-5)</option>
-                    <option value="Europe/London (GMT+0)">Europe/London (GMT+0)</option>
-                  </select>
+                  <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="tel"
+                    maxLength={30}
+                    value={editForm.phone}
+                    onChange={(e) => setEditForm(prev => ({ ...prev, phone: e.target.value }))}
+                    className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 transition"
+                    placeholder="0901234567"
+                  />
                 </div>
               </div>
 
-              {/* Preferred Language Select */}
+              {/* Avatar URL Input (Optional, max 255) */}
               <div className="space-y-1.5">
-                <label className="text-xs font-extrabold text-slate-700 uppercase tracking-wider">
-                  {t.lblLanguage}
-                </label>
-                <div className="relative">
-                  <Globe className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <select
-                    value={editForm.preferredLanguage}
-                    onChange={(e) => setEditForm(prev => ({ ...prev, preferredLanguage: e.target.value }))}
-                    className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:bg-white focus:outline-hidden cursor-pointer"
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-extrabold text-slate-700 uppercase tracking-wider">
+                    {t('user:avatarUrlLabel')}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowAvatarPickerModal(true)}
+                    className="text-[11px] font-bold text-blue-600 hover:text-blue-800 transition cursor-pointer"
                   >
-                    <option value="vi">Tiếng Việt (VI 🇻🇳)</option>
-                    <option value="en">English (US 🇺🇸)</option>
-                  </select>
+                    {t.changeAvatar}
+                  </button>
                 </div>
-              </div>
-
-              {/* Villa / Residence Address Textarea */}
-              <div className="md:col-span-2 space-y-1.5">
-                <label className="text-xs font-extrabold text-slate-700 uppercase tracking-wider">
-                  {t.lblVillaAddress}
-                </label>
-                <textarea
-                  rows={2}
-                  value={editForm.villaAddress}
-                  onChange={(e) => setEditForm(prev => ({ ...prev, villaAddress: e.target.value }))}
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 transition resize-none"
-                  placeholder="Enter full residential address..."
-                />
+                <div className="relative">
+                  <Camera className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="url"
+                    maxLength={255}
+                    value={editForm.avatarUrl}
+                    onChange={(e) => setEditForm(prev => ({ ...prev, avatarUrl: e.target.value }))}
+                    className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 transition"
+                    placeholder="https://example.com/avatar.png"
+                  />
+                </div>
               </div>
 
             </div>
@@ -751,7 +798,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
                 {isSaving ? (
                   <>
                     <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>Saving...</span>
+                    <span>{t('user:updatingProfile')}</span>
                   </>
                 ) : (
                   <>
@@ -767,7 +814,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
       </div>
 
       {/* =========================================================================
-          SECTION 4: SECURITY & PASSWORD CHANGE + 2FA
+          SECTION 4: CHANGE PASSWORD (PUT /api/accounts/me/password) & GOOGLE LINK
          ========================================================================= */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         
@@ -782,17 +829,25 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
             <p className="text-xs text-slate-500 font-medium mt-0.5">{t.sectionSecuritySub}</p>
           </div>
 
+          {passwordError && (
+            <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-600 flex items-center space-x-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{passwordError}</span>
+            </div>
+          )}
+
           <form onSubmit={handleUpdatePassword} className="space-y-4">
             
             {/* Current Password Input */}
             <div className="space-y-1">
               <label className="text-xs font-extrabold text-slate-700 uppercase tracking-wider">
-                {t.lblCurrentPassword}
+                {t.lblCurrentPassword} <span className="text-red-500">*</span>
               </label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type={showCurrentPwd ? 'text' : 'password'}
+                  required
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
                   placeholder="••••••••••••"
@@ -811,12 +866,15 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
             {/* New Password Input */}
             <div className="space-y-1">
               <label className="text-xs font-extrabold text-slate-700 uppercase tracking-wider">
-                {t.lblNewPassword}
+                {t.lblNewPassword} <span className="text-red-500">*</span>
               </label>
               <div className="relative">
                 <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type={showNewPwd ? 'text' : 'password'}
+                  required
+                  minLength={8}
+                  maxLength={72}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="••••••••••••"
@@ -831,11 +889,11 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
                 </button>
               </div>
 
-              {/* Dynamic 4-Bar Password Strength Meter */}
+              {/* Dynamic Password Strength Meter */}
               {newPassword.length > 0 && (
                 <div className="pt-2 space-y-1.5 animate-in fade-in">
                   <div className="flex items-center justify-between text-[11px] font-bold">
-                    <span className="text-slate-500">Strength:</span>
+                    <span className="text-slate-500">Độ mạnh mật khẩu:</span>
                     <span className={`font-mono ${pwdStrength.text}`}>{pwdStrength.label}</span>
                   </div>
                   <div className="grid grid-cols-4 gap-1.5 h-1.5">
@@ -855,12 +913,13 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
             {/* Confirm New Password Input */}
             <div className="space-y-1">
               <label className="text-xs font-extrabold text-slate-700 uppercase tracking-wider">
-                {t.lblConfirmPassword}
+                {t.lblConfirmPassword} <span className="text-red-500">*</span>
               </label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type={showConfirmPwd ? 'text' : 'password'}
+                  required
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="••••••••••••"
@@ -932,12 +991,12 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
               {isUpdatingPassword ? (
                 <>
                   <RefreshCw className="w-4 h-4 animate-spin text-blue-400" />
-                  <span>Updating Password...</span>
+                  <span>{t('user:updatingPassword')}</span>
                 </>
               ) : (
                 <>
                   <KeyRound className="w-4 h-4 text-emerald-400" />
-                  <span>{t.btnUpdatePassword}</span>
+                  <span>{t('user:btnUpdatePassword')}</span>
                 </>
               )}
             </button>
@@ -946,162 +1005,67 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
 
         </div>
 
-        {/* Sub-Card 2: 2FA & Multi-Factor Security Module (5 Cols) */}
+        {/* Sub-Card 2: Google Identity Link (POST /api/accounts/me/identities/google) (5 Cols) */}
         <div className="lg:col-span-5 bg-white rounded-3xl border border-slate-200 shadow-2xs p-6 space-y-5 flex flex-col justify-between">
           
           <div className="space-y-4">
             <div className="border-b border-slate-100 pb-3">
               <h3 className="text-sm font-black text-slate-900 flex items-center space-x-2">
-                <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                <span>{t.twoFactorTitle}</span>
+                <ShieldCheck className="w-4 h-4 text-blue-600" />
+                <span>{t('user:googleIdentityTitle')}</span>
               </h3>
-              <p className="text-xs text-slate-500 font-medium mt-0.5">{t.twoFactorDesc}</p>
-            </div>
-
-            {/* Status Switch Box */}
-            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-xs font-extrabold text-slate-900">
-                    {t('user:2faStatus')}
-                  </div>
-                  <div className="text-[11px] font-mono text-emerald-600 font-bold mt-0.5">
-                    {profileData.twoFactorEnabled ? t.twoFactorStatusActive : t.twoFactorStatusInactive}
-                  </div>
-                </div>
-
-                {/* Toggle Button */}
-                <button
-                  type="button"
-                  onClick={handleToggle2FA}
-                  className={`w-12 h-6 flex items-center rounded-full p-1 transition-colors cursor-pointer ${
-                    profileData.twoFactorEnabled ? 'bg-emerald-600' : 'bg-slate-300'
-                  }`}
-                >
-                  <div
-                    className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${
-                      profileData.twoFactorEnabled ? 'translate-x-6' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
-              </div>
-
-              {profileData.twoFactorEnabled && (
-                <div className="pt-2 border-t border-slate-200/80 flex items-center justify-between text-[11px]">
-                  <span className="text-slate-500 font-medium">Authenticator App</span>
-                  <button
-                    type="button"
-                    onClick={() => setShow2FAModal(true)}
-                    className="font-bold text-blue-600 hover:text-blue-800 flex items-center space-x-1 cursor-pointer"
-                  >
-                    <QrCode className="w-3.5 h-3.5" />
-                    <span>{t('user:view2faQrCode')}</span>
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Quick Security Recommendations */}
-            <div className="p-4 bg-blue-50/60 rounded-2xl border border-blue-200/80 space-y-2 text-xs">
-              <div className="font-extrabold text-blue-900 flex items-center space-x-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-                <span>{t('user:robotSecurityAdvisory')}</span>
-              </div>
-              <p className="text-[11px] text-blue-700 leading-relaxed font-medium">
-                {t('user:enabling2faGuaranteesZeroUnauthorized')}
+              <p className="text-xs text-slate-500 font-medium mt-0.5">
+                {t('user:googleIdentityDesc')}
               </p>
             </div>
-          </div>
 
-          <div className="text-[11px] text-slate-400 font-mono text-center pt-2">
-            HSMIBot Cryptographic Engine • AES-256 GCM
-          </div>
-
-        </div>
-
-      </div>
-
-      {/* =========================================================================
-          SECTION 5: ACTIVE SESSIONS & CONNECTED DEVICES
-         ========================================================================= */}
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-2xs p-6 space-y-4">
-        
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-3">
-          <div>
-            <h3 className="text-sm font-black text-slate-900 flex items-center space-x-2">
-              <Laptop className="w-4 h-4 text-blue-600" />
-              <span>{t.sectionSessions}</span>
-            </h3>
-            <p className="text-xs text-slate-500 font-medium mt-0.5">{t.sectionSessionsSub}</p>
-          </div>
-
-          {profileData.sessions.length > 1 && (
-            <button
-              type="button"
-              onClick={() => setShowLogoutOthersConfirm(true)}
-              className="px-4 py-2 border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5 text-red-500" />
-              <span>{t.btnRevokeAllOther}</span>
-            </button>
-          )}
-        </div>
-
-        {/* Sessions List */}
-        <div className="divide-y divide-slate-100">
-          {profileData.sessions.map((sess) => {
-            const isCurrent = sess.isCurrent;
-            return (
-              <div key={sess.id} className="py-3.5 flex items-center justify-between gap-4">
-                
-                <div className="flex items-center space-x-3.5">
-                  <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
-                    sess.type === 'desktop'
-                      ? 'bg-blue-50 text-blue-600'
-                      : sess.type === 'mobile'
-                      ? 'bg-emerald-50 text-emerald-600'
-                      : 'bg-purple-50 text-purple-600'
-                  }`}>
-                    {sess.type === 'desktop' && <Laptop className="w-5 h-5" />}
-                    {sess.type === 'mobile' && <Smartphone className="w-5 h-5" />}
-                    {sess.type === 'tablet' && <Tablet className="w-5 h-5" />}
+            {/* Google Identity Info Box */}
+            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
+              <div className="flex items-center space-x-3">
+                <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center shrink-0 shadow-xs">
+                  {/* Google SVG Icon */}
+                  <svg className="w-5 h-5" viewBox="0 0 24 24">
+                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+                  </svg>
+                </div>
+                <div>
+                  <div className="text-xs font-extrabold text-slate-900">
+                    Google Sign-In Identity
                   </div>
-
-                  <div className="space-y-0.5">
-                    <div className="flex items-center space-x-2">
-                      <span className="text-xs font-extrabold text-slate-900">{sess.device}</span>
-                      {isCurrent && (
-                        <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                          <span>{t.sessionCurrentDevice}</span>
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[11px] text-slate-500 font-mono flex items-center space-x-2">
-                      <span>{sess.os}</span>
-                      <span>•</span>
-                      <span>{sess.location}</span>
-                      <span>•</span>
-                      <span>IP: {sess.ip}</span>
-                    </div>
+                  <div className="text-[11px] text-slate-500 font-mono">
+                    Endpoint: POST /api/accounts/me/identities/google
                   </div>
                 </div>
-
-                <div className="text-right whitespace-nowrap">
-                  <span className={`text-xs font-mono font-bold ${isCurrent ? 'text-emerald-600' : 'text-slate-400'}`}>
-                    {sess.lastActive}
-                  </span>
-                </div>
-
               </div>
-            );
-          })}
+
+              <div className="text-[11px] text-slate-600 leading-relaxed">
+                Liên kết tài khoản Google để đăng nhập thuận tiện mà không cần gõ mật khẩu trên các thiết bị tin cậy. Yêu cầu nhập mật khẩu hiện tại để xác thực chủ tài khoản.
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowGoogleLinkModal(true)}
+                className="w-full py-2.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-xs font-extrabold transition flex items-center justify-center space-x-2 cursor-pointer shadow-xs"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>{t('user:btnLinkGoogle')}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="text-[11px] text-slate-400 font-mono text-center pt-2 border-t border-slate-100">
+            HSMIBot Security • JWT Bearer + BCrypt
+          </div>
+
         </div>
 
       </div>
 
       {/* =========================================================================
-          MODALS & DIALOGS
+          MODALS
          ========================================================================= */}
 
       {/* 1. Avatar Picker Modal */}
@@ -1128,8 +1092,12 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
               </button>
             </div>
 
+            <div className="p-3 bg-blue-50 border border-blue-200/80 rounded-2xl text-[11px] text-blue-800 leading-relaxed">
+              <strong>Quy chuẩn Backend:</strong> Ảnh đại diện phải là đường dẫn URL bắt đầu bằng <code className="bg-white/80 px-1 py-0.5 rounded font-mono text-blue-900 font-bold">http://</code> hoặc <code className="bg-white/80 px-1 py-0.5 rounded font-mono text-blue-900 font-bold">https://</code> (tối đa 255 ký tự). Backend chưa hỗ trợ upload trực tiếp file từ máy tính.
+            </div>
+
             <div className="space-y-2">
-              <div className="text-xs font-bold text-slate-700">Choose from presets:</div>
+              <div className="text-xs font-bold text-slate-700">{t('user:avatarPresetChoice')}</div>
               <div className="grid grid-cols-5 gap-2.5">
                 {AVATAR_PRESETS.map((url, idx) => (
                   <button
@@ -1144,28 +1112,60 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
               </div>
             </div>
 
-            <div className="pt-3 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAvatarPickerModal(false);
-                  fileInputRef.current?.click();
-                }}
-                className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-2 shadow-md cursor-pointer"
-              >
-                <Camera className="w-4 h-4" />
-                <span>{t('user:uploadCustomImage')}</span>
-              </button>
+            <div className="pt-3 border-t border-slate-100 space-y-2">
+              <div className="text-xs font-bold text-slate-700">{t('user:enterDirectAvatarUrl')}</div>
+              {avatarInputError && (
+                <div className="text-[11px] font-bold text-red-600 flex items-center space-x-1">
+                  <AlertCircle className="w-3.5 h-3.5" />
+                  <span>{avatarInputError}</span>
+                </div>
+              )}
+              <div className="flex space-x-2">
+                <input
+                  type="url"
+                  placeholder="https://images.unsplash.com/..."
+                  value={tempAvatarInput}
+                  onChange={(e) => {
+                    setTempAvatarInput(e.target.value);
+                    setAvatarInputError(null);
+                  }}
+                  className="flex-1 p-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-900 focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-blue-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const trimmed = tempAvatarInput.trim();
+                    if (!trimmed) {
+                      setAvatarInputError('Vui lòng nhập đường dẫn URL ảnh.');
+                      return;
+                    }
+                    if (!/^https?:\/\/[^\s]+/i.test(trimmed)) {
+                      setAvatarInputError('URL phải bắt đầu bằng http:// hoặc https://');
+                      return;
+                    }
+                    if (trimmed.length > 255) {
+                      setAvatarInputError('URL không được vượt quá 255 ký tự.');
+                      return;
+                    }
+                    handleAvatarSelect(trimmed);
+                    setTempAvatarInput('');
+                    setAvatarInputError(null);
+                  }}
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition cursor-pointer shadow-xs"
+                >
+                  Áp dụng
+                </button>
+              </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* 2. Change Email Modal */}
-      {showEmailChangeModal && (
+      {/* 2. Link Google Account Modal (POST /api/accounts/me/identities/google) */}
+      {showGoogleLinkModal && (
         <div 
           className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setShowEmailChangeModal(false)}
+          onClick={() => setShowGoogleLinkModal(false)}
         >
           <div 
             className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4 animate-in zoom-in-95"
@@ -1173,50 +1173,84 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
           >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="text-sm font-black text-slate-900 flex items-center space-x-2">
-                <Mail className="w-4 h-4 text-blue-600" />
-                <span>{t.btnChangeEmail}</span>
+                <ShieldCheck className="w-4 h-4 text-blue-600" />
+                <span>{t('user:googleIdentityTitle')}</span>
               </h3>
               <button
                 type="button"
-                onClick={() => setShowEmailChangeModal(false)}
+                onClick={() => setShowGoogleLinkModal(false)}
                 className="p-1 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSubmitEmailChange} className="space-y-4">
-              <p className="text-xs text-slate-500">
-                {t('user:a6digitConfirmationCodeWill')}
+            {googleLinkError && (
+              <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-600 flex items-center space-x-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{googleLinkError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleLinkGoogle} className="space-y-4">
+              <p className="text-xs text-slate-500 leading-relaxed">
+                {t('user:googleIdentityDesc')}
               </p>
 
+              {/* Google ID Token Input */}
               <div className="space-y-1">
                 <label className="text-xs font-extrabold text-slate-700 uppercase tracking-wider">
-                  {t('user:newEmailAddress')}
+                  {t('user:googleIdTokenLabel')} <span className="text-red-500">*</span>
                 </label>
-                <input
-                  type="email"
+                <textarea
                   required
-                  value={newEmailInput}
-                  onChange={(e) => setNewEmailInput(e.target.value)}
-                  placeholder="new.email@example.com"
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  rows={3}
+                  value={googleIdToken}
+                  onChange={(e) => setGoogleIdToken(e.target.value)}
+                  placeholder={t('user:googleIdTokenPlaceholder')}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 resize-none"
                 />
               </div>
 
-              <div className="flex items-center justify-end space-x-2 pt-2">
+              {/* Current Password Input */}
+              <div className="space-y-1">
+                <label className="text-xs font-extrabold text-slate-700 uppercase tracking-wider">
+                  {t('user:googleCurrentPasswordLabel')} <span className="text-red-500">*</span>
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type={showGooglePwd ? 'text' : 'password'}
+                    required
+                    value={googleConfirmPassword}
+                    onChange={(e) => setGoogleConfirmPassword(e.target.value)}
+                    placeholder={t('user:googleCurrentPasswordPlaceholder')}
+                    className="w-full pl-10 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowGooglePwd(!showGooglePwd)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    {showGooglePwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end space-x-2 pt-2 border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={() => setShowEmailChangeModal(false)}
+                  onClick={() => setShowGoogleLinkModal(false)}
                   className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
                 >
                   {t.btnCancel}
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-md cursor-pointer"
+                  disabled={isLinkingGoogle}
+                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-md cursor-pointer disabled:opacity-50"
                 >
-                  {t('user:sendVerification')}
+                  {isLinkingGoogle ? t('user:linkingGoogle') : t('user:btnLinkGoogle')}
                 </button>
               </div>
             </form>
@@ -1224,95 +1258,79 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
         </div>
       )}
 
-      {/* 3. 2FA QR Setup Modal */}
-      {show2FAModal && (
+      {/* 3. Password Changed Success Modal */}
+      {showPasswordSuccessModal && (
         <div 
-          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setShow2FAModal(false)}
+          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200"
+          onClick={handleConfirmReLogin}
         >
           <div 
-            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 space-y-4 text-center animate-in zoom-in-95"
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-5 text-center animate-in zoom-in-95 relative"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
-              <QrCode className="w-6 h-6" />
+            {/* Top Close Button (X) */}
+            <div className="flex justify-end -mt-2 -mr-2">
+              <button
+                type="button"
+                onClick={handleConfirmReLogin}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+                title={t('user:pwdModalBtnClose')}
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
 
-            <div className="space-y-1">
-              <h3 className="text-base font-black text-slate-900">{t.twoFactorTitle}</h3>
-              <p className="text-xs text-slate-500">
-                {t('user:scanThisQrCodeWith')}
+            {/* Glowing Success Icon */}
+            <div className="w-16 h-16 rounded-3xl bg-emerald-50 border border-emerald-200/80 text-emerald-600 flex items-center justify-center mx-auto shadow-sm shadow-emerald-500/10">
+              <ShieldCheck className="w-9 h-9" />
+            </div>
+
+            {/* Title & Subtitle */}
+            <div className="space-y-1.5">
+              <h3 className="text-lg font-black text-slate-900 tracking-tight">
+                {t('user:pwdModalTitle')}
+              </h3>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                {t('user:pwdModalSubtitle')}
               </p>
             </div>
 
-            {/* QR Mock Image */}
-            <div className="p-3 bg-slate-100 rounded-2xl border border-slate-200 inline-block mx-auto">
-              <img
-                src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=otpauth://totp/HSMIBot:khang.luan@hsmibot.io?secret=JBSWY3DPEHPK3PXP&issuer=HSMIBot"
-                alt="2FA QR Code"
-                className="w-40 h-40 object-contain rounded-lg"
-              />
-            </div>
-
-            <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200 text-xs font-mono text-slate-700 select-all">
-              SECRET: <strong>JBSW Y3DP EHPK 3PXP</strong>
-            </div>
-
-            <div className="flex items-center justify-center space-x-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setShow2FAModal(false)}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
-              >
-                {t.btnCancel}
-              </button>
-              <button
-                type="button"
-                onClick={confirmEnable2FA}
-                className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold transition shadow-md cursor-pointer"
-              >
-                {t('user:verifyEnable2fa')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 4. Logout Other Sessions Confirmation Modal */}
-      {showLogoutOthersConfirm && (
-        <div 
-          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setShowLogoutOthersConfirm(false)}
-        >
-          <div 
-            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 space-y-4 text-center animate-in zoom-in-95"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mx-auto">
-              <AlertTriangle className="w-6 h-6" />
-            </div>
-
-            <div className="space-y-1">
-              <h3 className="text-base font-black text-slate-900">{t.btnRevokeAllOther}</h3>
-              <p className="text-xs text-slate-500">
-                {t('user:allOtherDevicesIphone16')}
+            {/* Security Explanation Box */}
+            <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl text-left space-y-2 text-xs text-slate-700">
+              <div className="font-extrabold text-slate-900 flex items-center space-x-1.5">
+                <Lock className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>Chính sách bảo mật hệ thống</span>
+              </div>
+              <p className="text-[11px] text-slate-600 leading-relaxed">
+                {t('user:pwdModalSecurityNote')}
+              </p>
+              <p className="text-[11px] text-slate-800 font-semibold pt-1 border-t border-slate-200/70">
+                {t('user:pwdModalInstruction')}
               </p>
             </div>
 
-            <div className="flex items-center justify-center space-x-2 pt-2">
+            {/* Countdown notice */}
+            <div className="text-[11px] font-mono text-slate-400">
+              {t('user:pwdModalAutoRedirect', { seconds: redirectCountdown })}
+            </div>
+
+            {/* Action Buttons */}
+            <div className="flex flex-col sm:flex-row items-center gap-2.5 pt-1">
               <button
                 type="button"
-                onClick={() => setShowLogoutOthersConfirm(false)}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                onClick={handleConfirmReLogin}
+                className="w-full sm:flex-1 py-3 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-extrabold transition shadow-md cursor-pointer flex items-center justify-center space-x-2"
               >
-                {t.btnCancel}
+                <KeyRound className="w-4 h-4 text-emerald-400" />
+                <span>{t('user:pwdModalBtnLogin')}</span>
               </button>
+
               <button
                 type="button"
-                onClick={handleLogoutOtherSessions}
-                className="px-5 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-extrabold transition shadow-md cursor-pointer"
+                onClick={handleConfirmReLogin}
+                className="w-full sm:w-auto px-5 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition cursor-pointer"
               >
-                {t('user:logOutAll')}
+                <span>{t('user:pwdModalBtnClose')}</span>
               </button>
             </div>
           </div>

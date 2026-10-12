@@ -237,6 +237,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             lang={lang}
             currentUser={user}
             onUpdateUser={handleUpdateUser}
+            onLogout={onLogout}
           />
         );
       default:
