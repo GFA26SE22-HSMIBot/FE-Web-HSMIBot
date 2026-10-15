@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Home, MapPin, AlignLeft, ShieldCheck, UserCheck, Save, Loader2, ExternalLink, LogOut, AlertCircle } from 'lucide-react';
+import { X, Home, MapPin, AlignLeft, ShieldCheck, UserCheck, Save, Loader2, ExternalLink, LogOut, AlertCircle, AlertTriangle } from 'lucide-react';
 import { HouseDetail, houseApi, UpdateHouseRequest } from '../../../services';
 
 interface HouseSettingsModalProps {
@@ -29,6 +29,7 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
 
   const [isLoading, setIsLoading] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
+  const [isConfirmingLeave, setIsConfirmingLeave] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -40,6 +41,7 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
       setDescription(selectedHouse.house.description || '');
       setError(null);
       setSuccessMsg(null);
+      setIsConfirmingLeave(false);
     }
   }, [selectedHouse]);
 
@@ -82,10 +84,6 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
   };
 
   const handleLeaveHouse = async () => {
-    if (!window.confirm(`Bạn có chắc chắn muốn rời khỏi ngôi nhà "${selectedHouse.house.houseName}" không?`)) {
-      return;
-    }
-
     setIsLeaving(true);
     setError(null);
 
@@ -97,6 +95,7 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
       onClose();
     } catch (err: any) {
       setError(err?.message || 'Không thể rời ngôi nhà này.');
+      setIsConfirmingLeave(false);
     } finally {
       setIsLeaving(false);
     }
@@ -244,6 +243,56 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
                 </div>
               </div>
             </form>
+          ) : isConfirmingLeave ? (
+            /* Confirm Leave House View */
+            <div className="space-y-4 animate-in fade-in duration-200">
+              <div className="w-14 h-14 rounded-2xl bg-red-50 border border-red-100 flex items-center justify-center text-red-600 mx-auto shadow-sm shadow-red-500/10">
+                <LogOut className="w-7 h-7" />
+              </div>
+              <div className="text-center">
+                <h4 className="text-base font-extrabold text-slate-900">Xác nhận rời khỏi ngôi nhà</h4>
+                <p className="text-xs text-slate-500 mt-1">
+                  Bạn có chắc chắn muốn rời khỏi ngôi nhà <span className="font-bold text-slate-700">"{selectedHouse.house.houseName}"</span>?
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-900 text-xs flex items-start space-x-2.5">
+                <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <div className="text-[11px] leading-relaxed">
+                  <p className="font-bold text-red-950 mb-0.5">Lưu ý khi rời nhà:</p>
+                  Bạn sẽ mất toàn bộ quyền truy cập vào thông tin ngôi nhà, thiết bị và cảnh báo an ninh. Bạn sẽ cần được chủ nhà gửi lại lời mời mới để có thể tham gia lại.
+                </div>
+              </div>
+
+              <div className="pt-2 flex items-center space-x-3">
+                <button
+                  type="button"
+                  disabled={isLeaving}
+                  onClick={() => setIsConfirmingLeave(false)}
+                  className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer disabled:opacity-50"
+                >
+                  Hủy bỏ
+                </button>
+                <button
+                  type="button"
+                  disabled={isLeaving}
+                  onClick={handleLeaveHouse}
+                  className="flex-1 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs shadow-lg shadow-red-600/25 flex items-center justify-center space-x-1.5 transition cursor-pointer disabled:opacity-60"
+                >
+                  {isLeaving ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Đang rời nhà...</span>
+                    </>
+                  ) : (
+                    <>
+                      <LogOut className="w-4 h-4" />
+                      <span>Xác nhận rời</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
           ) : (
             /* MEMBER View: Read-only */
             <div className="space-y-4">
@@ -269,12 +318,12 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
               <div className="pt-2 flex items-center justify-between border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={handleLeaveHouse}
+                  onClick={() => setIsConfirmingLeave(true)}
                   disabled={isLeaving}
                   className="px-3.5 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <LogOut className="w-3.5 h-3.5" />
-                  <span>{isLeaving ? 'Đang xử lý...' : 'Rời khỏi nhà'}</span>
+                  <span>Rời khỏi nhà</span>
                 </button>
 
                 <div className="flex items-center space-x-2">

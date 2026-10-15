@@ -8,6 +8,7 @@ import {
   Save, 
   Plus, 
   Mail, 
+  MailX,
   Trash2, 
   Edit2, 
   Clock, 
@@ -86,7 +87,6 @@ export const HouseManagementSettings: React.FC<HouseManagementSettingsProps> = (
 
   // Invitation Actions State (Resend & Revoke)
   const [resendingId, setResendingId] = useState<number | null>(null);
-  const [revokingId, setRevokingId] = useState<number | null>(null);
 
   // Member Rename State
   const [renamingMemberId, setRenamingMemberId] = useState<number | null>(null);
@@ -95,6 +95,14 @@ export const HouseManagementSettings: React.FC<HouseManagementSettingsProps> = (
   // Delete Member Confirmation Modal State
   const [memberToDelete, setMemberToDelete] = useState<MemberView | null>(null);
   const [isDeletingMember, setIsDeletingMember] = useState(false);
+
+  // Revoke Invitation Modal State
+  const [inviteToRevoke, setInviteToRevoke] = useState<HouseInvitationView | null>(null);
+  const [isRevokingInvite, setIsRevokingInvite] = useState(false);
+
+  // Leave House Confirmation Modal State
+  const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
+  const [isLeavingHouse, setIsLeavingHouse] = useState(false);
 
   // 3. Away Mode State
   const [awayMode, setAwayMode] = useState<AwayModeView | null>(null);
@@ -232,9 +240,12 @@ export const HouseManagementSettings: React.FC<HouseManagementSettingsProps> = (
       await houseApi.renameHouseMember(selectedHouse.house.houseId, memberId, newMemberName.trim());
       setRenamingMemberId(null);
       setNewMemberName('');
-      loadMembersAndInvitations();
+      setInviteMsg({ type: 'success', text: 'Đã đổi tên thành viên thành công.' });
+      setTimeout(() => setInviteMsg(null), 4000);
+      loadMembersAndInvitations(true);
     } catch (err: any) {
-      alert(err?.message || 'Không thể đổi tên thành viên.');
+      setInviteMsg({ type: 'error', text: err?.message || 'Không thể đổi tên thành viên.' });
+      setTimeout(() => setInviteMsg(null), 5000);
     }
   };
 
@@ -250,24 +261,28 @@ export const HouseManagementSettings: React.FC<HouseManagementSettingsProps> = (
       setTimeout(() => setInviteMsg(null), 4000);
       loadMembersAndInvitations(true);
     } catch (err: any) {
-      alert(err?.message || 'Không thể xóa thành viên.');
+      setInviteMsg({ type: 'error', text: err?.message || 'Không thể xóa thành viên.' });
+      setTimeout(() => setInviteMsg(null), 5000);
     } finally {
       setIsDeletingMember(false);
     }
   };
 
-  // 5. Leave House (Member)
-  const handleLeaveHouse = async () => {
-    if (!window.confirm(`Bạn có chắc chắn muốn rời khỏi ngôi nhà "${selectedHouse.house.houseName}" không?`)) {
-      return;
-    }
+  // 5. Leave House (Member) Confirmation
+  const handleConfirmLeaveHouse = async () => {
+    setIsLeavingHouse(true);
     try {
       await houseApi.leaveHouse(selectedHouse.house.houseId);
+      setIsLeaveModalOpen(false);
       if (onHouseLeft) {
         onHouseLeft();
       }
     } catch (err: any) {
-      alert(err?.message || 'Rời nhà không thành công.');
+      setIsLeaveModalOpen(false);
+      setInviteMsg({ type: 'error', text: err?.message || 'Rời nhà không thành công.' });
+      setTimeout(() => setInviteMsg(null), 5000);
+    } finally {
+      setIsLeavingHouse(false);
     }
   };
 
@@ -287,21 +302,23 @@ export const HouseManagementSettings: React.FC<HouseManagementSettingsProps> = (
     }
   };
 
-  // 7. Revoke Invitation (Chỉ OWNER)
-  const handleRevokeInvite = async (invitationId: number, email: string) => {
-    if (!window.confirm(`Bạn có chắc chắn muốn thu hồi lời mời tới "${email}" không?`)) {
-      return;
-    }
-    setRevokingId(invitationId);
+  // 7. Revoke Invitation (Chỉ OWNER) Confirmation
+  const handleConfirmRevokeInvite = async () => {
+    if (!inviteToRevoke) return;
+    setIsRevokingInvite(true);
     try {
-      await houseApi.revokeInvitation(selectedHouse.house.houseId, invitationId);
+      await houseApi.revokeInvitation(selectedHouse.house.houseId, inviteToRevoke.invitationId);
+      const email = inviteToRevoke.invitedEmail;
+      setInviteToRevoke(null);
       setInviteMsg({ type: 'success', text: `Đã thu hồi lời mời tới ${email}.` });
       setTimeout(() => setInviteMsg(null), 4000);
       loadMembersAndInvitations(true);
     } catch (err: any) {
-      alert(err?.message || 'Không thể thu hồi lời mời.');
+      setInviteToRevoke(null);
+      setInviteMsg({ type: 'error', text: err?.message || 'Không thể thu hồi lời mời.' });
+      setTimeout(() => setInviteMsg(null), 5000);
     } finally {
-      setRevokingId(null);
+      setIsRevokingInvite(false);
     }
   };
 
@@ -449,7 +466,7 @@ export const HouseManagementSettings: React.FC<HouseManagementSettingsProps> = (
               <div className="pt-3 border-t border-slate-200 flex justify-end">
                 <button
                   type="button"
-                  onClick={handleLeaveHouse}
+                  onClick={() => setIsLeaveModalOpen(true)}
                   className="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" />
@@ -637,7 +654,7 @@ export const HouseManagementSettings: React.FC<HouseManagementSettingsProps> = (
                     </span>
                     <button
                       onClick={() => handleResendInvite(inv.invitationId, inv.invitedEmail)}
-                      disabled={resendingId === inv.invitationId || revokingId === inv.invitationId}
+                      disabled={resendingId === inv.invitationId || isRevokingInvite}
                       title="Gửi lại email lời mời"
                       className="px-2 py-1 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 transition text-[11px] font-bold flex items-center space-x-1 cursor-pointer disabled:opacity-50"
                     >
@@ -649,16 +666,12 @@ export const HouseManagementSettings: React.FC<HouseManagementSettingsProps> = (
                       <span>Gửi lại</span>
                     </button>
                     <button
-                      onClick={() => handleRevokeInvite(inv.invitationId, inv.invitedEmail)}
-                      disabled={resendingId === inv.invitationId || revokingId === inv.invitationId}
+                      onClick={() => setInviteToRevoke(inv)}
+                      disabled={resendingId === inv.invitationId || isRevokingInvite}
                       title="Thu hồi lời mời này"
                       className="px-2 py-1 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 transition text-[11px] font-bold flex items-center space-x-1 cursor-pointer disabled:opacity-50"
                     >
-                      {revokingId === inv.invitationId ? (
-                        <Loader2 className="w-3 h-3 animate-spin" />
-                      ) : (
-                        <Trash2 className="w-3 h-3" />
-                      )}
+                      <MailX className="w-3 h-3" />
                       <span>Thu hồi</span>
                     </button>
                   </div>
@@ -938,6 +951,204 @@ export const HouseManagementSettings: React.FC<HouseManagementSettingsProps> = (
                   <>
                     <Trash2 className="w-4 h-4" />
                     <span>Xóa thành viên</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Xác nhận Thu hồi Lời mời */}
+      {inviteToRevoke && (
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200"
+          onClick={() => !isRevokingInvite && setInviteToRevoke(null)}
+        >
+          <div 
+            className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-100 p-6 sm:p-7 animate-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Nút đóng */}
+            <button
+              onClick={() => !isRevokingInvite && setInviteToRevoke(null)}
+              disabled={isRevokingInvite}
+              className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-100 transition cursor-pointer disabled:opacity-50"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            {/* Icon cảnh báo */}
+            <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-600 mx-auto mb-4 shadow-sm shadow-amber-500/10">
+              <MailX className="w-7 h-7" />
+            </div>
+
+            {/* Tiêu đề */}
+            <div className="text-center mb-5">
+              <h3 className="text-lg font-black text-slate-900">Xác nhận thu hồi lời mời</h3>
+              <p className="text-xs text-slate-500 mt-1">
+                Bạn có chắc chắn muốn thu hồi lời mời tham gia ngôi nhà <span className="font-bold text-slate-700">"{selectedHouse.house.houseName}"</span>?
+              </p>
+            </div>
+
+            {/* Thẻ thông tin lời mời muốn thu hồi */}
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 mb-4 flex items-center space-x-3.5">
+              <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-500 text-white font-extrabold text-base flex items-center justify-center shadow-md shadow-amber-500/20 shrink-0">
+                <Mail className="w-6 h-6" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <h4 className="text-sm font-extrabold text-slate-900 truncate">
+                  {inviteToRevoke.invitedEmail}
+                </h4>
+                <div className="flex items-center space-x-2 mt-1">
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
+                    Đang chờ chấp nhận
+                  </span>
+                  {inviteToRevoke.emailDeliveryStatus && (
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      inviteToRevoke.emailDeliveryStatus === 'SENT' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-600'
+                    }`}>
+                      Mail: {inviteToRevoke.emailDeliveryStatus}
+                    </span>
+                  )}
+                </div>
+                {inviteToRevoke.expiresAt && (
+                  <p className="text-[10px] text-slate-400 mt-1.5 flex items-center space-x-1">
+                    <Clock className="w-3 h-3 text-slate-400 inline" />
+                    <span>Hạn lời mời: {new Date(inviteToRevoke.expiresAt).toLocaleDateString('vi-VN')}</span>
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Cảnh báo hệ quả */}
+            <div className="p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200 text-amber-900 text-xs mb-6 flex items-start space-x-2.5">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <div className="text-[11px] leading-relaxed">
+                <p className="font-bold text-amber-950 mb-0.5">Lưu ý khi thu hồi:</p>
+                Liên kết tham gia đã gửi đến email này sẽ bị hủy bỏ ngay lập tức. Người nhận sẽ không thể sử dụng lời mời này để gia nhập ngôi nhà nữa.
+              </div>
+            </div>
+
+            {/* Các nút thao tác */}
+            <div className="flex items-center space-x-3">
+              <button
+                type="button"
+                disabled={isRevokingInvite}
+                onClick={() => setInviteToRevoke(null)}
+                className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer disabled:opacity-50"
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="button"
+                disabled={isRevokingInvite}
+                onClick={handleConfirmRevokeInvite}
+                className="flex-1 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-xs shadow-lg shadow-amber-600/25 flex items-center justify-center space-x-1.5 transition cursor-pointer disabled:opacity-60"
+              >
+                {isRevokingInvite ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Đang thu hồi...</span>
+                  </>
+                ) : (
+                  <>
+                    <MailX className="w-4 h-4" />
+                    <span>Thu hồi lời mời</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Xác nhận Rời khỏi Ngôi nhà */}
+      {isLeaveModalOpen && (
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200"
+          onClick={() => !isLeavingHouse && setIsLeaveModalOpen(false)}
+        >
+          <div 
+            className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-100 p-6 sm:p-7 animate-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Nút đóng */}
+            <button
+              onClick={() => !isLeavingHouse && setIsLeaveModalOpen(false)}
+              disabled={isLeavingHouse}
+              className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-100 transition cursor-pointer disabled:opacity-50"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            {/* Icon cảnh báo */}
+            <div className="w-14 h-14 rounded-2xl bg-red-50 border border-red-100 flex items-center justify-center text-red-600 mx-auto mb-4 shadow-sm shadow-red-500/10">
+              <LogOut className="w-7 h-7" />
+            </div>
+
+            {/* Tiêu đề */}
+            <div className="text-center mb-5">
+              <h3 className="text-lg font-black text-slate-900">Xác nhận rời khỏi ngôi nhà</h3>
+              <p className="text-xs text-slate-500 mt-1">
+                Bạn có chắc chắn muốn rời khỏi ngôi nhà <span className="font-bold text-slate-700">"{selectedHouse.house.houseName}"</span>?
+              </p>
+            </div>
+
+            {/* Thẻ thông tin ngôi nhà */}
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 mb-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-slate-500 font-bold">Tên ngôi nhà:</span>
+                <span className="text-xs font-extrabold text-slate-900">{selectedHouse.house.houseName}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-slate-500 font-bold">Địa chỉ:</span>
+                <span className="text-xs font-medium text-slate-700 truncate max-w-[200px]">{selectedHouse.house.address || 'Chưa cập nhật'}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-slate-500 font-bold">Vai trò hiện tại:</span>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700">Thành viên</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-slate-500 font-bold">Tên hiển thị của bạn:</span>
+                <span className="text-xs font-bold text-slate-800">{selectedHouse.membership.displayName}</span>
+              </div>
+            </div>
+
+            {/* Cảnh báo hệ quả */}
+            <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-900 text-xs mb-6 flex items-start space-x-2.5">
+              <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+              <div className="text-[11px] leading-relaxed">
+                <p className="font-bold text-red-950 mb-0.5">Lưu ý khi rời nhà:</p>
+                Bạn sẽ mất toàn bộ quyền truy cập vào thông tin ngôi nhà, thiết bị robot và các cảnh báo an ninh. Bạn sẽ cần được chủ nhà gửi lại lời mời mới để có thể tham gia lại.
+              </div>
+            </div>
+
+            {/* Các nút thao tác */}
+            <div className="flex items-center space-x-3">
+              <button
+                type="button"
+                disabled={isLeavingHouse}
+                onClick={() => setIsLeaveModalOpen(false)}
+                className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer disabled:opacity-50"
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="button"
+                disabled={isLeavingHouse}
+                onClick={handleConfirmLeaveHouse}
+                className="flex-1 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs shadow-lg shadow-red-600/25 flex items-center justify-center space-x-1.5 transition cursor-pointer disabled:opacity-60"
+              >
+                {isLeavingHouse ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Đang rời nhà...</span>
+                  </>
+                ) : (
+                  <>
+                    <LogOut className="w-4 h-4" />
+                    <span>Rời khỏi nhà</span>
                   </>
                 )}
               </button>
