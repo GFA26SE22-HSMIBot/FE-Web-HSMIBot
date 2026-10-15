@@ -1,5 +1,5 @@
 import { useAppTranslation } from '../../../i18n';
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   User, 
@@ -14,7 +14,11 @@ import {
   ArrowRight, 
   ArrowLeft, 
   Check,
-  ShieldCheck
+  ShieldCheck,
+  RotateCw,
+  Clock,
+  KeyRound,
+  Send
 } from 'lucide-react';
 import { Language, UserProfile } from '../../../types';
 import { TermsPrivacyModal } from './TermsPrivacyModal';
@@ -50,6 +54,24 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [registeredAccount, setRegisteredAccount] = useState<BackendAccount | null>(null);
   const [showTermsModal, setShowTermsModal] = useState(false);
+
+  // OTP Verification States
+  const [otpCode, setOtpCode] = useState('');
+  const [otpLoading, setOtpLoading] = useState(false);
+  const [otpError, setOtpError] = useState<string | null>(null);
+  const [otpSuccess, setOtpSuccess] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [resendLoading, setResendLoading] = useState(false);
+  const [resendMessage, setResendMessage] = useState<string | null>(null);
+
+  // Cooldown countdown effect (1 second tick)
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setResendCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendCooldown]);
 
   // Live Email Validation
   const isEmailValid = useMemo(() => {
@@ -137,12 +159,75 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
         phone: cleanPhone || null,
       });
 
-      // Đăng ký thành công -> Lưu account và chuyển sang màn hình thông báo OTP
+      // Đăng ký thành công -> Lưu account và chuyển sang màn hình OTP
       setRegisteredAccount(account);
+      setResendCooldown(60);
+      setOtpCode('');
+      setOtpError(null);
+      setOtpSuccess(false);
+      setResendMessage(null);
     } catch (err: any) {
-      setErrorMessage(err.message || 'Đăng ký không thành công.');
+      const msg = err.message || 'Đăng ký không thành công.';
+      // Nếu gửi mail ban đầu gặp sự cố nhưng Account đã được lưu ở PENDING_VERIFICATION
+      if (msg.includes('Tài khoản chưa xác minh vẫn được giữ') || msg.includes('Chưa thể gửi email')) {
+        setRegisteredAccount({
+          accountId: 0,
+          email: cleanEmail,
+          fullName: cleanFullName,
+          phone: cleanPhone || null,
+          avatarUrl: null,
+          status: 'PENDING_VERIFICATION',
+          emailVerified: false,
+          hasPassword: true,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
+        setResendCooldown(60);
+        setOtpCode('');
+        setOtpError(null);
+        setOtpSuccess(false);
+        setResendMessage('Tài khoản đã tạo thành công. Vui lòng bấm "Gửi lại mã OTP" bên dưới để nhận mã xác minh vào email.');
+      } else {
+        setErrorMessage(msg);
+      }
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Handle Verify OTP Submit
+  const handleVerifyOtp = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const cleanOtp = otpCode.trim();
+    if (!registeredAccount || cleanOtp.length !== 6) return;
+
+    setOtpLoading(true);
+    setOtpError(null);
+    try {
+      await authApi.verifyEmail(registeredAccount.email, cleanOtp);
+      setOtpSuccess(true);
+    } catch (err: any) {
+      setOtpError(err.message || 'Mã OTP không đúng hoặc đã hết hạn.');
+    } finally {
+      setOtpLoading(false);
+    }
+  };
+
+  // Handle Resend OTP (1 minute cooldown)
+  const handleResendOtp = async () => {
+    if (!registeredAccount || resendCooldown > 0 || resendLoading) return;
+
+    setResendLoading(true);
+    setOtpError(null);
+    setResendMessage(null);
+    try {
+      const msg = await authApi.requestOtp(registeredAccount.email);
+      setResendCooldown(60);
+      setResendMessage(msg || t('auth:resendSuccess'));
+    } catch (err: any) {
+      setOtpError(err.message || 'Không thể gửi lại mã OTP. Vui lòng thử lại sau.');
+    } finally {
+      setResendLoading(false);
     }
   };
 
@@ -208,45 +293,207 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
       <div className="my-auto py-6 max-w-lg w-full mx-auto">
         <AnimatePresence mode="wait">
           {registeredAccount ? (
-            /* Registration Success View: OTP Dispatched Notification */
-            <motion.div
-              key="register-success"
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              transition={{ duration: 0.3 }}
-              className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-sm text-center"
-            >
-              <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-4">
-                <CheckCircle2 className="w-10 h-10" />
-              </div>
-
-              <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-                {t('auth:registerSuccessTitle')}
-              </h2>
-
-              <p className="text-sm text-slate-600 mt-2">
-                {t('auth:registerSuccessDesc')}
-              </p>
-
-              {/* Data from BE: email is displayed directly without translation */}
-              <div className="my-4 py-2.5 px-4 bg-slate-50 rounded-xl border border-slate-200 font-mono text-sm font-semibold text-blue-600 break-all">
-                {registeredAccount.email}
-              </div>
-
-              <p className="text-xs text-slate-500 mb-6">
-                {t('auth:registerSuccessNote')}
-              </p>
-
-              <button
-                type="button"
-                onClick={onSwitchToLogin}
-                className="w-full py-3 px-5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md shadow-blue-600/25 flex items-center justify-center space-x-2 transition cursor-pointer"
+            otpSuccess ? (
+              /* State 1: Verification Successful */
+              <motion.div
+                key="otp-verified"
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                transition={{ duration: 0.3 }}
+                className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-sm text-center"
               >
-                <span>{t('auth:goToLogin')}</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </motion.div>
+                <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-4">
+                  <CheckCircle2 className="w-10 h-10" />
+                </div>
+
+                <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+                  {t('auth:otpVerifiedSuccess', 'Xác minh tài khoản thành công!')}
+                </h2>
+
+                <p className="text-sm text-slate-600 mt-2">
+                  Tài khoản của bạn đã được kích hoạt thành công. Bạn có thể đăng nhập ngay để bắt đầu sử dụng hệ thống HSMIBot.
+                </p>
+
+                <div className="my-5 py-2.5 px-4 bg-emerald-50 rounded-xl border border-emerald-200 font-mono text-sm font-semibold text-emerald-700 break-all">
+                  {registeredAccount.email}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onSwitchToLogin}
+                  className="w-full py-3.5 px-5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md shadow-blue-600/25 flex items-center justify-center space-x-2 transition cursor-pointer"
+                >
+                  <span>{t('auth:goToLogin', 'Đăng nhập ngay')}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </motion.div>
+            ) : (
+              /* State 2: OTP Entry & Verification Form */
+              <motion.div
+                key="register-otp-verification"
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                transition={{ duration: 0.3 }}
+                className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-sm text-center"
+              >
+                {/* Header Icon */}
+                <div className="w-16 h-16 rounded-2xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center mx-auto mb-4 shadow-2xs">
+                  <Mail className="w-8 h-8" />
+                </div>
+
+                <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+                  {t('auth:otpVerifyTitle', 'Xác minh tài khoản qua Email')}
+                </h2>
+
+                {/* Subtitle stating clearly that system is sending OTP to registering email */}
+                <p className="text-xs sm:text-sm text-slate-600 mt-2">
+                  {t('auth:otpVerifyDesc', 'Hệ thống đang gửi mã xác thực OTP (6 chữ số) đến email của bạn:')}
+                </p>
+
+                {/* Prominently displayed email */}
+                <div className="my-3 py-2 px-4 bg-blue-50/80 rounded-xl border border-blue-200 text-center font-mono text-sm font-bold text-blue-700 break-all flex items-center justify-center space-x-2">
+                  <Mail className="w-4 h-4 text-blue-600 shrink-0" />
+                  <span>{registeredAccount.email}</span>
+                </div>
+
+                {/* Resend success notice */}
+                <AnimatePresence>
+                  {resendMessage && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0, marginBottom: 0 }}
+                      animate={{ opacity: 1, height: 'auto', marginBottom: 12 }}
+                      exit={{ opacity: 0, height: 0, marginBottom: 0 }}
+                      className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-700 flex items-start space-x-2 text-left"
+                    >
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                      <span className="flex-1 font-medium">{resendMessage}</span>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {/* Error alert notice */}
+                <AnimatePresence>
+                  {otpError && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0, marginBottom: 0 }}
+                      animate={{ opacity: 1, height: 'auto', marginBottom: 12 }}
+                      exit={{ opacity: 0, height: 0, marginBottom: 0 }}
+                      className="bg-red-50 border border-red-200 rounded-xl p-3 text-xs text-red-700 flex items-start space-x-2 text-left"
+                    >
+                      <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                      <span className="flex-1 font-medium">{otpError}</span>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {/* OTP Input Form */}
+                <form onSubmit={handleVerifyOtp} className="space-y-4 text-left mt-2">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2 text-center">
+                      {t('auth:otpInputLabel', 'Mã xác thực OTP (6 chữ số)')} <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      maxLength={6}
+                      autoFocus
+                      value={otpCode}
+                      onChange={(e) => {
+                        const val = e.target.value.replace(/\D/g, '').slice(0, 6);
+                        setOtpCode(val);
+                        setOtpError(null);
+                      }}
+                      placeholder="------"
+                      className="w-full text-center tracking-[0.5em] font-mono font-extrabold text-2xl py-3 px-4 bg-white rounded-xl border-2 border-slate-300 focus:border-blue-600 focus:ring-4 focus:ring-blue-500/15 focus:outline-hidden transition shadow-2xs text-slate-900 placeholder:text-slate-300 placeholder:tracking-[0.5em]"
+                    />
+                    <p className="text-[11px] text-slate-500 text-center mt-2 leading-relaxed">
+                      {t('auth:registerSuccessNote', 'Mã xác thực có hiệu lực 10 phút. Vui lòng kiểm tra hộp thư đến hoặc mục Thư rác (Spam).')}
+                    </p>
+                  </div>
+
+                  {/* Verify button */}
+                  <button
+                    type="submit"
+                    disabled={otpLoading || otpCode.trim().length !== 6}
+                    className={`w-full py-3 px-5 rounded-xl text-white font-bold text-sm shadow-md flex items-center justify-center space-x-2 transition cursor-pointer ${
+                      otpLoading || otpCode.trim().length !== 6
+                        ? 'bg-slate-300 cursor-not-allowed shadow-none'
+                        : 'bg-blue-600 hover:bg-blue-700 shadow-blue-600/25'
+                    }`}
+                  >
+                    {otpLoading ? (
+                      <>
+                        <RotateCw className="w-4 h-4 animate-spin" />
+                        <span>{t('auth:verifyingOtp', 'Đang xác minh mã OTP...')}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>{t('auth:btnVerifyOtp', 'Xác minh & Tiếp tục')}</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </>
+                    )}
+                  </button>
+                </form>
+
+                {/* Resend OTP Section with 1-minute countdown */}
+                <div className="mt-5 pt-4 border-t border-slate-200/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+                  <div className="text-slate-500 flex items-center space-x-1.5 font-medium">
+                    <Clock className="w-3.5 h-3.5 text-slate-400" />
+                    <span>
+                      {resendCooldown > 0
+                        ? (lang === 'vi' ? `Gửi lại mã sau ${resendCooldown}s` : `Resend code in ${resendCooldown}s`)
+                        : (lang === 'vi' ? 'Chưa nhận được mã?' : 'Did not receive code?')}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={resendCooldown > 0 || resendLoading}
+                    onClick={handleResendOtp}
+                    className={`font-bold transition flex items-center space-x-1 cursor-pointer ${
+                      resendCooldown > 0 || resendLoading
+                        ? 'text-slate-400 cursor-not-allowed opacity-60'
+                        : 'text-blue-600 hover:text-blue-700 hover:underline'
+                    }`}
+                  >
+                    {resendLoading ? (
+                      <>
+                        <RotateCw className="w-3.5 h-3.5 animate-spin" />
+                        <span>{lang === 'vi' ? 'Đang gửi lại...' : 'Resending...'}</span>
+                      </>
+                    ) : (
+                      <>
+                        <RotateCw className="w-3.5 h-3.5" />
+                        <span>
+                          {resendCooldown > 0
+                            ? (lang === 'vi' ? `Gửi lại mã OTP (${resendCooldown}s)` : `Resend OTP (${resendCooldown}s)`)
+                            : (lang === 'vi' ? 'Gửi lại mã OTP' : 'Resend OTP')}
+                        </span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {/* Back to register form link */}
+                <div className="mt-4 pt-2 text-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRegisteredAccount(null);
+                      setOtpCode('');
+                      setOtpError(null);
+                      setResendMessage(null);
+                    }}
+                    className="text-xs text-slate-500 hover:text-slate-800 transition font-medium cursor-pointer"
+                  >
+                    ← {t('auth:registerHeroBack', 'Thay đổi thông tin đăng ký')}
+                  </button>
+                </div>
+              </motion.div>
+            )
           ) : (
             /* Registration Form */
             <motion.div

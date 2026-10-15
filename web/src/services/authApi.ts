@@ -85,6 +85,69 @@ export const authApi = {
   },
 
   /**
+   * Yêu cầu gửi hoặc gửi lại mã OTP xác minh email
+   * Method: POST /api/auth/email/otp/request (Public)
+   * Body: { email }
+   */
+  async requestOtp(email: string): Promise<string> {
+    const res = await fetch('/api/auth/email/otp/request', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Client-Type': 'web',
+      },
+      body: JSON.stringify({
+        email: email.trim().toLowerCase(),
+      }),
+    });
+
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      const errorMsg = resJson?.message || 'Không thể gửi mã xác minh. Vui lòng thử lại sau.';
+      throw new Error(errorMsg);
+    }
+
+    return resJson?.data?.message || 'Yêu cầu gửi mã xác minh đã được tiếp nhận.';
+  },
+
+  /**
+   * Xác minh mã OTP email 6 số
+   * Method: POST /api/auth/email/verify (Public)
+   * Body: { email, otp }
+   */
+  async verifyEmail(email: string, otp: string): Promise<string> {
+    const res = await fetch('/api/auth/email/verify', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Client-Type': 'web',
+      },
+      body: JSON.stringify({
+        email: email.trim().toLowerCase(),
+        otp: otp.trim(),
+      }),
+    });
+
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      const code = resJson?.code;
+      let errorMsg = resJson?.message;
+      if (res.status === 400 || code === 'INVALID_OTP') {
+        errorMsg = 'Mã OTP không đúng, đã hết hạn hoặc đã được sử dụng.';
+      } else if (res.status === 429 || code === 'OTP_RATE_LIMITED') {
+        errorMsg = 'Bạn đã nhập sai quá số lần quy định. Vui lòng thử lại sau.';
+      } else if (!errorMsg) {
+        errorMsg = 'Xác minh email không thành công.';
+      }
+      throw new Error(errorMsg);
+    }
+
+    return resJson?.data?.message || 'Xác minh email thành công. Vui lòng đăng nhập.';
+  },
+
+  /**
    * Đăng nhập bằng email và mật khẩu qua Backend HSMIBot
    * Method: POST /api/auth/login (Public)
    * Body: { email, password }
