@@ -305,10 +305,13 @@ export const HouseManagementSettings: React.FC<HouseManagementSettingsProps> = (
   // 7. Revoke Invitation (Chỉ OWNER) Confirmation
   const handleConfirmRevokeInvite = async () => {
     if (!inviteToRevoke) return;
+    const invId = inviteToRevoke.invitationId;
+    const email = inviteToRevoke.invitedEmail;
     setIsRevokingInvite(true);
     try {
-      await houseApi.revokeInvitation(selectedHouse.house.houseId, inviteToRevoke.invitationId);
-      const email = inviteToRevoke.invitedEmail;
+      await houseApi.revokeInvitation(selectedHouse.house.houseId, invId);
+      // Cập nhật ngay lập tức trên UI (0ms) để không còn thấy lời mời
+      setInvitations(prev => prev.filter(item => item.invitationId !== invId));
       setInviteToRevoke(null);
       setInviteMsg({ type: 'success', text: `Đã thu hồi lời mời tới ${email}.` });
       setTimeout(() => setInviteMsg(null), 4000);
