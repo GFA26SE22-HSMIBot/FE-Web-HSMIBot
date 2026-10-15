@@ -370,6 +370,42 @@ export const houseApi = {
   },
 
   /**
+   * Gửi lại email lời mời (Chỉ OWNER)
+   * Method: POST /api/houses/{houseId}/invitations/{invitationId}/resend-email
+   */
+  async resendInvitationEmail(houseId: number, invitationId: number): Promise<HouseInvitationView> {
+    const res = await authApi.authFetch(`/api/houses/${houseId}/invitations/${invitationId}/resend-email`, {
+      method: 'POST',
+    });
+
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      throw new Error(resJson?.message || 'Không thể gửi lại email lời mời.');
+    }
+
+    return resJson.data as HouseInvitationView;
+  },
+
+  /**
+   * Thu hồi lời mời vào nhà (Chỉ OWNER)
+   * Method: POST /api/houses/{houseId}/invitations/{invitationId}/revoke
+   */
+  async revokeInvitation(houseId: number, invitationId: number): Promise<HouseInvitationView> {
+    const res = await authApi.authFetch(`/api/houses/${houseId}/invitations/${invitationId}/revoke`, {
+      method: 'POST',
+    });
+
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      throw new Error(resJson?.message || 'Không thể thu hồi lời mời.');
+    }
+
+    return resJson.data as HouseInvitationView;
+  },
+
+  /**
    * Lấy cấu hình AwayMode của ngôi nhà
    * Method: GET /api/houses/{houseId}/away-mode
    */

@@ -81,6 +81,10 @@ export const HouseManagementSettings: React.FC<HouseManagementSettingsProps> = (
   const [isInviting, setIsInviting] = useState(false);
   const [inviteMsg, setInviteMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  // Invitation Actions State (Resend & Revoke)
+  const [resendingId, setResendingId] = useState<number | null>(null);
+  const [revokingId, setRevokingId] = useState<number | null>(null);
+
   // Member Rename State
   const [renamingMemberId, setRenamingMemberId] = useState<number | null>(null);
   const [newMemberName, setNewMemberName] = useState('');
@@ -255,7 +259,41 @@ export const HouseManagementSettings: React.FC<HouseManagementSettingsProps> = (
     }
   };
 
-  // 6. Update Away Mode
+  // 6. Resend Invitation Email (Chỉ OWNER)
+  const handleResendInvite = async (invitationId: number, email: string) => {
+    setResendingId(invitationId);
+    try {
+      await houseApi.resendInvitationEmail(selectedHouse.house.houseId, invitationId);
+      setInviteMsg({ type: 'success', text: `Đã gửi lại email lời mời tới ${email}!` });
+      setTimeout(() => setInviteMsg(null), 4000);
+      loadMembersAndInvitations(true);
+    } catch (err: any) {
+      setInviteMsg({ type: 'error', text: err?.message || 'Không thể gửi lại email lời mời.' });
+      setTimeout(() => setInviteMsg(null), 5000);
+    } finally {
+      setResendingId(null);
+    }
+  };
+
+  // 7. Revoke Invitation (Chỉ OWNER)
+  const handleRevokeInvite = async (invitationId: number, email: string) => {
+    if (!window.confirm(`Bạn có chắc chắn muốn thu hồi lời mời tới "${email}" không?`)) {
+      return;
+    }
+    setRevokingId(invitationId);
+    try {
+      await houseApi.revokeInvitation(selectedHouse.house.houseId, invitationId);
+      setInviteMsg({ type: 'success', text: `Đã thu hồi lời mời tới ${email}.` });
+      setTimeout(() => setInviteMsg(null), 4000);
+      loadMembersAndInvitations(true);
+    } catch (err: any) {
+      alert(err?.message || 'Không thể thu hồi lời mời.');
+    } finally {
+      setRevokingId(null);
+    }
+  };
+
+  // 8. Update Away Mode
   const handleSaveAwayMode = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!awayMode) return;
@@ -567,16 +605,51 @@ export const HouseManagementSettings: React.FC<HouseManagementSettingsProps> = (
             </h4>
             <div className="space-y-2">
               {invitations.map((inv) => (
-                <div key={inv.invitationId} className="px-3.5 py-2.5 rounded-xl bg-amber-50/60 border border-amber-200/80 flex items-center justify-between text-xs">
+                <div key={inv.invitationId} className="px-3.5 py-2.5 rounded-xl bg-amber-50/60 border border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                   <div>
                     <span className="font-bold text-slate-900">{inv.invitedEmail}</span>
                     <span className="text-[10px] text-slate-400 ml-2">
                       (Hết hạn: {new Date(inv.expiresAt).toLocaleDateString('vi-VN')})
                     </span>
+                    {inv.emailDeliveryStatus && (
+                      <span className={`ml-2 px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                        inv.emailDeliveryStatus === 'SENT' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-600'
+                      }`}>
+                        Mail: {inv.emailDeliveryStatus}
+                      </span>
+                    )}
                   </div>
-                  <span className="px-2 py-0.5 rounded-md bg-amber-200/70 text-amber-900 font-extrabold text-[10px]">
-                    ĐANG CHỜ
-                  </span>
+                  <div className="flex items-center space-x-2 shrink-0">
+                    <span className="px-2 py-0.5 rounded-md bg-amber-200/70 text-amber-900 font-extrabold text-[10px]">
+                      ĐANG CHỜ
+                    </span>
+                    <button
+                      onClick={() => handleResendInvite(inv.invitationId, inv.invitedEmail)}
+                      disabled={resendingId === inv.invitationId || revokingId === inv.invitationId}
+                      title="Gửi lại email lời mời"
+                      className="px-2 py-1 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 transition text-[11px] font-bold flex items-center space-x-1 cursor-pointer disabled:opacity-50"
+                    >
+                      {resendingId === inv.invitationId ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Mail className="w-3 h-3" />
+                      )}
+                      <span>Gửi lại</span>
+                    </button>
+                    <button
+                      onClick={() => handleRevokeInvite(inv.invitationId, inv.invitedEmail)}
+                      disabled={resendingId === inv.invitationId || revokingId === inv.invitationId}
+                      title="Thu hồi lời mời này"
+                      className="px-2 py-1 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 transition text-[11px] font-bold flex items-center space-x-1 cursor-pointer disabled:opacity-50"
+                    >
+                      {revokingId === inv.invitationId ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Trash2 className="w-3 h-3" />
+                      )}
+                      <span>Thu hồi</span>
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
