@@ -15,6 +15,8 @@ import { IncidentsView } from '../../features/incidents';
 import { TelemetryView } from '../../features/telemetry';
 import { SettingsView } from '../../features/settings';
 import { UserProfileView } from '../../features/profile';
+import { houseApi, HouseDetail } from '../../services';
+import { CreateHouseModal, InvitationsModal, HouseOnboardingView, HouseSettingsModal } from '../../features/house';
 
 interface AppLayoutProps {
   currentUser: UserProfile;
@@ -92,6 +94,91 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       localStorage.setItem('hsmibot_user', JSON.stringify(nextUser));
       return nextUser;
     });
+  };
+
+  // House Management State
+  const [houses, setHouses] = useState<HouseDetail[]>([]);
+  const [selectedHouse, setSelectedHouse] = useState<HouseDetail | null>(null);
+  const [isLoadingHouses, setIsLoadingHouses] = useState<boolean>(true);
+  const [showCreateHouseModal, setShowCreateHouseModal] = useState<boolean>(false);
+  const [showInvitationsModal, setShowInvitationsModal] = useState<boolean>(false);
+  const [showHouseSettingsModal, setShowHouseSettingsModal] = useState<boolean>(false);
+
+  // Tải danh sách nhà từ Backend
+  const loadHouses = async () => {
+    setIsLoadingHouses(true);
+    try {
+      const res = await houseApi.listMyHouses(0, 50);
+      const items = res.items || [];
+      setHouses(items);
+
+      if (items.length > 0) {
+        const savedIdStr = localStorage.getItem('hsmibot_selected_house_id');
+        const savedId = savedIdStr ? parseInt(savedIdStr, 10) : null;
+        const found = items.find(h => h.house.houseId === savedId);
+        if (found) {
+          setSelectedHouse(found);
+        } else {
+          setSelectedHouse(items[0]);
+          localStorage.setItem('hsmibot_selected_house_id', String(items[0].house.houseId));
+        }
+      } else {
+        setSelectedHouse(null);
+        localStorage.removeItem('hsmibot_selected_house_id');
+      }
+    } catch (err) {
+      console.error('Không thể tải danh sách ngôi nhà:', err);
+    } finally {
+      setIsLoadingHouses(false);
+    }
+  };
+
+  useEffect(() => {
+    loadHouses();
+
+    const handleFocus = () => {
+      loadHouses();
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        loadHouses();
+      }
+    };
+
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, []);
+
+  const handleSelectHouse = (house: HouseDetail) => {
+    setSelectedHouse(house);
+    localStorage.setItem('hsmibot_selected_house_id', String(house.house.houseId));
+  };
+
+  const handleHouseCreated = (newHouse: HouseDetail) => {
+    setHouses(prev => [newHouse, ...prev]);
+    setSelectedHouse(newHouse);
+    localStorage.setItem('hsmibot_selected_house_id', String(newHouse.house.houseId));
+  };
+
+  const handleHouseUpdated = (updatedHouse: HouseDetail) => {
+    setHouses(prev => prev.map(h => h.house.houseId === updatedHouse.house.houseId ? updatedHouse : h));
+    if (selectedHouse?.house.houseId === updatedHouse.house.houseId) {
+      setSelectedHouse(updatedHouse);
+    }
+  };
+
+  const handleHouseLeft = async () => {
+    await loadHouses();
+  };
+
+  const handleInvitationAccepted = async () => {
+    await loadHouses();
   };
 
   // Robot live telemetry state
@@ -189,6 +276,26 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   };
 
   const renderActiveView = () => {
+    // Nếu tài khoản chưa có bất kỳ ngôi nhà nào: Khóa mọi màn hình thiết bị/robot, chỉ mở Onboarding và Profile
+    if (!isLoadingHouses && houses.length === 0) {
+      if (currentTab === 'profile') {
+        return (
+          <UserProfileView
+            lang={lang}
+            currentUser={user}
+            onUpdateUser={handleUpdateUser}
+            onLogout={onLogout}
+          />
+        );
+      }
+      return (
+        <HouseOnboardingView
+          onOpenCreateHouse={() => setShowCreateHouseModal(true)}
+          onOpenInvitations={() => setShowInvitationsModal(true)}
+        />
+      );
+    }
+
     switch (currentTab) {
       case 'dashboard':
         return (
@@ -229,6 +336,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           <SettingsView
             lang={lang}
             onOpenProfile={() => handleSelectTab('profile')}
+            houses={houses}
+            selectedHouse={selectedHouse}
+            onSelectHouse={handleSelectHouse}
+            onHouseUpdated={handleHouseUpdated}
+            onHouseLeft={handleHouseLeft}
+            onOpenCreateHouse={() => setShowCreateHouseModal(true)}
           />
         );
       case 'profile':
@@ -262,6 +375,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         onLogout={onLogout}
         lang={lang}
         unresolvedIncidentsCount={unresolvedCount}
+        hasHouses={houses.length > 0}
+        onPromptCreateHouse={() => setShowCreateHouseModal(true)}
       />
 
       {/* Main Content Column */}
@@ -275,6 +390,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             onLanguageChange={onLanguageChange}
             unresolvedIncidentsCount={unresolvedCount}
             onOpenNotifications={() => setIsDrawerOpen(true)}
+            houses={houses}
+            selectedHouse={selectedHouse}
+            onSelectHouse={handleSelectHouse}
+            onOpenCreateHouse={() => setShowCreateHouseModal(true)}
+            onOpenInvitations={() => setShowInvitationsModal(true)}
+            onOpenHouseSettings={() => setShowHouseSettingsModal(true)}
           />
         )}
 
@@ -292,6 +413,30 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         onResolveIncident={handleResolveIncident}
         onDispatchRobot={handleDispatchRobot}
         lang={lang}
+      />
+
+      {/* 5. House Management Modals */}
+      <CreateHouseModal
+        isOpen={showCreateHouseModal}
+        onClose={() => setShowCreateHouseModal(false)}
+        onCreatedSuccess={handleHouseCreated}
+      />
+
+      <InvitationsModal
+        isOpen={showInvitationsModal}
+        onClose={() => setShowInvitationsModal(false)}
+        onAcceptedSuccess={handleInvitationAccepted}
+      />
+
+      <HouseSettingsModal
+        isOpen={showHouseSettingsModal}
+        onClose={() => setShowHouseSettingsModal(false)}
+        selectedHouse={selectedHouse}
+        onHouseUpdated={handleHouseUpdated}
+        onHouseLeft={handleHouseLeft}
+        onNavigateToFullSettings={() => {
+          handleSelectTab('settings');
+        }}
       />
     </div>
   );

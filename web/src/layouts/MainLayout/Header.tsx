@@ -1,7 +1,6 @@
 import { useAppTranslation } from '../../i18n';
 import React from 'react';
 import { 
-  ChevronRight, 
   Zap, 
   Anchor, 
   Radio, 
@@ -9,12 +8,13 @@ import {
   Bell, 
   Globe2, 
   ShieldAlert, 
-  Bot, 
   Smartphone
 } from 'lucide-react';
 import { Language, RobotTelemetry } from '../../types';
 import { translations } from '../../i18n/translations';
 import { NavTabId } from './Sidebar';
+import { HouseDetail } from '../../services';
+import { HouseSelector } from '../../features/house';
 
 interface HeaderProps {
   currentTab: NavTabId;
@@ -23,6 +23,13 @@ interface HeaderProps {
   onLanguageChange: (lang: Language) => void;
   unresolvedIncidentsCount: number;
   onOpenNotifications: () => void;
+  // House props
+  houses: HouseDetail[];
+  selectedHouse: HouseDetail | null;
+  onSelectHouse: (house: HouseDetail) => void;
+  onOpenCreateHouse: () => void;
+  onOpenInvitations: () => void;
+  onOpenHouseSettings?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -31,77 +38,48 @@ export const Header: React.FC<HeaderProps> = ({
   lang,
   onLanguageChange,
   unresolvedIncidentsCount,
-  onOpenNotifications
+  onOpenNotifications,
+  houses,
+  selectedHouse,
+  onSelectHouse,
+  onOpenCreateHouse,
+  onOpenInvitations,
+  onOpenHouseSettings,
 }) => {
   const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
 
-  // Get current breadcrumb tab title
-  const getTabTitle = (tab: NavTabId) => {
-    switch (tab) {
-      case 'dashboard':
-        return t.navDashboard;
-      case 'camera':
-        return t.navCamera;
-      case 'navigation':
-        return t.navNavigation;
-      case 'scheduler':
-        return t.navScheduler;
-      case 'face_id':
-        return t.navFaceId;
-      case 'fire_matrix':
-        return t.navFireHazard;
-      case 'incidents':
-        return t.navIncidents;
-      case 'slam_studio':
-        return t.navSlamStudio;
-      case 'telemetry':
-        return t.navTelemetry;
-      case 'settings':
-        return t.navSettings;
-      case 'profile':
-        return t.breadcrumbProfile;
-      default:
-        return t.navDashboard;
-    }
-  };
-
   return (
     <header className="h-16 min-h-[64px] max-h-[64px] bg-white border-b border-slate-200 px-6 flex items-center justify-between sticky top-0 z-20 select-none">
-      {/* 1. Breadcrumb trang hiện tại */}
-      <div className="flex items-center space-x-2 text-xs">
-        <span className="text-slate-600 font-semibold flex items-center space-x-1">
-          <Bot className="w-3.5 h-3.5 text-blue-600 mr-1" />
-          <span>{t.breadcrumbHome}</span>
-        </span>
-        <ChevronRight className="w-3.5 h-3.5 text-slate-300" />
-        {currentTab === 'profile' && (
-          <>
-            <span className="text-slate-600 font-semibold">{t.breadcrumbSettings}</span>
-            <ChevronRight className="w-3.5 h-3.5 text-slate-300" />
-          </>
-        )}
-        <span className="font-bold text-slate-900 bg-slate-100 px-2.5 py-1 rounded-md">
-          {getTabTitle(currentTab)}
-        </span>
+      {/* 1. House Selector Dropdown / First House Button */}
+      <div className="flex items-center space-x-3 text-xs">
+        <HouseSelector
+          houses={houses}
+          selectedHouse={selectedHouse}
+          onSelectHouse={onSelectHouse}
+          onOpenCreateHouse={onOpenCreateHouse}
+          onOpenInvitations={onOpenInvitations}
+          onOpenHouseSettings={onOpenHouseSettings}
+        />
       </div>
 
-      {/* 2. Active Robot Status Pill ("ROS2 Active") */}
-      <div className="hidden md:flex items-center space-x-3">
-        {/* Active Robot Status Pill */}
-        <div
-          className="flex items-center space-x-2 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 shadow-2xs"
-          title={telemetry.ros2Connected ? t.ros2Active : t.ros2Offline}
-        >
-          <div className="flex items-center space-x-1.5">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span>
-            </span>
-            <Radio className="w-3.5 h-3.5 text-emerald-600" />
-            <span>{telemetry.ros2Connected ? 'ROS2 Active' : 'ROS2 Offline'}</span>
+      {/* 2. Active Robot Status Pill ("ROS2 Active") - Chỉ hiện khi ĐÃ CÓ NHÀ */}
+      {houses.length > 0 && (
+        <div className="hidden md:flex items-center space-x-3">
+          <div
+            className="flex items-center space-x-2 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 shadow-2xs"
+            title={telemetry.ros2Connected ? t.ros2Active : t.ros2Offline}
+          >
+            <div className="flex items-center space-x-1.5">
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span>
+              </span>
+              <Radio className="w-3.5 h-3.5 text-emerald-600" />
+              <span>{telemetry.ros2Connected ? 'ROS2 Active' : 'ROS2 Offline'}</span>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* 3. Nút chuyển đổi ngôn ngữ đa ngữ i18n & 4. Icon Chuông thông báo (Notification Bell) */}
       <div className="flex items-center space-x-3">

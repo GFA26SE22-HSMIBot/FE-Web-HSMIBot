@@ -1,0 +1,763 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { 
+  Home, 
+  Users, 
+  ShieldCheck, 
+  MapPin, 
+  AlignLeft, 
+  Save, 
+  Plus, 
+  Mail, 
+  Trash2, 
+  Edit2, 
+  Clock, 
+  CheckCircle2, 
+  AlertCircle, 
+  Loader2, 
+  Bell, 
+  Flame, 
+  Eye, 
+  ShieldAlert, 
+  LogOut,
+  ChevronDown,
+  RefreshCw
+} from 'lucide-react';
+import { 
+  HouseDetail, 
+  MemberView, 
+  HouseInvitationView, 
+  AwayModeView, 
+  UpdateAwayModeRequest, 
+  houseApi 
+} from '../../../services';
+
+interface HouseManagementSettingsProps {
+  houses: HouseDetail[];
+  selectedHouse: HouseDetail | null;
+  onSelectHouse: (house: HouseDetail) => void;
+  onHouseUpdated: (updatedHouse: HouseDetail) => void;
+  onHouseLeft?: () => void;
+  onOpenCreateHouse: () => void;
+}
+
+export const HouseManagementSettings: React.FC<HouseManagementSettingsProps> = ({
+  houses,
+  selectedHouse,
+  onSelectHouse,
+  onHouseUpdated,
+  onHouseLeft,
+  onOpenCreateHouse,
+}) => {
+  if (!selectedHouse) {
+    return (
+      <div className="p-8 text-center bg-white rounded-3xl border border-slate-200">
+        <Home className="w-12 h-12 text-slate-300 mx-auto mb-3" />
+        <h3 className="text-base font-bold text-slate-800">Chưa có ngôi nhà nào được chọn</h3>
+        <p className="text-xs text-slate-500 mt-1 mb-4">Hãy tạo ngôi nhà đầu tiên hoặc kiểm tra lời mời để bắt đầu.</p>
+        <button
+          onClick={onOpenCreateHouse}
+          className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 transition"
+        >
+          + Tạo ngôi nhà mới
+        </button>
+      </div>
+    );
+  }
+
+  const isOwner = selectedHouse.membership.role === 'OWNER';
+
+  // 1. House Profile Form State
+  const [houseName, setHouseName] = useState(selectedHouse.house.houseName);
+  const [address, setAddress] = useState(selectedHouse.house.address || '');
+  const [description, setDescription] = useState(selectedHouse.house.description || '');
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [profileMsg, setProfileMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // 2. Members & Invitations State
+  const [members, setMembers] = useState<MemberView[]>([]);
+  const [invitations, setInvitations] = useState<HouseInvitationView[]>([]);
+  const [isLoadingMembers, setIsLoadingMembers] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [isInviting, setIsInviting] = useState(false);
+  const [inviteMsg, setInviteMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // Member Rename State
+  const [renamingMemberId, setRenamingMemberId] = useState<number | null>(null);
+  const [newMemberName, setNewMemberName] = useState('');
+
+  // 3. Away Mode State
+  const [awayMode, setAwayMode] = useState<AwayModeView | null>(null);
+  const [isLoadingAway, setIsLoadingAway] = useState(false);
+  const [isSavingAway, setIsSavingAway] = useState(false);
+  const [awayMsg, setAwayMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // Load Members and Invitations (hỗ trợ silent update để không nháy giao diện khi poll)
+  const loadMembersAndInvitations = useCallback(async (silent = false) => {
+    if (!silent) setIsLoadingMembers(true);
+    try {
+      // Chỉ lấy các thành viên ACTIVE (đang hoạt động trong nhà, loại bỏ thành viên đã LEFT/REMOVED)
+      const memberRes = await houseApi.listHouseMembers(selectedHouse.house.houseId, 'ACTIVE', 0, 50);
+      setMembers((memberRes.items || []).filter(m => m.status === 'ACTIVE'));
+
+      if (isOwner) {
+        const invRes = await houseApi.listHouseInvitations(selectedHouse.house.houseId, 'PENDING', 0, 50);
+        setInvitations(invRes.items || []);
+      }
+    } catch {
+      // ignore
+    } finally {
+      if (!silent) setIsLoadingMembers(false);
+    }
+  }, [selectedHouse.house.houseId, isOwner]);
+
+  // Sync selectedHouse data & Setup Real-time Polling & Focus Listener
+  useEffect(() => {
+    setHouseName(selectedHouse.house.houseName);
+    setAddress(selectedHouse.house.address || '');
+    setDescription(selectedHouse.house.description || '');
+    setProfileMsg(null);
+    loadMembersAndInvitations(false);
+    loadAwayMode();
+
+    // 1. Tự động kiểm tra cập nhật real-time mỗi 3 giây
+    const pollInterval = setInterval(() => {
+      loadMembersAndInvitations(true);
+    }, 3000);
+
+    // 2. Cập nhật ngay lập tức khi người dùng chuyển tab/cửa sổ quay lại
+    const handleFocus = () => {
+      loadMembersAndInvitations(true);
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        loadMembersAndInvitations(true);
+      }
+    };
+
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      clearInterval(pollInterval);
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [selectedHouse.house.houseId, loadMembersAndInvitations]);
+
+  // Load Away Mode
+  const loadAwayMode = async () => {
+    setIsLoadingAway(true);
+    try {
+      const awayData = await houseApi.getAwayMode(selectedHouse.house.houseId);
+      setAwayMode(awayData);
+    } catch {
+      // ignore
+    } finally {
+      setIsLoadingAway(false);
+    }
+  };
+
+  // 1. Submit House Profile Update
+  const handleUpdateProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!houseName.trim()) {
+      setProfileMsg({ type: 'error', text: 'Tên ngôi nhà không được để trống.' });
+      return;
+    }
+
+    setIsSavingProfile(true);
+    setProfileMsg(null);
+
+    try {
+      const updatedView = await houseApi.updateHouse(selectedHouse.house.houseId, {
+        houseName: houseName.trim(),
+        address: address.trim() || null,
+        description: description.trim() || null,
+      });
+
+      const updatedDetail: HouseDetail = {
+        ...selectedHouse,
+        house: updatedView,
+      };
+
+      onHouseUpdated(updatedDetail);
+      setProfileMsg({ type: 'success', text: 'Cập nhật thông tin ngôi nhà thành công!' });
+      setTimeout(() => setProfileMsg(null), 3000);
+    } catch (err: any) {
+      setProfileMsg({ type: 'error', text: err?.message || 'Không thể lưu thông tin nhà.' });
+    } finally {
+      setIsSavingProfile(false);
+    }
+  };
+
+  // 2. Submit Invite Member
+  const handleSendInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inviteEmail.trim()) return;
+
+    setIsInviting(true);
+    setInviteMsg(null);
+
+    try {
+      await houseApi.inviteMember(selectedHouse.house.houseId, {
+        email: inviteEmail.trim().toLowerCase(),
+      });
+      setInviteEmail('');
+      setInviteMsg({ type: 'success', text: `Đã gửi lời mời tham gia tới ${inviteEmail}!` });
+      setTimeout(() => setInviteMsg(null), 4000);
+      loadMembersAndInvitations();
+    } catch (err: any) {
+      setInviteMsg({ type: 'error', text: err?.message || 'Không thể gửi lời mời.' });
+    } finally {
+      setIsInviting(false);
+    }
+  };
+
+  // 3. Rename Member
+  const handleRenameMember = async (memberId: number) => {
+    if (!newMemberName.trim()) return;
+    try {
+      await houseApi.renameHouseMember(selectedHouse.house.houseId, memberId, newMemberName.trim());
+      setRenamingMemberId(null);
+      setNewMemberName('');
+      loadMembersAndInvitations();
+    } catch (err: any) {
+      alert(err?.message || 'Không thể đổi tên thành viên.');
+    }
+  };
+
+  // 4. Remove Member
+  const handleRemoveMember = async (memberId: number, name: string) => {
+    if (!window.confirm(`Bạn có chắc chắn muốn xóa thành viên "${name}" khỏi ngôi nhà không?`)) {
+      return;
+    }
+    try {
+      await houseApi.removeHouseMember(selectedHouse.house.houseId, memberId);
+      loadMembersAndInvitations();
+    } catch (err: any) {
+      alert(err?.message || 'Không thể xóa thành viên.');
+    }
+  };
+
+  // 5. Leave House (Member)
+  const handleLeaveHouse = async () => {
+    if (!window.confirm(`Bạn có chắc chắn muốn rời khỏi ngôi nhà "${selectedHouse.house.houseName}" không?`)) {
+      return;
+    }
+    try {
+      await houseApi.leaveHouse(selectedHouse.house.houseId);
+      if (onHouseLeft) {
+        onHouseLeft();
+      }
+    } catch (err: any) {
+      alert(err?.message || 'Rời nhà không thành công.');
+    }
+  };
+
+  // 6. Update Away Mode
+  const handleSaveAwayMode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!awayMode) return;
+
+    setIsSavingAway(true);
+    setAwayMsg(null);
+
+    try {
+      const updated = await houseApi.updateAwayMode(selectedHouse.house.houseId, awayMode.configuration);
+      setAwayMode(updated);
+      setAwayMsg({ type: 'success', text: 'Đã lưu cấu hình Chế độ Vắng nhà thành công!' });
+      setTimeout(() => setAwayMsg(null), 3000);
+    } catch (err: any) {
+      setAwayMsg({ type: 'error', text: err?.message || 'Không thể lưu cấu hình Away Mode.' });
+    } finally {
+      setIsSavingAway(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-150">
+      {/* 1. Header Card: Tổng quan ngôi nhà */}
+      <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-2xs">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-100">
+          <div className="flex items-center space-x-4">
+            <div className="w-14 h-14 rounded-2xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 shadow-inner">
+              <Home className="w-7 h-7" />
+            </div>
+            <div>
+              <div className="flex items-center space-x-2.5">
+                <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">{selectedHouse.house.houseName}</h2>
+                <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold tracking-wide ${
+                  isOwner ? 'bg-blue-100 text-blue-800' : 'bg-purple-100 text-purple-800'
+                }`}>
+                  {isOwner ? 'CHỦ NHÀ (OWNER)' : 'THÀNH VIÊN (MEMBER)'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 mt-1 flex items-center space-x-1.5">
+                <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                <span>{selectedHouse.house.address || 'Chưa thiết lập địa chỉ cụ thể'}</span>
+              </p>
+            </div>
+          </div>
+
+          {/* Quick House Selector if multi-house */}
+          {houses.length > 1 && (
+            <div className="flex items-center space-x-2">
+              <span className="text-xs font-bold text-slate-400">Đổi nhà:</span>
+              <select
+                value={selectedHouse.house.houseId}
+                onChange={(e) => {
+                  const target = houses.find(h => h.house.houseId === Number(e.target.value));
+                  if (target) onSelectHouse(target);
+                }}
+                className="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700 outline-none cursor-pointer"
+              >
+                {houses.map(h => (
+                  <option key={h.house.houseId} value={h.house.houseId}>
+                    {h.house.houseName} ({h.membership.role === 'OWNER' ? 'Chủ' : 'Thành viên'})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
+
+        {/* 2. Section: Thông tin chi tiết & Chỉnh sửa */}
+        <div className="pt-6">
+          <h3 className="text-sm font-extrabold text-slate-900 flex items-center space-x-2 mb-4">
+            <AlignLeft className="w-4 h-4 text-blue-600" />
+            <span>Thông tin hồ sơ ngôi nhà</span>
+          </h3>
+
+          {profileMsg && (
+            <div className={`p-3 rounded-2xl mb-4 text-xs font-bold flex items-center space-x-2 ${
+              profileMsg.type === 'success' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-700 border border-red-200'
+            }`}>
+              {profileMsg.type === 'success' ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <AlertCircle className="w-4 h-4 text-red-600" />}
+              <span>{profileMsg.text}</span>
+            </div>
+          )}
+
+          {isOwner ? (
+            <form onSubmit={handleUpdateProfile} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Tên ngôi nhà <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={houseName}
+                  onChange={(e) => setHouseName(e.target.value)}
+                  placeholder="Nhập tên nhà..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-xs font-medium text-slate-900 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Địa chỉ
+                </label>
+                <input
+                  type="text"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder="Nhập địa chỉ nhà..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-xs font-medium text-slate-900 outline-none"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Mô tả không gian sinh hoạt
+                </label>
+                <textarea
+                  rows={2}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Mô tả số phòng, diện tích hoặc khu vực cần robot bảo vệ..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-xs font-medium text-slate-900 outline-none resize-none"
+                />
+              </div>
+
+              <div className="md:col-span-2 flex justify-end">
+                <button
+                  type="submit"
+                  disabled={isSavingProfile}
+                  className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-xs cursor-pointer disabled:opacity-50"
+                >
+                  {isSavingProfile ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                  <span>Lưu thông tin nhà</span>
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200 text-xs space-y-2">
+              <p><strong className="text-slate-600">Tên nhà:</strong> {selectedHouse.house.houseName}</p>
+              <p><strong className="text-slate-600">Địa chỉ:</strong> {selectedHouse.house.address || 'Chưa cập nhật'}</p>
+              <p><strong className="text-slate-600">Mô tả:</strong> {selectedHouse.house.description || 'Không có mô tả'}</p>
+              <div className="pt-3 border-t border-slate-200 flex justify-end">
+                <button
+                  type="button"
+                  onClick={handleLeaveHouse}
+                  className="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Rời khỏi ngôi nhà này</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* 2. Section: Quản lý Thành viên trong gia đình & Lời mời */}
+      <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-2xs space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+          <div>
+            <h3 className="text-base font-extrabold text-slate-900 flex items-center space-x-2">
+              <Users className="w-5 h-5 text-blue-600" />
+              <span>Thành viên gia đình ({members.length})</span>
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Danh sách những người có quyền truy cập và giám sát robot trong ngôi nhà này.
+            </p>
+          </div>
+
+          <div className="flex items-center space-x-2">
+            <button
+              type="button"
+              onClick={() => loadMembersAndInvitations(false)}
+              disabled={isLoadingMembers}
+              title="Làm mới danh sách thành viên & lời mời"
+              className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 hover:text-blue-600 text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer shadow-2xs disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoadingMembers ? 'animate-spin text-blue-600' : ''}`} />
+              <span>Làm mới</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Form Gửi Lời Mời Mới (Chỉ OWNER) */}
+        {isOwner && (
+          <form onSubmit={handleSendInvite} className="p-4 rounded-2xl bg-blue-50/70 border border-blue-200/80 space-y-3">
+            <h4 className="text-xs font-extrabold text-blue-900 flex items-center space-x-1.5">
+              <Mail className="w-4 h-4 text-blue-600" />
+              <span>Mời thành viên mới tham gia ngôi nhà</span>
+            </h4>
+            <div className="flex items-center space-x-2">
+              <input
+                type="email"
+                required
+                value={inviteEmail}
+                onChange={(e) => setInviteEmail(e.target.value)}
+                placeholder="Nhập địa chỉ email người thân..."
+                className="flex-1 px-3.5 py-2 rounded-xl bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-xs font-medium text-slate-900 outline-none"
+              />
+              <button
+                type="submit"
+                disabled={isInviting}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-xs cursor-pointer shrink-0 disabled:opacity-50"
+              >
+                {isInviting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+                <span>Gửi lời mời</span>
+              </button>
+            </div>
+            {inviteMsg && (
+              <p className={`text-xs font-bold ${inviteMsg.type === 'success' ? 'text-emerald-700' : 'text-red-600'}`}>
+                {inviteMsg.text}
+              </p>
+            )}
+          </form>
+        )}
+
+        {/* Danh sách thành viên */}
+        {isLoadingMembers ? (
+          <div className="py-6 text-center text-xs text-slate-400 flex items-center justify-center space-x-2">
+            <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+            <span>Đang tải danh sách thành viên...</span>
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-100 border border-slate-100 rounded-2xl overflow-hidden">
+            {members.map((member) => {
+              const memberIsOwner = member.role === 'OWNER';
+              const isRenaming = renamingMemberId === member.houseMemberId;
+
+              return (
+                <div key={member.houseMemberId} className="p-4 flex items-center justify-between hover:bg-slate-50/60 transition">
+                  <div className="flex items-center space-x-3">
+                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs ${
+                      memberIsOwner ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'
+                    }`}>
+                      {member.displayName.charAt(0).toUpperCase()}
+                    </div>
+                    <div>
+                      {isRenaming ? (
+                        <div className="flex items-center space-x-2">
+                          <input
+                            type="text"
+                            value={newMemberName}
+                            onChange={(e) => setNewMemberName(e.target.value)}
+                            placeholder="Tên mới..."
+                            className="px-2 py-1 text-xs border border-blue-400 rounded-lg outline-none font-bold"
+                          />
+                          <button
+                            onClick={() => handleRenameMember(member.houseMemberId)}
+                            className="px-2 py-1 bg-blue-600 text-white rounded-lg text-[10px] font-bold"
+                          >
+                            Lưu
+                          </button>
+                          <button
+                            onClick={() => setRenamingMemberId(null)}
+                            className="px-2 py-1 bg-slate-200 text-slate-700 rounded-lg text-[10px] font-bold"
+                          >
+                            Hủy
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center space-x-2">
+                          <p className="text-xs font-bold text-slate-900">{member.displayName}</p>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            memberIsOwner ? 'bg-blue-100 text-blue-800' : 'bg-slate-200 text-slate-700'
+                          }`}>
+                            {memberIsOwner ? 'Chủ sở hữu' : 'Thành viên'}
+                          </span>
+                        </div>
+                      )}
+                      <p className="text-[11px] text-slate-400">
+                        {member.accountId ? 'Đã liên kết tài khoản' : 'Hồ sơ trong nhà (Chưa có tài khoản)'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Actions */}
+                  {isOwner && !memberIsOwner && (
+                    <div className="flex items-center space-x-1.5">
+                      <button
+                        onClick={() => {
+                          setRenamingMemberId(member.houseMemberId);
+                          setNewMemberName(member.displayName);
+                        }}
+                        title="Đổi tên hiển thị"
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition cursor-pointer"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => handleRemoveMember(member.houseMemberId, member.displayName)}
+                        title="Xóa khỏi nhà"
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Lời mời đang chờ (Chỉ OWNER) */}
+        {isOwner && invitations.length > 0 && (
+          <div className="pt-2">
+            <h4 className="text-xs font-extrabold text-slate-700 mb-2.5 flex items-center space-x-1.5">
+              <Clock className="w-3.5 h-3.5 text-amber-500" />
+              <span>Lời mời đang chờ chấp nhận ({invitations.length})</span>
+            </h4>
+            <div className="space-y-2">
+              {invitations.map((inv) => (
+                <div key={inv.invitationId} className="px-3.5 py-2.5 rounded-xl bg-amber-50/60 border border-amber-200/80 flex items-center justify-between text-xs">
+                  <div>
+                    <span className="font-bold text-slate-900">{inv.invitedEmail}</span>
+                    <span className="text-[10px] text-slate-400 ml-2">
+                      (Hết hạn: {new Date(inv.expiresAt).toLocaleDateString('vi-VN')})
+                    </span>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-md bg-amber-200/70 text-amber-900 font-extrabold text-[10px]">
+                    ĐANG CHỜ
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 3. Section: Cấu hình Chế độ Vắng nhà (Away Mode) */}
+      <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-2xs">
+        <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+          <div>
+            <h3 className="text-base font-extrabold text-slate-900 flex items-center space-x-2">
+              <ShieldCheck className="w-5 h-5 text-indigo-600" />
+              <span>Chế độ vắng nhà (Away Mode)</span>
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Tự động kích hoạt tuần tra tăng cường và phát hiện bất thường khi các thành viên rời khỏi nhà.
+            </p>
+          </div>
+        </div>
+
+        {awayMsg && (
+          <div className={`p-3 rounded-2xl my-4 text-xs font-bold flex items-center space-x-2 ${
+            awayMsg.type === 'success' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-700 border border-red-200'
+          }`}>
+            {awayMsg.type === 'success' ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <AlertCircle className="w-4 h-4 text-red-600" />}
+            <span>{awayMsg.text}</span>
+          </div>
+        )}
+
+        {isLoadingAway ? (
+          <div className="py-6 text-center text-xs text-slate-400 flex items-center justify-center space-x-2">
+            <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
+            <span>Đang tải cấu hình Away Mode...</span>
+          </div>
+        ) : awayMode ? (
+          <form onSubmit={handleSaveAwayMode} className="pt-5 space-y-5">
+            {/* Toggle Enable */}
+            <div className="flex items-center justify-between p-4 rounded-2xl bg-indigo-50/50 border border-indigo-100">
+              <div>
+                <span className="text-xs font-extrabold text-indigo-950 block">Kích hoạt Chế độ Vắng nhà</span>
+                <span className="text-[11px] text-indigo-700 font-medium">Bật hệ thống giám sát chủ động bảo vệ ngôi nhà</span>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer">
+                <input
+                  type="checkbox"
+                  disabled={!isOwner}
+                  checked={awayMode.configuration.enabled}
+                  onChange={(e) => setAwayMode({
+                    ...awayMode,
+                    configuration: { ...awayMode.configuration, enabled: e.target.checked }
+                  })}
+                  className="sr-only peer"
+                />
+                <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+              </label>
+            </div>
+
+            {/* Time Settings */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center space-x-1.5">
+                  <Clock className="w-3.5 h-3.5 text-slate-400" />
+                  <span>Giờ bắt đầu vắng nhà</span>
+                </label>
+                <input
+                  type="time"
+                  disabled={!isOwner}
+                  value={awayMode.configuration.startTime || ''}
+                  onChange={(e) => setAwayMode({
+                    ...awayMode,
+                    configuration: { ...awayMode.configuration, startTime: e.target.value || null }
+                  })}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 text-xs font-bold text-slate-900 outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center space-x-1.5">
+                  <Clock className="w-3.5 h-3.5 text-slate-400" />
+                  <span>Giờ kết thúc vắng nhà</span>
+                </label>
+                <input
+                  type="time"
+                  disabled={!isOwner}
+                  value={awayMode.configuration.endTime || ''}
+                  onChange={(e) => setAwayMode({
+                    ...awayMode,
+                    configuration: { ...awayMode.configuration, endTime: e.target.value || null }
+                  })}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 text-xs font-bold text-slate-900 outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Detection features checkboxes */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+              <label className="flex items-center space-x-2.5 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                <input
+                  type="checkbox"
+                  disabled={!isOwner}
+                  checked={awayMode.configuration.movementDetectionEnabled}
+                  onChange={(e) => setAwayMode({
+                    ...awayMode,
+                    configuration: { ...awayMode.configuration, movementDetectionEnabled: e.target.checked }
+                  })}
+                  className="rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4"
+                />
+                <span className="text-xs font-bold text-slate-800 flex items-center space-x-1.5">
+                  <Eye className="w-3.5 h-3.5 text-blue-600" />
+                  <span>Phát hiện chuyển động lạ</span>
+                </span>
+              </label>
+
+              <label className="flex items-center space-x-2.5 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                <input
+                  type="checkbox"
+                  disabled={!isOwner}
+                  checked={awayMode.configuration.intrusionDetectionEnabled}
+                  onChange={(e) => setAwayMode({
+                    ...awayMode,
+                    configuration: { ...awayMode.configuration, intrusionDetectionEnabled: e.target.checked }
+                  })}
+                  className="rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4"
+                />
+                <span className="text-xs font-bold text-slate-800 flex items-center space-x-1.5">
+                  <ShieldAlert className="w-3.5 h-3.5 text-purple-600" />
+                  <span>Báo động xâm nhập trái phép</span>
+                </span>
+              </label>
+
+              <label className="flex items-center space-x-2.5 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                <input
+                  type="checkbox"
+                  disabled={!isOwner}
+                  checked={awayMode.configuration.fireDetectionEnabled}
+                  onChange={(e) => setAwayMode({
+                    ...awayMode,
+                    configuration: { ...awayMode.configuration, fireDetectionEnabled: e.target.checked }
+                  })}
+                  className="rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4"
+                />
+                <span className="text-xs font-bold text-slate-800 flex items-center space-x-1.5">
+                  <Flame className="w-3.5 h-3.5 text-amber-600" />
+                  <span>Giám sát nhiệt độ & nguy cơ cháy</span>
+                </span>
+              </label>
+
+              <label className="flex items-center space-x-2.5 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                <input
+                  type="checkbox"
+                  disabled={!isOwner}
+                  checked={awayMode.configuration.notificationEnabled}
+                  onChange={(e) => setAwayMode({
+                    ...awayMode,
+                    configuration: { ...awayMode.configuration, notificationEnabled: e.target.checked }
+                  })}
+                  className="rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4"
+                />
+                <span className="text-xs font-bold text-slate-800 flex items-center space-x-1.5">
+                  <Bell className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Thông báo đẩy khẩn cấp</span>
+                </span>
+              </label>
+            </div>
+
+            {isOwner && (
+              <div className="flex justify-end pt-3">
+                <button
+                  type="submit"
+                  disabled={isSavingAway}
+                  className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-xs cursor-pointer disabled:opacity-50"
+                >
+                  {isSavingAway ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                  <span>Lưu cấu hình Vắng nhà</span>
+                </button>
+              </div>
+            )}
+          </form>
+        ) : null}
+      </div>
+    </div>
+  );
+};
