@@ -6,14 +6,24 @@ import {
   RotateCcw,
   ShieldCheck,
   Smartphone,
-  Check
+  Check,
+  Home
 } from 'lucide-react';
 import { Language } from '../../../types';
 import { translations } from '../../../i18n/translations';
+import { HouseDetail } from '../../../services';
+import { HouseManagementSettings } from '../components/HouseManagementSettings';
 
 interface SettingsViewProps {
   lang: Language;
   onOpenProfile?: () => void;
+  houses?: HouseDetail[];
+  selectedHouse?: HouseDetail | null;
+  onSelectHouse?: (house: HouseDetail) => void;
+  onHouseUpdated?: (updatedHouse: HouseDetail) => void;
+  onHouseLeft?: () => void;
+  onOpenCreateHouse?: () => void;
+  defaultSubTab?: 'house' | 'robot';
 }
 
 interface RobotConfigState {
@@ -77,9 +87,17 @@ const STORAGE_KEY = 'hsmibot_robot_hardware_settings';
 
 export const SettingsView: React.FC<SettingsViewProps> = ({ 
   lang, 
-  onOpenProfile
+  onOpenProfile,
+  houses = [],
+  selectedHouse = null,
+  onSelectHouse = () => {},
+  onHouseUpdated = () => {},
+  onHouseLeft = () => {},
+  onOpenCreateHouse = () => {},
+  defaultSubTab = 'house'
 }) => {
   const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
+  const [activeSettingsTab, setActiveSettingsTab] = useState<'house' | 'robot'>(defaultSubTab);
   // isVI provided by useAppTranslation
 
   // Load persisted configuration or defaults
@@ -159,6 +177,53 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       )}
 
+      {/* Main Settings Sub-Tab Navigation */}
+      <div className="flex items-center space-x-2 pb-1 border-b border-slate-200">
+        <button
+          type="button"
+          onClick={() => setActiveSettingsTab('house')}
+          className={`px-4 py-2 rounded-2xl text-xs font-extrabold transition flex items-center space-x-2 cursor-pointer ${
+            activeSettingsTab === 'house'
+              ? 'bg-blue-600 text-white shadow-xs'
+              : 'bg-white text-slate-700 hover:bg-slate-50 border border-slate-200'
+          }`}
+        >
+          <Home className="w-4 h-4" />
+          <span>Ngôi nhà của tôi</span>
+          {selectedHouse && (
+            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+              activeSettingsTab === 'house' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+            }`}>
+              {selectedHouse.house.houseName}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSettingsTab('robot')}
+          className={`px-4 py-2 rounded-2xl text-xs font-extrabold transition flex items-center space-x-2 cursor-pointer ${
+            activeSettingsTab === 'robot'
+              ? 'bg-blue-600 text-white shadow-xs'
+              : 'bg-white text-slate-700 hover:bg-slate-50 border border-slate-200'
+          }`}
+        >
+          <Settings className="w-4 h-4" />
+          <span>Robot & Phần cứng</span>
+        </button>
+      </div>
+
+      {activeSettingsTab === 'house' ? (
+        <HouseManagementSettings
+          houses={houses}
+          selectedHouse={selectedHouse}
+          onSelectHouse={onSelectHouse}
+          onHouseUpdated={onHouseUpdated}
+          onHouseLeft={onHouseLeft}
+          onOpenCreateHouse={onOpenCreateHouse}
+        />
+      ) : (
+        <>
       {/* Header Banner - Clean Fresh White */}
       <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200/90 shadow-xs">
         <div className="flex items-center space-x-3.5">
@@ -657,6 +722,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
       </div>
+        </>
+      )}
     </div>
   );
 };

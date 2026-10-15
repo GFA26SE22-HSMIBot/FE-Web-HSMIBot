@@ -140,8 +140,18 @@ export function useAppTranslation(ns?: string) {
 
   // Hybrid function/proxy supporting both t('key') and legacy t.key
   const dict = translations[currentLang] || translations.vi;
-  const tCallable: any = (key: string, options?: any) => {
+  const tCallable: any = (key: string, arg2?: any, arg3?: any) => {
     if (!key) return '';
+    let options: any;
+    let defaultValue: string | undefined;
+
+    if (typeof arg2 === 'string') {
+      defaultValue = arg2;
+      options = typeof arg3 === 'object' && arg3 !== null ? { ...arg3, defaultValue } : { defaultValue };
+    } else {
+      options = arg2;
+    }
+
     let res = i18nT(key, options);
     const strippedKey = key.includes(':') ? key.split(':')[1] : key;
     if (res === key || res === strippedKey) {
@@ -158,6 +168,17 @@ export function useAppTranslation(ns?: string) {
             return (dict as any)[subNs][subKey];
           }
         }
+      }
+      if (defaultValue) {
+        // Simple fallback interpolation if key wasn't in dict
+        if (options && typeof options === 'object') {
+          let interpolated = defaultValue;
+          for (const [k, v] of Object.entries(options)) {
+            interpolated = interpolated.replace(new RegExp(`{{\\s*${k}\\s*}}`, 'g'), String(v));
+          }
+          return interpolated;
+        }
+        return defaultValue;
       }
     }
     return res;

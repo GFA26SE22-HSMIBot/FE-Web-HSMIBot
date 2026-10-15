@@ -18,7 +18,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Bot,
-  Sparkles
+  Sparkles,
+  Lock
 } from 'lucide-react';
 import { Language, UserProfile } from '../../types';
 import { translations } from '../../i18n/translations';
@@ -34,6 +35,8 @@ interface SidebarProps {
   unresolvedIncidentsCount: number;
   isCollapsed?: boolean;
   onToggleCollapse?: () => void;
+  hasHouses?: boolean;
+  onPromptCreateHouse?: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -44,7 +47,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   lang,
   unresolvedIncidentsCount,
   isCollapsed: controlledIsCollapsed,
-  onToggleCollapse
+  onToggleCollapse,
+  hasHouses = true,
+  onPromptCreateHouse
 }) => {
   const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
   const [internalIsCollapsed, setInternalIsCollapsed] = useState<boolean>(false);
@@ -231,29 +236,44 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = currentTab === item.id;
+          const isLocked = !hasHouses;
+
           return (
             <div key={item.id} className="relative group/item">
               <button
-                onClick={() => onSelectTab(item.id)}
+                onClick={() => {
+                  if (isLocked) {
+                    onPromptCreateHouse?.();
+                  } else {
+                    onSelectTab(item.id);
+                  }
+                }}
                 className={`w-full flex items-center rounded-xl transition-all cursor-pointer ${
                   isCollapsed 
                     ? 'justify-center p-2.5 h-10' 
                     : 'justify-between px-3 py-2.5 text-xs font-semibold'
                 } ${
-                  isActive
-                    ? 'bg-[#0284C7] text-white shadow-sm shadow-sky-600/30 font-bold'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                  isLocked
+                    ? 'text-slate-400 hover:text-slate-600 hover:bg-slate-50 opacity-60'
+                    : isActive
+                      ? 'bg-[#0284C7] text-white shadow-sm shadow-sky-600/30 font-bold'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
                 }`}
+                title={isLocked ? `${item.label} (Cần tạo hoặc tham gia nhà trước)` : item.label}
               >
                 <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'space-x-2.5 truncate'}`}>
                   <div className="relative flex items-center justify-center">
                     <Icon
-                      className={`w-4 h-4 shrink-0 transition-transform group-hover/item:scale-110 ${
-                        isActive ? 'text-white' : 'text-slate-500 group-hover/item:text-slate-800'
+                      className={`w-4 h-4 shrink-0 transition-transform ${!isLocked && 'group-hover/item:scale-110'} ${
+                        isActive && !isLocked ? 'text-white' : 'text-slate-400'
                       }`}
                     />
+                    {/* Lock dot in collapsed mode when 0 houses */}
+                    {isCollapsed && isLocked && (
+                      <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-amber-400 ring-1 ring-white" />
+                    )}
                     {/* Tiny badge dot in collapsed mode */}
-                    {isCollapsed && item.badge && (
+                    {isCollapsed && !isLocked && item.badge && (
                       <span className="absolute -top-1.5 -right-1.5 w-2 h-2 rounded-full bg-red-500 border border-white ring-1 ring-red-300" />
                     )}
                   </div>
@@ -263,17 +283,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   )}
                 </div>
 
-                {!isCollapsed && item.badge && (
-                  <span
-                    className={`ml-2 px-1.5 py-0.5 text-[10px] font-bold rounded-md shrink-0 ${
-                      item.badgeColor ||
-                      (isActive
-                        ? 'bg-white/20 text-white'
-                        : 'bg-slate-100 text-slate-600 border border-slate-200')
-                    }`}
-                  >
-                    {item.badge}
-                  </span>
+                {!isCollapsed && (
+                  isLocked ? (
+                    <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  ) : item.badge ? (
+                    <span
+                      className={`ml-2 px-1.5 py-0.5 text-[10px] font-bold rounded-md shrink-0 ${
+                        item.badgeColor ||
+                        (isActive
+                          ? 'bg-white/20 text-white'
+                          : 'bg-slate-100 text-slate-600 border border-slate-200')
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  ) : null
                 )}
               </button>
 
@@ -281,19 +305,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {isCollapsed && (
                 <div className="fixed left-[76px] hidden group-hover/item:flex items-center space-x-2 z-50 bg-slate-900 text-white px-3 py-1.5 rounded-lg text-xs font-medium shadow-xl whitespace-nowrap pointer-events-none -translate-y-8 animate-in fade-in slide-in-from-left-1 duration-150">
                   <span>{item.label}</span>
-                  {item.badge && (
+                  {isLocked ? (
+                    <span className="px-1.5 py-0.2 text-[9px] font-bold bg-amber-500 text-white rounded">
+                      Cần có nhà
+                    </span>
+                  ) : item.badge ? (
                     <span className="px-1.5 py-0.2 text-[9px] font-bold bg-blue-500 text-white rounded">
                       {item.badge}
                     </span>
-                  )}
+                  ) : null}
                 </div>
               )}
             </div>
           );
         })}
 
-        {/* Live Patrol Mini Status Card inside Sidebar (Expanded only) */}
-        {!isCollapsed && (
+        {/* Live Patrol Mini Status Card inside Sidebar (Expanded only & Chỉ hiện khi ĐÃ CÓ NHÀ) */}
+        {!isCollapsed && hasHouses && (
           <div className="pt-3 px-1">
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/90 text-slate-700">
               <div className="flex items-center justify-between mb-1.5">
