@@ -336,7 +336,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       case 'face_id':
         return <FaceRecognitionView lang={lang} />;
       case 'fire_matrix':
-        return <FireMatrixView lang={lang} />;
+        return <FireMatrixView lang={lang} selectedHouse={selectedHouse} />;
       case 'incidents':
         return (
           <IncidentsView
