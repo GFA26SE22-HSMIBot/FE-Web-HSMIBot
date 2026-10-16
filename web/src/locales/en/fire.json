@@ -1,6 +1,6 @@
 {
-  "fireHubTitle": "Sensor Thresholds & Fire Alarm",
-  "fireHubSubtitle": "Configure early warning and critical emergency alarm thresholds for household temperature, smoke, and flame sensors.",
+  "fireHubTitle": "Safety Sensor Thresholds",
+  "fireHubSubtitle": "Configure early warning and critical alarm thresholds for household temperature, smoke, gas, and flame sensors.",
   "selectHousePrompt": "Please select a house from the dropdown to view and configure sensor thresholds.",
   "roleOwnerBadge": "Owner (Edit Access)",
   "roleMemberBadge": "Member (View Only)",

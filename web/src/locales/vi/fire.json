@@ -1,6 +1,6 @@
 {
-  "fireHubTitle": "Cấu Hình Ngưỡng Cảm Biến & Báo Động Cháy",
-  "fireHubSubtitle": "Thiết lập các mức cảnh báo sớm và báo động khẩn cấp cho cảm biến nhiệt độ, khói và ngọn lửa của ngôi nhà.",
+  "fireHubTitle": "Cấu Hình Ngưỡng Cảm Biến An Toàn",
+  "fireHubSubtitle": "Thiết lập các mức cảnh báo sớm và báo động khẩn cấp cho cảm biến nhiệt độ, khói, khí gas và ngọn lửa của ngôi nhà.",
   "selectHousePrompt": "Vui lòng chọn một ngôi nhà từ danh sách để xem và cấu hình ngưỡng cảm biến.",
   "roleOwnerBadge": "Chủ nhà (Có quyền sửa)",
   "roleMemberBadge": "Thành viên (Chỉ xem)",
