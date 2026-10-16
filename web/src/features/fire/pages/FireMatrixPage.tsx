@@ -18,7 +18,10 @@ import {
   Info,
   Activity,
   Layers,
-  Sparkles
+  Sparkles,
+  ArrowRight,
+  X,
+  AlertCircle
 } from 'lucide-react';
 import { useAppTranslation } from '../../../i18n';
 import { Language } from '../../../types';
@@ -128,6 +131,9 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
 
   // State
   const [sensors, setSensors] = useState<LocalSensorItem[]>(DEFAULT_STANDARD_SENSORS);
+  const [originalSensors, setOriginalSensors] = useState<LocalSensorItem[]>(DEFAULT_STANDARD_SENSORS);
+  const [comparingSensor, setComparingSensor] = useState<LocalSensorItem | null>(null);
+  const [showResetModal, setShowResetModal] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [savingMetric, setSavingMetric] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'error' | 'info' } | null>(null);
@@ -230,6 +236,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
       }
 
       setSensors(mergedList);
+      setOriginalSensors(JSON.parse(JSON.stringify(mergedList)));
     } catch (err: any) {
       console.warn('Lỗi tải dữ liệu cảm biến:', err);
     } finally {
@@ -255,26 +262,38 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
     }));
   };
 
-  // Lưu cấu hình một cảm biến lên BE
-  const handleSaveSensor = async (item: LocalSensorItem) => {
+  // Validation kiểm tra ngưỡng hợp lệ
+  const validateSensor = (item: LocalSensorItem): string | null => {
+    if (item.warningThreshold >= item.criticalThreshold) {
+      return t('fire:ruleCriticalMustBeHigher');
+    }
+    if (item.warningThreshold < item.minimum || item.criticalThreshold > item.maximum) {
+      return `${t('fire:ruleMustBeWithinRange')} (${item.minimum} - ${item.maximum} ${item.unit})`;
+    }
+    return null;
+  };
+
+  // Người dùng bấm Lưu thay đổi -> Mở Modal so sánh
+  const handleRequestSave = (item: LocalSensorItem) => {
     if (!selectedHouse) return;
     if (!isOwner) {
       showToast(t('fire:memberPermissionNotice'), 'info');
       return;
     }
-
-    // Validation cơ bản phía client
-    if (item.warningThreshold >= item.criticalThreshold) {
-      showToast(t('fire:ruleCriticalMustBeHigher'), 'error');
+    const err = validateSensor(item);
+    if (err) {
+      showToast(err, 'error');
       return;
     }
+    setComparingSensor(item);
+  };
 
-    if (item.warningThreshold < item.minimum || item.criticalThreshold > item.maximum) {
-      showToast(`${t('fire:ruleMustBeWithinRange')} (${item.minimum} - ${item.maximum} ${item.unit})`, 'error');
-      return;
-    }
-
+  // Xác nhận lưu trong Modal so sánh
+  const handleConfirmSave = async () => {
+    if (!comparingSensor || !selectedHouse) return;
+    const item = comparingSensor;
     setSavingMetric(item.metricType);
+
     try {
       const payload: SensorThresholdWrite = {
         warningThreshold: item.warningThreshold,
@@ -303,6 +322,20 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
         return s;
       }));
 
+      // Cập nhật giá trị gốc originalSensors để ghi nhận đã lưu
+      setOriginalSensors(prev => prev.map(s => {
+        if (s.metricType === item.metricType) {
+          return {
+            ...s,
+            thresholdId: updated.thresholdId,
+            warningThreshold: Number(updated.configuration.warningThreshold),
+            criticalThreshold: Number(updated.configuration.criticalThreshold),
+            enabled: updated.configuration.enabled,
+          };
+        }
+        return s;
+      }));
+
       // Xóa draft nếu đã lưu thành công lên BE
       try {
         const draftKey = `hsmibot_sensor_drafts_${selectedHouse.house.houseId}`;
@@ -314,6 +347,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
       }
 
       showToast(t('fire:saveSuccess'), 'success');
+      setComparingSensor(null);
     } catch (err: any) {
       const msg: string = err?.message || '';
       if (msg.includes('SENSOR_METRIC_NOT_CONFIGURED')) {
@@ -330,7 +364,9 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
         } catch (e) {
           // ignore
         }
+        setOriginalSensors(prev => prev.map(s => s.metricType === item.metricType ? { ...item } : s));
         showToast(t('fire:notConfiguredNotice'), 'info');
+        setComparingSensor(null);
       } else {
         showToast(msg || t('fire:saveFailed'), 'error');
       }
@@ -339,8 +375,18 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
     }
   };
 
-  // Khôi phục tất cả về giá trị an toàn chuẩn ban đầu
-  const handleResetDefaults = () => {
+  // Mở modal khôi phục mặc định
+  const handleRequestResetDefaults = () => {
+    if (!selectedHouse) return;
+    if (!isOwner) {
+      showToast(t('fire:memberPermissionNotice'), 'info');
+      return;
+    }
+    setShowResetModal(true);
+  };
+
+  // Xác nhận khôi phục tất cả về giá trị an toàn chuẩn ban đầu
+  const handleConfirmResetDefaults = () => {
     if (selectedHouse) {
       try {
         localStorage.removeItem(`hsmibot_sensor_drafts_${selectedHouse.house.houseId}`);
@@ -348,7 +394,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
         // ignore
       }
     }
-    setSensors(prev => prev.map(item => {
+    const resetList = sensors.map(item => {
       const defaultItem = DEFAULT_STANDARD_SENSORS.find(d => d.metricType === item.metricType);
       if (defaultItem) {
         return {
@@ -359,7 +405,10 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
         };
       }
       return item;
-    }));
+    });
+    setSensors(resetList);
+    setOriginalSensors(JSON.parse(JSON.stringify(resetList)));
+    setShowResetModal(false);
     showToast(t('fire:resetDefaultsSuccess'), 'info');
   };
 
@@ -441,7 +490,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
           {isOwner && (
             <button
               type="button"
-              onClick={handleResetDefaults}
+              onClick={handleRequestResetDefaults}
               className="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200/80 text-slate-700 text-xs font-bold rounded-xl border border-slate-200 transition flex items-center space-x-1.5 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -534,6 +583,15 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
 
           const displayName = t(item.nameKey) !== item.nameKey ? t(item.nameKey) : item.metricType;
           const displayDesc = t(item.descKey) !== item.descKey ? t(item.descKey) : '';
+
+          const orig = originalSensors.find(s => s.metricType === item.metricType);
+          const hasChanges = Boolean(
+            orig && (
+              orig.warningThreshold !== item.warningThreshold ||
+              orig.criticalThreshold !== item.criticalThreshold ||
+              orig.enabled !== item.enabled
+            )
+          );
 
           return (
             <div 
@@ -704,8 +762,12 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
                   <button
                     type="button"
                     disabled={isSavingThis || isWarningInvalid || isRangeInvalid}
-                    onClick={() => handleSaveSensor(item)}
-                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-extrabold shadow-sm transition flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
+                    onClick={() => handleRequestSave(item)}
+                    className={`px-4 py-2 rounded-xl text-xs font-extrabold shadow-sm transition flex items-center space-x-1.5 cursor-pointer disabled:opacity-50 ${
+                      hasChanges 
+                        ? 'bg-blue-600 hover:bg-blue-700 text-white ring-2 ring-blue-300 ring-offset-1' 
+                        : 'bg-slate-800 hover:bg-slate-900 text-white'
+                    }`}
                   >
                     {isSavingThis ? (
                       <>
@@ -716,6 +778,9 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
                       <>
                         <Save className="w-3.5 h-3.5" />
                         <span>{t('fire:btnSave')}</span>
+                        {hasChanges && (
+                          <span className="w-2 h-2 rounded-full bg-amber-300 animate-pulse ml-0.5" title={t('fire:hasUnsavedChanges')}></span>
+                        )}
                       </>
                     )}
                   </button>
@@ -785,6 +850,321 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
           </div>
         )}
       </div>
+
+      {/* 5. MODAL SO SÁNH THAY ĐỔI CỦA 1 CẢM BIẾN (COMPARISON MODAL) */}
+      {comparingSensor && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95 duration-200">
+            {/* Header Modal */}
+            <div className="p-6 pb-4 border-b border-slate-100 flex items-start justify-between">
+              <div className="flex items-center space-x-3.5">
+                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center border shadow-2xs ${comparingSensor.iconBg} ${comparingSensor.iconColor} border-slate-100 shrink-0`}>
+                  {React.createElement(comparingSensor.icon, { className: "w-6 h-6" })}
+                </div>
+                <div>
+                  <div className="flex items-center space-x-2">
+                    <h3 className="text-sm font-extrabold text-slate-900">
+                      {t(comparingSensor.nameKey)}
+                    </h3>
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${comparingSensor.badgeColor}`}>
+                      {comparingSensor.sensorType}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5 font-medium">
+                    {t('fire:comparisonModalTitle')}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setComparingSensor(null)}
+                className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700 flex items-center justify-center transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Nội dung so sánh Trước vs Sau */}
+            <div className="p-6 space-y-4 text-xs">
+              <p className="text-slate-500 text-[11px] leading-relaxed">
+                {t('fire:comparisonModalSubtitle')}
+              </p>
+
+              {(() => {
+                const orig = originalSensors.find(s => s.metricType === comparingSensor.metricType);
+                const prevWarning = orig?.warningThreshold ?? comparingSensor.warningThreshold;
+                const prevCritical = orig?.criticalThreshold ?? comparingSensor.criticalThreshold;
+                const prevEnabled = orig?.enabled ?? comparingSensor.enabled;
+
+                const diffWarning = comparingSensor.warningThreshold - prevWarning;
+                const diffCritical = comparingSensor.criticalThreshold - prevCritical;
+
+                // Tỉ lệ phần trăm cho thanh preview
+                const totalSpan = comparingSensor.maximum - comparingSensor.minimum || 100;
+                const warningPct = Math.min(100, Math.max(0, ((comparingSensor.warningThreshold - comparingSensor.minimum) / totalSpan) * 100));
+                const criticalPct = Math.min(100, Math.max(0, ((comparingSensor.criticalThreshold - comparingSensor.minimum) / totalSpan) * 100));
+
+                return (
+                  <>
+                    {/* BẢNG SO SÁNH THÔNG SỐ */}
+                    <div className="rounded-2xl border border-slate-200 overflow-hidden divide-y divide-slate-100 bg-slate-50/50">
+                      
+                      {/* Row 1: Trạng thái giám sát */}
+                      <div className="p-3.5 flex items-center justify-between">
+                        <span className="font-bold text-slate-700">
+                          {t('fire:monitoringStatusParam')}
+                        </span>
+                        <div className="flex items-center space-x-2 font-mono">
+                          <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                            prevEnabled ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
+                          }`}>
+                            {prevEnabled ? t('fire:monitoringEnabled') : t('fire:monitoringDisabled')}
+                          </span>
+                          <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                            comparingSensor.enabled ? 'bg-emerald-100 text-emerald-800 ring-2 ring-emerald-400' : 'bg-slate-200 text-slate-600'
+                          }`}>
+                            {comparingSensor.enabled ? t('fire:monitoringEnabled') : t('fire:monitoringDisabled')}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Row 2: Ngưỡng Cảnh Báo Sớm (Vàng) */}
+                      <div className="p-3.5 flex items-center justify-between">
+                        <div className="flex items-center space-x-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>
+                          <span className="font-bold text-slate-700">
+                            {t('fire:earlyWarningParam')}
+                          </span>
+                        </div>
+                        <div className="flex items-center space-x-2 font-mono font-bold">
+                          <span className="text-slate-500">
+                            {prevWarning} {comparingSensor.unit}
+                          </span>
+                          <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span className="text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
+                            {comparingSensor.warningThreshold} {comparingSensor.unit}
+                          </span>
+                          {diffWarning !== 0 ? (
+                            <span className={`text-[10px] px-1.5 py-0.5 rounded font-extrabold ${
+                              diffWarning > 0 ? 'bg-amber-100 text-amber-900' : 'bg-blue-100 text-blue-900'
+                            }`}>
+                              {diffWarning > 0 ? `+${diffWarning}` : diffWarning}
+                            </span>
+                          ) : (
+                            <span className="text-[10px] text-slate-400 font-normal">
+                              ({t('fire:noChange')})
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Row 3: Ngưỡng Báo Động Nguy Cấp (Đỏ) */}
+                      <div className="p-3.5 flex items-center justify-between">
+                        <div className="flex items-center space-x-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full bg-red-500 inline-block"></span>
+                          <span className="font-bold text-slate-700">
+                            {t('fire:criticalAlarmParam')}
+                          </span>
+                        </div>
+                        <div className="flex items-center space-x-2 font-mono font-bold">
+                          <span className="text-slate-500">
+                            {prevCritical} {comparingSensor.unit}
+                          </span>
+                          <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span className="text-red-800 bg-red-50 border border-red-200 px-2 py-0.5 rounded">
+                            {comparingSensor.criticalThreshold} {comparingSensor.unit}
+                          </span>
+                          {diffCritical !== 0 ? (
+                            <span className={`text-[10px] px-1.5 py-0.5 rounded font-extrabold ${
+                              diffCritical > 0 ? 'bg-red-100 text-red-900' : 'bg-blue-100 text-blue-900'
+                            }`}>
+                              {diffCritical > 0 ? `+${diffCritical}` : diffCritical}
+                            </span>
+                          ) : (
+                            <span className="text-[10px] text-slate-400 font-normal">
+                              ({t('fire:noChange')})
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* XEM TRƯỚC DẢI ĐO MỚI */}
+                    <div className="space-y-1.5 bg-slate-50 p-3.5 rounded-2xl border border-slate-100">
+                      <span className="text-[11px] font-bold text-slate-500 block">
+                        {t('fire:previewNewRange')}
+                      </span>
+                      <div className="h-2.5 w-full bg-slate-200 rounded-full overflow-hidden flex relative">
+                        <div style={{ width: `${warningPct}%` }} className="bg-emerald-500 h-full" />
+                        <div style={{ width: `${Math.max(0, criticalPct - warningPct)}%` }} className="bg-amber-400 h-full" />
+                        <div style={{ width: `${Math.max(0, 100 - criticalPct)}%` }} className="bg-red-500 h-full" />
+                      </div>
+                      <div className="flex items-center justify-between text-[10px] text-slate-400 font-bold pt-0.5">
+                        <span className="text-emerald-700">&lt; {comparingSensor.warningThreshold} {comparingSensor.unit}</span>
+                        <span className="text-amber-700">{comparingSensor.warningThreshold} - {comparingSensor.criticalThreshold} {comparingSensor.unit}</span>
+                        <span className="text-red-700">&gt; {comparingSensor.criticalThreshold} {comparingSensor.unit}</span>
+                      </div>
+                    </div>
+
+                    {/* TÓM TẮT TÁC ĐỘNG AN TOÀN */}
+                    <div className="p-3.5 rounded-2xl bg-blue-50/80 border border-blue-200 text-blue-900 text-[11px] font-medium leading-relaxed flex items-start space-x-2">
+                      <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                      <span>
+                        {t('fire:safetyImpactSummary', {
+                          warning: comparingSensor.warningThreshold,
+                          critical: comparingSensor.criticalThreshold,
+                          unit: comparingSensor.unit
+                        })}
+                      </span>
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+
+            {/* Footer Buttons */}
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end space-x-2.5">
+              <button
+                type="button"
+                onClick={() => setComparingSensor(null)}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold transition cursor-pointer"
+              >
+                {t('fire:btnCancel')}
+              </button>
+              <button
+                type="button"
+                disabled={savingMetric === comparingSensor.metricType}
+                onClick={handleConfirmSave}
+                className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold shadow-sm transition flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {savingMetric === comparingSensor.metricType ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>{t('fire:btnSaving')}</span>
+                  </>
+                ) : (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>{t('fire:btnConfirmSave')}</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 6. MODAL KHÔI PHỤC CHUẨN (RESET TO DEFAULTS MODAL) */}
+      {showResetModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95 duration-200">
+            {/* Header */}
+            <div className="p-6 pb-4 border-b border-slate-100 flex items-start justify-between">
+              <div className="flex items-center space-x-3.5">
+                <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center shrink-0">
+                  <RotateCcw className="w-6 h-6" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900">
+                    {t('fire:resetModalTitle')}
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {t('fire:resetModalSubtitle')}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowResetModal(false)}
+                className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700 flex items-center justify-center transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-6 space-y-3 text-xs max-h-80 overflow-y-auto">
+              {(() => {
+                const sensorsWithResetChanges = sensors.map(curr => {
+                  const def = DEFAULT_STANDARD_SENSORS.find(d => d.metricType === curr.metricType);
+                  if (!def) return null;
+                  const hasDiff = curr.warningThreshold !== def.warningThreshold ||
+                                  curr.criticalThreshold !== def.criticalThreshold ||
+                                  curr.enabled !== def.enabled;
+                  return hasDiff ? { curr, def } : null;
+                }).filter(Boolean) as { curr: LocalSensorItem; def: LocalSensorItem }[];
+
+                if (sensorsWithResetChanges.length === 0) {
+                  return (
+                    <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-center font-bold">
+                      {t('fire:resetAllAreStandard')}
+                    </div>
+                  );
+                }
+
+                return (
+                  <>
+                    <p className="text-slate-500 text-[11px] font-semibold">
+                      {t('fire:sensorsWillBeReset')}
+                    </p>
+                    <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden bg-slate-50/50">
+                      {sensorsWithResetChanges.map(({ curr, def }) => {
+                        const IconComp = curr.icon;
+                        return (
+                          <div key={curr.metricType} className="p-3.5 flex items-center justify-between">
+                            <div className="flex items-center space-x-2.5">
+                              <div className={`w-8 h-8 rounded-lg flex items-center justify-center border ${curr.iconBg} ${curr.iconColor} border-slate-200`}>
+                                <IconComp className="w-4 h-4" />
+                              </div>
+                              <div>
+                                <p className="font-bold text-slate-900 leading-tight">
+                                  {t(curr.nameKey)}
+                                </p>
+                                <span className="text-[10px] text-slate-400 font-mono">
+                                  {curr.sensorType}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="text-right text-[11px] font-mono space-y-0.5">
+                              <div className="text-slate-500">
+                                <span className="text-amber-700 font-bold">{curr.warningThreshold}</span> / <span className="text-red-700 font-bold">{curr.criticalThreshold}</span> {curr.unit}
+                              </div>
+                              <div className="text-blue-600 font-extrabold flex items-center justify-end space-x-1">
+                                <ArrowRight className="w-3 h-3 inline" />
+                                <span>{def.warningThreshold} / {def.criticalThreshold} {def.unit}</span>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+
+            {/* Footer */}
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end space-x-2.5">
+              <button
+                type="button"
+                onClick={() => setShowResetModal(false)}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold transition cursor-pointer"
+              >
+                {t('fire:btnCancel')}
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmResetDefaults}
+                className="px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold shadow-sm transition flex items-center space-x-1.5 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{t('fire:btnConfirmReset')}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );
