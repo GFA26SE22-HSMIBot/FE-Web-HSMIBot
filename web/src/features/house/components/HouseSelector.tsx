@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Home, ChevronDown, Plus, Check, ShieldCheck, User, Mail, Sparkles, Settings } from 'lucide-react';
 import { HouseDetail } from '../../../services';
+import { useAppTranslation } from '../../../i18n';
 
 interface HouseSelectorProps {
   houses: HouseDetail[];
@@ -21,6 +22,7 @@ export const HouseSelector: React.FC<HouseSelectorProps> = ({
   onOpenHouseSettings,
   pendingInvitationsCount = 0,
 }) => {
+  const { isVI } = useAppTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -42,10 +44,10 @@ export const HouseSelector: React.FC<HouseSelectorProps> = ({
         <button
           onClick={onOpenCreateHouse}
           className="relative flex items-center space-x-2 px-3.5 py-1.5 rounded-xl border-2 border-dashed border-blue-400 bg-blue-50/90 hover:bg-blue-100 text-blue-700 text-xs font-bold transition shadow-xs cursor-pointer group"
-          title="Tạo ngôi nhà đầu tiên để bắt đầu thiết lập không gian"
+          title={isVI ? "Tạo ngôi nhà đầu tiên để bắt đầu thiết lập không gian" : "Create first house to get started"}
         >
           <span className="text-sm">🏡</span>
-          <span className="font-extrabold">+ Tạo ngôi nhà đầu tiên</span>
+          <span className="font-extrabold">{isVI ? "+ Tạo ngôi nhà đầu tiên" : "+ Create First House"}</span>
           <span className="relative flex h-2.5 w-2.5 ml-0.5">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
             <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-blue-600"></span>
@@ -56,10 +58,10 @@ export const HouseSelector: React.FC<HouseSelectorProps> = ({
           <button
             onClick={onOpenInvitations}
             className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white text-xs font-extrabold transition shadow-sm animate-pulse cursor-pointer"
-            title="Bạn có lời mời tham gia ngôi nhà đang chờ chấp nhận!"
+            title={isVI ? "Bạn có lời mời tham gia ngôi nhà đang chờ chấp nhận!" : "You have pending house invitations!"}
           >
             <Mail className="w-3.5 h-3.5" />
-            <span>{pendingInvitationsCount} lời mời</span>
+            <span>{pendingInvitationsCount} {isVI ? "lời mời" : "invites"}</span>
           </button>
         )}
       </div>
@@ -86,7 +88,7 @@ export const HouseSelector: React.FC<HouseSelectorProps> = ({
             <Home className="w-3.5 h-3.5" />
           </div>
           <span className="max-w-[140px] truncate text-slate-900 font-extrabold">
-            {selectedHouse ? selectedHouse.house.houseName : 'Chọn ngôi nhà'}
+            {selectedHouse ? selectedHouse.house.houseName : (isVI ? 'Chọn ngôi nhà' : 'Select House')}
           </span>
 
           {/* Role badge */}
@@ -94,7 +96,7 @@ export const HouseSelector: React.FC<HouseSelectorProps> = ({
             <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
               isOwner ? 'bg-blue-100 text-blue-800' : 'bg-purple-100 text-purple-800'
             }`}>
-              {isOwner ? 'Chủ nhà' : 'Thành viên'}
+              {isOwner ? (isVI ? 'Chủ nhà' : 'Owner') : (isVI ? 'Thành viên' : 'Member')}
             </span>
           )}
 
@@ -105,7 +107,7 @@ export const HouseSelector: React.FC<HouseSelectorProps> = ({
         {isOpen && (
           <div className="absolute left-0 mt-2 w-64 bg-white rounded-2xl shadow-xl border border-slate-200 py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
             <div className="px-3 pb-2 mb-1 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-              Danh sách ngôi nhà ({houses.length})
+              {isVI ? `Danh sách ngôi nhà (${houses.length})` : `House List (${houses.length})`}
             </div>
 
             <div className="max-h-56 overflow-y-auto space-y-1 px-1.5">
@@ -128,7 +130,7 @@ export const HouseSelector: React.FC<HouseSelectorProps> = ({
                       <div className="truncate text-left">
                         <p className="truncate font-bold leading-tight">{item.house.houseName}</p>
                         <p className="text-[10px] text-slate-400 truncate">
-                          {itemIsOwner ? 'Chủ sở hữu (OWNER)' : 'Thành viên (MEMBER)'}
+                          {itemIsOwner ? (isVI ? 'Chủ sở hữu (OWNER)' : 'Owner (OWNER)') : (isVI ? 'Thành viên (MEMBER)' : 'Member (MEMBER)')}
                         </p>
                       </div>
                     </div>
@@ -148,7 +150,7 @@ export const HouseSelector: React.FC<HouseSelectorProps> = ({
                   className="w-full flex items-center space-x-2 px-3 py-2 rounded-xl text-xs font-bold text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition cursor-pointer"
                 >
                   <Settings className="w-4 h-4 text-blue-600" />
-                  <span>Cài đặt & Chi tiết nhà này</span>
+                  <span>{isVI ? 'Cài đặt & Chi tiết nhà này' : 'House Settings & Details'}</span>
                 </button>
               )}
 
@@ -160,7 +162,7 @@ export const HouseSelector: React.FC<HouseSelectorProps> = ({
                 className="w-full flex items-center space-x-2 px-3 py-2 rounded-xl text-xs font-bold text-blue-600 hover:bg-blue-50 transition cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
-                <span>Tạo ngôi nhà mới</span>
+                <span>{isVI ? 'Tạo ngôi nhà mới' : 'Create New House'}</span>
               </button>
 
               <button
@@ -172,7 +174,7 @@ export const HouseSelector: React.FC<HouseSelectorProps> = ({
               >
                 <div className="flex items-center space-x-2">
                   <Mail className="w-4 h-4 text-slate-400" />
-                  <span>Kiểm tra lời mời</span>
+                  <span>{isVI ? 'Kiểm tra lời mời' : 'Check Invitations'}</span>
                 </div>
                 {pendingInvitationsCount > 0 && (
                   <span className="px-1.5 py-0.5 rounded-full bg-red-500 text-white text-[10px] font-extrabold animate-pulse">
@@ -189,7 +191,7 @@ export const HouseSelector: React.FC<HouseSelectorProps> = ({
       {selectedHouse && onOpenHouseSettings && (
         <button
           onClick={onOpenHouseSettings}
-          title="Cài đặt & Xem thông tin chi tiết ngôi nhà"
+          title={isVI ? "Cài đặt & Xem thông tin chi tiết ngôi nhà" : "House Settings & Details"}
           className="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-blue-600 flex items-center justify-center transition shadow-2xs cursor-pointer"
         >
           <Settings className="w-3.5 h-3.5" />
@@ -198,3 +200,4 @@ export const HouseSelector: React.FC<HouseSelectorProps> = ({
     </div>
   );
 };
+

@@ -212,6 +212,23 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
         }
       });
 
+      // 4. Nạp cấu hình lưu thử nghiệm (drafts) nếu có
+      try {
+        const draftStr = localStorage.getItem(`hsmibot_sensor_drafts_${selectedHouse.house.houseId}`);
+        if (draftStr) {
+          const drafts: Record<string, { warningThreshold: number; criticalThreshold: number; enabled: boolean }> = JSON.parse(draftStr);
+          mergedList.forEach(item => {
+            if (drafts[item.metricType] && !item.thresholdId) {
+              item.warningThreshold = drafts[item.metricType].warningThreshold;
+              item.criticalThreshold = drafts[item.metricType].criticalThreshold;
+              item.enabled = drafts[item.metricType].enabled;
+            }
+          });
+        }
+      } catch (e) {
+        // ignore
+      }
+
       setSensors(mergedList);
     } catch (err: any) {
       console.warn('Lỗi tải dữ liệu cảm biến:', err);
@@ -286,10 +303,33 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
         return s;
       }));
 
+      // Xóa draft nếu đã lưu thành công lên BE
+      try {
+        const draftKey = `hsmibot_sensor_drafts_${selectedHouse.house.houseId}`;
+        const currentDrafts = JSON.parse(localStorage.getItem(draftKey) || '{}');
+        delete currentDrafts[item.metricType];
+        localStorage.setItem(draftKey, JSON.stringify(currentDrafts));
+      } catch (e) {
+        // ignore
+      }
+
       showToast(t('fire:saveSuccess'), 'success');
     } catch (err: any) {
       const msg: string = err?.message || '';
       if (msg.includes('SENSOR_METRIC_NOT_CONFIGURED')) {
+        // Lưu tạm vào localStorage để người dùng không bị mất giá trị vừa nhập khi robot chưa chốt phần cứng
+        try {
+          const draftKey = `hsmibot_sensor_drafts_${selectedHouse.house.houseId}`;
+          const currentDrafts = JSON.parse(localStorage.getItem(draftKey) || '{}');
+          currentDrafts[item.metricType] = {
+            warningThreshold: item.warningThreshold,
+            criticalThreshold: item.criticalThreshold,
+            enabled: item.enabled,
+          };
+          localStorage.setItem(draftKey, JSON.stringify(currentDrafts));
+        } catch (e) {
+          // ignore
+        }
         showToast(t('fire:notConfiguredNotice'), 'info');
       } else {
         showToast(msg || t('fire:saveFailed'), 'error');
@@ -301,6 +341,13 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
 
   // Khôi phục tất cả về giá trị an toàn chuẩn ban đầu
   const handleResetDefaults = () => {
+    if (selectedHouse) {
+      try {
+        localStorage.removeItem(`hsmibot_sensor_drafts_${selectedHouse.house.houseId}`);
+      } catch (e) {
+        // ignore
+      }
+    }
     setSensors(prev => prev.map(item => {
       const defaultItem = DEFAULT_STANDARD_SENSORS.find(d => d.metricType === item.metricType);
       if (defaultItem) {
@@ -313,7 +360,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
       }
       return item;
     }));
-    showToast(t('fire:restoredFireSeverityMatrixTo') || 'Đã đặt lại các ngưỡng theo chuẩn an toàn PCCC.', 'info');
+    showToast(t('fire:standardCatalogDesc'), 'info');
   };
 
   // Nếu chưa chọn ngôi nhà nào
@@ -438,7 +485,9 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
               {activeCount} / {sensors.length} {t('fire:totalSensors').toLowerCase()}
             </span>
             <span className="text-[11px] text-slate-500 font-medium mt-0.5 block">
-              {activeCount === sensors.length ? '100% cảm biến đang được kích hoạt' : `${sensors.length - activeCount} cảm biến đang tắt`}
+              {activeCount === sensors.length 
+                ? t('fire:allSensorsActive') 
+                : t('fire:sensorsInactiveCount', { count: sensors.length - activeCount })}
             </span>
           </div>
         </div>
@@ -456,7 +505,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
               {hasHardwareCatalog ? t('fire:hardwareConfirmed') : t('fire:hardwareUnconfirmed')}
             </span>
             <span className="text-[11px] text-slate-500 font-medium mt-0.5 block">
-              {hasHardwareCatalog ? 'Phần cứng robot đã liên kết' : 'Sử dụng ngưỡng an toàn chuẩn HSMIBot'}
+              {hasHardwareCatalog ? t('fire:hardwareLinkedDesc') : t('fire:standardCatalogDesc')}
             </span>
           </div>
         </div>
@@ -546,17 +595,17 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
                     <div 
                       style={{ width: `${warningPct}%` }}
                       className="bg-emerald-500 h-full transition-all duration-300"
-                      title={`Vùng An Toàn: < ${item.warningThreshold} ${item.unit}`}
+                      title={`${t('fire:safeZone')}: < ${item.warningThreshold} ${item.unit}`}
                     />
                     <div 
                       style={{ width: `${Math.max(0, criticalPct - warningPct)}%` }}
                       className="bg-amber-400 h-full transition-all duration-300"
-                      title={`Vùng Cảnh Báo: ${item.warningThreshold} - ${item.criticalThreshold} ${item.unit}`}
+                      title={`${t('fire:warningZone')}: ${item.warningThreshold} - ${item.criticalThreshold} ${item.unit}`}
                     />
                     <div 
                       style={{ width: `${Math.max(0, 100 - criticalPct)}%` }}
                       className="bg-red-500 h-full transition-all duration-300"
-                      title={`Vùng Báo Động Nguy Cấp: > ${item.criticalThreshold} ${item.unit}`}
+                      title={`${t('fire:criticalZone')}: > ${item.criticalThreshold} ${item.unit}`}
                     />
                   </div>
                 </div>
@@ -565,51 +614,59 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                   
                   {/* 1. Ngưỡng Cảnh Báo Sớm (Mức Vàng) */}
-                  <div className="p-3.5 rounded-2xl bg-amber-50/50 border border-amber-200/80 space-y-1.5">
-                    <label className="block text-xs font-bold text-amber-950 flex items-center justify-between">
-                      <span>{t('fire:warningThresholdLabel')}</span>
-                      <span className="text-[10px] font-mono font-bold text-amber-700 bg-amber-100/70 px-1.5 py-0.2 rounded">
-                        Mức Vàng
-                      </span>
-                    </label>
-                    <div className="relative">
-                      <input
-                        type="number"
-                        disabled={!isOwner}
-                        value={item.warningThreshold}
-                        onChange={(e) => handleFieldChange(item.metricType, 'warningThreshold', Number(e.target.value))}
-                        className="w-full px-3 py-2 bg-white rounded-xl border border-amber-300 focus:border-amber-500 focus:ring-2 focus:ring-amber-200 text-xs font-black text-slate-900 outline-none pr-10"
-                      />
-                      <span className="absolute right-3 top-2 text-xs font-bold text-slate-400">
-                        {item.unit}
-                      </span>
+                  <div className="p-3.5 rounded-2xl bg-amber-50/50 border border-amber-200/80 flex flex-col justify-between space-y-2">
+                    <div>
+                      <div className="flex items-start justify-between gap-1.5 min-h-[38px]">
+                        <span className="text-xs font-bold text-amber-950 leading-snug">
+                          {t('fire:warningThresholdLabel')}
+                        </span>
+                        <span className="text-[10px] font-mono font-bold text-amber-800 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded shrink-0">
+                          {t('fire:badgeYellow')}
+                        </span>
+                      </div>
+                      <div className="relative mt-1">
+                        <input
+                          type="number"
+                          disabled={!isOwner}
+                          value={item.warningThreshold}
+                          onChange={(e) => handleFieldChange(item.metricType, 'warningThreshold', Number(e.target.value))}
+                          className="w-full pl-3.5 pr-20 py-2 bg-white rounded-xl border border-amber-300 focus:border-amber-500 focus:ring-2 focus:ring-amber-200 text-xs font-black text-slate-900 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        />
+                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 select-none">
+                          {item.unit}
+                        </span>
+                      </div>
                     </div>
-                    <p className="text-[10px] text-amber-800 leading-tight">
+                    <p className="text-[10px] text-amber-800 leading-tight min-h-[28px] flex items-center">
                       {t('fire:warningThresholdHelp')}
                     </p>
                   </div>
 
                   {/* 2. Ngưỡng Báo Động Nguy Cấp (Mức Đỏ) */}
-                  <div className="p-3.5 rounded-2xl bg-red-50/50 border border-red-200/80 space-y-1.5">
-                    <label className="block text-xs font-bold text-red-950 flex items-center justify-between">
-                      <span>{t('fire:criticalThresholdLabel')}</span>
-                      <span className="text-[10px] font-mono font-bold text-red-700 bg-red-100/70 px-1.5 py-0.2 rounded">
-                        Mức Đỏ
-                      </span>
-                    </label>
-                    <div className="relative">
-                      <input
-                        type="number"
-                        disabled={!isOwner}
-                        value={item.criticalThreshold}
-                        onChange={(e) => handleFieldChange(item.metricType, 'criticalThreshold', Number(e.target.value))}
-                        className="w-full px-3 py-2 bg-white rounded-xl border border-red-300 focus:border-red-500 focus:ring-2 focus:ring-red-200 text-xs font-black text-slate-900 outline-none pr-10"
-                      />
-                      <span className="absolute right-3 top-2 text-xs font-bold text-slate-400">
-                        {item.unit}
-                      </span>
+                  <div className="p-3.5 rounded-2xl bg-red-50/50 border border-red-200/80 flex flex-col justify-between space-y-2">
+                    <div>
+                      <div className="flex items-start justify-between gap-1.5 min-h-[38px]">
+                        <span className="text-xs font-bold text-red-950 leading-snug">
+                          {t('fire:criticalThresholdLabel')}
+                        </span>
+                        <span className="text-[10px] font-mono font-bold text-red-800 bg-red-100 border border-red-300 px-1.5 py-0.5 rounded shrink-0">
+                          {t('fire:badgeRed')}
+                        </span>
+                      </div>
+                      <div className="relative mt-1">
+                        <input
+                          type="number"
+                          disabled={!isOwner}
+                          value={item.criticalThreshold}
+                          onChange={(e) => handleFieldChange(item.metricType, 'criticalThreshold', Number(e.target.value))}
+                          className="w-full pl-3.5 pr-20 py-2 bg-white rounded-xl border border-red-300 focus:border-red-500 focus:ring-2 focus:ring-red-200 text-xs font-black text-slate-900 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        />
+                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 select-none">
+                          {item.unit}
+                        </span>
+                      </div>
                     </div>
-                    <p className="text-[10px] text-red-800 leading-tight">
+                    <p className="text-[10px] text-red-800 leading-tight min-h-[28px] flex items-center">
                       {t('fire:criticalThresholdHelp')}
                     </p>
                   </div>
@@ -685,12 +742,12 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
                 {t('fire:guideTitle')}
               </h3>
               <p className="text-[11px] text-slate-500">
-                Nhấn vào để xem giải thích chi tiết về cách hoạt động của 2 mức ngưỡng cảnh báo.
+                {t('fire:guideSubtitle')}
               </p>
             </div>
           </div>
           <span className="text-xs font-bold text-blue-600">
-            {showFaq ? 'Thu gọn ▲' : 'Xem chi tiết ▼'}
+            {showFaq ? t('fire:hideDetails') : t('fire:viewDetails')}
           </span>
         </button>
 
