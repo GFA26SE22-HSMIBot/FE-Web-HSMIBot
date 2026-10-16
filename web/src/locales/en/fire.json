@@ -55,6 +55,7 @@
   "btnReload": "Reload",
   "saveSuccess": "Sensor threshold saved successfully!",
   "saveFailed": "Failed to save sensor threshold.",
+  "resetDefaultsSuccess": "Restored safety thresholds to HSMIBot default standards.",
   "notConfiguredNotice": "Saved test configuration! (This metric is awaiting physical robot connection for official activation).",
   "emptyCatalogBannerTitle": "Using Standard Safety Catalog",
   "emptyCatalogBannerDesc": "The robot hardware catalog is not reported yet. Standard HSMIBot safety metrics are shown. When a physical robot connects, it will sync automatically.",

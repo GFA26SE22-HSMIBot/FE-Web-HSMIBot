@@ -360,7 +360,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
       }
       return item;
     }));
-    showToast(t('fire:standardCatalogDesc'), 'info');
+    showToast(t('fire:resetDefaultsSuccess'), 'info');
   };
 
   // Nếu chưa chọn ngôi nhà nào
@@ -382,9 +382,9 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6 select-none animate-in fade-in duration-200">
       
-      {/* TOAST NOTIFICATION */}
+      {/* TOAST NOTIFICATION - Đặt ở góc dưới bên phải để không bao giờ bị đè lên các nút ở Header */}
       {toastMessage && (
-        <div className={`fixed top-20 right-8 z-50 px-4 py-3 rounded-2xl shadow-2xl border flex items-center space-x-3 text-xs font-bold animate-in fade-in slide-in-from-top-2 duration-200 ${
+        <div className={`fixed bottom-8 right-8 z-50 px-4 py-3 rounded-2xl shadow-2xl border flex items-center space-x-3 text-xs font-bold animate-in fade-in slide-in-from-bottom-3 duration-200 ${
           toastMessage.type === 'success' 
             ? 'bg-slate-900 text-white border-emerald-500/50' 
             : toastMessage.type === 'error'

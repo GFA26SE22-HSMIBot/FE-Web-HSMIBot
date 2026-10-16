@@ -54,6 +54,7 @@
   "btnReload": "Tải lại",
   "saveSuccess": "Cập nhật ngưỡng cảm biến thành công!",
   "saveFailed": "Không thể lưu ngưỡng cảm biến.",
+  "resetDefaultsSuccess": "Đã khôi phục các ngưỡng an toàn về mặc định chuẩn HSMIBot.",
   "notConfiguredNotice": "Đã lưu tạm cấu hình thử nghiệm! (Chỉ số này đang chờ robot vật lý kết nối để kích hoạt chính thức).",
   "emptyCatalogBannerTitle": "Đang sử dụng Danh mục Cảm biến Chuẩn",
   "emptyCatalogBannerDesc": "Robot phần cứng chưa báo cáo danh mục cảm biến riêng. Hệ thống đang hiển thị các cảm biến an toàn tiêu chuẩn của HSMIBot. Khi kết nối robot thật, danh mục sẽ tự động đồng bộ.",
