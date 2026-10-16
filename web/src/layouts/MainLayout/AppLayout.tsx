@@ -103,46 +103,62 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const [showCreateHouseModal, setShowCreateHouseModal] = useState<boolean>(false);
   const [showInvitationsModal, setShowInvitationsModal] = useState<boolean>(false);
   const [showHouseSettingsModal, setShowHouseSettingsModal] = useState<boolean>(false);
+  const [pendingInvitationsCount, setPendingInvitationsCount] = useState<number>(0);
 
-  // Tải danh sách nhà từ Backend
-  const loadHouses = async () => {
-    setIsLoadingHouses(true);
+  // Tải danh sách nhà và số lời mời từ Backend (hỗ trợ silent để không nháy loading khi poll)
+  const loadHouses = async (silent = false) => {
+    if (!silent) setIsLoadingHouses(true);
     try {
-      const res = await houseApi.listMyHouses(0, 50);
-      const items = res.items || [];
-      setHouses(items);
+      const [res, invRes] = await Promise.allSettled([
+        houseApi.listMyHouses(0, 50),
+        houseApi.listMyInvitations('PENDING', 0, 1),
+      ]);
 
-      if (items.length > 0) {
-        const savedIdStr = localStorage.getItem('hsmibot_selected_house_id');
-        const savedId = savedIdStr ? parseInt(savedIdStr, 10) : null;
-        const found = items.find(h => h.house.houseId === savedId);
-        if (found) {
-          setSelectedHouse(found);
+      if (invRes.status === 'fulfilled') {
+        setPendingInvitationsCount(invRes.value.totalElements || 0);
+      }
+
+      if (res.status === 'fulfilled') {
+        const items = res.value.items || [];
+        setHouses(items);
+
+        if (items.length > 0) {
+          const savedIdStr = localStorage.getItem('hsmibot_selected_house_id');
+          const savedId = savedIdStr ? parseInt(savedIdStr, 10) : null;
+          const found = items.find(h => h.house.houseId === savedId);
+          if (found) {
+            setSelectedHouse(found);
+          } else {
+            setSelectedHouse(items[0]);
+            localStorage.setItem('hsmibot_selected_house_id', String(items[0].house.houseId));
+          }
         } else {
-          setSelectedHouse(items[0]);
-          localStorage.setItem('hsmibot_selected_house_id', String(items[0].house.houseId));
+          setSelectedHouse(null);
+          localStorage.removeItem('hsmibot_selected_house_id');
         }
-      } else {
-        setSelectedHouse(null);
-        localStorage.removeItem('hsmibot_selected_house_id');
       }
     } catch (err) {
       console.error('Không thể tải danh sách ngôi nhà:', err);
     } finally {
-      setIsLoadingHouses(false);
+      if (!silent) setIsLoadingHouses(false);
     }
   };
 
   useEffect(() => {
-    loadHouses();
+    loadHouses(false);
+
+    // Auto-polling kiểm tra nhà & lời mời mới mỗi 4 giây
+    const pollInterval = setInterval(() => {
+      loadHouses(true);
+    }, 4000);
 
     const handleFocus = () => {
-      loadHouses();
+      loadHouses(true);
     };
 
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
-        loadHouses();
+        loadHouses(true);
       }
     };
 
@@ -150,6 +166,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
+      clearInterval(pollInterval);
       window.removeEventListener('focus', handleFocus);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
@@ -319,7 +336,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       case 'face_id':
         return <FaceRecognitionView lang={lang} />;
       case 'fire_matrix':
-        return <FireMatrixView lang={lang} />;
+        return <FireMatrixView lang={lang} selectedHouse={selectedHouse} />;
       case 'incidents':
         return (
           <IncidentsView
@@ -396,6 +413,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             onOpenCreateHouse={() => setShowCreateHouseModal(true)}
             onOpenInvitations={() => setShowInvitationsModal(true)}
             onOpenHouseSettings={() => setShowHouseSettingsModal(true)}
+            pendingInvitationsCount={pendingInvitationsCount}
           />
         )}
 

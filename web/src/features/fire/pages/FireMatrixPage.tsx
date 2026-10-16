@@ -1,1250 +1,1170 @@
-import { useAppTranslation } from '../../../i18n';
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   Flame, 
   Thermometer, 
   Wind, 
-  Eye, 
-  Droplets, 
-  ShieldAlert, 
-  BellRing, 
-  Radio, 
-  Volume2, 
-  VolumeX, 
-  Video, 
-  PhoneCall, 
-  Navigation, 
+  ShieldCheck, 
+  AlertTriangle, 
+  CheckCircle2, 
   Save, 
   RotateCcw, 
-  Sparkles, 
+  Loader2, 
+  Home, 
   Sliders, 
-  CheckCircle2, 
-  AlertTriangle, 
-  Play, 
-  Square, 
-  Cpu, 
-  ChevronRight,
-  Clock,
+  Lock, 
+  HelpCircle, 
+  RefreshCw, 
+  Check, 
+  Info,
+  Activity,
   Layers,
-  MapPin,
-  TrendingUp,
-  Activity
+  Sparkles,
+  ArrowRight,
+  X,
+  AlertCircle
 } from 'lucide-react';
+import { useAppTranslation } from '../../../i18n';
+import { Language } from '../../../types';
 import { 
-  Language, 
-  FireSeverityLevel, 
-  FireSeverityConfigItem, 
-  EnvironmentSensorsLive, 
-  FireIncidentHistoryItem 
-} from '../../../types';
-import { translations } from '../../../i18n/translations';
+  HouseDetail, 
+  SensorMetric, 
+  SensorThresholdView, 
+  SensorThresholdWrite, 
+  houseApi 
+} from '../../../services';
 
 interface FireMatrixViewProps {
   lang: Language;
+  selectedHouse?: HouseDetail | null;
 }
 
-const INITIAL_SEVERITY_CONFIG: FireSeverityConfigItem[] = [
+interface LocalSensorItem {
+  metricType: string;
+  nameKey: string;
+  descKey: string;
+  icon: React.ComponentType<{ className?: string }>;
+  iconBg: string;
+  iconColor: string;
+  badgeColor: string;
+  unit: string;
+  sensorType: string;
+  minimum: number;
+  maximum: number;
+  warningThreshold: number;
+  criticalThreshold: number;
+  enabled: boolean;
+  thresholdId?: number;
+  isCustomFromBackend?: boolean;
+}
+
+// Danh mục cảm biến tiêu chuẩn khi backend chưa cung cấp hoặc dùng làm mẫu
+const DEFAULT_STANDARD_SENSORS: LocalSensorItem[] = [
   {
-    id: 'level_1',
-    levelNumber: 1,
-    nameVI: 'CẤP ĐỘ 1: CẢNH BÁO NHIỆT ĐỘ CAO (HEAT SPIKE)',
-    nameEN: 'LEVEL 1: WARNING - HIGH TEMPERATURE (HEAT SPIKE)',
-    tagVI: 'Nhiệt độ tăng bất thường / Tiền nguy cơ',
-    tagEN: 'Thermal Anomaly / Pre-Hazard Stage',
-    color: 'text-amber-600',
-    bgColor: 'bg-amber-50',
-    borderColor: 'border-amber-300',
-    badgeClass: 'bg-amber-100 text-amber-800 border-amber-300',
-    tempMin: 40,
-    tempMax: 55,
-    smokePpmMin: 50,
-    smokePpmMax: 200,
-    flameSensorRequired: false,
-    pollingIntervalMs: 500,
-    enableTts: true,
-    ttsMessageVI: 'Cảnh báo: Phát hiện nhiệt độ cao bất thường tại khu vực Bếp.',
-    ttsMessageEN: 'Warning: High temperature detected in Kitchen area.',
-    enableBeacon: false,
-    beaconMode: 'off',
-    enableLiveStreamRecord: false,
-    recordDurationSeconds: 15,
-    enableBuzzer: false,
-    buzzerDecibel: 60,
-    enablePushNotification: true,
-    enableEmergencySmsCall: false,
-    enableMapCoordBroadcast: true,
-    enableAutonomousEvac: false,
-    evacTarget: 'stay_and_monitor'
+    metricType: 'TEMPERATURE',
+    nameKey: 'fire:sensorTempName',
+    descKey: 'fire:sensorTempDesc',
+    icon: Thermometer,
+    iconBg: 'bg-amber-50',
+    iconColor: 'text-amber-600',
+    badgeColor: 'bg-amber-100 text-amber-800 border-amber-300',
+    unit: 'CELSIUS',
+    sensorType: 'THERMAL_IR',
+    minimum: 0,
+    maximum: 150,
+    warningThreshold: 45,
+    criticalThreshold: 60,
+    enabled: true,
   },
   {
-    id: 'level_2',
-    levelNumber: 2,
-    nameVI: 'CẤP ĐỘ 2: BÁO ĐỘNG KHÓI ÂM ĐỘNG (SMOLDERING SMOKE)',
-    nameEN: 'LEVEL 2: ALERT - SMOLDERING SMOKE (PRE-COMBUSTION)',
-    tagVI: 'Khói âm ỉ / Tiền bốc cháy (Pre-Combustion)',
-    tagEN: 'Smoldering Smoke / Pre-Combustion',
-    color: 'text-orange-600',
-    bgColor: 'bg-orange-50',
-    borderColor: 'border-orange-300',
-    badgeClass: 'bg-orange-100 text-orange-800 border-orange-300',
-    tempMin: 55,
-    tempMax: 70,
-    smokePpmMin: 200,
-    smokePpmMax: 500,
-    flameSensorRequired: false,
-    pollingIntervalMs: 250,
-    enableTts: true,
-    ttsMessageVI: 'Báo động: Phát hiện nồng độ khói âm ỉ vượt ngưỡng an toàn!',
-    ttsMessageEN: 'Alert: Smoldering smoke gas detected above safety baseline!',
-    enableBeacon: true,
-    beaconMode: 'yellow_strobe',
-    enableLiveStreamRecord: true,
-    recordDurationSeconds: 30,
-    enableBuzzer: false,
-    buzzerDecibel: 75,
-    enablePushNotification: true,
-    enableEmergencySmsCall: false,
-    enableMapCoordBroadcast: true,
-    enableAutonomousEvac: false,
-    evacTarget: 'safe_distance'
+    metricType: 'SMOKE',
+    nameKey: 'fire:sensorSmokeName',
+    descKey: 'fire:sensorSmokeDesc',
+    icon: Wind,
+    iconBg: 'bg-sky-50',
+    iconColor: 'text-sky-600',
+    badgeColor: 'bg-sky-100 text-sky-800 border-sky-300',
+    unit: 'PPM',
+    sensorType: 'MQ2_GAS',
+    minimum: 0,
+    maximum: 5000,
+    warningThreshold: 200,
+    criticalThreshold: 500,
+    enabled: true,
   },
   {
-    id: 'level_3',
-    levelNumber: 3,
-    nameVI: 'CẤP ĐỘ 3: NGUY CẤP - PHÁT HIỆN NGỌN LỬA HOẠT ĐỘNG (ACTIVE FLAME)',
-    nameEN: 'LEVEL 3: CRITICAL - ACTIVE FLAME DETECTED',
-    tagVI: 'Cháy thực tế / Ngọn lửa quang học',
-    tagEN: 'Active Combustion / Optical Flame',
-    color: 'text-red-600',
-    bgColor: 'bg-red-50',
-    borderColor: 'border-red-400',
-    badgeClass: 'bg-red-100 text-red-800 border-red-400 font-bold',
-    tempMin: 70,
-    tempMax: 95,
-    smokePpmMin: 500,
-    smokePpmMax: 1000,
-    flameSensorRequired: true,
-    pollingIntervalMs: 100,
-    enableTts: true,
-    ttsMessageVI: 'NGUY HIỂM! Phát hiện ngọn lửa đang bốc cháy! Đang kích hoạt còi báo động.',
-    ttsMessageEN: 'CRITICAL! Active flame detected! Activating emergency siren and dispatcher.',
-    enableBeacon: true,
-    beaconMode: 'red_pulse',
-    enableLiveStreamRecord: true,
-    recordDurationSeconds: 60,
-    enableBuzzer: true,
-    buzzerDecibel: 85,
-    enablePushNotification: true,
-    enableEmergencySmsCall: true,
-    enableMapCoordBroadcast: true,
-    enableAutonomousEvac: true,
-    evacTarget: 'safe_distance'
+    metricType: 'FLAME',
+    nameKey: 'fire:sensorFlameName',
+    descKey: 'fire:sensorFlameDesc',
+    icon: Flame,
+    iconBg: 'bg-red-50',
+    iconColor: 'text-red-600',
+    badgeColor: 'bg-red-100 text-red-800 border-red-300',
+    unit: 'LUX',
+    sensorType: 'OPTICAL_FLAME',
+    minimum: 0,
+    maximum: 1000,
+    warningThreshold: 100,
+    criticalThreshold: 300,
+    enabled: true,
   },
   {
-    id: 'level_4',
-    levelNumber: 4,
-    nameVI: 'CẤP ĐỘ 4: KHẨN CẤP SƠ TÁN (THERMAL RUNAWAY & THREAT)',
-    nameEN: 'LEVEL 4: EMERGENCY EVACUATION (THERMAL RUNAWAY & THREAT)',
-    tagVI: 'Cháy lan rộng / Nguy cơ sập đổ cấu trúc',
-    tagEN: 'Rapid Flame Spread / Structural Threat',
-    color: 'text-purple-700',
-    bgColor: 'bg-purple-50',
-    borderColor: 'border-purple-400',
-    badgeClass: 'bg-purple-100 text-purple-900 border-purple-400 font-extrabold',
-    tempMin: 95,
-    tempMax: 150,
-    smokePpmMin: 1000,
-    smokePpmMax: 5000,
-    flameSensorRequired: true,
-    rateOfRiseDegPerMin: 5.0,
-    pollingIntervalMs: 100,
-    enableTts: true,
-    ttsMessageVI: 'CHÁY KHẨN CẤP! TẤT CẢ SƠ TÁN NGAY LẬP TỨC! THEO ROBOT RA LỐI THOÁT HIỂM!',
-    ttsMessageEN: 'FIRE EMERGENCY! EVACUATE IMMEDIATELY! FOLLOW ROBOT TO NEAREST EXIT!',
-    enableBeacon: true,
-    beaconMode: 'emergency_flashing',
-    enableLiveStreamRecord: true,
-    recordDurationSeconds: 120,
-    enableBuzzer: true,
-    buzzerDecibel: 90,
-    enablePushNotification: true,
-    enableEmergencySmsCall: true,
-    enableMapCoordBroadcast: true,
-    enableAutonomousEvac: true,
-    evacTarget: 'nearest_fire_exit'
+    metricType: 'GAS_CO',
+    nameKey: 'fire:sensorGasCoName',
+    descKey: 'fire:sensorGasCoDesc',
+    icon: AlertTriangle,
+    iconBg: 'bg-purple-50',
+    iconColor: 'text-purple-600',
+    badgeColor: 'bg-purple-100 text-purple-800 border-purple-300',
+    unit: 'PPM',
+    sensorType: 'MQ7_CO',
+    minimum: 0,
+    maximum: 1000,
+    warningThreshold: 30,
+    criticalThreshold: 70,
+    enabled: true,
   }
 ];
 
-const INITIAL_SENSORS: EnvironmentSensorsLive = {
-  ambientTemp: 27.4,
-  tempStatus: 'normal',
-  smokePpm: 110,
-  smokeStatus: 'safe',
-  opticalFlameDetected: false,
-  flameStatus: 'safe',
-  flameWavelengthNm: '760nm - 1100nm',
-  humidityRh: 55,
-  humidityStatus: 'optimal',
-  dewPoint: 17.8,
-  coPpm: 4.2,
-  lpgPpm: 8.5,
-  lastUpdated: '1s ago (ROS2 Topic: /sensors/environment)'
-};
-
-const INITIAL_HISTORY: FireIncidentHistoryItem[] = [
-  {
-    id: 'inc_fire_01',
-    timestamp: '14:18:22 Hôm nay',
-    zoneVI: 'Khu vực Bếp & Đảo nấu (Zone B)',
-    zoneEN: 'Kitchen Cooking Island (Zone B)',
-    level: 'level_1',
-    levelLabelVI: 'Cấp 1 - Nhiệt độ cao (48.5°C)',
-    levelLabelEN: 'Level 1 - Heat Spike (48.5°C)',
-    tempRecorded: 48.5,
-    smokePpmRecorded: 145,
-    flameSensorValue: false,
-    actionsExecutedVI: ['Di chuyển đến bếp', 'Chụp ảnh nhiệt snapshot', 'Phát TTS cảnh báo', 'Gửi Push Notification'],
-    actionsExecutedEN: ['Navigated to kitchen', 'Captured thermal snapshot', 'Spoke TTS alert', 'Sent push notification'],
-    status: 'resolved'
-  },
-  {
-    id: 'inc_fire_02',
-    timestamp: 'Hôm qua 19:45:10',
-    zoneVI: 'Khu vực Ban công & Nướng BBQ',
-    zoneEN: 'Balcony BBQ Area',
-    level: 'level_2',
-    levelLabelVI: 'Cấp 2 - Khói âm ỉ (280 ppm)',
-    levelLabelEN: 'Level 2 - Smoldering Smoke (280 ppm)',
-    tempRecorded: 58.2,
-    smokePpmRecorded: 280,
-    flameSensorValue: false,
-    actionsExecutedVI: ['Bật LED vàng chớp', 'Ghi video 30s', 'Truyền WebRTC Live Stream', 'Gửi cảnh báo khẩn cấp'],
-    actionsExecutedEN: ['Flash yellow LED beacon', 'Record 30s video', 'Stream WebRTC camera', 'High-priority push alert'],
-    status: 'resolved'
-  },
-  {
-    id: 'inc_fire_03',
-    timestamp: '10/08/2026 11:20:05',
-    zoneVI: 'Phòng Khách - Cửa sổ Hướng Tây',
-    zoneEN: 'Living Room - West Window',
-    level: 'level_1',
-    levelLabelVI: 'Cấp 1 - Tăng nhiệt ánh nắng (42.0°C)',
-    levelLabelEN: 'Level 1 - Solar Heat Glare (42.0°C)',
-    tempRecorded: 42.0,
-    smokePpmRecorded: 95,
-    flameSensorValue: false,
-    actionsExecutedVI: ['Xác nhận nguồn nhiệt mặt trời', 'Giải tỏa cảnh báo'],
-    actionsExecutedEN: ['Verified solar glare heat', 'Auto-cleared false alarm'],
-    status: 'resolved'
-  }
-];
-
-// Telemetry 24-Hour Datapoints for SVG Chart
-const TELEMETRY_24H = [
-  { time: '00:00', temp: 24.1, smoke: 85 },
-  { time: '02:00', temp: 23.8, smoke: 80 },
-  { time: '04:00', temp: 23.5, smoke: 82 },
-  { time: '06:00', temp: 24.5, smoke: 90 },
-  { time: '08:00', temp: 26.2, smoke: 105 },
-  { time: '10:00', temp: 27.0, smoke: 112 },
-  { time: '12:00', temp: 28.5, smoke: 120 },
-  { time: '14:00', temp: 48.5, smoke: 145 }, // Heat Spike Event
-  { time: '16:00', temp: 28.1, smoke: 115 },
-  { time: '18:00', temp: 27.8, smoke: 110 },
-  { time: '20:00', temp: 26.9, smoke: 108 },
-  { time: '22:00', temp: 25.4, smoke: 95 },
-  { time: 'Now', temp: 27.4, smoke: 110 }
-];
-
-export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang }) => {
-  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
+export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHouse }) => {
+  const { t } = useAppTranslation();
+  const isOwner = selectedHouse?.membership.role === 'OWNER';
 
   // State
-  const [sensors] = useState<EnvironmentSensorsLive>(INITIAL_SENSORS);
-  const [severityConfigs, setSeverityConfigs] = useState<FireSeverityConfigItem[]>(INITIAL_SEVERITY_CONFIG);
-  const [activeTabLevel, setActiveTabLevel] = useState<FireSeverityLevel>('level_1');
-  const [incidentHistory, setIncidentHistory] = useState<FireIncidentHistoryItem[]>(INITIAL_HISTORY);
-  
-  // UI & Feedback States
-  const [isSaving, setIsSaving] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [simulatingLevel, setSimulatingLevel] = useState<FireSeverityLevel | null>(null);
-  const [simulationLog, setSimulationLog] = useState<string[]>([]);
-  
-  // Audio synthesis reference for simulated buzzer / siren
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const oscRef = useRef<OscillatorNode | null>(null);
+  const [sensors, setSensors] = useState<LocalSensorItem[]>(DEFAULT_STANDARD_SENSORS);
+  const [originalSensors, setOriginalSensors] = useState<LocalSensorItem[]>(DEFAULT_STANDARD_SENSORS);
+  const [comparingSensor, setComparingSensor] = useState<LocalSensorItem | null>(null);
+  const [showResetModal, setShowResetModal] = useState<boolean>(false);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [savingMetric, setSavingMetric] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'error' | 'info' } | null>(null);
+  const [hasHardwareCatalog, setHasHardwareCatalog] = useState<boolean>(false);
+  const [showFaq, setShowFaq] = useState<boolean>(false);
 
-  const activeConfig = severityConfigs.find(c => c.id === activeTabLevel) || severityConfigs[0];
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
+  const showToast = (text: string, type: 'success' | 'error' | 'info' = 'success') => {
+    setToastMessage({ text, type });
     setTimeout(() => {
       setToastMessage(null);
     }, 4500);
   };
 
-  // Audio tone generator for simulations
-  const playBuzzerTone = (frequency = 900, isPulsing = false) => {
+  // Tải dữ liệu từ BE: Sensor Metrics & Saved Thresholds
+  const loadSensorData = useCallback(async () => {
+    if (!selectedHouse) return;
+    setIsLoading(true);
+
     try {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return;
-      
-      const ctx = new AudioCtx();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
+      const houseId = selectedHouse.house.houseId;
 
-      osc.type = isPulsing ? 'square' : 'sawtooth';
-      osc.frequency.setValueAtTime(frequency, ctx.currentTime);
+      // Gọi đồng thời 2 API
+      const [metricsRes, thresholdsRes] = await Promise.allSettled([
+        houseApi.getSensorMetrics(houseId),
+        houseApi.getSensorThresholds(houseId),
+      ]);
 
-      if (isPulsing) {
-        // Pulse sound
-        gain.gain.setValueAtTime(0.2, ctx.currentTime);
-        gain.gain.setValueAtTime(0.01, ctx.currentTime + 0.2);
-        gain.gain.setValueAtTime(0.2, ctx.currentTime + 0.4);
-        gain.gain.setValueAtTime(0.01, ctx.currentTime + 0.6);
-      } else {
-        gain.gain.setValueAtTime(0.15, ctx.currentTime);
+      const beMetrics: Record<string, SensorMetric> = 
+        metricsRes.status === 'fulfilled' ? metricsRes.value : {};
+      const beThresholds: SensorThresholdView[] = 
+        thresholdsRes.status === 'fulfilled' ? thresholdsRes.value : [];
+
+      const metricsCount = Object.keys(beMetrics).length;
+      setHasHardwareCatalog(metricsCount > 0);
+
+      // Xây dựng danh sách cảm biến hiển thị
+      // 1. Khởi tạo từ danh mục tiêu chuẩn
+      let mergedList: LocalSensorItem[] = DEFAULT_STANDARD_SENSORS.map(std => {
+        const beMeta = beMetrics[std.metricType];
+        return {
+          ...std,
+          unit: beMeta?.unit || std.unit,
+          sensorType: beMeta?.sensorType || std.sensorType,
+          minimum: beMeta?.minimum !== undefined ? Number(beMeta.minimum) : std.minimum,
+          maximum: beMeta?.maximum !== undefined ? Number(beMeta.maximum) : std.maximum,
+        };
+      });
+
+      // 2. Nếu BE có thêm các metric khác không nằm trong danh mục mặc định
+      Object.entries(beMetrics).forEach(([key, meta]) => {
+        const found = mergedList.find(s => s.metricType === key);
+        if (!found) {
+          mergedList.push({
+            metricType: key,
+            nameKey: key,
+            descKey: 'fire:sensorDefaultDesc',
+            icon: Activity,
+            iconBg: 'bg-slate-50',
+            iconColor: 'text-slate-600',
+            badgeColor: 'bg-slate-100 text-slate-800 border-slate-300',
+            unit: meta.unit,
+            sensorType: meta.sensorType,
+            minimum: Number(meta.minimum),
+            maximum: Number(meta.maximum),
+            warningThreshold: Math.round(Number(meta.minimum) + (Number(meta.maximum) - Number(meta.minimum)) * 0.4),
+            criticalThreshold: Math.round(Number(meta.minimum) + (Number(meta.maximum) - Number(meta.minimum)) * 0.7),
+            enabled: true,
+            isCustomFromBackend: true,
+          });
+        }
+      });
+
+      // 3. Gắn các ngưỡng đã lưu từ backend (nếu có)
+      beThresholds.forEach(tView => {
+        const match = mergedList.find(s => s.metricType === tView.metricType);
+        if (match && tView.configuration) {
+          match.thresholdId = tView.thresholdId;
+          match.warningThreshold = Number(tView.configuration.warningThreshold);
+          match.criticalThreshold = Number(tView.configuration.criticalThreshold);
+          match.unit = tView.configuration.unit || match.unit;
+          match.enabled = Boolean(tView.configuration.enabled);
+        }
+      });
+
+      // 4. Nạp cấu hình lưu thử nghiệm (drafts) nếu có
+      try {
+        const draftStr = localStorage.getItem(`hsmibot_sensor_drafts_${selectedHouse.house.houseId}`);
+        if (draftStr) {
+          const drafts: Record<string, { warningThreshold: number; criticalThreshold: number; enabled: boolean }> = JSON.parse(draftStr);
+          mergedList.forEach(item => {
+            if (drafts[item.metricType] && !item.thresholdId) {
+              item.warningThreshold = drafts[item.metricType].warningThreshold;
+              item.criticalThreshold = drafts[item.metricType].criticalThreshold;
+              item.enabled = drafts[item.metricType].enabled;
+            }
+          });
+        }
+      } catch (e) {
+        // ignore
       }
 
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-
-      osc.start();
-      audioCtxRef.current = ctx;
-      oscRef.current = osc;
-    } catch {
-      // Audio context might fail on gesture policy
+      setSensors(mergedList);
+      setOriginalSensors(JSON.parse(JSON.stringify(mergedList)));
+    } catch (err: any) {
+      console.warn('Lỗi tải dữ liệu cảm biến:', err);
+    } finally {
+      setIsLoading(false);
     }
-  };
-
-  const stopBuzzerTone = () => {
-    try {
-      if (oscRef.current) {
-        oscRef.current.stop();
-        oscRef.current.disconnect();
-        oscRef.current = null;
-      }
-      if (audioCtxRef.current) {
-        audioCtxRef.current.close();
-        audioCtxRef.current = null;
-      }
-    } catch {
-      // Ignore
-    }
-  };
+  }, [selectedHouse]);
 
   useEffect(() => {
-    return () => {
-      stopBuzzerTone();
-    };
-  }, []);
+    loadSensorData();
+  }, [loadSensorData]);
 
-  // Update a single config field
-  const handleConfigChange = <K extends keyof FireSeverityConfigItem>(
-    levelId: FireSeverityLevel,
-    field: K,
-    value: FireSeverityConfigItem[K]
+  // Cập nhật giá trị một trường của cảm biến trong local state
+  const handleFieldChange = (
+    metricType: string, 
+    field: 'warningThreshold' | 'criticalThreshold' | 'enabled', 
+    val: number | boolean
   ) => {
-    setSeverityConfigs(prev =>
-      prev.map(item => (item.id === levelId ? { ...item, [field]: value } : item))
-    );
+    setSensors(prev => prev.map(item => {
+      if (item.metricType === metricType) {
+        return { ...item, [field]: val };
+      }
+      return item;
+    }));
   };
 
-  // Save & Sync CTA
-  const handleSaveAndSync = () => {
-    setIsSaving(true);
-    setTimeout(() => {
-      setIsSaving(false);
-      showToast(t.matrixSyncSuccess);
-    }, 1200);
+  // Validation kiểm tra ngưỡng hợp lệ
+  const validateSensor = (item: LocalSensorItem): string | null => {
+    if (item.warningThreshold >= item.criticalThreshold) {
+      return t('fire:ruleCriticalMustBeHigher');
+    }
+    if (item.warningThreshold < item.minimum || item.criticalThreshold > item.maximum) {
+      return `${t('fire:ruleMustBeWithinRange')} (${item.minimum} - ${item.maximum} ${item.unit})`;
+    }
+    return null;
   };
 
-  // Reset to default ISO
-  const handleResetDefaults = () => {
-    setSeverityConfigs(INITIAL_SEVERITY_CONFIG);
-    showToast(t('fire:restoredFireSeverityMatrixTo'));
-  };
-
-  // Start Simulation for selected Level
-  const handleStartSimulation = (levelId: FireSeverityLevel) => {
-    if (simulatingLevel === levelId) {
-      // Stop simulation
-      setSimulatingLevel(null);
-      stopBuzzerTone();
-      setSimulationLog([]);
-      showToast(t('fire:simulationStopped'));
+  // Người dùng bấm Lưu thay đổi -> Mở Modal so sánh
+  const handleRequestSave = (item: LocalSensorItem) => {
+    if (!selectedHouse) return;
+    if (!isOwner) {
+      showToast(t('fire:memberPermissionNotice'), 'info');
       return;
     }
-
-    setSimulatingLevel(levelId);
-    const targetConfig = severityConfigs.find(c => c.id === levelId)!;
-
-    if (targetConfig.enableBuzzer) {
-      playBuzzerTone(levelId === 'level_4' ? 1200 : 900, true);
-    } else {
-      stopBuzzerTone();
+    const err = validateSensor(item);
+    if (err) {
+      showToast(err, 'error');
+      return;
     }
-
-    // Generate dynamic logs
-    const logs: string[] = [
-      `[ROS2] Trigger simulation packet sent to node /fire_matrix_evaluator`,
-      `[BEHAVIOR_TREE] Condition breached: Level ${targetConfig.levelNumber} (${targetConfig.nameEN})`,
-      `[ACTION] TTS Engine: "${lang === 'vi' ? targetConfig.ttsMessageVI : targetConfig.ttsMessageEN}"`,
-      targetConfig.enableBeacon ? `[HARDWARE] Beacon strobe engaged (${targetConfig.beaconMode})` : '[HARDWARE] Beacon: OFF',
-      targetConfig.enableBuzzer ? `[HARDWARE] Onboard Buzzer active (${targetConfig.buzzerDecibel} dB)` : '[HARDWARE] Buzzer: OFF',
-      targetConfig.enableLiveStreamRecord ? `[CAMERA] 4K Video recording initiated (${targetConfig.recordDurationSeconds}s)` : '[CAMERA] Recording: OFF',
-      targetConfig.enableAutonomousEvac ? `[NAV2] Path planning target: ${targetConfig.evacTarget.toUpperCase()}` : '[NAV2] Move to site & observe'
-    ];
-    setSimulationLog(logs);
-
-    // Also add to incident history for realism
-    const newIncident: FireIncidentHistoryItem = {
-      id: `sim_${Date.now()}`,
-      timestamp: 'Vừa xong (Thử nghiệm)',
-      zoneVI: 'Khu vực Thử Nghiệm Mô Phỏng',
-      zoneEN: 'Simulation Test Zone',
-      level: levelId,
-      levelLabelVI: targetConfig.nameVI,
-      levelLabelEN: targetConfig.nameEN,
-      tempRecorded: targetConfig.tempMin + 3.5,
-      smokePpmRecorded: targetConfig.smokePpmMin + 45,
-      flameSensorValue: targetConfig.flameSensorRequired,
-      actionsExecutedVI: [
-        targetConfig.enableTts ? 'Phát TTS cảnh báo' : 'TTS tắt',
-        targetConfig.enableBeacon ? 'Bật LED chớp' : 'LED tắt',
-        targetConfig.enableBuzzer ? `Còi hú ${targetConfig.buzzerDecibel}dB` : 'Còi tắt',
-        targetConfig.enableAutonomousEvac ? 'Dẫn đường sơ tán' : 'Duy trì vị trí'
-      ],
-      actionsExecutedEN: [
-        targetConfig.enableTts ? 'Spoke TTS alert' : 'TTS disabled',
-        targetConfig.enableBeacon ? 'Beacon flashing' : 'Beacon disabled',
-        targetConfig.enableBuzzer ? `Buzzer ${targetConfig.buzzerDecibel}dB` : 'Buzzer disabled',
-        targetConfig.enableAutonomousEvac ? 'Evac pathfinding' : 'Hold position'
-      ],
-      status: 'resolved'
-    };
-    setIncidentHistory(prev => [newIncident, ...prev]);
-
-    showToast(`${t.matrixTestingNotice} (${targetConfig.levelNumber})`);
+    setComparingSensor(item);
   };
 
+  // Xác nhận lưu trong Modal so sánh
+  const handleConfirmSave = async () => {
+    if (!comparingSensor || !selectedHouse) return;
+    const item = comparingSensor;
+    setSavingMetric(item.metricType);
+
+    try {
+      const payload: SensorThresholdWrite = {
+        warningThreshold: item.warningThreshold,
+        criticalThreshold: item.criticalThreshold,
+        unit: item.unit,
+        enabled: item.enabled,
+      };
+
+      const updated = await houseApi.updateSensorThreshold(
+        selectedHouse.house.houseId, 
+        item.metricType, 
+        payload
+      );
+
+      // Cập nhật lại thresholdId nếu mới tạo
+      setSensors(prev => prev.map(s => {
+        if (s.metricType === item.metricType) {
+          return {
+            ...s,
+            thresholdId: updated.thresholdId,
+            warningThreshold: Number(updated.configuration.warningThreshold),
+            criticalThreshold: Number(updated.configuration.criticalThreshold),
+            enabled: updated.configuration.enabled,
+          };
+        }
+        return s;
+      }));
+
+      // Cập nhật giá trị gốc originalSensors để ghi nhận đã lưu
+      setOriginalSensors(prev => prev.map(s => {
+        if (s.metricType === item.metricType) {
+          return {
+            ...s,
+            thresholdId: updated.thresholdId,
+            warningThreshold: Number(updated.configuration.warningThreshold),
+            criticalThreshold: Number(updated.configuration.criticalThreshold),
+            enabled: updated.configuration.enabled,
+          };
+        }
+        return s;
+      }));
+
+      // Xóa draft nếu đã lưu thành công lên BE
+      try {
+        const draftKey = `hsmibot_sensor_drafts_${selectedHouse.house.houseId}`;
+        const currentDrafts = JSON.parse(localStorage.getItem(draftKey) || '{}');
+        delete currentDrafts[item.metricType];
+        localStorage.setItem(draftKey, JSON.stringify(currentDrafts));
+      } catch (e) {
+        // ignore
+      }
+
+      showToast(t('fire:saveSuccess'), 'success');
+      setComparingSensor(null);
+    } catch (err: any) {
+      const msg: string = err?.message || '';
+      if (msg.includes('SENSOR_METRIC_NOT_CONFIGURED')) {
+        // Lưu tạm vào localStorage để người dùng không bị mất giá trị vừa nhập khi robot chưa chốt phần cứng
+        try {
+          const draftKey = `hsmibot_sensor_drafts_${selectedHouse.house.houseId}`;
+          const currentDrafts = JSON.parse(localStorage.getItem(draftKey) || '{}');
+          currentDrafts[item.metricType] = {
+            warningThreshold: item.warningThreshold,
+            criticalThreshold: item.criticalThreshold,
+            enabled: item.enabled,
+          };
+          localStorage.setItem(draftKey, JSON.stringify(currentDrafts));
+        } catch (e) {
+          // ignore
+        }
+        setOriginalSensors(prev => prev.map(s => s.metricType === item.metricType ? { ...item } : s));
+        showToast(t('fire:notConfiguredNotice'), 'info');
+        setComparingSensor(null);
+      } else {
+        showToast(msg || t('fire:saveFailed'), 'error');
+      }
+    } finally {
+      setSavingMetric(null);
+    }
+  };
+
+  // Mở modal khôi phục mặc định
+  const handleRequestResetDefaults = () => {
+    if (!selectedHouse) return;
+    if (!isOwner) {
+      showToast(t('fire:memberPermissionNotice'), 'info');
+      return;
+    }
+    setShowResetModal(true);
+  };
+
+  // Xác nhận khôi phục tất cả về giá trị an toàn chuẩn ban đầu
+  const handleConfirmResetDefaults = () => {
+    if (selectedHouse) {
+      try {
+        localStorage.removeItem(`hsmibot_sensor_drafts_${selectedHouse.house.houseId}`);
+      } catch (e) {
+        // ignore
+      }
+    }
+    const resetList = sensors.map(item => {
+      const defaultItem = DEFAULT_STANDARD_SENSORS.find(d => d.metricType === item.metricType);
+      if (defaultItem) {
+        return {
+          ...item,
+          warningThreshold: defaultItem.warningThreshold,
+          criticalThreshold: defaultItem.criticalThreshold,
+          enabled: true,
+        };
+      }
+      return item;
+    });
+    setSensors(resetList);
+    setOriginalSensors(JSON.parse(JSON.stringify(resetList)));
+    setShowResetModal(false);
+    showToast(t('fire:resetDefaultsSuccess'), 'info');
+  };
+
+  // Nếu chưa chọn ngôi nhà nào
+  if (!selectedHouse) {
+    return (
+      <div className="p-8 max-w-4xl mx-auto my-12 text-center bg-white rounded-3xl border border-slate-200 shadow-sm space-y-4">
+        <div className="w-16 h-16 rounded-2xl bg-orange-50 border border-orange-100 flex items-center justify-center text-orange-600 mx-auto">
+          <Flame className="w-8 h-8" />
+        </div>
+        <h2 className="text-lg font-black text-slate-900">{t('fire:fireHubTitle')}</h2>
+        <p className="text-xs text-slate-500 max-w-md mx-auto">{t('fire:selectHousePrompt')}</p>
+      </div>
+    );
+  }
+
+  // Đếm số lượng cảm biến đang bật
+  const activeCount = sensors.filter(s => s.enabled).length;
+
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6 select-none">
+    <div className="p-6 max-w-7xl mx-auto space-y-6 select-none animate-in fade-in duration-200">
       
-      {/* ACTIVE SIMULATION BANNER */}
-      {simulatingLevel && (
-        <div className="bg-slate-900 text-white p-4 rounded-2xl border-2 border-red-500 shadow-2xl space-y-3 animate-in fade-in">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center space-x-3">
-              <div className="w-10 h-10 rounded-xl bg-red-600 flex items-center justify-center text-white animate-pulse">
-                <Flame className="w-6 h-6" />
-              </div>
-              <div>
-                <div className="flex items-center space-x-2">
-                  <span className="px-2 py-0.5 rounded text-[10px] font-mono font-black bg-red-600 text-white uppercase">
-                    SIMULATION ACTIVE
-                  </span>
-                  <span className="font-extrabold text-sm text-amber-300">
-                    {severityConfigs.find(c => c.id === simulatingLevel)?.nameEN}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-300 font-mono mt-0.5">
-                  ROS2 Butler Behavior Tree is executing multi-action hazard pipeline in test harness.
-                </p>
-              </div>
-            </div>
-
-            <button
-              onClick={() => handleStartSimulation(simulatingLevel)}
-              className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold flex items-center space-x-2 transition cursor-pointer shadow-md"
-            >
-              <Square className="w-4 h-4" />
-              <span>{t('fire:stopSimulation')}</span>
-            </button>
-          </div>
-
-          {/* Real-time simulation event stream */}
-          <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 font-mono text-[11px] space-y-1 text-slate-300">
-            {simulationLog.map((log, idx) => (
-              <div key={idx} className="flex items-center space-x-2">
-                <span className="text-emerald-400">❯</span>
-                <span className={log.includes('CRITICAL') || log.includes('EMERGENCY') ? 'text-red-400 font-bold' : log.includes('ACTION') ? 'text-amber-300' : 'text-slate-300'}>
-                  {log}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* TOAST NOTIFICATION */}
+      {/* TOAST NOTIFICATION - Đặt ở góc dưới bên phải để không bao giờ bị đè lên các nút ở Header */}
       {toastMessage && (
-        <div className="fixed top-20 right-8 z-50 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl border border-slate-700 flex items-center space-x-3 text-xs font-bold animate-in fade-in slide-in-from-top-2">
-          <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
-          <span>{toastMessage}</span>
+        <div className={`fixed bottom-8 right-8 z-50 px-4 py-3 rounded-2xl shadow-2xl border flex items-center space-x-3 text-xs font-bold animate-in fade-in slide-in-from-bottom-3 duration-200 ${
+          toastMessage.type === 'success' 
+            ? 'bg-slate-900 text-white border-emerald-500/50' 
+            : toastMessage.type === 'error'
+            ? 'bg-red-950 text-white border-red-500/50'
+            : 'bg-slate-900 text-white border-blue-500/50'
+        }`}>
+          {toastMessage.type === 'success' ? (
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          ) : toastMessage.type === 'error' ? (
+            <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
+          ) : (
+            <Info className="w-4 h-4 text-blue-400 shrink-0" />
+          )}
+          <span>{toastMessage.text}</span>
         </div>
       )}
 
-      {/* HEADER TITLE BAR */}
-      <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
-        <div className="flex items-center space-x-3">
-          <div className="w-11 h-11 rounded-2xl bg-orange-50 text-orange-600 border border-orange-200 flex items-center justify-center shadow-xs">
+      {/* 1. HEADER BAR */}
+      <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-6 rounded-3xl border border-slate-200/80 shadow-2xs">
+        <div className="flex items-center space-x-4">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-orange-500 to-amber-500 text-white flex items-center justify-center shadow-md shadow-orange-500/20">
             <Flame className="w-6 h-6" />
           </div>
           <div>
-            <div className="flex items-center space-x-2">
-              <h1 className="text-lg font-black text-slate-900 tracking-tight">{t.fireHubTitle}</h1>
-              <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-orange-100 text-orange-800 border border-orange-300">
-                4-STAGE MATRIX
+            <div className="flex items-center space-x-2.5">
+              <h1 className="text-lg font-black text-slate-900 tracking-tight">
+                {t('fire:fireHubTitle')}
+              </h1>
+              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                isOwner 
+                  ? 'bg-blue-50 text-blue-700 border-blue-200' 
+                  : 'bg-purple-50 text-purple-700 border-purple-200'
+              }`}>
+                {isOwner ? t('fire:roleOwnerBadge') : t('fire:roleMemberBadge')}
               </span>
             </div>
-            <p className="text-xs text-slate-500 font-medium">{t.fireHubSubtitle}</p>
+            <p className="text-xs text-slate-500 mt-1 max-w-2xl font-medium">
+              {t('fire:fireHubSubtitle')}
+            </p>
           </div>
         </div>
 
-        <div className="flex items-center space-x-3">
+        <div className="flex items-center space-x-2.5">
           <button
             type="button"
-            onClick={handleResetDefaults}
-            className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200/80 text-slate-700 text-xs font-bold rounded-xl border border-slate-300 transition flex items-center space-x-1.5 cursor-pointer"
+            onClick={loadSensorData}
+            disabled={isLoading}
+            title={t('fire:btnReload')}
+            className="p-2.5 bg-slate-100 hover:bg-slate-200/80 text-slate-700 text-xs font-bold rounded-xl border border-slate-200 transition cursor-pointer disabled:opacity-50"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>{t('fire:isoStandardDefaults')}</span>
+            <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
           </button>
 
-          <button
-            type="button"
-            disabled={isSaving}
-            onClick={handleSaveAndSync}
-            className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold rounded-xl shadow-md shadow-blue-500/25 transition flex items-center space-x-2 cursor-pointer disabled:opacity-50"
-          >
-            {isSaving ? (
-              <>
-                <Cpu className="w-4 h-4 animate-spin" />
-                <span>Syncing ROS2...</span>
-              </>
-            ) : (
-              <>
-                <Save className="w-4 h-4" />
-                <span>{t.btnSaveAndSyncMatrix}</span>
-              </>
-            )}
-          </button>
+          {isOwner && (
+            <button
+              type="button"
+              onClick={handleRequestResetDefaults}
+              className="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200/80 text-slate-700 text-xs font-bold rounded-xl border border-slate-200 transition flex items-center space-x-1.5 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>{t('fire:btnResetDefaults')}</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {/* 1. REAL-TIME ENVIRONMENT SENSOR TELEMETRY (TOP 4 METRICS CARDS) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* 2. STATS & STATUS SUMMARY CARDS */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         
-        {/* Card 1: Ambient Temperature */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs hover:shadow-md transition space-y-3 relative overflow-hidden group">
-          <div className="flex items-start justify-between">
-            <div className="flex items-center space-x-2.5">
-              <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-100 shadow-2xs">
-                <Thermometer className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-xs font-bold text-slate-700">{t.envCardTempTitle}</h3>
-                <p className="text-[10px] text-slate-400 font-medium">{t.envCardTempDesc}</p>
-              </div>
-            </div>
-            <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-              {t.sensorStatusNormal}
+        {/* Card 1: Safe Status */}
+        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs flex items-center space-x-4">
+          <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center shrink-0">
+            <ShieldCheck className="w-6 h-6" />
+          </div>
+          <div>
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+              {t('fire:monitoringStatus')}
             </span>
-          </div>
-
-          <div className="flex items-baseline justify-between pt-1">
-            <div className="text-3xl font-black text-slate-900 tracking-tight">
-              {sensors.ambientTemp}
-              <span className="text-base font-bold text-slate-500 ml-1">°C</span>
-            </div>
-            <div className="text-right text-[11px] font-mono text-slate-500">
-              <div>Min: 21.8°C</div>
-              <div>Max: 28.5°C</div>
-            </div>
-          </div>
-
-          {/* Sparkline Visual */}
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500 font-mono">
-            <div className="flex items-center space-x-1 text-emerald-600 font-bold">
-              <TrendingUp className="w-3.5 h-3.5" />
-              <span>Stable (+0.2°C/hr)</span>
-            </div>
-            <span className="text-slate-400">IR Focal: 100%</span>
+            <span className="text-base font-black text-slate-900 block leading-tight">
+              {t('fire:systemStatusNormal')}
+            </span>
+            <span className="text-[11px] text-emerald-600 font-semibold mt-0.5 block">
+              {t('fire:systemStatusNormalDesc')}
+            </span>
           </div>
         </div>
 
-        {/* Card 2: Smoke Gas Concentration (MQ-2 Sensor) */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs hover:shadow-md transition space-y-3 relative overflow-hidden group">
-          <div className="flex items-start justify-between">
-            <div className="flex items-center space-x-2.5">
-              <div className="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center border border-sky-100 shadow-2xs">
-                <Wind className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-xs font-bold text-slate-700">{t.envCardSmokeTitle}</h3>
-                <p className="text-[10px] text-slate-400 font-medium">{t.envCardSmokeDesc}</p>
-              </div>
-            </div>
-            <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-              {t.sensorStatusSafe}
+        {/* Card 2: Active Sensors */}
+        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs flex items-center space-x-4">
+          <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center shrink-0">
+            <Sliders className="w-6 h-6" />
+          </div>
+          <div>
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+              {t('fire:activeSensors')}
             </span>
-          </div>
-
-          <div className="flex items-baseline justify-between pt-1">
-            <div className="text-3xl font-black text-slate-900 tracking-tight">
-              {sensors.smokePpm}
-              <span className="text-base font-bold text-slate-500 ml-1">ppm</span>
-            </div>
-            <div className="text-right text-[11px] font-mono text-slate-500">
-              <div>CO: {sensors.coPpm} ppm</div>
-              <div>LPG: {sensors.lpgPpm} ppm</div>
-            </div>
-          </div>
-
-          {/* Progress gauge */}
-          <div className="pt-2 border-t border-slate-100 space-y-1">
-            <div className="flex justify-between text-[10px] font-mono text-slate-400">
-              <span>Threshold: 200 ppm</span>
-              <span>110 / 2000 ppm</span>
-            </div>
-            <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-              <div className="h-full bg-emerald-500 rounded-full" style={{ width: '12%' }} />
-            </div>
+            <span className="text-base font-black text-slate-900 block leading-tight">
+              {activeCount} / {sensors.length} {t('fire:totalSensors').toLowerCase()}
+            </span>
+            <span className="text-[11px] text-slate-500 font-medium mt-0.5 block">
+              {activeCount === sensors.length 
+                ? t('fire:allSensorsActive') 
+                : t('fire:sensorsInactiveCount', { count: sensors.length - activeCount })}
+            </span>
           </div>
         </div>
 
-        {/* Card 3: Optical Flame Sensor (IR Flame) */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs hover:shadow-md transition space-y-3 relative overflow-hidden group">
-          <div className="flex items-start justify-between">
-            <div className="flex items-center space-x-2.5">
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100 shadow-2xs">
-                <Eye className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-xs font-bold text-slate-700">{t.envCardFlameTitle}</h3>
-                <p className="text-[10px] text-slate-400 font-medium">{t.envCardFlameDesc}</p>
-              </div>
-            </div>
-            <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-              {t.sensorStatusNoFlame}
+        {/* Card 3: Hardware Catalog Status */}
+        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs flex items-center space-x-4">
+          <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 border border-amber-100 flex items-center justify-center shrink-0">
+            <Layers className="w-6 h-6" />
+          </div>
+          <div>
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+              {t('fire:hardwareCatalog')}
+            </span>
+            <span className="text-base font-black text-slate-900 block leading-tight">
+              {hasHardwareCatalog ? t('fire:hardwareConfirmed') : t('fire:hardwareUnconfirmed')}
+            </span>
+            <span className="text-[11px] text-slate-500 font-medium mt-0.5 block">
+              {hasHardwareCatalog ? t('fire:hardwareLinkedDesc') : t('fire:standardCatalogDesc')}
             </span>
           </div>
-
-          <div className="flex items-baseline justify-between pt-1">
-            <div className="text-2xl font-black text-emerald-700 tracking-tight flex items-center space-x-2">
-              <CheckCircle2 className="w-6 h-6 text-emerald-600" />
-              <span>0 (LOW)</span>
-            </div>
-            <div className="text-right text-[11px] font-mono text-slate-500">
-              <div>Latency: 15ms</div>
-              <div>Filter: Kalman</div>
-            </div>
-          </div>
-
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500 font-mono">
-            <span>Spectrum: 760-1100nm</span>
-            <span className="text-emerald-600 font-bold">100% Blind-Spot Free</span>
-          </div>
         </div>
-
-        {/* Card 4: Relative Humidity */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs hover:shadow-md transition space-y-3 relative overflow-hidden group">
-          <div className="flex items-start justify-between">
-            <div className="flex items-center space-x-2.5">
-              <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100 shadow-2xs">
-                <Droplets className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-xs font-bold text-slate-700">{t.envCardHumidityTitle}</h3>
-                <p className="text-[10px] text-slate-400 font-medium">{t.envCardHumidityDesc}</p>
-              </div>
-            </div>
-            <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-              {t.sensorStatusOptimal}
-            </span>
-          </div>
-
-          <div className="flex items-baseline justify-between pt-1">
-            <div className="text-3xl font-black text-slate-900 tracking-tight">
-              {sensors.humidityRh}
-              <span className="text-base font-bold text-slate-500 ml-1">% RH</span>
-            </div>
-            <div className="text-right text-[11px] font-mono text-slate-500">
-              <div>Dew Point: {sensors.dewPoint}°C</div>
-              <div>VPD: 1.1 kPa</div>
-            </div>
-          </div>
-
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500 font-mono">
-            <span>Combustion Risk:</span>
-            <span className="text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded">VERY LOW</span>
-          </div>
-        </div>
-
       </div>
 
-      {/* 2. CORE ADMIN FEATURE: DETAILED MULTI-LEVEL FIRE SEVERITY CONFIGURATION MATRIX */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-6 space-y-6">
-        
-        {/* Section Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-red-50 text-red-600 border border-red-100 flex items-center justify-center shadow-xs">
-              <Sliders className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-sm font-extrabold text-slate-900">{t.matrixSectionTitle}</h2>
-              <p className="text-xs text-slate-500 font-medium">{t.matrixSectionSubtitle}</p>
-            </div>
-          </div>
-
-          <div className="flex items-center space-x-2 text-xs font-mono">
-            <span className="text-slate-400">ROS2 Behavior Node:</span>
-            <span className="text-blue-700 font-bold bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200">
-              /fire_decision_engine: ACTIVE
-            </span>
-          </div>
+      {/* BANNER THÔNG BÁO CHO MEMBER */}
+      {!isOwner && (
+        <div className="p-4 rounded-2xl bg-purple-50/80 border border-purple-200 text-purple-900 text-xs flex items-center space-x-3">
+          <Lock className="w-4 h-4 text-purple-600 shrink-0" />
+          <span className="font-semibold">{t('fire:memberPermissionNotice')}</span>
         </div>
+      )}
 
-        {/* 4 Levels Selector Tabs */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-          {severityConfigs.map((cfg) => {
-            const isSelected = activeTabLevel === cfg.id;
-            return (
-              <button
-                key={cfg.id}
-                type="button"
-                onClick={() => setActiveTabLevel(cfg.id)}
-                className={`p-4 rounded-2xl border text-left transition-all relative cursor-pointer ${
-                  isSelected
-                    ? `${cfg.bgColor} ${cfg.borderColor} ring-2 ring-blue-500 shadow-md`
-                    : 'bg-white hover:bg-slate-50 border-slate-200'
-                }`}
-              >
-                <div className="flex items-center justify-between mb-2">
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-black font-mono uppercase tracking-wider ${cfg.badgeClass}`}>
-                    LEVEL {cfg.levelNumber}
+      {/* 3. SENSOR THRESHOLD CONFIGURATION CARDS */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {sensors.map((item) => {
+          const IconComponent = item.icon;
+          const isWarningInvalid = item.warningThreshold >= item.criticalThreshold;
+          const isRangeInvalid = item.warningThreshold < item.minimum || item.criticalThreshold > item.maximum;
+          const isSavingThis = savingMetric === item.metricType;
+
+          // Tính tỉ lệ phần trăm trên thanh đo trực quan
+          const totalSpan = item.maximum - item.minimum || 100;
+          const warningPct = Math.min(100, Math.max(0, ((item.warningThreshold - item.minimum) / totalSpan) * 100));
+          const criticalPct = Math.min(100, Math.max(0, ((item.criticalThreshold - item.minimum) / totalSpan) * 100));
+
+          const displayName = t(item.nameKey) !== item.nameKey ? t(item.nameKey) : item.metricType;
+          const displayDesc = t(item.descKey) !== item.descKey ? t(item.descKey) : '';
+
+          const orig = originalSensors.find(s => s.metricType === item.metricType);
+          const hasChanges = Boolean(
+            orig && (
+              orig.warningThreshold !== item.warningThreshold ||
+              orig.criticalThreshold !== item.criticalThreshold ||
+              orig.enabled !== item.enabled
+            )
+          );
+
+          return (
+            <div 
+              key={item.metricType}
+              className={`bg-white rounded-3xl border transition-all duration-200 overflow-hidden shadow-2xs flex flex-col justify-between ${
+                item.enabled ? 'border-slate-200/90' : 'border-slate-200/60 opacity-80'
+              }`}
+            >
+              {/* Card Top: Icon, Tên, Toggle */}
+              <div className="p-6 space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center space-x-3.5">
+                    <div className={`w-12 h-12 rounded-2xl flex items-center justify-center border shadow-2xs ${item.iconBg} ${item.iconColor} border-slate-100`}>
+                      <IconComponent className="w-6 h-6" />
+                    </div>
+                    <div>
+                      <div className="flex items-center space-x-2">
+                        <h3 className="text-sm font-extrabold text-slate-900">
+                          {displayName}
+                        </h3>
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold ${item.badgeColor}`}>
+                          {item.sensorType}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                        {displayDesc}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Toggle On/Off Switch */}
+                  <label className="relative inline-flex items-center cursor-pointer shrink-0 mt-1">
+                    <input
+                      type="checkbox"
+                      disabled={!isOwner}
+                      checked={item.enabled}
+                      onChange={(e) => handleFieldChange(item.metricType, 'enabled', e.target.checked)}
+                      className="sr-only peer"
+                    />
+                    <div className="w-10 h-5.5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-emerald-600 disabled:opacity-50"></div>
+                  </label>
+                </div>
+
+                {/* Dải đo phần cứng & Đơn vị */}
+                <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 bg-slate-50 px-3.5 py-2 rounded-xl border border-slate-100">
+                  <span>{t('fire:hardwareRange')}: <strong className="text-slate-800 font-bold">{item.minimum} - {item.maximum} {item.unit}</strong></span>
+                  <span>{t('fire:measurementUnit')}: <strong className="text-slate-800 font-bold">{item.unit}</strong></span>
+                </div>
+
+                {/* THANH ĐO TRỰC QUAN (VISUAL GAUGE BAR) */}
+                <div className="space-y-1.5 pt-1">
+                  <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                    <span className="text-emerald-700">● {t('fire:safeZone')} (&lt;{item.warningThreshold})</span>
+                    <span className="text-amber-700">● {t('fire:warningZone')} ({item.warningThreshold} - {item.criticalThreshold})</span>
+                    <span className="text-red-700">● {t('fire:criticalZone')} (&gt;{item.criticalThreshold})</span>
+                  </div>
+
+                  <div className="h-3 w-full bg-slate-100 rounded-full overflow-hidden flex relative shadow-inner">
+                    <div 
+                      style={{ width: `${warningPct}%` }}
+                      className="bg-emerald-500 h-full transition-all duration-300"
+                      title={`${t('fire:safeZone')}: < ${item.warningThreshold} ${item.unit}`}
+                    />
+                    <div 
+                      style={{ width: `${Math.max(0, criticalPct - warningPct)}%` }}
+                      className="bg-amber-400 h-full transition-all duration-300"
+                      title={`${t('fire:warningZone')}: ${item.warningThreshold} - ${item.criticalThreshold} ${item.unit}`}
+                    />
+                    <div 
+                      style={{ width: `${Math.max(0, 100 - criticalPct)}%` }}
+                      className="bg-red-500 h-full transition-all duration-300"
+                      title={`${t('fire:criticalZone')}: > ${item.criticalThreshold} ${item.unit}`}
+                    />
+                  </div>
+                </div>
+
+                {/* INPUT CẤU HÌNH NGƯỠNG */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                  
+                  {/* 1. Ngưỡng Cảnh Báo Sớm (Mức Vàng) */}
+                  <div className="p-3.5 rounded-2xl bg-amber-50/50 border border-amber-200/80 flex flex-col justify-between space-y-2">
+                    <div>
+                      <div className="flex items-start justify-between gap-1.5 min-h-[38px]">
+                        <span className="text-xs font-bold text-amber-950 leading-snug">
+                          {t('fire:warningThresholdLabel')}
+                        </span>
+                        <span className="text-[10px] font-mono font-bold text-amber-800 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded shrink-0">
+                          {t('fire:badgeYellow')}
+                        </span>
+                      </div>
+                      <div className="relative mt-1">
+                        <input
+                          type="number"
+                          disabled={!isOwner}
+                          value={item.warningThreshold}
+                          onChange={(e) => handleFieldChange(item.metricType, 'warningThreshold', Number(e.target.value))}
+                          className="w-full pl-3.5 pr-20 py-2 bg-white rounded-xl border border-amber-300 focus:border-amber-500 focus:ring-2 focus:ring-amber-200 text-xs font-black text-slate-900 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        />
+                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 select-none">
+                          {item.unit}
+                        </span>
+                      </div>
+                    </div>
+                    <p className="text-[10px] text-amber-800 leading-tight min-h-[28px] flex items-center">
+                      {t('fire:warningThresholdHelp')}
+                    </p>
+                  </div>
+
+                  {/* 2. Ngưỡng Báo Động Nguy Cấp (Mức Đỏ) */}
+                  <div className="p-3.5 rounded-2xl bg-red-50/50 border border-red-200/80 flex flex-col justify-between space-y-2">
+                    <div>
+                      <div className="flex items-start justify-between gap-1.5 min-h-[38px]">
+                        <span className="text-xs font-bold text-red-950 leading-snug">
+                          {t('fire:criticalThresholdLabel')}
+                        </span>
+                        <span className="text-[10px] font-mono font-bold text-red-800 bg-red-100 border border-red-300 px-1.5 py-0.5 rounded shrink-0">
+                          {t('fire:badgeRed')}
+                        </span>
+                      </div>
+                      <div className="relative mt-1">
+                        <input
+                          type="number"
+                          disabled={!isOwner}
+                          value={item.criticalThreshold}
+                          onChange={(e) => handleFieldChange(item.metricType, 'criticalThreshold', Number(e.target.value))}
+                          className="w-full pl-3.5 pr-20 py-2 bg-white rounded-xl border border-red-300 focus:border-red-500 focus:ring-2 focus:ring-red-200 text-xs font-black text-slate-900 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        />
+                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 select-none">
+                          {item.unit}
+                        </span>
+                      </div>
+                    </div>
+                    <p className="text-[10px] text-red-800 leading-tight min-h-[28px] flex items-center">
+                      {t('fire:criticalThresholdHelp')}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Validation Warnings */}
+                {isWarningInvalid && (
+                  <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-800 text-[11px] font-bold flex items-center space-x-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                    <span>{t('fire:ruleCriticalMustBeHigher')}</span>
+                  </div>
+                )}
+                {isRangeInvalid && (
+                  <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold flex items-center space-x-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    <span>{t('fire:ruleMustBeWithinRange')} ({item.minimum} - {item.maximum} {item.unit})</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Card Footer: Action Save Button (Chỉ OWNER) */}
+              {isOwner && (
+                <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
+                  <span className="text-[11px] text-slate-500 font-medium">
+                    {item.enabled ? (
+                      <span className="text-emerald-700 font-bold flex items-center space-x-1">
+                        <Check className="w-3 h-3 text-emerald-600" />
+                        <span>{t('fire:monitoringEnabled')}</span>
+                      </span>
+                    ) : (
+                      <span className="text-slate-400">{t('fire:monitoringDisabled')}</span>
+                    )}
                   </span>
-                  {isSelected && (
-                    <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse" />
-                  )}
+
+                  <button
+                    type="button"
+                    disabled={isSavingThis || isWarningInvalid || isRangeInvalid}
+                    onClick={() => handleRequestSave(item)}
+                    className={`px-4 py-2 rounded-xl text-xs font-extrabold shadow-sm transition flex items-center space-x-1.5 cursor-pointer disabled:opacity-50 ${
+                      hasChanges 
+                        ? 'bg-blue-600 hover:bg-blue-700 text-white ring-2 ring-blue-300 ring-offset-1' 
+                        : 'bg-slate-800 hover:bg-slate-900 text-white'
+                    }`}
+                  >
+                    {isSavingThis ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>{t('fire:btnSaving')}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Save className="w-3.5 h-3.5" />
+                        <span>{t('fire:btnSave')}</span>
+                        {hasChanges && (
+                          <span className="w-2 h-2 rounded-full bg-amber-300 animate-pulse ml-0.5" title={t('fire:hasUnsavedChanges')}></span>
+                        )}
+                      </>
+                    )}
+                  </button>
                 </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
 
-                <h4 className="text-xs font-extrabold text-slate-900 line-clamp-1">
-                  {lang === 'vi' ? cfg.nameVI : cfg.nameEN}
-                </h4>
-                
-                <p className="text-[11px] text-slate-500 mt-1 line-clamp-1">
-                  {lang === 'vi' ? cfg.tagVI : cfg.tagEN}
-                </p>
-
-                <div className="mt-3 pt-2 border-t border-slate-200/60 flex items-center justify-between text-[10px] font-mono text-slate-600">
-                  <span>Temp: {cfg.tempMin}°C - {cfg.tempMax}°C</span>
-                  <span className="font-bold text-slate-800">Smoke: &gt;{cfg.smokePpmMin}ppm</span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Detailed Level Configuration Card */}
-        <div className={`p-6 rounded-3xl border-2 ${activeConfig.borderColor} ${activeConfig.bgColor} space-y-6 shadow-sm`}>
-          
-          {/* Level Header & Simulation Action */}
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 pb-4">
+      {/* 4. GUIDELINES & FAQ ACCORDION (DỄ HIỂU CHO ĐẠI ĐA SỐ NGƯỜI DÙNG) */}
+      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-2xs overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowFaq(!showFaq)}
+          className="w-full p-5 text-left flex items-center justify-between hover:bg-slate-50 transition cursor-pointer"
+        >
+          <div className="flex items-center space-x-3">
+            <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100">
+              <HelpCircle className="w-5 h-5" />
+            </div>
             <div>
-              <div className="flex items-center space-x-2.5">
-                <span className={`px-3 py-1 rounded-xl text-xs font-black font-mono uppercase ${activeConfig.badgeClass}`}>
-                  LEVEL {activeConfig.levelNumber} CONFIGURATION
-                </span>
-                <h3 className="text-base font-black text-slate-900">
-                  {lang === 'vi' ? activeConfig.nameVI : activeConfig.nameEN}
-                </h3>
-              </div>
-              <p className="text-xs text-slate-600 font-medium mt-1">
-                {lang === 'vi' ? activeConfig.tagVI : activeConfig.tagEN}
+              <h3 className="text-xs font-extrabold text-slate-900">
+                {t('fire:guideTitle')}
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                {t('fire:guideSubtitle')}
+              </p>
+            </div>
+          </div>
+          <span className="text-xs font-bold text-blue-600">
+            {showFaq ? t('fire:hideDetails') : t('fire:viewDetails')}
+          </span>
+        </button>
+
+        {showFaq && (
+          <div className="p-6 pt-2 border-t border-slate-100 space-y-4 text-xs leading-relaxed text-slate-600 bg-slate-50/50">
+            <div className="p-4 rounded-2xl bg-amber-50/60 border border-amber-200/80 space-y-1">
+              <h4 className="font-bold text-amber-950 flex items-center space-x-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>
+                <span>{t('fire:guideWarningTitle')}</span>
+              </h4>
+              <p className="text-[11px] text-amber-900 pl-4">
+                {t('fire:guideWarningText')}
               </p>
             </div>
 
-            <div className="flex items-center space-x-2">
+            <div className="p-4 rounded-2xl bg-red-50/60 border border-red-200/80 space-y-1">
+              <h4 className="font-bold text-red-950 flex items-center space-x-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-red-500 inline-block"></span>
+                <span>{t('fire:guideCriticalTitle')}</span>
+              </h4>
+              <p className="text-[11px] text-red-900 pl-4">
+                {t('fire:guideCriticalText')}
+              </p>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-blue-50/60 border border-blue-200/80 space-y-1">
+              <h4 className="font-bold text-blue-950 flex items-center space-x-1.5">
+                <Info className="w-3.5 h-3.5 text-blue-600 inline" />
+                <span>{t('fire:guideRuleTitle')}</span>
+              </h4>
+              <p className="text-[11px] text-blue-900 pl-5">
+                {t('fire:guideRuleText')}
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 5. MODAL SO SÁNH THAY ĐỔI CỦA 1 CẢM BIẾN (COMPARISON MODAL) */}
+      {comparingSensor && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95 duration-200">
+            {/* Header Modal */}
+            <div className="p-6 pb-4 border-b border-slate-100 flex items-start justify-between">
+              <div className="flex items-center space-x-3.5">
+                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center border shadow-2xs ${comparingSensor.iconBg} ${comparingSensor.iconColor} border-slate-100 shrink-0`}>
+                  {React.createElement(comparingSensor.icon, { className: "w-6 h-6" })}
+                </div>
+                <div>
+                  <div className="flex items-center space-x-2">
+                    <h3 className="text-sm font-extrabold text-slate-900">
+                      {t(comparingSensor.nameKey)}
+                    </h3>
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${comparingSensor.badgeColor}`}>
+                      {comparingSensor.sensorType}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5 font-medium">
+                    {t('fire:comparisonModalTitle')}
+                  </p>
+                </div>
+              </div>
               <button
                 type="button"
-                onClick={() => handleStartSimulation(activeConfig.id)}
-                className={`px-4 py-2 rounded-xl text-xs font-extrabold transition flex items-center space-x-1.5 shadow-md cursor-pointer ${
-                  simulatingLevel === activeConfig.id
-                    ? 'bg-red-600 text-white hover:bg-red-700'
-                    : 'bg-slate-900 text-white hover:bg-slate-800'
-                }`}
+                onClick={() => setComparingSensor(null)}
+                className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700 flex items-center justify-center transition cursor-pointer"
               >
-                {simulatingLevel === activeConfig.id ? (
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Nội dung so sánh Trước vs Sau */}
+            <div className="p-6 space-y-4 text-xs">
+              <p className="text-slate-500 text-[11px] leading-relaxed">
+                {t('fire:comparisonModalSubtitle')}
+              </p>
+
+              {(() => {
+                const orig = originalSensors.find(s => s.metricType === comparingSensor.metricType);
+                const prevWarning = orig?.warningThreshold ?? comparingSensor.warningThreshold;
+                const prevCritical = orig?.criticalThreshold ?? comparingSensor.criticalThreshold;
+                const prevEnabled = orig?.enabled ?? comparingSensor.enabled;
+
+                const diffWarning = comparingSensor.warningThreshold - prevWarning;
+                const diffCritical = comparingSensor.criticalThreshold - prevCritical;
+
+                // Tỉ lệ phần trăm cho thanh preview
+                const totalSpan = comparingSensor.maximum - comparingSensor.minimum || 100;
+                const warningPct = Math.min(100, Math.max(0, ((comparingSensor.warningThreshold - comparingSensor.minimum) / totalSpan) * 100));
+                const criticalPct = Math.min(100, Math.max(0, ((comparingSensor.criticalThreshold - comparingSensor.minimum) / totalSpan) * 100));
+
+                return (
                   <>
-                    <Square className="w-4 h-4" />
-                    <span>{t('fire:stopTest')}</span>
+                    {/* BẢNG SO SÁNH THÔNG SỐ */}
+                    <div className="rounded-2xl border border-slate-200 overflow-hidden divide-y divide-slate-100 bg-slate-50/50">
+                      
+                      {/* Row 1: Trạng thái giám sát */}
+                      <div className="p-3.5 flex items-center justify-between">
+                        <span className="font-bold text-slate-700">
+                          {t('fire:monitoringStatusParam')}
+                        </span>
+                        <div className="flex items-center space-x-2 font-mono">
+                          <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                            prevEnabled ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
+                          }`}>
+                            {prevEnabled ? t('fire:monitoringEnabled') : t('fire:monitoringDisabled')}
+                          </span>
+                          <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                            comparingSensor.enabled ? 'bg-emerald-100 text-emerald-800 ring-2 ring-emerald-400' : 'bg-slate-200 text-slate-600'
+                          }`}>
+                            {comparingSensor.enabled ? t('fire:monitoringEnabled') : t('fire:monitoringDisabled')}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Row 2: Ngưỡng Cảnh Báo Sớm (Vàng) */}
+                      <div className="p-3.5 flex items-center justify-between">
+                        <div className="flex items-center space-x-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>
+                          <span className="font-bold text-slate-700">
+                            {t('fire:earlyWarningParam')}
+                          </span>
+                        </div>
+                        <div className="flex items-center space-x-2 font-mono font-bold">
+                          <span className="text-slate-500">
+                            {prevWarning} {comparingSensor.unit}
+                          </span>
+                          <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span className="text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
+                            {comparingSensor.warningThreshold} {comparingSensor.unit}
+                          </span>
+                          {diffWarning !== 0 ? (
+                            <span className={`text-[10px] px-1.5 py-0.5 rounded font-extrabold ${
+                              diffWarning > 0 ? 'bg-amber-100 text-amber-900' : 'bg-blue-100 text-blue-900'
+                            }`}>
+                              {diffWarning > 0 ? `+${diffWarning}` : diffWarning}
+                            </span>
+                          ) : (
+                            <span className="text-[10px] text-slate-400 font-normal">
+                              ({t('fire:noChange')})
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Row 3: Ngưỡng Báo Động Nguy Cấp (Đỏ) */}
+                      <div className="p-3.5 flex items-center justify-between">
+                        <div className="flex items-center space-x-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full bg-red-500 inline-block"></span>
+                          <span className="font-bold text-slate-700">
+                            {t('fire:criticalAlarmParam')}
+                          </span>
+                        </div>
+                        <div className="flex items-center space-x-2 font-mono font-bold">
+                          <span className="text-slate-500">
+                            {prevCritical} {comparingSensor.unit}
+                          </span>
+                          <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span className="text-red-800 bg-red-50 border border-red-200 px-2 py-0.5 rounded">
+                            {comparingSensor.criticalThreshold} {comparingSensor.unit}
+                          </span>
+                          {diffCritical !== 0 ? (
+                            <span className={`text-[10px] px-1.5 py-0.5 rounded font-extrabold ${
+                              diffCritical > 0 ? 'bg-red-100 text-red-900' : 'bg-blue-100 text-blue-900'
+                            }`}>
+                              {diffCritical > 0 ? `+${diffCritical}` : diffCritical}
+                            </span>
+                          ) : (
+                            <span className="text-[10px] text-slate-400 font-normal">
+                              ({t('fire:noChange')})
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* XEM TRƯỚC DẢI ĐO MỚI */}
+                    <div className="space-y-1.5 bg-slate-50 p-3.5 rounded-2xl border border-slate-100">
+                      <span className="text-[11px] font-bold text-slate-500 block">
+                        {t('fire:previewNewRange')}
+                      </span>
+                      <div className="h-2.5 w-full bg-slate-200 rounded-full overflow-hidden flex relative">
+                        <div style={{ width: `${warningPct}%` }} className="bg-emerald-500 h-full" />
+                        <div style={{ width: `${Math.max(0, criticalPct - warningPct)}%` }} className="bg-amber-400 h-full" />
+                        <div style={{ width: `${Math.max(0, 100 - criticalPct)}%` }} className="bg-red-500 h-full" />
+                      </div>
+                      <div className="flex items-center justify-between text-[10px] text-slate-400 font-bold pt-0.5">
+                        <span className="text-emerald-700">&lt; {comparingSensor.warningThreshold} {comparingSensor.unit}</span>
+                        <span className="text-amber-700">{comparingSensor.warningThreshold} - {comparingSensor.criticalThreshold} {comparingSensor.unit}</span>
+                        <span className="text-red-700">&gt; {comparingSensor.criticalThreshold} {comparingSensor.unit}</span>
+                      </div>
+                    </div>
+
+                    {/* TÓM TẮT TÁC ĐỘNG AN TOÀN */}
+                    <div className="p-3.5 rounded-2xl bg-blue-50/80 border border-blue-200 text-blue-900 text-[11px] font-medium leading-relaxed flex items-start space-x-2">
+                      <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                      <span>
+                        {t('fire:safetyImpactSummary', {
+                          warning: comparingSensor.warningThreshold,
+                          critical: comparingSensor.criticalThreshold,
+                          unit: comparingSensor.unit
+                        })}
+                      </span>
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+
+            {/* Footer Buttons */}
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end space-x-2.5">
+              <button
+                type="button"
+                onClick={() => setComparingSensor(null)}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold transition cursor-pointer"
+              >
+                {t('fire:btnCancel')}
+              </button>
+              <button
+                type="button"
+                disabled={savingMetric === comparingSensor.metricType}
+                onClick={handleConfirmSave}
+                className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold shadow-sm transition flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {savingMetric === comparingSensor.metricType ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>{t('fire:btnSaving')}</span>
                   </>
                 ) : (
                   <>
-                    <Play className="w-4 h-4" />
-                    <span>{t.btnTestSimulateLevel}</span>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>{t('fire:btnConfirmSave')}</span>
                   </>
                 )}
               </button>
             </div>
           </div>
-
-          {/* Trigger Condition Matrix & Sliders */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            
-            {/* Left: Trigger Thresholds & Sliders */}
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-5">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                <div className="flex items-center space-x-2 text-xs font-extrabold text-slate-900">
-                  <Thermometer className="w-4 h-4 text-orange-600" />
-                  <span>1. Trigger Thresholds (Điều Kiện Kích Hoạt)</span>
-                </div>
-                <span className="text-[10px] font-mono font-bold text-slate-400">ROS2 Parameters</span>
-              </div>
-
-              {/* Slider 1: Temperature (°C) */}
-              <div className="space-y-2">
-                <div className="flex justify-between text-xs font-bold text-slate-700">
-                  <label>{t.sliderTempThreshold}</label>
-                  <span className="font-mono text-orange-600 font-extrabold">{activeConfig.tempMin}°C - {activeConfig.tempMax}°C</span>
-                </div>
-                <input
-                  type="range"
-                  min="30"
-                  max="120"
-                  step="1"
-                  value={activeConfig.tempMin}
-                  onChange={(e) => handleConfigChange(activeConfig.id, 'tempMin', Number(e.target.value))}
-                  className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-orange-600"
-                />
-                <div className="flex justify-between text-[10px] font-mono text-slate-400">
-                  <span>30°C (Ambient)</span>
-                  <span>55°C (Warm)</span>
-                  <span>70°C (Fire)</span>
-                  <span>120°C (Extreme)</span>
-                </div>
-              </div>
-
-              {/* Slider 2: Smoke PPM */}
-              <div className="space-y-2">
-                <div className="flex justify-between text-xs font-bold text-slate-700">
-                  <label>{t.sliderSmokeThreshold}</label>
-                  <span className="font-mono text-sky-600 font-extrabold">{activeConfig.smokePpmMin} ppm</span>
-                </div>
-                <input
-                  type="range"
-                  min="50"
-                  max="1500"
-                  step="25"
-                  value={activeConfig.smokePpmMin}
-                  onChange={(e) => handleConfigChange(activeConfig.id, 'smokePpmMin', Number(e.target.value))}
-                  className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-sky-600"
-                />
-                <div className="flex justify-between text-[10px] font-mono text-slate-400">
-                  <span>50 ppm</span>
-                  <span>200 ppm (Smolder)</span>
-                  <span>500 ppm (Flame)</span>
-                  <span>1500 ppm (Dense)</span>
-                </div>
-              </div>
-
-              {/* Slider 3: Polling Interval */}
-              <div className="space-y-2">
-                <div className="flex justify-between text-xs font-bold text-slate-700">
-                  <label>{t.sliderPollingInterval}</label>
-                  <span className="font-mono text-indigo-600 font-extrabold">{activeConfig.pollingIntervalMs} ms</span>
-                </div>
-                <input
-                  type="range"
-                  min="100"
-                  max="2000"
-                  step="50"
-                  value={activeConfig.pollingIntervalMs}
-                  onChange={(e) => handleConfigChange(activeConfig.id, 'pollingIntervalMs', Number(e.target.value))}
-                  className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600"
-                />
-                <div className="flex justify-between text-[10px] font-mono text-slate-400">
-                  <span>100 ms (Fast Sweep)</span>
-                  <span>500 ms (Balanced)</span>
-                  <span>2000 ms (Eco)</span>
-                </div>
-              </div>
-
-              {/* Toggle: Flame Sensor Required */}
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
-                <div className="flex items-center space-x-2.5">
-                  <Eye className="w-4 h-4 text-emerald-600" />
-                  <div>
-                    <div className="text-xs font-bold text-slate-800">{t.toggleFlameSensorRequired}</div>
-                    <div className="text-[10px] text-slate-500">Optical 760-1100nm IR spectrum validation</div>
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={activeConfig.flameSensorRequired}
-                  onChange={(e) => handleConfigChange(activeConfig.id, 'flameSensorRequired', e.target.checked)}
-                  className="w-5 h-5 text-blue-600 rounded cursor-pointer accent-blue-600"
-                />
-              </div>
-
-              {/* Rate of rise indicator */}
-              {activeConfig.id === 'level_4' && (
-                <div className="p-3 bg-purple-50 rounded-xl border border-purple-200 flex items-center justify-between">
-                  <div>
-                    <div className="text-xs font-bold text-purple-900">{t.sliderRateOfRise}</div>
-                    <div className="text-[10px] text-purple-700">Triggers if temperature spikes rapidly</div>
-                  </div>
-                  <span className="px-2 py-1 bg-purple-200 text-purple-900 font-mono font-bold text-xs rounded">
-                    &gt; 5.0 °C / min
-                  </span>
-                </div>
-              )}
-
-            </div>
-
-            {/* Right: Autonomous Robot Reactions & Action Toggles */}
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                <div className="flex items-center space-x-2 text-xs font-extrabold text-slate-900">
-                  <Radio className="w-4 h-4 text-blue-600" />
-                  <span>2. Autonomous Robot Behavior Actions</span>
-                </div>
-                <span className="text-[10px] font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
-                  Nav2 / ROS2
-                </span>
-              </div>
-
-              {/* Action 1: AI TTS Voice Broadcast */}
-              <div className="p-3 rounded-xl border border-slate-200 space-y-2 bg-slate-50/50">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-2">
-                    <Volume2 className="w-4 h-4 text-blue-600" />
-                    <span className="text-xs font-bold text-slate-800">{t.toggleTtsAlert}</span>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={activeConfig.enableTts}
-                    onChange={(e) => handleConfigChange(activeConfig.id, 'enableTts', e.target.checked)}
-                    className="w-4 h-4 text-blue-600 rounded cursor-pointer accent-blue-600"
-                  />
-                </div>
-                {activeConfig.enableTts && (
-                  <input
-                    type="text"
-                    value={lang === 'vi' ? activeConfig.ttsMessageVI : activeConfig.ttsMessageEN}
-                    onChange={(e) => {
-                      if (lang === 'vi') {
-                        handleConfigChange(activeConfig.id, 'ttsMessageVI', e.target.value);
-                      } else {
-                        handleConfigChange(activeConfig.id, 'ttsMessageEN', e.target.value);
-                      }
-                    }}
-                    placeholder="TTS Voice message..."
-                    className="w-full px-3 py-1.5 bg-white rounded-lg border border-slate-300 text-xs font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                  />
-                )}
-              </div>
-
-              {/* Action 2: Warning LED Beacons / Strobe */}
-              <div className="p-3 rounded-xl border border-slate-200 flex items-center justify-between bg-slate-50/50">
-                <div className="flex items-center space-x-2">
-                  <BellRing className="w-4 h-4 text-amber-600" />
-                  <div>
-                    <div className="text-xs font-bold text-slate-800">{t.toggleLedStrobe}</div>
-                    <div className="text-[10px] text-slate-500 font-mono">Mode: {activeConfig.beaconMode}</div>
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={activeConfig.enableBeacon}
-                  onChange={(e) => handleConfigChange(activeConfig.id, 'enableBeacon', e.target.checked)}
-                  className="w-4 h-4 text-blue-600 rounded cursor-pointer accent-blue-600"
-                />
-              </div>
-
-              {/* Action 3: WebRTC Live Video & Record */}
-              <div className="p-3 rounded-xl border border-slate-200 flex items-center justify-between bg-slate-50/50">
-                <div className="flex items-center space-x-2">
-                  <Video className="w-4 h-4 text-indigo-600" />
-                  <div>
-                    <div className="text-xs font-bold text-slate-800">{t.toggleLiveVideoRec}</div>
-                    <div className="text-[10px] text-slate-500">Duration: {activeConfig.recordDurationSeconds}s cloud clip</div>
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={activeConfig.enableLiveStreamRecord}
-                  onChange={(e) => handleConfigChange(activeConfig.id, 'enableLiveStreamRecord', e.target.checked)}
-                  className="w-4 h-4 text-blue-600 rounded cursor-pointer accent-blue-600"
-                />
-              </div>
-
-              {/* Action 4: Loud Onboard Buzzer (85dB) */}
-              <div className="p-3 rounded-xl border border-slate-200 flex items-center justify-between bg-slate-50/50">
-                <div className="flex items-center space-x-2">
-                  <ShieldAlert className="w-4 h-4 text-red-600" />
-                  <div>
-                    <div className="text-xs font-bold text-slate-800">{t.toggleBuzzer85dB}</div>
-                    <div className="text-[10px] text-slate-500 font-mono">Output: {activeConfig.buzzerDecibel} dB SPL</div>
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={activeConfig.enableBuzzer}
-                  onChange={(e) => handleConfigChange(activeConfig.id, 'enableBuzzer', e.target.checked)}
-                  className="w-4 h-4 text-red-600 rounded cursor-pointer accent-red-600"
-                />
-              </div>
-
-              {/* Action 5: Emergency SMS & Phone Call API */}
-              <div className="p-3 rounded-xl border border-slate-200 flex items-center justify-between bg-slate-50/50">
-                <div className="flex items-center space-x-2">
-                  <PhoneCall className="w-4 h-4 text-emerald-600" />
-                  <div>
-                    <div className="text-xs font-bold text-slate-800">{t.toggleEmergencyCallSms}</div>
-                    <div className="text-[10px] text-slate-500">Twilio / Webhook gateway dispatch</div>
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={activeConfig.enableEmergencySmsCall}
-                  onChange={(e) => handleConfigChange(activeConfig.id, 'enableEmergencySmsCall', e.target.checked)}
-                  className="w-4 h-4 text-blue-600 rounded cursor-pointer accent-blue-600"
-                />
-              </div>
-
-              {/* Action 6: Autonomous Evacuation Pathfinding */}
-              <div className="p-3 rounded-xl border border-slate-200 flex items-center justify-between bg-slate-50/50">
-                <div className="flex items-center space-x-2">
-                  <Navigation className="w-4 h-4 text-purple-600" />
-                  <div>
-                    <div className="text-xs font-bold text-slate-800">{t.toggleAutoEvacuationNav}</div>
-                    <div className="text-[10px] text-slate-500">SLAM Target: {activeConfig.evacTarget}</div>
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={activeConfig.enableAutonomousEvac}
-                  onChange={(e) => handleConfigChange(activeConfig.id, 'enableAutonomousEvac', e.target.checked)}
-                  className="w-4 h-4 text-blue-600 rounded cursor-pointer accent-blue-600"
-                />
-              </div>
-
-            </div>
-
-          </div>
-
         </div>
+      )}
 
-      </div>
-
-      {/* 3. FIRE INCIDENT HISTORY & ENVIRONMENTAL SENSOR LOGS */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
-        {/* Left 2 Cols: 24h Sensor Telemetry & Threshold Chart */}
-        <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-2xs p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-            <div>
-              <h3 className="text-sm font-extrabold text-slate-900">{t.historyChartTitle}</h3>
-              <p className="text-xs text-slate-500 font-medium">{t.historyChartSubtitle}</p>
-            </div>
-            <div className="flex items-center space-x-3 text-xs font-mono">
-              <div className="flex items-center space-x-1">
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
-                <span className="text-slate-600 font-bold">Temp (°C)</span>
+      {/* 6. MODAL KHÔI PHỤC CHUẨN (RESET TO DEFAULTS MODAL) */}
+      {showResetModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95 duration-200">
+            {/* Header */}
+            <div className="p-6 pb-4 border-b border-slate-100 flex items-start justify-between">
+              <div className="flex items-center space-x-3.5">
+                <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center shrink-0">
+                  <RotateCcw className="w-6 h-6" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900">
+                    {t('fire:resetModalTitle')}
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {t('fire:resetModalSubtitle')}
+                  </p>
+                </div>
               </div>
-              <div className="flex items-center space-x-1">
-                <span className="w-2.5 h-2.5 rounded-full bg-sky-500"></span>
-                <span className="text-slate-600 font-bold">Smoke (ppm/10)</span>
-              </div>
-            </div>
-          </div>
-
-          {/* SVG 24H Line Chart with Highlighted Threshold Lines */}
-          <div className="relative w-full h-64 bg-slate-950 rounded-2xl p-4 overflow-hidden border border-slate-800 shadow-inner">
-            {/* Grid & Threshold Guidelines */}
-            <div className="absolute inset-x-4 top-8 border-b border-red-500/40 flex justify-between text-[9px] font-mono text-red-400">
-              <span>LEVEL 3 / 4 THRESHOLD (70°C / 500ppm)</span>
-              <span>CRITICAL</span>
-            </div>
-            <div className="absolute inset-x-4 top-24 border-b border-orange-500/30 flex justify-between text-[9px] font-mono text-orange-400">
-              <span>LEVEL 2 SMOLDERING (55°C / 200ppm)</span>
-              <span>ALERT</span>
-            </div>
-            <div className="absolute inset-x-4 top-36 border-b border-amber-500/25 flex justify-between text-[9px] font-mono text-amber-400">
-              <span>LEVEL 1 HEAT SPIKE (40°C)</span>
-              <span>WARNING</span>
-            </div>
-
-            {/* SVG Wave */}
-            <svg className="w-full h-full" viewBox="0 0 500 200" preserveAspectRatio="none">
-              <defs>
-                <linearGradient id="tempGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.4" />
-                  <stop offset="100%" stopColor="#f59e0b" stopOpacity="0.0" />
-                </linearGradient>
-              </defs>
-
-              {/* Temp Area */}
-              <polygon
-                fill="url(#tempGradient)"
-                points="
-                  20,160 
-                  60,162 
-                  100,164 
-                  140,158 
-                  180,148 
-                  220,140 
-                  260,132 
-                  300,55 
-                  340,135 
-                  380,138 
-                  420,144 
-                  460,152 
-                  490,140 
-                  490,190 
-                  20,190
-                "
-              />
-
-              {/* Temp Line (Orange) */}
-              <polyline
-                fill="none"
-                stroke="#f59e0b"
-                strokeWidth="3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                points="
-                  20,160 
-                  60,162 
-                  100,164 
-                  140,158 
-                  180,148 
-                  220,140 
-                  260,132 
-                  300,55 
-                  340,135 
-                  380,138 
-                  420,144 
-                  460,152 
-                  490,140
-                "
-              />
-
-              {/* Smoke Line (Sky Blue) */}
-              <polyline
-                fill="none"
-                stroke="#38bdf8"
-                strokeWidth="2.5"
-                strokeDasharray="4 4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                points="
-                  20,170 
-                  60,172 
-                  100,171 
-                  140,168 
-                  180,162 
-                  220,160 
-                  260,155 
-                  300,115 
-                  340,158 
-                  380,160 
-                  420,165 
-                  460,168 
-                  490,162
-                "
-              />
-
-              {/* Spike event marker dot */}
-              <circle cx="300" cy="55" r="5" fill="#ef4444" stroke="#ffffff" strokeWidth="2" />
-              <text x="260" y="42" fill="#ef4444" fontSize="10" fontFamily="monospace" fontWeight="bold">
-                14:18 Heat Spike 48.5°C
-              </text>
-            </svg>
-
-            {/* Time labels on X-axis */}
-            <div className="absolute inset-x-4 bottom-2 flex justify-between text-[9px] font-mono text-slate-500">
-              {TELEMETRY_24H.filter((_, i) => i % 2 === 0).map((dp, i) => (
-                <span key={i}>{dp.time}</span>
-              ))}
-            </div>
-          </div>
-
-          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between text-xs font-mono text-slate-600">
-            <div className="flex items-center space-x-2">
-              <Activity className="w-4 h-4 text-emerald-600" />
-              <span>{t('fire:currentTemp274cSmoke110')}</span>
-            </div>
-            <span className="text-emerald-700 font-bold">ALL SENSORS NORMAL</span>
-          </div>
-        </div>
-
-        {/* Right 1 Col: Recent Incident Event Logs */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-6 space-y-4 flex flex-col justify-between">
-          <div className="space-y-1 border-b border-slate-100 pb-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-extrabold text-slate-900">{t.tableSensorLogsTitle}</h3>
-              <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-100 text-slate-700">
-                {incidentHistory.length} logs
-              </span>
-            </div>
-            <p className="text-xs text-slate-500 font-medium">Auto-recorded ROS2 hazard triggers</p>
-          </div>
-
-          {/* Event Cards List */}
-          <div className="space-y-3 flex-1 overflow-y-auto max-h-[290px] pr-1">
-            {incidentHistory.map((item) => (
-              <div
-                key={item.id}
-                className="p-3.5 rounded-xl border border-slate-200 hover:border-blue-300 bg-slate-50/50 space-y-2 transition"
+              <button
+                type="button"
+                onClick={() => setShowResetModal(false)}
+                className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700 flex items-center justify-center transition cursor-pointer"
               >
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center space-x-1.5">
-                    <span className="w-2 h-2 rounded-full bg-amber-500" />
-                    <span className="text-xs font-extrabold text-slate-900">
-                      {lang === 'vi' ? item.levelLabelVI : item.levelLabelEN}
-                    </span>
-                  </div>
-                  <span className="text-[10px] font-mono text-slate-400">{item.timestamp}</span>
-                </div>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
-                <div className="text-[11px] text-slate-600 flex items-center space-x-1">
-                  <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
-                  <span className="truncate">{lang === 'vi' ? item.zoneVI : item.zoneEN}</span>
-                </div>
+            {/* Body */}
+            <div className="p-6 space-y-3 text-xs max-h-80 overflow-y-auto">
+              {(() => {
+                const sensorsWithResetChanges = sensors.map(curr => {
+                  const def = DEFAULT_STANDARD_SENSORS.find(d => d.metricType === curr.metricType);
+                  if (!def) return null;
+                  const hasDiff = curr.warningThreshold !== def.warningThreshold ||
+                                  curr.criticalThreshold !== def.criticalThreshold ||
+                                  curr.enabled !== def.enabled;
+                  return hasDiff ? { curr, def } : null;
+                }).filter(Boolean) as { curr: LocalSensorItem; def: LocalSensorItem }[];
 
-                <div className="grid grid-cols-2 gap-2 text-[10px] font-mono bg-white p-1.5 rounded-lg border border-slate-200/60">
-                  <div>Temp: <strong className="text-orange-600">{item.tempRecorded}°C</strong></div>
-                  <div>Smoke: <strong className="text-sky-600">{item.smokePpmRecorded} ppm</strong></div>
-                </div>
+                if (sensorsWithResetChanges.length === 0) {
+                  return (
+                    <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-center font-bold">
+                      {t('fire:resetAllAreStandard')}
+                    </div>
+                  );
+                }
 
-                <div className="flex flex-wrap items-center gap-1 pt-1">
-                  {(lang === 'vi' ? item.actionsExecutedVI : item.actionsExecutedEN).map((act, idx) => (
-                    <span key={idx} className="px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold bg-blue-50 text-blue-700 border border-blue-100">
-                      {act}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
+                return (
+                  <>
+                    <p className="text-slate-500 text-[11px] font-semibold">
+                      {t('fire:sensorsWillBeReset')}
+                    </p>
+                    <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden bg-slate-50/50">
+                      {sensorsWithResetChanges.map(({ curr, def }) => {
+                        const IconComp = curr.icon;
+                        return (
+                          <div key={curr.metricType} className="p-3.5 flex items-center justify-between">
+                            <div className="flex items-center space-x-2.5">
+                              <div className={`w-8 h-8 rounded-lg flex items-center justify-center border ${curr.iconBg} ${curr.iconColor} border-slate-200`}>
+                                <IconComp className="w-4 h-4" />
+                              </div>
+                              <div>
+                                <p className="font-bold text-slate-900 leading-tight">
+                                  {t(curr.nameKey)}
+                                </p>
+                                <span className="text-[10px] text-slate-400 font-mono">
+                                  {curr.sensorType}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="text-right text-[11px] font-mono space-y-0.5">
+                              <div className="text-slate-500">
+                                <span className="text-amber-700 font-bold">{curr.warningThreshold}</span> / <span className="text-red-700 font-bold">{curr.criticalThreshold}</span> {curr.unit}
+                              </div>
+                              <div className="text-blue-600 font-extrabold flex items-center justify-end space-x-1">
+                                <ArrowRight className="w-3 h-3 inline" />
+                                <span>{def.warningThreshold} / {def.criticalThreshold} {def.unit}</span>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
 
-          <div className="pt-2 border-t border-slate-100 text-center">
-            <button
-              onClick={() => showToast(t('fire:exportedFireTelemetryLogCsvjson'))}
-              className="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition cursor-pointer"
-            >
-              {t('fire:exportSafetyAuditLogCsvjson')}
-            </button>
+            {/* Footer */}
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end space-x-2.5">
+              <button
+                type="button"
+                onClick={() => setShowResetModal(false)}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold transition cursor-pointer"
+              >
+                {t('fire:btnCancel')}
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmResetDefaults}
+                className="px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold shadow-sm transition flex items-center space-x-1.5 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{t('fire:btnConfirmReset')}</span>
+              </button>
+            </div>
           </div>
         </div>
-
-      </div>
+      )}
 
     </div>
   );

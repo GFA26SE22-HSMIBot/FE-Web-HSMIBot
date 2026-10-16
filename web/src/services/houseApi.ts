@@ -92,6 +92,26 @@ export interface UpdateAwayModeRequest {
   notificationEnabled: boolean;
 }
 
+export interface SensorMetric {
+  unit: string;
+  sensorType: string;
+  minimum: number;
+  maximum: number;
+}
+
+export interface SensorThresholdWrite {
+  warningThreshold: number;
+  criticalThreshold: number;
+  unit: string;
+  enabled: boolean;
+}
+
+export interface SensorThresholdView {
+  thresholdId: number;
+  metricType: string;
+  configuration: SensorThresholdWrite;
+}
+
 export const houseApi = {
   /**
    * Lấy danh sách các ngôi nhà mà tài khoản hiện tại có membership ACTIVE
@@ -370,6 +390,42 @@ export const houseApi = {
   },
 
   /**
+   * Gửi lại email lời mời (Chỉ OWNER)
+   * Method: POST /api/houses/{houseId}/invitations/{invitationId}/resend-email
+   */
+  async resendInvitationEmail(houseId: number, invitationId: number): Promise<HouseInvitationView> {
+    const res = await authApi.authFetch(`/api/houses/${houseId}/invitations/${invitationId}/resend-email`, {
+      method: 'POST',
+    });
+
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      throw new Error(resJson?.message || 'Không thể gửi lại email lời mời.');
+    }
+
+    return resJson.data as HouseInvitationView;
+  },
+
+  /**
+   * Thu hồi lời mời vào nhà (Chỉ OWNER)
+   * Method: POST /api/houses/{houseId}/invitations/{invitationId}/revoke
+   */
+  async revokeInvitation(houseId: number, invitationId: number): Promise<HouseInvitationView> {
+    const res = await authApi.authFetch(`/api/houses/${houseId}/invitations/${invitationId}/revoke`, {
+      method: 'POST',
+    });
+
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      throw new Error(resJson?.message || 'Không thể thu hồi lời mời.');
+    }
+
+    return resJson.data as HouseInvitationView;
+  },
+
+  /**
    * Lấy cấu hình AwayMode của ngôi nhà
    * Method: GET /api/houses/{houseId}/away-mode
    */
@@ -411,5 +467,67 @@ export const houseApi = {
     }
 
     return resJson.data as AwayModeView;
+  },
+
+  /**
+   * Danh mục cảm biến phần cứng của nhà
+   * Method: GET /api/houses/{houseId}/sensor-metrics
+   */
+  async getSensorMetrics(houseId: number): Promise<Record<string, SensorMetric>> {
+    const res = await authApi.authFetch(`/api/houses/${houseId}/sensor-metrics`, {
+      method: 'GET',
+    });
+
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      throw new Error(resJson?.message || 'Không thể lấy danh mục cảm biến.');
+    }
+
+    return (resJson.data || {}) as Record<string, SensorMetric>;
+  },
+
+  /**
+   * Xem ngưỡng cảnh báo cảm biến của ngôi nhà
+   * Method: GET /api/houses/{houseId}/sensor-thresholds
+   */
+  async getSensorThresholds(houseId: number): Promise<SensorThresholdView[]> {
+    const res = await authApi.authFetch(`/api/houses/${houseId}/sensor-thresholds`, {
+      method: 'GET',
+    });
+
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      throw new Error(resJson?.message || 'Không thể lấy danh sách ngưỡng cảm biến.');
+    }
+
+    return (resJson.data || []) as SensorThresholdView[];
+  },
+
+  /**
+   * Cập nhật ngưỡng cảm biến cho ngôi nhà (Chỉ OWNER)
+   * Method: PUT /api/houses/{houseId}/sensor-thresholds/{metricType}
+   */
+  async updateSensorThreshold(houseId: number, metricType: string, data: SensorThresholdWrite): Promise<SensorThresholdView> {
+    const res = await authApi.authFetch(`/api/houses/${houseId}/sensor-thresholds/${encodeURIComponent(metricType)}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(data),
+    });
+
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      let errorMsg = resJson?.message;
+      if (resJson?.fieldErrors && Object.keys(resJson.fieldErrors).length > 0) {
+        errorMsg = Object.values(resJson.fieldErrors).join(', ');
+      }
+      throw new Error(errorMsg || 'Không thể cập nhật ngưỡng cảm biến.');
+    }
+
+    return resJson.data as SensorThresholdView;
   },
 };

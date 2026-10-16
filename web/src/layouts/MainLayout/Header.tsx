@@ -30,6 +30,7 @@ interface HeaderProps {
   onOpenCreateHouse: () => void;
   onOpenInvitations: () => void;
   onOpenHouseSettings?: () => void;
+  pendingInvitationsCount?: number;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -45,6 +46,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenCreateHouse,
   onOpenInvitations,
   onOpenHouseSettings,
+  pendingInvitationsCount = 0,
 }) => {
   const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
 
@@ -59,6 +61,7 @@ export const Header: React.FC<HeaderProps> = ({
           onOpenCreateHouse={onOpenCreateHouse}
           onOpenInvitations={onOpenInvitations}
           onOpenHouseSettings={onOpenHouseSettings}
+          pendingInvitationsCount={pendingInvitationsCount}
         />
       </div>
 

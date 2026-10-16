@@ -18,22 +18,48 @@ export const InvitationsModal: React.FC<InvitationsModalProps> = ({
   const [actionLoadingId, setActionLoadingId] = useState<number | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
-  const fetchInvitations = async () => {
-    setLoading(true);
-    setFeedbackMsg(null);
+  const fetchInvitations = async (silent = false) => {
+    if (!silent) setLoading(true);
+    if (!silent) setFeedbackMsg(null);
     try {
       const res = await houseApi.listMyInvitations('PENDING', 0, 50);
       setInvitations(res.items || []);
     } catch (err: any) {
-      setFeedbackMsg({ text: err.message || 'Không thể tải danh sách lời mời.', type: 'error' });
+      if (!silent) {
+        setFeedbackMsg({ text: err.message || 'Không thể tải danh sách lời mời.', type: 'error' });
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
     if (isOpen) {
-      fetchInvitations();
+      fetchInvitations(false);
+
+      // Auto-polling real-time mỗi 3 giây khi modal đang mở
+      const pollInterval = setInterval(() => {
+        fetchInvitations(true);
+      }, 3000);
+
+      const handleFocus = () => {
+        fetchInvitations(true);
+      };
+
+      const handleVisibility = () => {
+        if (document.visibilityState === 'visible') {
+          fetchInvitations(true);
+        }
+      };
+
+      window.addEventListener('focus', handleFocus);
+      document.addEventListener('visibilitychange', handleVisibility);
+
+      return () => {
+        clearInterval(pollInterval);
+        window.removeEventListener('focus', handleFocus);
+        document.removeEventListener('visibilitychange', handleVisibility);
+      };
     }
   }, [isOpen]);
 
