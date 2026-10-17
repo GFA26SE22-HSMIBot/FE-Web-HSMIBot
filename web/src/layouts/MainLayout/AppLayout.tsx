@@ -15,7 +15,7 @@ import { IncidentsView } from '../../features/incidents';
 import { TelemetryView } from '../../features/telemetry';
 import { SettingsView } from '../../features/settings';
 import { UserProfileView } from '../../features/profile';
-import { houseApi, HouseDetail } from '../../services';
+import { houseApi, HouseDetail, alertApi } from '../../services';
 import { CreateHouseModal, InvitationsModal, HouseOnboardingView, HouseSettingsModal } from '../../features/house';
 
 interface AppLayoutProps {
@@ -104,18 +104,24 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const [showInvitationsModal, setShowInvitationsModal] = useState<boolean>(false);
   const [showHouseSettingsModal, setShowHouseSettingsModal] = useState<boolean>(false);
   const [pendingInvitationsCount, setPendingInvitationsCount] = useState<number>(0);
+  const [unreadAlertsCount, setUnreadAlertsCount] = useState<number | null>(null);
 
-  // Tải danh sách nhà và số lời mời từ Backend (hỗ trợ silent để không nháy loading khi poll)
+  // Tải danh sách nhà, số lời mời và cảnh báo chưa đọc từ Backend (hỗ trợ silent để không nháy loading khi poll)
   const loadHouses = async (silent = false) => {
     if (!silent) setIsLoadingHouses(true);
     try {
-      const [res, invRes] = await Promise.allSettled([
+      const [res, invRes, alertRes] = await Promise.allSettled([
         houseApi.listMyHouses(0, 50),
         houseApi.listMyInvitations('PENDING', 0, 1),
+        alertApi.listAlerts({ unread: true, size: 1 }),
       ]);
 
       if (invRes.status === 'fulfilled') {
         setPendingInvitationsCount(invRes.value.totalElements || 0);
+      }
+
+      if (alertRes.status === 'fulfilled') {
+        setUnreadAlertsCount(alertRes.value.totalElements);
       }
 
       if (res.status === 'fulfilled') {
@@ -274,7 +280,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     }
   ]);
 
-  const unresolvedCount = incidents.filter(i => !i.resolved).length;
+  const unresolvedCount = unreadAlertsCount !== null ? unreadAlertsCount : incidents.filter(i => !i.resolved).length;
 
   const handleResolveIncident = (id: string) => {
     setIncidents(prev => prev.map(item => item.id === id ? { ...item, resolved: true } : item));
@@ -341,6 +347,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         return (
           <IncidentsView
             lang={lang}
+            selectedHouse={selectedHouse}
             incidents={incidents}
             onResolveIncident={handleResolveIncident}
             onDispatchRobot={handleDispatchRobot}
