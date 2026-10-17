@@ -1,0 +1,272 @@
+import { authApi } from './authApi';
+
+export interface AlertResponse {
+  id: number;
+  type: string;
+  severity: string; // 'CRITICAL' | 'WARNING' | 'INFO'
+  title: string;
+  message: string;
+  source: string; // 'ROBOT' | 'SENSOR' | 'SYSTEM' | 'MANUAL'
+  status: string; // 'ACTIVE' | 'RESOLVED' | 'ACKNOWLEDGED'
+  createdAt: string;
+  readAt: string | null;
+}
+
+export interface NotificationResponse {
+  id: number;
+  alertId: number;
+  title: string;
+  deliveryChannel: string; // 'IN_APP' | 'PUSH' | 'EMAIL' | 'SMS'
+  deliveryStatus: string; // 'SENT' | 'DELIVERED' | 'PENDING' | 'FAILED'
+  sentAt: string | null;
+  deliveredAt: string | null;
+  readAt: string | null;
+}
+
+export interface MediaResponse {
+  id: number;
+  mediaType: 'IMAGE' | 'VIDEO';
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  filePath?: string | null;
+  thumbnailPath?: string | null;
+  duration?: number | null;
+  alertId?: number | null;
+  missionEventId?: number | null;
+  capturedAt?: string | null;
+  createdAt: string;
+}
+
+export interface MediaRequest {
+  mediaType: 'IMAGE' | 'VIDEO';
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  filePath?: string | null;
+  thumbnailPath?: string | null;
+  duration?: number | null;
+  alertId?: number | null;
+  missionEventId?: number | null;
+}
+
+export interface ListAlertsParams {
+  houseId?: number;
+  type?: string;
+  severity?: string;
+  status?: string;
+  from?: string; // ISO LocalDateTime
+  to?: string;   // ISO LocalDateTime
+  unread?: boolean;
+  page?: number;
+  size?: number;
+  sort?: string;
+}
+
+export interface ListNotificationsParams {
+  houseId?: number;
+  status?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+  size?: number;
+  sort?: string;
+}
+
+export interface PageResponse<T> {
+  content: T[];
+  totalElements: number;
+  totalPages: number;
+  size: number;
+  number: number;
+  first?: boolean;
+  last?: boolean;
+  empty?: boolean;
+}
+
+function parsePageResponse<T>(resJson: any): PageResponse<T> {
+  const data = resJson?.data !== undefined ? resJson.data : resJson;
+  if (!data) {
+    return { content: [], totalElements: 0, totalPages: 0, size: 20, number: 0, empty: true };
+  }
+  const content = Array.isArray(data.content)
+    ? data.content
+    : Array.isArray(data.items)
+    ? data.items
+    : Array.isArray(data)
+    ? data
+    : [];
+  return {
+    content,
+    totalElements: typeof data.totalElements === 'number' ? data.totalElements : content.length,
+    totalPages: typeof data.totalPages === 'number' ? data.totalPages : (content.length > 0 ? 1 : 0),
+    size: typeof data.size === 'number' ? data.size : 20,
+    number: typeof data.number === 'number' ? data.number : (typeof data.page === 'number' ? data.page : 0),
+    first: data.first ?? true,
+    last: data.last ?? true,
+    empty: data.empty ?? (content.length === 0),
+  };
+}
+
+export const alertApi = {
+  /**
+   * Liệt kê cảnh báo của tài khoản hiện tại với hỗ trợ lọc & phân trang
+   * Method: GET /api/alerts
+   */
+  async listAlerts(params?: ListAlertsParams): Promise<PageResponse<AlertResponse>> {
+    const q = new URLSearchParams();
+    if (typeof params?.houseId === 'number') q.set('houseId', String(params.houseId));
+    if (params?.type && params.type !== 'all') q.set('type', params.type);
+    if (params?.severity && params.severity !== 'all') q.set('severity', params.severity);
+    if (params?.status && params.status !== 'all') q.set('status', params.status);
+    if (params?.from) q.set('from', params.from);
+    if (params?.to) q.set('to', params.to);
+    if (typeof params?.unread === 'boolean') q.set('unread', String(params.unread));
+    if (typeof params?.page === 'number') q.set('page', String(params.page));
+    if (typeof params?.size === 'number') q.set('size', String(params.size));
+    if (params?.sort) q.set('sort', params.sort);
+
+    const queryStr = q.toString() ? `?${q.toString()}` : '';
+    const res = await authApi.authFetch(`/api/alerts${queryStr}`, { method: 'GET' });
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      throw new Error(resJson?.message || 'Không thể tải danh sách cảnh báo.');
+    }
+
+    return parsePageResponse<AlertResponse>(resJson);
+  },
+
+  /**
+   * Xem chi tiết cảnh báo theo ID
+   * Method: GET /api/alerts/{id}
+   */
+  async getAlert(id: number): Promise<AlertResponse> {
+    const res = await authApi.authFetch(`/api/alerts/${id}`, { method: 'GET' });
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      throw new Error(resJson?.message || 'Không tìm thấy cảnh báo hoặc không có quyền truy cập.');
+    }
+
+    return resJson?.data !== undefined ? resJson.data : resJson;
+  },
+
+  /**
+   * Đánh dấu cảnh báo đã đọc
+   * Method: PUT /api/alerts/{id}/read
+   */
+  async markAlertRead(id: number): Promise<AlertResponse> {
+    const res = await authApi.authFetch(`/api/alerts/${id}/read`, { method: 'PUT' });
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      throw new Error(resJson?.message || 'Không thể cập nhật trạng thái đã đọc của cảnh báo.');
+    }
+
+    return resJson?.data !== undefined ? resJson.data : resJson;
+  },
+
+  /**
+   * Đánh dấu cảnh báo chưa đọc
+   * Method: DELETE /api/alerts/{id}/read
+   */
+  async markAlertUnread(id: number): Promise<AlertResponse> {
+    const res = await authApi.authFetch(`/api/alerts/${id}/read`, { method: 'DELETE' });
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      throw new Error(resJson?.message || 'Không thể đánh dấu cảnh báo là chưa đọc.');
+    }
+
+    return resJson?.data !== undefined ? resJson.data : resJson;
+  },
+
+  /**
+   * Xem lịch sử thông báo nhận được
+   * Method: GET /api/notifications
+   */
+  async listNotificationHistory(params?: ListNotificationsParams): Promise<PageResponse<NotificationResponse>> {
+    const q = new URLSearchParams();
+    if (typeof params?.houseId === 'number') q.set('houseId', String(params.houseId));
+    if (params?.status && params.status !== 'all') q.set('status', params.status);
+    if (params?.from) q.set('from', params.from);
+    if (params?.to) q.set('to', params.to);
+    if (typeof params?.page === 'number') q.set('page', String(params.page));
+    if (typeof params?.size === 'number') q.set('size', String(params.size));
+    if (params?.sort) q.set('sort', params.sort);
+
+    const queryStr = q.toString() ? `?${q.toString()}` : '';
+    const res = await authApi.authFetch(`/api/notifications${queryStr}`, { method: 'GET' });
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      throw new Error(resJson?.message || 'Không thể tải lịch sử thông báo.');
+    }
+
+    return parsePageResponse<NotificationResponse>(resJson);
+  },
+
+  /**
+   * Liệt kê danh sách media gắn liền với cảnh báo
+   * Method: GET /api/media/alert/{alertId}
+   */
+  async listMediaByAlert(alertId: number): Promise<MediaResponse[]> {
+    const res = await authApi.authFetch(`/api/media/alert/${alertId}`, { method: 'GET' });
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      throw new Error(resJson?.message || 'Không thể tải danh sách media của cảnh báo.');
+    }
+
+    const data = resJson?.data !== undefined ? resJson.data : resJson;
+    return Array.isArray(data) ? data : [];
+  },
+
+  /**
+   * Liệt kê danh sách media gắn liền với mission event
+   * Method: GET /api/media/event/{eventId}
+   */
+  async listMediaByEvent(eventId: number): Promise<MediaResponse[]> {
+    const res = await authApi.authFetch(`/api/media/event/${eventId}`, { method: 'GET' });
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      throw new Error(resJson?.message || 'Không thể tải danh sách media của sự kiện tuần tra.');
+    }
+
+    const data = resJson?.data !== undefined ? resJson.data : resJson;
+    return Array.isArray(data) ? data : [];
+  },
+
+  /**
+   * Tạo metadata media tham chiếu
+   * Method: POST /api/media
+   */
+  async createMediaMetadata(req: MediaRequest): Promise<MediaResponse> {
+    const res = await authApi.authFetch('/api/media', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(req),
+    });
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      throw new Error(resJson?.message || 'Không thể tạo metadata media.');
+    }
+
+    return resJson?.data !== undefined ? resJson.data : resJson;
+  },
+
+  /**
+   * Xóa metadata media theo ID
+   * Method: DELETE /api/media/{id}
+   */
+  async deleteMediaMetadata(id: number): Promise<void> {
+    const res = await authApi.authFetch(`/api/media/${id}`, { method: 'DELETE' });
+    if (!res.ok && res.status !== 204) {
+      const resJson = await res.json().catch(() => null);
+      throw new Error(resJson?.message || 'Không thể xóa metadata media.');
+    }
+  },
+};
