@@ -14,7 +14,9 @@ import {
   DoorOpen,
   Dog,
   RefreshCw,
-  Bell
+  Bell,
+  BellOff,
+  PlusCircle
 } from 'lucide-react';
 import { Language, SecurityIncident } from '../../types';
 import { alertApi, AlertResponse } from '../../services/alertApi';
@@ -26,6 +28,8 @@ interface NotificationsDrawerProps {
   onResolveIncident: (id: string) => void;
   onDispatchRobot: (incident: SecurityIncident) => void;
   lang: Language;
+  hasHouses?: boolean;
+  onOpenCreateHouse?: () => void;
 }
 
 export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
@@ -34,7 +38,9 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   incidents,
   onResolveIncident,
   onDispatchRobot,
-  lang
+  lang,
+  hasHouses = true,
+  onOpenCreateHouse
 }) => {
   const { t, isVI } = useAppTranslation();
 
@@ -42,6 +48,11 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   const [loading, setLoading] = useState(false);
 
   const fetchAlerts = useCallback(async () => {
+    if (!hasHouses) {
+      setRealAlerts([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const res = await alertApi.listAlerts({ page: 0, size: 20, sort: 'createdAt,desc' });
@@ -52,7 +63,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [hasHouses]);
 
   useEffect(() => {
     if (isOpen) {
@@ -98,27 +109,29 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
     if (s === 'CRITICAL' || s === 'DANGER') {
       return (
         <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-red-100 text-red-700 border border-red-200">
-          {t.dangerBadge || 'CRITICAL'}
+          {isVI ? 'Khẩn cấp' : 'Critical'}
         </span>
       );
     }
     if (s === 'WARNING') {
       return (
         <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-800 border border-amber-200">
-          {t.warningBadge || 'WARNING'}
+          {isVI ? 'Cảnh báo' : 'Warning'}
         </span>
       );
     }
     return (
       <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-blue-100 text-blue-700 border border-blue-200">
-        {t.infoBadge || 'INFO'}
+        {isVI ? 'Thông tin' : 'Info'}
       </span>
     );
   };
 
-  const unreadAlertsCount = realAlerts.length > 0
-    ? realAlerts.filter(a => !a.readAt).length
-    : incidents.filter(i => !i.resolved).length;
+  const unreadAlertsCount = !hasHouses
+    ? 0
+    : (realAlerts.length > 0
+      ? realAlerts.filter(a => !a.readAt).length
+      : incidents.filter(i => !i.resolved).length);
 
   if (!isOpen) return null;
 
@@ -151,10 +164,10 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-slate-900">
-                    {t.notifications}
+                    {isVI ? 'Thông báo & Sự cố' : 'Alerts & Incidents'}
                   </h3>
                   <p className="text-xs text-slate-500 font-medium">
-                    {unreadAlertsCount} {t.unreadAlerts}
+                    {unreadAlertsCount} {isVI ? 'sự cố chưa xử lý' : 'unresolved incidents'}
                   </p>
                 </div>
               </div>
@@ -162,8 +175,8 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
               <div className="flex items-center space-x-1">
                 <button
                   onClick={fetchAlerts}
-                  disabled={loading}
-                  title="Làm mới"
+                  disabled={loading || !hasHouses}
+                  title={isVI ? 'Làm mới' : 'Refresh'}
                   className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition cursor-pointer"
                 >
                   <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-blue-600' : ''}`} />
@@ -179,7 +192,33 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
 
             {/* List of Real Alerts or Incidents */}
             <div className="flex-1 overflow-y-auto p-4 space-y-3 divide-y divide-slate-100">
-              {realAlerts.length > 0 ? (
+              {!hasHouses ? (
+                <div className="py-16 px-4 text-center">
+                  <div className="w-14 h-14 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-4 border border-blue-100 shadow-2xs">
+                    <BellOff className="w-7 h-7 text-blue-500" />
+                  </div>
+                  <h4 className="text-base font-bold text-slate-800 mb-1.5">
+                    {isVI ? 'Chưa có thông báo nào' : 'No Notifications'}
+                  </h4>
+                  <p className="text-xs text-slate-500 max-w-xs mx-auto leading-relaxed mb-6">
+                    {isVI
+                      ? 'Bạn chưa thiết lập hoặc tham gia ngôi nhà nào. Hãy tạo ngôi nhà để nhận thông báo và cảnh báo từ robot.'
+                      : 'You do not have a house configured yet. Create or join a house to start receiving security alerts from your robot.'}
+                  </p>
+                  {onOpenCreateHouse && (
+                    <button
+                      onClick={() => {
+                        onClose();
+                        onOpenCreateHouse();
+                      }}
+                      className="inline-flex items-center space-x-1.5 py-2.5 px-5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold transition shadow-md shadow-blue-500/20 cursor-pointer"
+                    >
+                      <PlusCircle className="w-4 h-4" />
+                      <span>{isVI ? 'Tạo ngôi nhà đầu tiên' : 'Create First House'}</span>
+                    </button>
+                  )}
+                </div>
+              ) : realAlerts.length > 0 ? (
                 realAlerts.map(alert => (
                   <div
                     key={alert.id}
@@ -214,7 +253,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                     {/* Metadata */}
                     <div className="flex items-center justify-between text-[11px] text-slate-600 font-medium mb-3">
                       <span className="bg-slate-100 px-2 py-0.5 rounded text-slate-700 font-mono text-[10px]">
-                        Nguồn: {alert.source || 'ROBOT'}
+                        {isVI ? 'Nguồn:' : 'Source:'} {alert.source || 'ROBOT'}
                       </span>
                       <span className="text-[10px] text-slate-400 font-mono">
                         {new Date(alert.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -228,13 +267,13 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                           onClick={() => handleMarkAlertRead(alert.id)}
                           className="py-1 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold transition cursor-pointer"
                         >
-                          {t.dismissAlert || 'Đánh dấu đã đọc'}
+                          {isVI ? 'Đánh dấu đã đọc' : 'Mark as read'}
                         </button>
                       </div>
                     ) : (
                       <div className="flex items-center text-xs font-semibold text-emerald-600 space-x-1">
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Đã đọc</span>
+                        <span>{isVI ? 'Đã đọc' : 'Read'}</span>
                       </div>
                     )}
                   </div>
@@ -242,7 +281,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
               ) : incidents.length === 0 ? (
                 <div className="py-16 text-center">
                   <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-3" />
-                  <p className="text-sm font-semibold text-slate-700">{t.noIncidents}</p>
+                  <p className="text-sm font-semibold text-slate-700">{isVI ? 'Không có sự cố nào cần xử lý. Nhà của bạn đang an toàn!' : 'No pending security incidents. Your property is secure!'}</p>
                 </div>
               ) : (
                 incidents.map((incident) => {
@@ -297,20 +336,20 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                             className="flex-1 py-1.5 px-2.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700 text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-xs cursor-pointer"
                           >
                             <Send className="w-3.5 h-3.5" />
-                            <span>{t.dispatchRobot}</span>
+                            <span>{isVI ? 'Điều động Robot tới hiện trường' : 'Dispatch Robot to Zone'}</span>
                           </button>
 
                           <button
                             onClick={() => onResolveIncident(incident.id)}
                             className="py-1.5 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold transition cursor-pointer"
                           >
-                            {t.dismissAlert}
+                            {isVI ? 'Bỏ qua' : 'Dismiss'}
                           </button>
                         </div>
                       ) : (
                         <div className="flex items-center text-xs font-semibold text-emerald-600 space-x-1">
                           <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>{t('common:resolvedSecured')}</span>
+                          <span>{isVI ? 'Đã xử lý & An toàn' : 'Resolved & Secured'}</span>
                         </div>
                       )}
                     </div>
@@ -322,15 +361,17 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
             {/* Footer */}
             <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
               <span className="text-xs text-slate-500 font-medium">
-                HSMIBot Security Dispatch
+                {isVI ? 'Điều phối An ninh HSMIBot' : 'HSMIBot Security Dispatch'}
               </span>
-              <button
-                onClick={handleMarkAllRead}
-                className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center space-x-1 cursor-pointer"
-              >
-                <CheckCheck className="w-4 h-4" />
-                <span>{t.markAllRead}</span>
-              </button>
+              {hasHouses && (
+                <button
+                  onClick={handleMarkAllRead}
+                  className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center space-x-1 cursor-pointer"
+                >
+                  <CheckCheck className="w-4 h-4" />
+                  <span>{isVI ? 'Đã đọc tất cả' : 'Mark all as read'}</span>
+                </button>
+              )}
             </div>
           </motion.div>
         </div>

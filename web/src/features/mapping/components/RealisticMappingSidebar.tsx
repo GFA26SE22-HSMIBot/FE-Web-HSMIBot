@@ -1,0 +1,744 @@
+import React, { useState } from 'react';
+import { 
+  MapPin, 
+  Layers, 
+  Plus, 
+  Trash2, 
+  Info, 
+  Download, 
+  Eye, 
+  EyeOff, 
+  Sliders, 
+  Compass, 
+  Check, 
+  X,
+  Target,
+  Maximize2
+} from 'lucide-react';
+import { 
+  MapView, 
+  ZoneView, 
+  ZoneCreateRequest, 
+  EndpointView, 
+  EndpointCreateRequest 
+} from '../../../services/mappingApi';
+import { MapCatalogItem, MAPS_CATALOG, DEFAULT_MAP_KEY } from '../data/mapsCatalog';
+import { DeleteZoneModal } from './DeleteZoneModal';
+import { DeleteEndpointModal } from './DeleteEndpointModal';
+
+export type MapDisplayMode = 'robot' | 'architectural' | 'hybrid';
+
+interface RealisticMappingSidebarProps {
+  backendMap: MapView | null;
+  catalogItem?: MapCatalogItem;
+  houseName?: string;
+  onSwitchMap?: (mapKey: string) => void;
+  backendZones: ZoneView[];
+  backendEndpoints: EndpointView[];
+  mapDisplayMode: MapDisplayMode;
+  setMapDisplayMode: (mode: MapDisplayMode) => void;
+  hybridRasterOpacity: number;
+  setHybridRasterOpacity: (opacity: number) => void;
+  selectedZoneId: number | null;
+  onSelectZone: (zoneId: number | null) => void;
+  selectedEndpointId: number | null;
+  onSelectEndpoint: (endpointId: number | null) => void;
+  onCreateZone: (req: ZoneCreateRequest) => Promise<void>;
+  onDeleteZone: (zoneId: number) => Promise<void>;
+  onCreateEndpoint: (req: EndpointCreateRequest) => Promise<void>;
+  onDeleteEndpoint: (endpointId: number) => Promise<void>;
+  onExportConfiguration: () => void;
+  showFurniture: boolean;
+  setShowFurniture: (show: boolean) => void;
+  showDimensions: boolean;
+  setShowDimensions: (show: boolean) => void;
+  showMetricGrid: boolean;
+  setShowMetricGrid: (show: boolean) => void;
+  onToast: (msg: string) => void;
+  isSaving?: boolean;
+}
+
+export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = ({
+  backendMap,
+  catalogItem = MAPS_CATALOG[DEFAULT_MAP_KEY],
+  houseName = 'House A',
+  onSwitchMap,
+  backendZones,
+  backendEndpoints,
+  mapDisplayMode,
+  setMapDisplayMode,
+  hybridRasterOpacity,
+  setHybridRasterOpacity,
+  selectedZoneId,
+  onSelectZone,
+  selectedEndpointId,
+  onSelectEndpoint,
+  onCreateZone,
+  onDeleteZone,
+  onCreateEndpoint,
+  onDeleteEndpoint,
+  onExportConfiguration,
+  showFurniture,
+  setShowFurniture,
+  showDimensions,
+  setShowDimensions,
+  showMetricGrid,
+  setShowMetricGrid,
+  onToast,
+  isSaving = false
+}) => {
+  const [activeTab, setActiveTab] = useState<'zones' | 'endpoints' | 'layers' | 'info'>('zones');
+  const [isCreatingZone, setIsCreatingZone] = useState(false);
+  const [isCreatingEndpoint, setIsCreatingEndpoint] = useState(false);
+
+  // Delete Confirmation Modals State
+  const [zoneToDelete, setZoneToDelete] = useState<ZoneView | null>(null);
+  const [endpointToDelete, setEndpointToDelete] = useState<EndpointView | null>(null);
+
+  // New Zone Form State
+  const [formZoneKey, setFormZoneKey] = useState('ZONE_NEW');
+  const [formZoneName, setFormZoneName] = useState('Khu Vực Mới');
+  const [formWallFollowing, setFormWallFollowing] = useState(false);
+  const [formX1, setFormX1] = useState(0.0);
+  const [formY1, setFormY1] = useState(0.0);
+  const [formX2, setFormX2] = useState(2.0);
+  const [formY2, setFormY2] = useState(2.0);
+
+  // New Endpoint Form State
+  const [formEpKey, setFormEpKey] = useState('EP_NEW');
+  const [formEpName, setFormEpName] = useState('Điểm Dừng Mới');
+  const [formEpX, setFormEpX] = useState(1.5);
+  const [formEpY, setFormEpY] = useState(1.5);
+  const [formEpYaw, setFormEpYaw] = useState(0.0);
+
+  // Submit Zone
+  const handleSubmitZone = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const key = formZoneKey.trim().toUpperCase() || `ZONE_${Date.now().toString().slice(-4)}`;
+    const name = formZoneName.trim() || 'Khu Vực Mới';
+    const minX = Math.min(formX1, formX2);
+    const maxX = Math.max(formX1, formX2);
+    const minY = Math.min(formY1, formY2);
+    const maxY = Math.max(formY1, formY2);
+
+    const polygon = [
+      { x: Math.round(minX * 100) / 100, y: Math.round(minY * 100) / 100 },
+      { x: Math.round(maxX * 100) / 100, y: Math.round(minY * 100) / 100 },
+      { x: Math.round(maxX * 100) / 100, y: Math.round(maxY * 100) / 100 },
+      { x: Math.round(minX * 100) / 100, y: Math.round(maxY * 100) / 100 }
+    ];
+
+    try {
+      await onCreateZone({
+        zoneKey: key,
+        name,
+        frameId: 'map',
+        wallFollowingEnabled: formWallFollowing,
+        polygon
+      });
+      setIsCreatingZone(false);
+    } catch (err: any) {
+      onToast(`Lỗi: ${err.message}`);
+    }
+  };
+
+  // Submit Endpoint
+  const handleSubmitEndpoint = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const key = formEpKey.trim().toUpperCase() || `EP_${Date.now().toString().slice(-4)}`;
+    const name = formEpName.trim() || 'Điểm Dừng Mới';
+
+    try {
+      await onCreateEndpoint({
+        endpointKey: key,
+        name,
+        frameId: 'map',
+        x: formEpX,
+        y: formEpY,
+        yaw: formEpYaw
+      });
+      setIsCreatingEndpoint(false);
+    } catch (err: any) {
+      onToast(`Lỗi: ${err.message}`);
+    }
+  };
+
+  return (
+    <aside className="w-80 min-w-[320px] max-w-[320px] bg-white border-l border-slate-200 flex flex-col h-full z-30 shadow-xl font-sans">
+      {/* Sidebar Header Tabs */}
+      <div className="flex items-center border-b border-slate-200 bg-slate-50 px-2 pt-2 gap-1 shrink-0">
+        <button
+          onClick={() => setActiveTab('zones')}
+          className={`flex-1 py-2 px-1 text-xs font-bold rounded-t-lg transition flex items-center justify-center gap-1.5 border-b-2 ${
+            activeTab === 'zones'
+              ? 'text-sky-600 border-sky-600 bg-white shadow-sm'
+              : 'text-slate-500 border-transparent hover:text-slate-800'
+          }`}
+        >
+          <Compass className="w-3.5 h-3.5" />
+          <span>Khu Vực ({backendZones.length})</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('endpoints')}
+          className={`flex-1 py-2 px-1 text-xs font-bold rounded-t-lg transition flex items-center justify-center gap-1.5 border-b-2 ${
+            activeTab === 'endpoints'
+              ? 'text-sky-600 border-sky-600 bg-white shadow-sm'
+              : 'text-slate-500 border-transparent hover:text-slate-800'
+          }`}
+        >
+          <Target className="w-3.5 h-3.5" />
+          <span>Điểm Đến ({backendEndpoints.length})</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('layers')}
+          className={`py-2 px-2.5 text-xs font-bold rounded-t-lg transition flex items-center justify-center border-b-2 ${
+            activeTab === 'layers'
+              ? 'text-sky-600 border-sky-600 bg-white shadow-sm'
+              : 'text-slate-500 border-transparent hover:text-slate-800'
+          }`}
+          title="Tùy chọn hiển thị & Lớp bản đồ"
+        >
+          <Layers className="w-3.5 h-3.5" />
+        </button>
+
+        <button
+          onClick={() => setActiveTab('info')}
+          className={`py-2 px-2.5 text-xs font-bold rounded-t-lg transition flex items-center justify-center border-b-2 ${
+            activeTab === 'info'
+              ? 'text-sky-600 border-sky-600 bg-white shadow-sm'
+              : 'text-slate-500 border-transparent hover:text-slate-800'
+          }`}
+          title="Thông tin chi tiết bản đồ robot"
+        >
+          <Info className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {/* Sidebar Content Area */}
+      <div className="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-4 bg-slate-50/50">
+        {/* =========================================================================
+            TAB 1: KHU VỰC (ZONES)
+            ========================================================================= */}
+        {activeTab === 'zones' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 font-mono">
+                  Danh Sách Khu Vực
+                </h3>
+                <p className="text-[11px] text-slate-500">Đồng bộ trực tiếp với Database Backend</p>
+              </div>
+              <button
+                onClick={() => setIsCreatingZone(!isCreatingZone)}
+                className="py-1 px-2.5 bg-sky-600 hover:bg-sky-500 text-white rounded text-xs font-bold flex items-center gap-1 transition shadow-sm"
+              >
+                {isCreatingZone ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                <span>{isCreatingZone ? 'Đóng' : 'Thêm'}</span>
+              </button>
+            </div>
+
+            {/* Create Zone Form */}
+            {isCreatingZone && (
+              <form onSubmit={handleSubmitZone} className="bg-white border border-sky-400/80 rounded-xl p-3 space-y-2.5 shadow-md animate-in fade-in duration-200">
+                <div className="text-[11px] font-bold text-sky-700 uppercase font-mono border-b border-slate-100 pb-1.5 flex items-center justify-between">
+                  <span>+ Tạo Vùng Mới Cho Robot</span>
+                  <span className="text-[9px] text-slate-400">Khung: map</span>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] uppercase font-bold text-slate-600">Mã Vùng (zoneKey)</label>
+                  <input
+                    type="text"
+                    value={formZoneKey}
+                    onChange={(e) => setFormZoneKey(e.target.value.toUpperCase())}
+                    className="w-full bg-slate-50 border border-slate-300 rounded px-2.5 py-1 text-xs text-slate-900 font-mono focus:border-sky-500 focus:bg-white outline-none"
+                    placeholder="ZONE_BALCONY"
+                    required
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] uppercase font-bold text-slate-600">Tên Hiển Thị</label>
+                  <input
+                    type="text"
+                    value={formZoneName}
+                    onChange={(e) => setFormZoneName(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-300 rounded px-2.5 py-1 text-xs text-slate-900 focus:border-sky-500 focus:bg-white outline-none"
+                    placeholder="Ban công trước"
+                    required
+                  />
+                </div>
+
+                <label className="flex items-center gap-2 cursor-pointer py-1">
+                  <input
+                    type="checkbox"
+                    checked={formWallFollowing}
+                    onChange={(e) => setFormWallFollowing(e.target.checked)}
+                    className="w-4 h-4 accent-sky-600 rounded cursor-pointer"
+                  />
+                  <span className="text-xs text-slate-700 font-medium">Bám tường tuần tra (Wall Following)</span>
+                </label>
+
+                <div className="space-y-1 font-mono text-[10px]">
+                  <span className="text-slate-600 block font-bold">Toạ độ chữ nhật mét [map]:</span>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <div className="bg-slate-50 p-1.5 rounded border border-slate-200 flex items-center justify-between">
+                      <span className="text-slate-500">X1:</span>
+                      <input type="number" step="0.25" value={formX1} onChange={(e) => setFormX1(Number(e.target.value))} className="w-12 bg-transparent text-slate-900 font-bold text-right outline-none" />
+                    </div>
+                    <div className="bg-slate-50 p-1.5 rounded border border-slate-200 flex items-center justify-between">
+                      <span className="text-slate-500">Y1:</span>
+                      <input type="number" step="0.25" value={formY1} onChange={(e) => setFormY1(Number(e.target.value))} className="w-12 bg-transparent text-slate-900 font-bold text-right outline-none" />
+                    </div>
+                    <div className="bg-slate-50 p-1.5 rounded border border-slate-200 flex items-center justify-between">
+                      <span className="text-slate-500">X2:</span>
+                      <input type="number" step="0.25" value={formX2} onChange={(e) => setFormX2(Number(e.target.value))} className="w-12 bg-transparent text-slate-900 font-bold text-right outline-none" />
+                    </div>
+                    <div className="bg-slate-50 p-1.5 rounded border border-slate-200 flex items-center justify-between">
+                      <span className="text-slate-500">Y2:</span>
+                      <input type="number" step="0.25" value={formY2} onChange={(e) => setFormY2(Number(e.target.value))} className="w-12 bg-transparent text-slate-900 font-bold text-right outline-none" />
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isSaving}
+                  className="w-full py-2 bg-sky-600 hover:bg-sky-500 text-white rounded text-xs font-bold flex items-center justify-center gap-1.5 transition mt-2 cursor-pointer shadow-sm"
+                >
+                  {isSaving ? 'Đang lưu...' : 'Lưu Vùng Xuống Backend'}
+                </button>
+              </form>
+            )}
+
+            {/* Zones List */}
+            <div className="space-y-2">
+              {backendZones.map((z) => {
+                const isSelected = selectedZoneId === z.zoneId;
+                let area = 0;
+                for (let i = 0; i < z.polygon.length; i++) {
+                  const j = (i + 1) % z.polygon.length;
+                  area += z.polygon[i].x * z.polygon[j].y;
+                  area -= z.polygon[j].x * z.polygon[i].y;
+                }
+                area = Math.abs(area) / 2;
+
+                return (
+                  <div
+                    key={z.zoneId}
+                    onClick={() => onSelectZone(isSelected ? null : z.zoneId)}
+                    className={`p-3 rounded-xl border text-xs cursor-pointer transition flex items-start justify-between gap-2 shadow-sm ${
+                      isSelected
+                        ? 'bg-sky-50 border-sky-500 shadow-md ring-1 ring-sky-400/50'
+                        : 'bg-white border-slate-200 hover:bg-slate-50/80 text-slate-700'
+                    }`}
+                  >
+                    <div className="space-y-1 truncate">
+                      <div className="flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0" />
+                        <span className="font-bold text-slate-900 truncate">{z.name}</span>
+                      </div>
+                      <div className="flex items-center gap-2 text-[10px] font-mono text-slate-500">
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 font-bold">{z.zoneKey}</span>
+                        <span className="text-emerald-700 font-bold">{area.toFixed(1)} m²</span>
+                        <span>{z.wallFollowingEnabled ? '• Bám tường' : ''}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setZoneToDelete(z);
+                        }}
+                        className="p-1.5 text-slate-400 hover:text-red-600 transition rounded hover:bg-red-50 cursor-pointer"
+                        title="Xóa khu vực"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {backendZones.length === 0 && (
+                <div className="text-center py-6 text-slate-400 text-xs font-mono border border-dashed border-slate-200 rounded-xl bg-white">
+                  Chưa có khu vực nào được lưu.
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* =========================================================================
+            TAB 2: ĐIỂM ĐẾN (ENDPOINTS / WAYPOINTS)
+            ========================================================================= */}
+        {activeTab === 'endpoints' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 font-mono">
+                  Điểm Đích / Waypoints
+                </h3>
+                <p className="text-[11px] text-slate-500">Vị trí điều hướng robot ROS 2 Navigation</p>
+              </div>
+              <button
+                onClick={() => setIsCreatingEndpoint(!isCreatingEndpoint)}
+                className="py-1 px-2.5 bg-sky-600 hover:bg-sky-500 text-white rounded text-xs font-bold flex items-center gap-1 transition shadow-sm"
+              >
+                {isCreatingEndpoint ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                <span>{isCreatingEndpoint ? 'Đóng' : 'Thêm'}</span>
+              </button>
+            </div>
+
+            {/* Create Endpoint Form */}
+            {isCreatingEndpoint && (
+              <form onSubmit={handleSubmitEndpoint} className="bg-white border border-sky-400/80 rounded-xl p-3 space-y-2.5 shadow-md animate-in fade-in duration-200">
+                <div className="text-[11px] font-bold text-sky-700 uppercase font-mono border-b border-slate-100 pb-1.5">
+                  + Thêm Điểm Điều Hướng Mới
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] uppercase font-bold text-slate-600">Mã Điểm (endpointKey)</label>
+                  <input
+                    type="text"
+                    value={formEpKey}
+                    onChange={(e) => setFormEpKey(e.target.value.toUpperCase())}
+                    className="w-full bg-slate-50 border border-slate-300 rounded px-2.5 py-1 text-xs text-slate-900 font-mono focus:border-sky-500 focus:bg-white outline-none"
+                    placeholder="EP_LAB_BENCH"
+                    required
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] uppercase font-bold text-slate-600">Tên Điểm</label>
+                  <input
+                    type="text"
+                    value={formEpName}
+                    onChange={(e) => setFormEpName(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-300 rounded px-2.5 py-1 text-xs text-slate-900 focus:border-sky-500 focus:bg-white outline-none"
+                    placeholder="Bàn thiết bị 01"
+                    required
+                  />
+                </div>
+
+                <div className="grid grid-cols-3 gap-1.5 font-mono text-[10px]">
+                  <div className="bg-slate-50 p-1.5 rounded border border-slate-200">
+                    <span className="text-slate-500 block">X (m):</span>
+                    <input type="number" step="0.1" value={formEpX} onChange={(e) => setFormEpX(Number(e.target.value))} className="w-full bg-transparent text-slate-900 font-bold outline-none" />
+                  </div>
+                  <div className="bg-slate-50 p-1.5 rounded border border-slate-200">
+                    <span className="text-slate-500 block">Y (m):</span>
+                    <input type="number" step="0.1" value={formEpY} onChange={(e) => setFormEpY(Number(e.target.value))} className="w-full bg-transparent text-slate-900 font-bold outline-none" />
+                  </div>
+                  <div className="bg-slate-50 p-1.5 rounded border border-slate-200">
+                    <span className="text-slate-500 block">Yaw (rad):</span>
+                    <input type="number" step="0.1" value={formEpYaw} onChange={(e) => setFormEpYaw(Number(e.target.value))} className="w-full bg-transparent text-slate-900 font-bold outline-none" />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isSaving}
+                  className="w-full py-2 bg-sky-600 hover:bg-sky-500 text-white rounded text-xs font-bold flex items-center justify-center gap-1.5 transition mt-2 cursor-pointer shadow-sm"
+                >
+                  {isSaving ? 'Đang lưu...' : 'Lưu Điểm Xuống Backend'}
+                </button>
+              </form>
+            )}
+
+            {/* Endpoints List */}
+            <div className="space-y-2">
+              {backendEndpoints.map((ep) => {
+                const isSelected = selectedEndpointId === ep.endpointId;
+                return (
+                  <div
+                    key={ep.endpointId}
+                    onClick={() => onSelectEndpoint(isSelected ? null : ep.endpointId)}
+                    className={`p-3 rounded-xl border text-xs cursor-pointer transition flex items-start justify-between gap-2 shadow-sm ${
+                      isSelected
+                        ? 'bg-sky-50 border-sky-500 shadow-md ring-1 ring-sky-400/50'
+                        : 'bg-white border-slate-200 hover:bg-slate-50/80 text-slate-700'
+                    }`}
+                  >
+                    <div className="space-y-1 truncate">
+                      <div className="flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                        <span className="font-bold text-slate-900 truncate">{ep.name}</span>
+                      </div>
+                      <div className="flex items-center gap-2 text-[10px] font-mono text-slate-500">
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 font-bold">{ep.endpointKey}</span>
+                        <span className="text-slate-800 font-medium">[{ep.x.toFixed(2)}m, {ep.y.toFixed(2)}m]</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEndpointToDelete(ep);
+                        }}
+                        className="p-1.5 text-slate-400 hover:text-red-600 transition rounded hover:bg-red-50 cursor-pointer"
+                        title="Xóa điểm"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {backendEndpoints.length === 0 && (
+                <div className="text-center py-6 text-slate-400 text-xs font-mono border border-dashed border-slate-200 rounded-xl bg-white">
+                  Chưa có điểm nào được lưu.
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* =========================================================================
+            TAB 3: TÙY CHỌN HIỂN THỊ & LỚP (LAYERS)
+            ========================================================================= */}
+        {activeTab === 'layers' && (
+          <div className="space-y-4">
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 font-mono">
+                Chế Độ & Lớp Bản Đồ
+              </h3>
+              <p className="text-[11px] text-slate-500">Chuyển đổi góc nhìn kỹ thuật robot vs bản vẽ</p>
+            </div>
+
+            {/* 3 Map Display Modes */}
+            <div className="space-y-2">
+              <span className="text-[10px] font-bold uppercase text-slate-600 font-mono">Chế Độ Hiển Thị</span>
+              <div className="grid grid-cols-3 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setMapDisplayMode('robot')}
+                  className={`py-2 px-1 text-center rounded-lg text-xs font-bold transition cursor-pointer ${
+                    mapDisplayMode === 'robot'
+                      ? 'bg-sky-600 text-white shadow-sm'
+                      : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
+                  }`}
+                >
+                  <div className="text-[11px]">🤖 SLAM</div>
+                  <div className="text-[9px] opacity-80">Laser Grid</div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setMapDisplayMode('architectural')}
+                  className={`py-2 px-1 text-center rounded-lg text-xs font-bold transition cursor-pointer ${
+                    mapDisplayMode === 'architectural'
+                      ? 'bg-sky-600 text-white shadow-sm'
+                      : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
+                  }`}
+                >
+                  <div className="text-[11px]">📐 Vector</div>
+                  <div className="text-[9px] opacity-80">Bản Vẽ CAD</div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setMapDisplayMode('hybrid')}
+                  className={`py-2 px-1 text-center rounded-lg text-xs font-bold transition cursor-pointer ${
+                    mapDisplayMode === 'hybrid'
+                      ? 'bg-sky-600 text-white shadow-sm'
+                      : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
+                  }`}
+                >
+                  <div className="text-[11px]">🔲 Kết Hợp</div>
+                  <div className="text-[9px] opacity-80">Hybrid</div>
+                </button>
+              </div>
+            </div>
+
+            {/* Hybrid Opacity Slider */}
+            {mapDisplayMode === 'hybrid' && (
+              <div className="bg-white border border-sky-300 rounded-xl p-3 space-y-2 shadow-sm">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-slate-700">Độ Mờ Lưới Robot (Opacity):</span>
+                  <span className="font-mono text-sky-700 font-bold">{Math.round(hybridRasterOpacity * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min="0.1"
+                  max="1.0"
+                  step="0.05"
+                  value={hybridRasterOpacity}
+                  onChange={(e) => setHybridRasterOpacity(Number(e.target.value))}
+                  className="w-full accent-sky-600 cursor-pointer"
+                />
+              </div>
+            )}
+
+            {/* Layer Toggles */}
+            <div className="space-y-2 pt-2 border-t border-slate-200">
+              <span className="text-[10px] font-bold uppercase text-slate-600 font-mono">Các Chi Tiết Bản Đồ</span>
+
+              <label className="flex items-center justify-between p-2.5 rounded-lg bg-white border border-slate-200 cursor-pointer shadow-sm hover:bg-slate-50 transition">
+                <div>
+                  <span className="text-xs text-slate-800 font-medium block">Vật cản từ LiDAR (Obstacles)</span>
+                  <span className="text-[10px] text-slate-400">Khối vuông / chữ nhật vật thể phát hiện</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={showFurniture}
+                  onChange={(e) => setShowFurniture(e.target.checked)}
+                  className="w-4 h-4 accent-sky-600 rounded cursor-pointer"
+                />
+              </label>
+
+              <label className="flex items-center justify-between p-2.5 rounded-lg bg-white border border-slate-200 cursor-pointer shadow-sm hover:bg-slate-50 transition">
+                <span className="text-xs text-slate-800 font-medium">Thước đo kích thước phòng (m)</span>
+                <input
+                  type="checkbox"
+                  checked={showDimensions}
+                  onChange={(e) => setShowDimensions(e.target.checked)}
+                  className="w-4 h-4 accent-sky-600 rounded cursor-pointer"
+                />
+              </label>
+
+              <label className="flex items-center justify-between p-2.5 rounded-lg bg-white border border-slate-200 cursor-pointer shadow-sm hover:bg-slate-50 transition">
+                <span className="text-xs text-slate-800 font-medium">Lưới toạ độ hệ mét ROS 2</span>
+                <input
+                  type="checkbox"
+                  checked={showMetricGrid}
+                  onChange={(e) => setShowMetricGrid(e.target.checked)}
+                  className="w-4 h-4 accent-sky-600 rounded cursor-pointer"
+                />
+              </label>
+            </div>
+          </div>
+        )}
+
+        {/* =========================================================================
+            TAB 4: THÔNG SỐ BẢN ĐỒ (INFO & EXPORT)
+            ========================================================================= */}
+        {activeTab === 'info' && (
+          <div className="space-y-4">
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 font-mono">
+                Thông Số Bản Đồ Robot
+              </h3>
+              <p className="text-[11px] text-slate-500">Metadata hệ thống ROS 2 Navigation & SLAM</p>
+            </div>
+
+            {/* Switch Map Section in Sidebar */}
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] uppercase font-bold text-slate-600 font-mono">Bản Đồ Trong Ngôi Nhà</span>
+                <span className="text-[10px] text-sky-600 font-bold">{Object.keys(MAPS_CATALOG).length} Bản đồ</span>
+              </div>
+              <div className="space-y-1.5">
+                {Object.values(MAPS_CATALOG).map(cat => {
+                  const isCur = (catalogItem?.key || DEFAULT_MAP_KEY) === cat.key;
+                  return (
+                    <button
+                      key={cat.key}
+                      type="button"
+                      onClick={() => onSwitchMap && onSwitchMap(cat.key)}
+                      className={`w-full p-2.5 rounded-lg text-left text-xs transition flex items-center justify-between border cursor-pointer ${
+                        isCur
+                          ? 'bg-white border-sky-500 shadow-sm ring-1 ring-sky-400/50 text-sky-700 font-bold'
+                          : 'bg-white border-slate-200 hover:bg-slate-100/70 text-slate-700'
+                      }`}
+                    >
+                      <div className="truncate pr-2">
+                        <div className="font-bold truncate">{cat.name}</div>
+                        <div className="text-[10px] text-slate-500 font-mono">{cat.dimensionsText} • {cat.walkableAreaM2} m²</div>
+                      </div>
+                      {isCur && (
+                        <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 text-[9px] font-bold shrink-0">
+                          Đang chọn
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-2.5 font-mono text-xs shadow-sm">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+                <span className="text-slate-500">Tên Map:</span>
+                <span className="text-slate-900 font-bold truncate max-w-[150px]">{catalogItem?.name || backendMap?.mapName || 'Classroom 2'}</span>
+              </div>
+              <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+                <span className="text-slate-500">Robot Map Key:</span>
+                <span className="text-sky-700 font-bold">{catalogItem?.robotMapKey || backendMap?.robotMapKey || 'map_classroom_2'}</span>
+              </div>
+              <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+                <span className="text-slate-500">Khung toạ độ:</span>
+                <span className="text-slate-800">{catalogItem?.frameId || backendMap?.frameId || 'map'}</span>
+              </div>
+              <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+                <span className="text-slate-500">Độ phân giải:</span>
+                <span className="text-emerald-700 font-bold">{catalogItem?.resolution || backendMap?.resolution || 0.05} m/px (5cm)</span>
+              </div>
+              <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+                <span className="text-slate-500">Kích thước grid:</span>
+                <span className="text-slate-800">{catalogItem?.width || backendMap?.width || 373} × {catalogItem?.height || backendMap?.height || 459} px</span>
+              </div>
+              <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+                <span className="text-slate-500">Kích thước thực:</span>
+                <span className="text-slate-800">{catalogItem?.dimensionsText || '18.65m × 22.95m'}</span>
+              </div>
+              <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+                <span className="text-slate-500">Diện tích sàn:</span>
+                <span className="text-emerald-700 font-bold">{catalogItem?.walkableAreaM2 || 157.3} m²</span>
+              </div>
+              <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+                <span className="text-slate-500">Toạ độ gốc (Origin):</span>
+                <span className="text-slate-800">[{catalogItem?.originX ?? -7.89}, {catalogItem?.originY ?? -11.90}, 0]</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">Trạng thái:</span>
+                <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold border border-emerald-300">
+                  {backendMap?.status || 'READY'}
+                </span>
+              </div>
+            </div>
+
+            {/* Export Robot Configuration Button */}
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={onExportConfiguration}
+                className="w-full py-2.5 bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-md transition cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                <span>Xuất Cấu Hình Robot (ZIP)</span>
+              </button>
+              <p className="text-[10px] text-slate-500 text-center mt-1.5">
+                Bao gồm endpoints.yaml và zones.yaml đồng bộ cho ROS 2 Nav2
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Delete Confirmation Modals */}
+      <DeleteZoneModal
+        isOpen={zoneToDelete !== null}
+        zone={zoneToDelete}
+        houseName={houseName}
+        onClose={() => setZoneToDelete(null)}
+        onConfirmDelete={onDeleteZone}
+      />
+
+      <DeleteEndpointModal
+        isOpen={endpointToDelete !== null}
+        endpoint={endpointToDelete}
+        houseName={houseName}
+        onClose={() => setEndpointToDelete(null)}
+        onConfirmDelete={onDeleteEndpoint}
+      />
+    </aside>
+  );
+};

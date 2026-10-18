@@ -1,0 +1,690 @@
+{
+  "map_key": "map_classroom_2",
+  "resolution": 0.05,
+  "origin": {
+    "x": -7.89,
+    "y": -11.9,
+    "yaw": 0.0
+  },
+  "dimensions_px": {
+    "width": 373,
+    "height": 459
+  },
+  "metric_bounds": {
+    "min_x": -7.59,
+    "max_x": 10.51,
+    "min_y": -10.9,
+    "max_y": 10.1,
+    "width_m": 18.1,
+    "height_m": 21.0,
+    "walkable_area_m2": 157.3
+  },
+  "boundary_polygon": [
+    {
+      "x": 5.61,
+      "y": 9.05
+    },
+    {
+      "x": 6.51,
+      "y": 8.6
+    },
+    {
+      "x": 6.61,
+      "y": 7.8
+    },
+    {
+      "x": 7.01,
+      "y": 7.95
+    },
+    {
+      "x": 10.36,
+      "y": 2.1
+    },
+    {
+      "x": 5.21,
+      "y": -1.35
+    },
+    {
+      "x": 9.31,
+      "y": -2.25
+    },
+    {
+      "x": 5.71,
+      "y": -4.3
+    },
+    {
+      "x": 6.46,
+      "y": -5.5
+    },
+    {
+      "x": 5.76,
+      "y": -5.75
+    },
+    {
+      "x": 5.31,
+      "y": -4.3
+    },
+    {
+      "x": 4.66,
+      "y": -4.7
+    },
+    {
+      "x": 5.06,
+      "y": -6.05
+    },
+    {
+      "x": 4.61,
+      "y": -6.9
+    },
+    {
+      "x": 4.61,
+      "y": -5.0
+    },
+    {
+      "x": 2.61,
+      "y": -6.3
+    },
+    {
+      "x": 4.16,
+      "y": -2.35
+    },
+    {
+      "x": 3.71,
+      "y": -1.8
+    },
+    {
+      "x": 3.36,
+      "y": -2.55
+    },
+    {
+      "x": -1.84,
+      "y": -5.95
+    },
+    {
+      "x": -0.49,
+      "y": -8.4
+    },
+    {
+      "x": -4.09,
+      "y": -10.55
+    },
+    {
+      "x": -2.84,
+      "y": -7.0
+    },
+    {
+      "x": -7.59,
+      "y": 0.25
+    },
+    {
+      "x": -2.34,
+      "y": 3.9
+    },
+    {
+      "x": -0.54,
+      "y": 4.5
+    },
+    {
+      "x": -0.64,
+      "y": 4.95
+    },
+    {
+      "x": 0.41,
+      "y": 5.75
+    },
+    {
+      "x": 5.56,
+      "y": 9.0
+    }
+  ],
+  "detected_furniture": [
+    {
+      "id": "obs_1",
+      "type": "column",
+      "label": "Cột / Khối Vuông",
+      "shape": "square",
+      "x": 4.99,
+      "y": 10.08,
+      "w": 0.45,
+      "h": 0.45,
+      "pixels": 16
+    },
+    {
+      "id": "obs_2",
+      "type": "column",
+      "label": "Cột / Khối Vuông",
+      "shape": "square",
+      "x": 1.81,
+      "y": 9.75,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 8
+    },
+    {
+      "id": "obs_3",
+      "type": "square",
+      "label": "Vật Cản Vuông",
+      "shape": "square",
+      "x": 4.49,
+      "y": 9.6,
+      "w": 0.6,
+      "h": 0.6,
+      "pixels": 43
+    },
+    {
+      "id": "obs_4",
+      "type": "column",
+      "label": "Cột / Khối Vuông",
+      "shape": "square",
+      "x": 4.84,
+      "y": 9.4,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 13
+    },
+    {
+      "id": "obs_5",
+      "type": "column",
+      "label": "Cột / Khối Vuông",
+      "shape": "square",
+      "x": 1.76,
+      "y": 9.33,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 11
+    },
+    {
+      "id": "obs_6",
+      "type": "rectangle",
+      "label": "Vật Cản Chữ Nhật",
+      "shape": "rectangle",
+      "x": 2.39,
+      "y": 9.23,
+      "w": 1.1,
+      "h": 0.5,
+      "pixels": 80
+    },
+    {
+      "id": "obs_7",
+      "type": "column",
+      "label": "Cột / Khối Vuông",
+      "shape": "square",
+      "x": 4.24,
+      "y": 9.23,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 8
+    },
+    {
+      "id": "obs_8",
+      "type": "rectangle",
+      "label": "Vật Cản Chữ Nhật",
+      "shape": "rectangle",
+      "x": 1.46,
+      "y": 9.18,
+      "w": 0.65,
+      "h": 0.4,
+      "pixels": 37
+    },
+    {
+      "id": "obs_9",
+      "type": "column",
+      "label": "Cột / Khối Vuông",
+      "shape": "square",
+      "x": 2.16,
+      "y": 8.6,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 8
+    },
+    {
+      "id": "obs_10",
+      "type": "column",
+      "label": "Cột / Khối Vuông",
+      "shape": "square",
+      "x": 2.44,
+      "y": 8.2,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 20
+    },
+    {
+      "id": "obs_11",
+      "type": "column",
+      "label": "Cột / Khối Vuông",
+      "shape": "square",
+      "x": 0.96,
+      "y": 5.03,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 30
+    },
+    {
+      "id": "obs_12",
+      "type": "column",
+      "label": "Cột / Khối Vuông",
+      "shape": "square",
+      "x": 0.61,
+      "y": 4.97,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 9
+    },
+    {
+      "id": "obs_13",
+      "type": "rectangle",
+      "label": "Vật Cản Chữ Nhật",
+      "shape": "rectangle",
+      "x": 1.56,
+      "y": 4.93,
+      "w": 0.55,
+      "h": 0.9,
+      "pixels": 77
+    },
+    {
+      "id": "obs_14",
+      "type": "column",
+      "label": "Cột / Khối Vuông",
+      "shape": "square",
+      "x": 0.64,
+      "y": 4.7,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 8
+    },
+    {
+      "id": "obs_15",
+      "type": "column",
+      "label": "Cột / Khối Vuông",
+      "shape": "square",
+      "x": 2.09,
+      "y": 4.05,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 8
+    },
+    {
+      "id": "obs_16",
+      "type": "column",
+      "label": "Cột / Khối Vuông",
+      "shape": "square",
+      "x": 1.71,
+      "y": 3.83,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 16
+    },
+    {
+      "id": "obs_17",
+      "type": "column",
+      "label": "Cột / Khối Vuông",
+      "shape": "square",
+      "x": 1.26,
+      "y": 3.65,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 30
+    },
+    {
+      "id": "obs_18",
+      "type": "column",
+      "label": "Cột / Khối Vuông",
+      "shape": "square",
+      "x": -6.01,
+      "y": 0.5,
+      "w": 0.5,
+      "h": 0.5,
+      "pixels": 21
+    },
+    {
+      "id": "obs_19",
+      "type": "rectangle",
+      "label": "Vật Cản Chữ Nhật",
+      "shape": "rectangle",
+      "x": 7.31,
+      "y": -3.32,
+      "w": 3.15,
+      "h": 2.1,
+      "pixels": 335
+    },
+    {
+      "id": "obs_20",
+      "type": "rectangle",
+      "label": "Vật Cản Chữ Nhật",
+      "shape": "rectangle",
+      "x": 5.21,
+      "y": -4.67,
+      "w": 1.05,
+      "h": 0.7,
+      "pixels": 98
+    },
+    {
+      "id": "obs_21",
+      "type": "rectangle",
+      "label": "Vật Cản Chữ Nhật",
+      "shape": "rectangle",
+      "x": 3.76,
+      "y": -5.7,
+      "w": 1.85,
+      "h": 1.35,
+      "pixels": 166
+    },
+    {
+      "id": "obs_22",
+      "type": "rectangle",
+      "label": "Vật Cản Chữ Nhật",
+      "shape": "rectangle",
+      "x": 6.21,
+      "y": -5.8,
+      "w": 0.75,
+      "h": 0.55,
+      "pixels": 55
+    },
+    {
+      "id": "obs_23",
+      "type": "rectangle",
+      "label": "Vật Cản Chữ Nhật",
+      "shape": "rectangle",
+      "x": -1.31,
+      "y": -8.95,
+      "w": 2.0,
+      "h": 1.15,
+      "pixels": 193
+    },
+    {
+      "id": "obs_24",
+      "type": "rectangle",
+      "label": "Vật Cản Chữ Nhật",
+      "shape": "rectangle",
+      "x": -2.44,
+      "y": -10.1,
+      "w": 0.65,
+      "h": 0.45,
+      "pixels": 38
+    },
+    {
+      "id": "obs_25",
+      "type": "rectangle",
+      "label": "Vật Cản Chữ Nhật",
+      "shape": "rectangle",
+      "x": -3.16,
+      "y": -10.22,
+      "w": 2.1,
+      "h": 1.3,
+      "pixels": 145
+    },
+    {
+      "id": "obs_26",
+      "type": "rectangle",
+      "label": "Vật Cản Chữ Nhật",
+      "shape": "rectangle",
+      "x": -3.61,
+      "y": -10.82,
+      "w": 0.6,
+      "h": 0.4,
+      "pixels": 28
+    }
+  ],
+  "detected_obstacles": [
+    {
+      "id": "obs_1",
+      "shape": "square",
+      "label": "Cột / Khối Vuông",
+      "x": 4.99,
+      "y": 10.08,
+      "w": 0.45,
+      "h": 0.45,
+      "pixels": 16
+    },
+    {
+      "id": "obs_2",
+      "shape": "square",
+      "label": "Cột / Khối Vuông",
+      "x": 1.81,
+      "y": 9.75,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 8
+    },
+    {
+      "id": "obs_3",
+      "shape": "square",
+      "label": "Vật Cản Vuông",
+      "x": 4.49,
+      "y": 9.6,
+      "w": 0.6,
+      "h": 0.6,
+      "pixels": 43
+    },
+    {
+      "id": "obs_4",
+      "shape": "square",
+      "label": "Cột / Khối Vuông",
+      "x": 4.84,
+      "y": 9.4,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 13
+    },
+    {
+      "id": "obs_5",
+      "shape": "square",
+      "label": "Cột / Khối Vuông",
+      "x": 1.76,
+      "y": 9.33,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 11
+    },
+    {
+      "id": "obs_6",
+      "shape": "rectangle",
+      "label": "Vật Cản Chữ Nhật",
+      "x": 2.39,
+      "y": 9.23,
+      "w": 1.1,
+      "h": 0.5,
+      "pixels": 80
+    },
+    {
+      "id": "obs_7",
+      "shape": "square",
+      "label": "Cột / Khối Vuông",
+      "x": 4.24,
+      "y": 9.23,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 8
+    },
+    {
+      "id": "obs_8",
+      "shape": "rectangle",
+      "label": "Vật Cản Chữ Nhật",
+      "x": 1.46,
+      "y": 9.18,
+      "w": 0.65,
+      "h": 0.4,
+      "pixels": 37
+    },
+    {
+      "id": "obs_9",
+      "shape": "square",
+      "label": "Cột / Khối Vuông",
+      "x": 2.16,
+      "y": 8.6,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 8
+    },
+    {
+      "id": "obs_10",
+      "shape": "square",
+      "label": "Cột / Khối Vuông",
+      "x": 2.44,
+      "y": 8.2,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 20
+    },
+    {
+      "id": "obs_11",
+      "shape": "square",
+      "label": "Cột / Khối Vuông",
+      "x": 0.96,
+      "y": 5.03,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 30
+    },
+    {
+      "id": "obs_12",
+      "shape": "square",
+      "label": "Cột / Khối Vuông",
+      "x": 0.61,
+      "y": 4.97,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 9
+    },
+    {
+      "id": "obs_13",
+      "shape": "rectangle",
+      "label": "Vật Cản Chữ Nhật",
+      "x": 1.56,
+      "y": 4.93,
+      "w": 0.55,
+      "h": 0.9,
+      "pixels": 77
+    },
+    {
+      "id": "obs_14",
+      "shape": "square",
+      "label": "Cột / Khối Vuông",
+      "x": 0.64,
+      "y": 4.7,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 8
+    },
+    {
+      "id": "obs_15",
+      "shape": "square",
+      "label": "Cột / Khối Vuông",
+      "x": 2.09,
+      "y": 4.05,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 8
+    },
+    {
+      "id": "obs_16",
+      "shape": "square",
+      "label": "Cột / Khối Vuông",
+      "x": 1.71,
+      "y": 3.83,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 16
+    },
+    {
+      "id": "obs_17",
+      "shape": "square",
+      "label": "Cột / Khối Vuông",
+      "x": 1.26,
+      "y": 3.65,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 30
+    },
+    {
+      "id": "obs_18",
+      "shape": "square",
+      "label": "Cột / Khối Vuông",
+      "x": -6.01,
+      "y": 0.5,
+      "w": 0.5,
+      "h": 0.5,
+      "pixels": 21
+    },
+    {
+      "id": "obs_19",
+      "shape": "rectangle",
+      "label": "Vật Cản Chữ Nhật",
+      "x": 7.31,
+      "y": -3.32,
+      "w": 3.15,
+      "h": 2.1,
+      "pixels": 335
+    },
+    {
+      "id": "obs_20",
+      "shape": "rectangle",
+      "label": "Vật Cản Chữ Nhật",
+      "x": 5.21,
+      "y": -4.67,
+      "w": 1.05,
+      "h": 0.7,
+      "pixels": 98
+    },
+    {
+      "id": "obs_21",
+      "shape": "rectangle",
+      "label": "Vật Cản Chữ Nhật",
+      "x": 3.76,
+      "y": -5.7,
+      "w": 1.85,
+      "h": 1.35,
+      "pixels": 166
+    },
+    {
+      "id": "obs_22",
+      "shape": "rectangle",
+      "label": "Vật Cản Chữ Nhật",
+      "x": 6.21,
+      "y": -5.8,
+      "w": 0.75,
+      "h": 0.55,
+      "pixels": 55
+    },
+    {
+      "id": "obs_23",
+      "shape": "rectangle",
+      "label": "Vật Cản Chữ Nhật",
+      "x": -1.31,
+      "y": -8.95,
+      "w": 2.0,
+      "h": 1.15,
+      "pixels": 193
+    },
+    {
+      "id": "obs_24",
+      "shape": "rectangle",
+      "label": "Vật Cản Chữ Nhật",
+      "x": -2.44,
+      "y": -10.1,
+      "w": 0.65,
+      "h": 0.45,
+      "pixels": 38
+    },
+    {
+      "id": "obs_25",
+      "shape": "rectangle",
+      "label": "Vật Cản Chữ Nhật",
+      "x": -3.16,
+      "y": -10.22,
+      "w": 2.1,
+      "h": 1.3,
+      "pixels": 145
+    },
+    {
+      "id": "obs_26",
+      "shape": "rectangle",
+      "label": "Vật Cản Chữ Nhật",
+      "x": -3.61,
+      "y": -10.82,
+      "w": 0.6,
+      "h": 0.4,
+      "pixels": 28
+    }
+  ]
+}
