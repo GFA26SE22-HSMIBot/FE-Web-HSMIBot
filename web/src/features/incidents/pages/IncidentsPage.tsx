@@ -417,11 +417,11 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
   // Active Tab
   const [activeTab, setActiveTab] = useState<'alerts' | 'notifications'>('alerts');
 
-  // Alerts State (Default to house-specific test dataset)
-  const [alerts, setAlerts] = useState<AlertResponse[]>(() => getTestAlertsForHouse(currentHouseId));
+  // Alerts State
+  const [alerts, setAlerts] = useState<AlertResponse[]>([]);
   const [loadingAlerts, setLoadingAlerts] = useState(false);
-  const [totalAlerts, setTotalAlerts] = useState(() => getTestAlertsForHouse(currentHouseId).length);
-  const [alertTotalPages, setAlertTotalPages] = useState(2);
+  const [totalAlerts, setTotalAlerts] = useState(0);
+  const [alertTotalPages, setAlertTotalPages] = useState(1);
   const [alertCurrentPage, setAlertCurrentPage] = useState(1); // 1-indexed for UI
   const pageSize = 10;
 
@@ -432,10 +432,10 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
   const [filterRead, setFilterRead] = useState<string>('all');
   const [filterDateRange, setFilterDateRange] = useState<string>('all');
 
-  // Notifications State (Default to house-specific test dataset)
-  const [notifications, setNotifications] = useState<NotificationResponse[]>(() => getTestNotificationsForHouse(currentHouseId));
+  // Notifications State
+  const [notifications, setNotifications] = useState<NotificationResponse[]>([]);
   const [loadingNotifications, setLoadingNotifications] = useState(false);
-  const [totalNotifications, setTotalNotifications] = useState(() => getTestNotificationsForHouse(currentHouseId).length);
+  const [totalNotifications, setTotalNotifications] = useState(0);
   const [notifTotalPages, setNotifTotalPages] = useState(1);
   const [notifCurrentPage, setNotifCurrentPage] = useState(1);
   const [notifStatusFilter, setNotifStatusFilter] = useState<string>('all');
@@ -482,12 +482,12 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
   useEffect(() => {
     setAlertCurrentPage(1);
     setNotifCurrentPage(1);
-    const hAlerts = getTestAlertsForHouse(currentHouseId);
-    setAlerts(hAlerts);
-    setTotalAlerts(hAlerts.length);
-    const hNotifs = getTestNotificationsForHouse(currentHouseId);
-    setNotifications(hNotifs);
-    setTotalNotifications(hNotifs.length);
+    if (!currentHouseId) {
+      setAlerts([]);
+      setTotalAlerts(0);
+      setNotifications([]);
+      setTotalNotifications(0);
+    }
   }, [currentHouseId]);
 
   // Fetch Alerts from Backend
@@ -508,26 +508,24 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
       };
 
       const res = await alertApi.listAlerts(params);
-      if (res && res.content && res.content.length > 0) {
+      if (res && Array.isArray(res.content)) {
         setAlerts(res.content);
-        setTotalAlerts(res.totalElements || res.content.length);
+        setTotalAlerts(res.totalElements ?? res.content.length);
         setAlertTotalPages(Math.max(1, res.totalPages || 1));
       } else {
-        const fallback = getTestAlertsForHouse(currentHouseId);
-        setAlerts(fallback);
-        setTotalAlerts(fallback.length);
-        setAlertTotalPages(Math.ceil(fallback.length / pageSize));
+        setAlerts([]);
+        setTotalAlerts(0);
+        setAlertTotalPages(1);
       }
       if (isManual) {
         showToast(isVI ? 'Đã làm mới danh sách cảnh báo.' : 'Alerts list refreshed.');
       }
     } catch {
-      const fallback = getTestAlertsForHouse(currentHouseId);
-      setAlerts(fallback);
-      setTotalAlerts(fallback.length);
-      setAlertTotalPages(Math.ceil(fallback.length / pageSize));
+      setAlerts([]);
+      setTotalAlerts(0);
+      setAlertTotalPages(1);
       if (isManual) {
-        showToast(isVI ? 'Đã tải dữ liệu cảnh báo kiểm thử.' : 'Loaded test alert dataset.');
+        showToast(isVI ? 'Lỗi tải danh sách cảnh báo.' : 'Failed to load alerts.', true);
       }
     } finally {
       setLoadingAlerts(false);
@@ -547,26 +545,24 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
       };
 
       const res = await alertApi.listNotificationHistory(params);
-      if (res && res.content && res.content.length > 0) {
+      if (res && Array.isArray(res.content)) {
         setNotifications(res.content);
-        setTotalNotifications(res.totalElements || res.content.length);
+        setTotalNotifications(res.totalElements ?? res.content.length);
         setNotifTotalPages(Math.max(1, res.totalPages || 1));
       } else {
-        const fallback = getTestNotificationsForHouse(currentHouseId);
-        setNotifications(fallback);
-        setTotalNotifications(fallback.length);
-        setNotifTotalPages(Math.ceil(fallback.length / pageSize));
+        setNotifications([]);
+        setTotalNotifications(0);
+        setNotifTotalPages(1);
       }
       if (isManual) {
         showToast(isVI ? 'Đã làm mới lịch sử thông báo.' : 'Notification history refreshed.');
       }
     } catch {
-      const fallback = getTestNotificationsForHouse(currentHouseId);
-      setNotifications(fallback);
-      setTotalNotifications(fallback.length);
-      setNotifTotalPages(Math.ceil(fallback.length / pageSize));
+      setNotifications([]);
+      setTotalNotifications(0);
+      setNotifTotalPages(1);
       if (isManual) {
-        showToast(isVI ? 'Đã tải dữ liệu lịch sử thông báo kiểm thử.' : 'Loaded test notification history.');
+        showToast(isVI ? 'Lỗi tải lịch sử thông báo.' : 'Failed to load notifications.', true);
       }
     } finally {
       setLoadingNotifications(false);
@@ -587,13 +583,13 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
     setLoadingMedia(true);
     try {
       const media = await alertApi.listMediaByAlert(alertId);
-      if (media && media.length > 0) {
+      if (media && Array.isArray(media)) {
         setAlertMediaList(media);
       } else {
-        setAlertMediaList(SAMPLE_MEDIA_MAP[alertId] || []);
+        setAlertMediaList([]);
       }
     } catch {
-      setAlertMediaList(SAMPLE_MEDIA_MAP[alertId] || []);
+      setAlertMediaList([]);
     } finally {
       setLoadingMedia(false);
     }

@@ -1,0 +1,362 @@
+{
+  "map_key": "map_classroom",
+  "map_name": "Phòng Học Classroom 1",
+  "resolution": 0.05,
+  "origin": {
+    "x": -4.04,
+    "y": -1.88,
+    "yaw": 0.0
+  },
+  "dimensions_px": {
+    "width": 248,
+    "height": 219
+  },
+  "metric_bounds": {
+    "min_x": -2.54,
+    "max_x": 8.11,
+    "min_y": -1.68,
+    "max_y": 8.87,
+    "width_m": 10.6,
+    "height_m": 10.5,
+    "walkable_area_m2": 69.9
+  },
+  "boundary_polygon": [
+    {
+      "x": -1.89,
+      "y": 3.82
+    },
+    {
+      "x": -2.39,
+      "y": 4.77
+    },
+    {
+      "x": -2.54,
+      "y": 5.62
+    },
+    {
+      "x": -2.29,
+      "y": 6.07
+    },
+    {
+      "x": -1.64,
+      "y": 6.37
+    },
+    {
+      "x": -0.69,
+      "y": 6.72
+    },
+    {
+      "x": 0.01,
+      "y": 6.97
+    },
+    {
+      "x": 1.36,
+      "y": 7.47
+    },
+    {
+      "x": 2.16,
+      "y": 7.77
+    },
+    {
+      "x": 3.06,
+      "y": 8.07
+    },
+    {
+      "x": 4.11,
+      "y": 8.42
+    },
+    {
+      "x": 5.26,
+      "y": 8.87
+    },
+    {
+      "x": 5.36,
+      "y": 8.57
+    },
+    {
+      "x": 5.81,
+      "y": 7.42
+    },
+    {
+      "x": 6.16,
+      "y": 6.42
+    },
+    {
+      "x": 6.46,
+      "y": 5.57
+    },
+    {
+      "x": 7.06,
+      "y": 4.02
+    },
+    {
+      "x": 7.36,
+      "y": 3.17
+    },
+    {
+      "x": 7.91,
+      "y": 2.17
+    },
+    {
+      "x": 8.11,
+      "y": 1.07
+    },
+    {
+      "x": 7.96,
+      "y": 0.97
+    },
+    {
+      "x": 6.71,
+      "y": 0.52
+    },
+    {
+      "x": 5.71,
+      "y": 0.17
+    },
+    {
+      "x": 4.91,
+      "y": -0.13
+    },
+    {
+      "x": 4.21,
+      "y": -0.38
+    },
+    {
+      "x": 3.01,
+      "y": -0.83
+    },
+    {
+      "x": 2.21,
+      "y": -1.13
+    },
+    {
+      "x": 1.41,
+      "y": -1.38
+    },
+    {
+      "x": 0.56,
+      "y": -1.68
+    },
+    {
+      "x": 0.01,
+      "y": -1.43
+    },
+    {
+      "x": -0.19,
+      "y": -0.88
+    },
+    {
+      "x": -0.59,
+      "y": -0.18
+    },
+    {
+      "x": -0.89,
+      "y": 0.57
+    },
+    {
+      "x": -0.99,
+      "y": 1.32
+    },
+    {
+      "x": -1.54,
+      "y": 2.27
+    },
+    {
+      "x": -1.74,
+      "y": 2.87
+    }
+  ],
+  "detected_furniture": [
+    {
+      "id": "obs_1",
+      "type": "column",
+      "label": "Cột / Khối Vuông",
+      "shape": "square",
+      "x": 1.54,
+      "y": 3.75,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 40
+    },
+    {
+      "id": "obs_2",
+      "type": "column",
+      "label": "Cột / Khối Vuông",
+      "shape": "square",
+      "x": -0.34,
+      "y": 3.2,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 16
+    },
+    {
+      "id": "obs_3",
+      "type": "column",
+      "label": "Cột / Khối Vuông",
+      "shape": "square",
+      "x": -0.69,
+      "y": 3.15,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 10
+    },
+    {
+      "id": "obs_4",
+      "type": "column",
+      "label": "Cột / Khối Vuông",
+      "shape": "square",
+      "x": 5.54,
+      "y": 2.55,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 10
+    },
+    {
+      "id": "obs_5",
+      "type": "column",
+      "label": "Cột / Khối Vuông",
+      "shape": "square",
+      "x": 0.94,
+      "y": 2.15,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 15
+    },
+    {
+      "id": "obs_6",
+      "type": "column",
+      "label": "Cột / Khối Vuông",
+      "shape": "square",
+      "x": 1.49,
+      "y": 1.82,
+      "w": 0.5,
+      "h": 0.5,
+      "pixels": 37
+    },
+    {
+      "id": "obs_7",
+      "type": "column",
+      "label": "Cột / Khối Vuông",
+      "shape": "square",
+      "x": -0.21,
+      "y": 1.8,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 28
+    },
+    {
+      "id": "obs_8",
+      "type": "column",
+      "label": "Cột / Khối Vuông",
+      "shape": "square",
+      "x": 1.96,
+      "y": 1.77,
+      "w": 0.45,
+      "h": 0.45,
+      "pixels": 42
+    },
+    {
+      "id": "obs_9",
+      "type": "rectangle",
+      "label": "Vật Cản Chữ Nhật",
+      "shape": "rectangle",
+      "x": 1.14,
+      "y": -0.48,
+      "w": 1.5,
+      "h": 1.05,
+      "pixels": 108
+    }
+  ],
+  "detected_obstacles": [
+    {
+      "id": "obs_1",
+      "shape": "square",
+      "label": "Cột / Khối Vuông",
+      "x": 1.54,
+      "y": 3.75,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 40
+    },
+    {
+      "id": "obs_2",
+      "shape": "square",
+      "label": "Cột / Khối Vuông",
+      "x": -0.34,
+      "y": 3.2,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 16
+    },
+    {
+      "id": "obs_3",
+      "shape": "square",
+      "label": "Cột / Khối Vuông",
+      "x": -0.69,
+      "y": 3.15,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 10
+    },
+    {
+      "id": "obs_4",
+      "shape": "square",
+      "label": "Cột / Khối Vuông",
+      "x": 5.54,
+      "y": 2.55,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 10
+    },
+    {
+      "id": "obs_5",
+      "shape": "square",
+      "label": "Cột / Khối Vuông",
+      "x": 0.94,
+      "y": 2.15,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 15
+    },
+    {
+      "id": "obs_6",
+      "shape": "square",
+      "label": "Cột / Khối Vuông",
+      "x": 1.49,
+      "y": 1.82,
+      "w": 0.5,
+      "h": 0.5,
+      "pixels": 37
+    },
+    {
+      "id": "obs_7",
+      "shape": "square",
+      "label": "Cột / Khối Vuông",
+      "x": -0.21,
+      "y": 1.8,
+      "w": 0.4,
+      "h": 0.4,
+      "pixels": 28
+    },
+    {
+      "id": "obs_8",
+      "shape": "square",
+      "label": "Cột / Khối Vuông",
+      "x": 1.96,
+      "y": 1.77,
+      "w": 0.45,
+      "h": 0.45,
+      "pixels": 42
+    },
+    {
+      "id": "obs_9",
+      "shape": "rectangle",
+      "label": "Vật Cản Chữ Nhật",
+      "x": 1.14,
+      "y": -0.48,
+      "w": 1.5,
+      "h": 1.05,
+      "pixels": 108
+    }
+  ]
+}

@@ -280,7 +280,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     }
   ]);
 
-  const unresolvedCount = unreadAlertsCount !== null ? unreadAlertsCount : incidents.filter(i => !i.resolved).length;
+  const hasHouses = houses.length > 0;
+  const unresolvedCount = hasHouses
+    ? (unreadAlertsCount !== null ? unreadAlertsCount : incidents.filter(i => !i.resolved).length)
+    : 0;
 
   const handleResolveIncident = (id: string) => {
     setIncidents(prev => prev.map(item => item.id === id ? { ...item, resolved: true } : item));
@@ -313,6 +316,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       }
       return (
         <HouseOnboardingView
+          lang={lang}
+          pendingInvitationsCount={pendingInvitationsCount}
           onOpenCreateHouse={() => setShowCreateHouseModal(true)}
           onOpenInvitations={() => setShowInvitationsModal(true)}
         />
@@ -336,7 +341,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       case 'navigation':
         return <NavigationMapView lang={lang} />;
       case 'slam_studio':
-        return <SlamStudioView lang={lang} />;
+        return (
+          <SlamStudioView
+            lang={lang}
+            selectedHouse={selectedHouse}
+            houses={houses}
+            onSelectHouse={handleSelectHouse}
+          />
+        );
       case 'scheduler':
         return <PatrolSchedulerView lang={lang} />;
       case 'face_id':
@@ -425,7 +437,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         )}
 
         {/* 3. View Viewport Body */}
-        <main className={`flex-1 ${currentTab === 'slam_studio' ? 'overflow-hidden bg-[#0B0E14]' : 'overflow-y-auto bg-[#F8FAFC]'}`}>
+        <main className={`flex-1 ${currentTab === 'slam_studio' ? 'overflow-hidden bg-[#F8FAFC]' : 'overflow-y-auto bg-[#F8FAFC]'}`}>
           {renderActiveView()}
         </main>
       </div>
@@ -434,10 +446,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       <NotificationsDrawer
         isOpen={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
-        incidents={incidents}
+        incidents={hasHouses ? incidents : []}
         onResolveIncident={handleResolveIncident}
         onDispatchRobot={handleDispatchRobot}
         lang={lang}
+        hasHouses={hasHouses}
+        onOpenCreateHouse={() => {
+          setIsDrawerOpen(false);
+          setShowCreateHouseModal(true);
+        }}
       />
 
       {/* 5. House Management Modals */}

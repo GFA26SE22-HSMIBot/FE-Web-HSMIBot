@@ -1,266 +1,364 @@
-import { useAppTranslation } from '../../../i18n';
-import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { 
-  Bell, 
-  Globe, 
-  Sparkles, 
   Layers, 
   Ruler, 
   Crosshair, 
   ZoomIn, 
   ZoomOut, 
   Maximize2, 
-  RotateCw,
-  Eye,
-  Settings2,
-  Navigation,
-  Map as MapIcon,
-  Plus,
-  ChevronDown
+  RotateCw, 
+  Download, 
+  Home, 
+  ChevronDown,
+  ChevronRight,
+  Sparkles,
+  Bot,
+  MapPin,
+  CheckCircle2,
+  X,
+  Compass,
+  UploadCloud
 } from 'lucide-react';
-import { Language } from '../../../types';
+import { Language, HouseDetail } from '../../../types';
 import { 
-  TopTab, 
-  KeepoutZone, 
-  SpeedZone, 
-  TrafficLane, 
-  Waypoint, 
-  TextAnnotation, 
-  DockStation, 
-  WallLine, 
-  CustomZone,
-  SelectedZoneTarget,
-  PatrolLink,
-  FLOORPLAN_WALLS 
-} from '../types';
-import { calculateSmartPatrolPath } from '../utils/slamPathfinding';
+  mappingApi, 
+  MapView, 
+  ZoneView, 
+  EndpointView, 
+  ZoneCreateRequest, 
+  EndpointCreateRequest 
+} from '../../../services/mappingApi';
 import { SlamCanvas } from '../components/SlamCanvas';
-import { MonitorRightSidebar } from '../components/MonitorRightSidebar';
-import { ConfigureRightSidebar, ConfigureTabId } from '../components/ConfigureRightSidebar';
-import { INITIAL_SLAM_MAPS, MINI_VILLA_8X5_MAP, SlamMap } from '../data/slamMapsData';
-import { SlamMapModal } from '../components/SlamMapModal';
+import { RealisticMappingSidebar, MapDisplayMode } from '../components/RealisticMappingSidebar';
+import { MAPS_CATALOG, MapCatalogItem, DEFAULT_MAP_KEY } from '../data/mapsCatalog';
+import { NoMapEmptyState } from '../components/NoMapEmptyState';
+import { ImportMapModal } from '../components/ImportMapModal';
 
 interface SlamStudioViewProps {
   lang: Language;
+  selectedHouse?: HouseDetail | null;
+  houses?: HouseDetail[];
+  onSelectHouse?: (h: HouseDetail) => void;
 }
 
-export const SlamStudioView: React.FC<SlamStudioViewProps> = ({ lang }) => {
-  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
-  // isVI provided by useAppTranslation
+export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
+  lang,
+  selectedHouse = null,
+  houses = [],
+  onSelectHouse
+}) => {
+  const isVI = lang === 'vi';
 
-  // SLAM Multi-Maps State
-  const [maps, setMaps] = useState<SlamMap[]>(() => {
-    try {
-      const saved = localStorage.getItem('hsmibot_slam_maps');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const hasVilla = parsed.some((m: SlamMap) => m.id === 'map-mini-villa-8x5');
-          if (!hasVilla) {
-            return [MINI_VILLA_8X5_MAP, ...parsed];
-          }
-          return parsed;
-        }
-      }
-    } catch (e) {
-      console.error(e);
-    }
-    return INITIAL_SLAM_MAPS;
-  });
+  // Effective House Selection
+  const effectiveHouse = useMemo(() => {
+    if (selectedHouse) return selectedHouse;
+    if (houses.length > 0) return houses[0];
+    return null;
+  }, [selectedHouse, houses]);
 
-  const [activeMapId, setActiveMapId] = useState<string>(() => {
-    const saved = localStorage.getItem('hsmibot_active_slam_map_id');
-    if (saved && saved !== 'map-warehouse-l1') {
+  const effectiveHouseId = effectiveHouse?.house.houseId || 1;
+
+  // Active Selected Map Key State (Supports Multiple Maps per House)
+  const [activeMapKey, setActiveMapKey] = useState<string>(() => {
+    const isDemo = localStorage.getItem('hsmibot_user_selected_demo') === 'true';
+    const saved = localStorage.getItem('hsmibot_active_map_key');
+    if (isDemo && saved && MAPS_CATALOG[saved]) {
       return saved;
     }
-    return 'map-mini-villa-8x5';
+    return 'no_map';
   });
 
-  const [isMapModalOpen, setIsMapModalOpen] = useState<boolean>(false);
-  const [mapModalInitialTab, setMapModalInitialTab] = useState<'list' | 'create'>('list');
+  const activeCatalog = useMemo(() => {
+    return MAPS_CATALOG[activeMapKey] || MAPS_CATALOG[DEFAULT_MAP_KEY];
+  }, [activeMapKey]);
 
-  const currentActiveMap = useMemo(() => {
-    return maps.find(m => m.id === activeMapId) || maps[0] || INITIAL_SLAM_MAPS[0];
-  }, [maps, activeMapId]);
-
-  // Initial Map based on activeMapId
-  const initialMap = useMemo(() => {
-    const savedId = localStorage.getItem('hsmibot_active_slam_map_id');
-    const effectiveId = (savedId && savedId !== 'map-warehouse-l1') ? savedId : 'map-mini-villa-8x5';
-    return maps.find(m => m.id === effectiveId) || maps[0] || INITIAL_SLAM_MAPS[0];
-  }, [maps]);
-
-  // Top Mode Tab: 'monitor' | 'configure' (Persisted across F5 reload)
-  const [topTab, setTopTab] = useState<TopTab>(() => {
-    const saved = localStorage.getItem('hsmibot_slam_toptab') as TopTab;
-    return (saved === 'monitor' || saved === 'configure') ? saved : 'monitor';
+  // 3-Mode Map Display State
+  const [mapDisplayMode, setMapDisplayMode] = useState<MapDisplayMode>(() => {
+    const saved = localStorage.getItem('hsmibot_map_display_mode') as MapDisplayMode;
+    return (saved === 'robot' || saved === 'architectural' || saved === 'hybrid') ? saved : 'architectural';
   });
 
-  const handleSwitchTopTab = (tab: TopTab) => {
-    setTopTab(tab);
-    localStorage.setItem('hsmibot_slam_toptab', tab);
+  const handleSwitchMapDisplayMode = (mode: MapDisplayMode) => {
+    setMapDisplayMode(mode);
+    localStorage.setItem('hsmibot_map_display_mode', mode);
   };
 
-  // Active right sidebar panels (Clicking toggle opens / closes)
-  const [activeLayerTab, setActiveLayerTab] = useState<string | null>(null);
-  const [activeConfigTool, setActiveConfigTool] = useState<ConfigureTabId | null>(null);
-  const [activeDrawingTool, setActiveDrawingTool] = useState<string>('select');
+  const [hybridRasterOpacity, setHybridRasterOpacity] = useState<number>(0.65);
 
-  // Selected Zone for Inspection & Resize Handles
-  const [selectedZone, setSelectedZone] = useState<SelectedZoneTarget | null>({
-    id: 'kz-1',
-    category: 'keepout'
+  // Live Backend Mapping Data State (null until loaded from backend)
+  const [backendMap, setBackendMap] = useState<MapView | null>(() => {
+    const isDemo = localStorage.getItem('hsmibot_user_selected_demo') === 'true';
+    const saved = localStorage.getItem('hsmibot_active_map_key');
+    if (isDemo && saved && MAPS_CATALOG[saved]) {
+      const cat = MAPS_CATALOG[saved];
+      return {
+        mapId: saved === 'map_classroom' ? 2 : 1,
+        houseId: effectiveHouseId,
+        mapName: cat.name,
+        robotMapKey: cat.robotMapKey,
+        frameId: cat.frameId,
+        status: 'READY',
+        resolution: cat.resolution,
+        originX: cat.originX,
+        originY: cat.originY,
+        originYaw: cat.originYaw,
+        width: cat.width,
+        height: cat.height,
+        imageUrl: cat.rasterUrl
+      };
+    }
+    return null;
   });
-
-  // Floating Canvas Quick Tool: 'none' | 'ruler' | 'target'
-  const [activeFloatingTool, setActiveFloatingTool] = useState<'none' | 'ruler' | 'target'>('none');
-  const [rulerPoints, setRulerPoints] = useState<{ x: number; y: number }[]>([]);
-  const [navGoal, setNavGoal] = useState<{ x: number; y: number; heading: number } | null>({
-    x: 62,
-    y: 42,
-    heading: 45
+  const [mapRasterUrl, setMapRasterUrl] = useState<string | null>(() => {
+    const isDemo = localStorage.getItem('hsmibot_user_selected_demo') === 'true';
+    const saved = localStorage.getItem('hsmibot_active_map_key');
+    return isDemo && saved && MAPS_CATALOG[saved] ? MAPS_CATALOG[saved].rasterUrl : null;
   });
+  const [backendZones, setBackendZones] = useState<ZoneView[]>(() => {
+    const isDemo = localStorage.getItem('hsmibot_user_selected_demo') === 'true';
+    const saved = localStorage.getItem('hsmibot_active_map_key');
+    return isDemo && saved && MAPS_CATALOG[saved] ? MAPS_CATALOG[saved].defaultZones : [];
+  });
+  const [backendEndpoints, setBackendEndpoints] = useState<EndpointView[]>(() => {
+    const isDemo = localStorage.getItem('hsmibot_user_selected_demo') === 'true';
+    const saved = localStorage.getItem('hsmibot_active_map_key');
+    return isDemo && saved && MAPS_CATALOG[saved] ? MAPS_CATALOG[saved].defaultEndpoints : [];
+  });
+  const [isLoadingBackendMap, setIsLoadingBackendMap] = useState<boolean>(true);
+  const [isSaving, setIsSaving] = useState<boolean>(false);
 
-  // Layer Visibility Toggles (Monitor & Canvas)
-  const [showOccupancyGrid, setShowOccupancyGrid] = useState<boolean>(true);
-  const [showPointClouds, setShowPointClouds] = useState<boolean>(true);
-  const [showKeepoutZones, setShowKeepoutZones] = useState<boolean>(true);
-  const [showSpeedZones, setShowSpeedZones] = useState<boolean>(true);
-  const [showLanes, setShowLanes] = useState<boolean>(true);
-  const [showWaypoints, setShowWaypoints] = useState<boolean>(true);
-  const [showAnnotations, setShowAnnotations] = useState<boolean>(true);
-  const [showPoiPins, setShowPoiPins] = useState<boolean>(true);
-  const [showDocks, setShowDocks] = useState<boolean>(true);
-  const [showVehicles, setShowVehicles] = useState<boolean>(true);
+  // Selected Zone / Endpoint
+  const [selectedZoneId, setSelectedZoneId] = useState<number | null>(null);
+  const [selectedEndpointId, setSelectedEndpointId] = useState<number | null>(null);
 
-  // Map Pan, Zoom & Rotation
+  // Layer Visibility
+  const [showFurniture, setShowFurniture] = useState<boolean>(true);
+  const [showDimensions, setShowDimensions] = useState<boolean>(true);
+  const [showMetricGrid, setShowMetricGrid] = useState<boolean>(true);
+
+  // Toast Notification
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const toastTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const showToast = useCallback((msg: string) => {
+    if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+    setToastMsg(msg);
+    toastTimeoutRef.current = setTimeout(() => setToastMsg(null), 3500);
+  }, []);
+
+  // Pan & Zoom Viewport
   const [panOffset, setPanOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  const [zoomLevel, setZoomLevel] = useState<number>(100);
+  const [zoomLevel, setZoomLevel] = useState<number>(0.9);
   const [mapRotation, setMapRotation] = useState<number>(0);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const dragStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
-  // Map Data State (Initialized from active map)
-  const [walls, setWalls] = useState<WallLine[]>(() => initialMap.walls);
-  const [keepoutZones, setKeepoutZones] = useState<KeepoutZone[]>(() => initialMap.keepoutZones);
-  const [speedZones, setSpeedZones] = useState<SpeedZone[]>(() => initialMap.speedZones);
-  const [customZones, setCustomZones] = useState<CustomZone[]>(() => initialMap.customZones);
-  const [trafficLanes, setTrafficLanes] = useState<TrafficLane[]>(() => initialMap.trafficLanes);
-  const [waypoints, setWaypoints] = useState<Waypoint[]>(() => initialMap.waypoints);
-  const [patrolLinks, setPatrolLinks] = useState<PatrolLink[]>(() => initialMap.patrolLinks);
-  const [annotations, setAnnotations] = useState<TextAnnotation[]>(() => initialMap.annotations);
-  const [dockStations, setDockStations] = useState<DockStation[]>(() => initialMap.dockStations);
-  const [robotPose, setRobotPose] = useState<{ x: number; y: number; heading: number; speed: number }>(() => initialMap.robotPose);
-  const [agvPose, setAgvPose] = useState<{ x: number; y: number; heading: number; speed: number }>(() => ({ ...initialMap.agvPose, speed: 0.6 }));
+  // Floating Tools & Robot State
+  const [activeFloatingTool, setActiveFloatingTool] = useState<'none' | 'ruler' | 'target'>('none');
+  const [rulerPoints, setRulerPoints] = useState<{ x: number; y: number }[]>([]);
+  const [navGoal, setNavGoal] = useState<{ x: number; y: number; heading: number } | null>(null);
+  const [robotPose, setRobotPose] = useState<{ x: number; y: number; heading: number; speed: number }>(
+    activeCatalog.defaultRobotPose
+  );
 
-  // Patrol Connection Links & Smart Avoidance State
-  const [autoBypassObstacles, setAutoBypassObstacles] = useState<boolean>(true);
-  const [selectedWaypointId, setSelectedWaypointId] = useState<string | null>(null);
-  const [isSimulatingPatrol, setIsSimulatingPatrol] = useState<boolean>(false);
+  // Dropdown States
+  const [isHouseDropdownOpen, setIsHouseDropdownOpen] = useState<boolean>(false);
+  const [isMapDropdownOpen, setIsMapDropdownOpen] = useState<boolean>(false);
+  const [isImportModalOpen, setIsImportModalOpen] = useState<boolean>(false);
 
-  // Toast feedback state
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const showToast = useCallback((msg: string) => {
-    setToastMsg(msg);
-    setTimeout(() => setToastMsg(null), 3000);
-  }, []);
-
-  // SLAM Map Switcher Handler
-  const handleSelectMap = useCallback((mapId: string) => {
-    const target = maps.find(m => m.id === mapId);
-    if (!target) return;
-
-    setActiveMapId(mapId);
-    setWalls(target.walls);
-    setKeepoutZones(target.keepoutZones);
-    setSpeedZones(target.speedZones);
-    setCustomZones(target.customZones);
-    setTrafficLanes(target.trafficLanes);
-    setWaypoints(target.waypoints);
-    setPatrolLinks(target.patrolLinks);
-    setAnnotations(target.annotations);
-    setDockStations(target.dockStations);
-    setRobotPose(target.robotPose);
-    setAgvPose({ ...target.agvPose, speed: 0.6 });
-    setSelectedWaypointId(null);
-    setSelectedZone(null);
-    setRulerPoints([]);
-    setNavGoal(null);
-    localStorage.setItem('hsmibot_active_slam_map_id', mapId);
-
-    showToast(
-      isVI 
-        ? `🗺️ Đã chuyển sang bản đồ: ${target.nameVI}` 
-        : `🗺️ Switched to SLAM map: ${target.name}`
-    );
-  }, [maps, isVI, showToast]);
-
-  // Create New SLAM Map Handler
-  const handleCreateMap = useCallback((newMap: SlamMap) => {
-    const updated = [...maps, newMap];
-    setMaps(updated);
-    try {
-      localStorage.setItem('hsmibot_slam_maps', JSON.stringify(updated));
-    } catch (e) {
-      console.error(e);
-    }
-
-    // Immediately switch to the new map
-    setActiveMapId(newMap.id);
-    setWalls(newMap.walls);
-    setKeepoutZones(newMap.keepoutZones);
-    setSpeedZones(newMap.speedZones);
-    setCustomZones(newMap.customZones);
-    setTrafficLanes(newMap.trafficLanes);
-    setWaypoints(newMap.waypoints);
-    setPatrolLinks(newMap.patrolLinks);
-    setAnnotations(newMap.annotations);
-    setDockStations(newMap.dockStations);
-    setRobotPose(newMap.robotPose);
-    setAgvPose({ ...newMap.agvPose, speed: 0.6 });
-    setSelectedWaypointId(null);
-    setSelectedZone(null);
-    setRulerPoints([]);
-    setNavGoal(null);
-    localStorage.setItem('hsmibot_active_slam_map_id', newMap.id);
-
-    showToast(
-      isVI 
-        ? `✨ Đã tạo & nạp bản đồ SLAM mới: ${newMap.nameVI}` 
-        : `✨ Created & switched to new SLAM map: ${newMap.name}`
-    );
-  }, [maps, isVI, showToast]);
-
-  // Delete Map Handler
-  const handleDeleteMap = useCallback((mapId: string) => {
-    if (mapId === activeMapId) {
-      showToast(t('common:cannotDeleteActiveMap'));
+  // Handler for Switching Maps
+  const handleSwitchMap = (mapKey: string) => {
+    if (mapKey === 'no_map') {
+      setActiveMapKey('no_map');
+      setBackendMap(null);
+      setBackendZones([]);
+      setBackendEndpoints([]);
+      setIsMapDropdownOpen(false);
+      localStorage.setItem('hsmibot_active_map_key', 'no_map');
+      localStorage.removeItem('hsmibot_user_selected_demo');
+      showToast(isVI ? '👀 Chế độ xem: Chưa có bản đồ (Empty State)' : '👀 Viewing Empty Map State');
       return;
     }
-    const updated = maps.filter(m => m.id !== mapId);
-    setMaps(updated);
-    try {
-      localStorage.setItem('hsmibot_slam_maps', JSON.stringify(updated));
-    } catch (e) {
-      console.error(e);
-    }
-    showToast(t('common:mapRemoved'));
-  }, [maps, activeMapId, isVI, showToast]);
-
-  const viewportRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLDivElement>(null);
-
-  // Mouse pan handlers
-  const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return; // Only main left click
-    setIsDragging(true);
-    dragStartRef.current = {
-      x: e.clientX - panOffset.x,
-      y: e.clientY - panOffset.y
-    };
+    localStorage.setItem('hsmibot_user_selected_demo', 'true');
+    const cat = MAPS_CATALOG[mapKey];
+    if (!cat) return;
+    setActiveMapKey(mapKey);
+    localStorage.setItem('hsmibot_active_map_key', mapKey);
+    setMapRasterUrl(cat.rasterUrl);
+    setBackendZones(cat.defaultZones);
+    setBackendEndpoints(cat.defaultEndpoints);
+    setRobotPose(cat.defaultRobotPose);
+    setBackendMap({
+      mapId: mapKey === 'map_classroom' ? 2 : 1,
+      houseId: effectiveHouseId,
+      mapName: cat.name,
+      robotMapKey: cat.robotMapKey,
+      frameId: cat.frameId,
+      status: 'READY',
+      resolution: cat.resolution,
+      originX: cat.originX,
+      originY: cat.originY,
+      originYaw: cat.originYaw,
+      width: cat.width,
+      height: cat.height,
+      imageUrl: cat.rasterUrl
+    });
+    setNavGoal(null);
+    setRulerPoints([]);
+    setSelectedZoneId(null);
+    setSelectedEndpointId(null);
+    setPanOffset({ x: 0, y: 0 });
+    setZoomLevel(0.9);
+    setIsMapDropdownOpen(false);
+    showToast(isVI ? `✨ Đã chuyển sang: ${cat.name}` : `✨ Switched to: ${cat.name}`);
   };
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+  // Load Backend Data
+  const loadBackendMappingData = useCallback(async (hId: number) => {
+    setIsLoadingBackendMap(true);
+    try {
+      const [mapData, imgBlobUrl, zonesData, epsData] = await Promise.all([
+        mappingApi.getMap(hId).catch((err) => {
+          console.warn('getMap failed:', err);
+          return null;
+        }),
+        mappingApi.getMapImageBlobUrl(hId).catch(() => null),
+        mappingApi.listZones(hId).catch((err) => {
+          console.warn('listZones failed:', err);
+          return null;
+        }),
+        mappingApi.listEndpoints(hId).catch((err) => {
+          console.warn('listEndpoints failed:', err);
+          return null;
+        })
+      ]);
+
+      if (mapData) {
+        setBackendMap(mapData);
+        if (imgBlobUrl) {
+          setMapRasterUrl(imgBlobUrl);
+        }
+      } else {
+        // Ngôi nhà này chưa có bản đồ trong Backend -> Hiển thị Empty State
+        const isDemo = localStorage.getItem('hsmibot_user_selected_demo') === 'true';
+        if (!isDemo) {
+          setBackendMap(null);
+          setActiveMapKey('no_map');
+          setBackendZones([]);
+          setBackendEndpoints([]);
+        }
+      }
+      // When zonesData is returned (even empty array []), sync with real DB!
+      if (zonesData !== null && mapData) setBackendZones(zonesData);
+      if (epsData !== null && mapData) setBackendEndpoints(epsData);
+    } catch (err) {
+      console.error('Failed to load backend mapping data:', err);
+    } finally {
+      setIsLoadingBackendMap(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (effectiveHouseId) {
+      localStorage.removeItem('hsmibot_user_selected_demo');
+      loadBackendMappingData(effectiveHouseId);
+    }
+  }, [effectiveHouseId, loadBackendMappingData]);
+
+  // CRUD Handlers connected to Backend
+  const handleCreateZone = async (req: ZoneCreateRequest) => {
+    if (!effectiveHouseId) throw new Error('Chưa chọn ngôi nhà.');
+    setIsSaving(true);
+    try {
+      const created = await mappingApi.createZone(effectiveHouseId, req);
+      await loadBackendMappingData(effectiveHouseId);
+      showToast(isVI ? `✨ Đã lưu vùng "${created.name}" vào Backend!` : `✨ Saved zone "${created.name}" to Backend!`);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDeleteZone = async (zoneId: number) => {
+    if (!effectiveHouseId) throw new Error('Chưa chọn ngôi nhà.');
+    setIsSaving(true);
+    try {
+      await mappingApi.deleteZone(effectiveHouseId, zoneId);
+      if (selectedZoneId === zoneId) setSelectedZoneId(null);
+      // Immediately filter from state
+      setBackendZones(prev => prev.filter(z => z.zoneId !== zoneId));
+      // Re-fetch from DB to guarantee sync
+      await loadBackendMappingData(effectiveHouseId);
+      showToast(isVI ? `🗑️ Đã xóa vùng thành công khỏi Backend!` : `🗑️ Deleted zone from Backend!`);
+    } catch (err: any) {
+      console.error('handleDeleteZone failed:', err);
+      showToast(`❌ Lỗi xóa vùng: ${err.message || 'Không thể xóa vùng khỏi Backend'}`);
+      throw err;
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleCreateEndpoint = async (req: EndpointCreateRequest) => {
+    if (!effectiveHouseId) throw new Error('Chưa chọn ngôi nhà.');
+    setIsSaving(true);
+    try {
+      const created = await mappingApi.createEndpoint(effectiveHouseId, req);
+      await loadBackendMappingData(effectiveHouseId);
+      showToast(isVI ? `📍 Đã lưu điểm "${created.name}" vào Backend!` : `📍 Saved point "${created.name}" to Backend!`);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDeleteEndpoint = async (endpointId: number) => {
+    if (!effectiveHouseId) throw new Error('Chưa chọn ngôi nhà.');
+    setIsSaving(true);
+    try {
+      await mappingApi.deleteEndpoint(effectiveHouseId, endpointId);
+      if (selectedEndpointId === endpointId) setSelectedEndpointId(null);
+      setBackendEndpoints(prev => prev.filter(e => e.endpointId !== endpointId));
+      await loadBackendMappingData(effectiveHouseId);
+      showToast(isVI ? `🗑️ Đã xóa điểm thành công khỏi Backend!` : `🗑️ Deleted point from Backend!`);
+    } catch (err: any) {
+      console.error('handleDeleteEndpoint failed:', err);
+      showToast(`❌ Lỗi xóa điểm: ${err.message || 'Không thể xóa điểm khỏi Backend'}`);
+      throw err;
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleExportConfiguration = async () => {
+    if (!effectiveHouseId) return;
+    try {
+      showToast(isVI ? '⏳ Đang tải tệp cấu hình robot...' : '⏳ Downloading robot config...');
+      const blob = await mappingApi.exportConfiguration(effectiveHouseId);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `map_classroom_2_config_house_${effectiveHouseId}.zip`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(isVI ? '✅ Đã tải cấu hình robot (ZIP) thành công!' : '✅ Downloaded robot config package!');
+    } catch (err: any) {
+      showToast(`Lỗi: ${err.message || 'Không thể export'}`);
+    }
+  };
+
+  // Mouse Wheel Zoom
+  const handleWheel = (e: React.WheelEvent) => {
+    e.preventDefault();
+    const zoomFactor = e.deltaY < 0 ? 1.08 : 0.92;
+    setZoomLevel(prev => Math.min(Math.max(0.4, prev * zoomFactor), 4.0));
+  };
+
+  // Mouse Drag Pan
+  const handleMouseDown = (e: React.MouseEvent) => {
+    if (e.button !== 0) return;
+    setIsDragging(true);
+    dragStartRef.current = { x: e.clientX - panOffset.x, y: e.clientY - panOffset.y };
+  };
+
+  const handleMouseMove = (e: React.MouseEvent) => {
     if (!isDragging) return;
     setPanOffset({
       x: e.clientX - dragStartRef.current.x,
@@ -268,601 +366,433 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({ lang }) => {
     });
   };
 
-  const handleMouseUp = () => {
-    setIsDragging(false);
+  const handleMouseUp = () => setIsDragging(false);
+
+  const resetView = () => {
+    setPanOffset({ x: 0, y: 0 });
+    setZoomLevel(0.9);
+    setMapRotation(0);
   };
 
-  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    const zoomDelta = e.deltaY < 0 ? 8 : -8;
-    setZoomLevel(prev => Math.min(300, Math.max(30, prev + zoomDelta)));
-  };
-
-  // Canvas Click for Ruler / Nav Goal / Drawing
-  const handleCanvasClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!canvasRef.current) return;
-    const rect = canvasRef.current.getBoundingClientRect();
-    const clickX = ((e.clientX - rect.left) / rect.width) * 100;
-    const clickY = ((e.clientY - rect.top) / rect.height) * 100;
-
-    if (activeFloatingTool === 'ruler') {
-      if (rulerPoints.length >= 2) {
-        setRulerPoints([{ x: clickX, y: clickY }]);
-      } else {
-        const next = [...rulerPoints, { x: clickX, y: clickY }];
-        setRulerPoints(next);
-        if (next.length === 2) {
-          const dist = Math.hypot(
-            ((next[1].x - next[0].x) / 100) * 80,
-            ((next[1].y - next[0].y) / 100) * 60
-          );
-          showToast(isVI ? `📏 Khoảng cách đo được: ${dist.toFixed(2)} m` : `📏 Measured Distance: ${dist.toFixed(2)} m`);
-        }
-      }
-      return;
-    }
-
-    if (activeFloatingTool === 'target') {
-      setNavGoal({
-        x: Math.round(clickX * 10) / 10,
-        y: Math.round(clickY * 10) / 10,
-        heading: 0
-      });
-      showToast(isVI ? `🎯 Đã gửi đích đến (Goal Pose): X=${clickX.toFixed(1)}%, Y=${clickY.toFixed(1)}%` : `🎯 Goal Pose Dispatched: X=${clickX.toFixed(1)}%, Y=${clickY.toFixed(1)}%`);
-      setActiveFloatingTool('none');
-      return;
-    }
-  };
-
-  // Autonomous patrol simulation loop when user clicks Simulate / Play
-  useEffect(() => {
-    if (!isSimulatingPatrol || waypoints.length < 2) return;
-    
-    // Flatten the full multi-waypoint path
-    let allPoints: { x: number; y: number }[] = [];
-    if (patrolLinks.length > 0) {
-      patrolLinks.forEach(link => {
-        const fromWp = waypoints.find(w => w.id === link.fromId);
-        const toWp = waypoints.find(w => w.id === link.toId);
-        if (fromWp && toWp) {
-          const seg = calculateSmartPatrolPath(fromWp, toWp, walls, keepoutZones, autoBypassObstacles);
-          if (allPoints.length === 0) {
-            allPoints.push(...seg.points);
-          } else {
-            allPoints.push(...seg.points.slice(1));
-          }
-        }
-      });
-    } else {
-      for (let i = 0; i < waypoints.length; i++) {
-        const fromWp = waypoints[i];
-        const toWp = waypoints[(i + 1) % waypoints.length];
-        const seg = calculateSmartPatrolPath(fromWp, toWp, walls, keepoutZones, autoBypassObstacles);
-        if (allPoints.length === 0) {
-          allPoints.push(...seg.points);
-        } else {
-          allPoints.push(...seg.points.slice(1));
-        }
-      }
-    }
-
-    if (allPoints.length < 2) return;
-
-    let ptIdx = 0;
-    let progress = 0;
-
-    const interval = setInterval(() => {
-      progress += 0.035;
-      if (progress >= 1) {
-        progress = 0;
-        ptIdx = (ptIdx + 1) % (allPoints.length - 1);
-      }
-      const p1 = allPoints[ptIdx];
-      const p2 = allPoints[ptIdx + 1] || allPoints[0];
-      const curX = p1.x + (p2.x - p1.x) * progress;
-      const curY = p1.y + (p2.y - p1.y) * progress;
-      const angleDeg = Math.round(Math.atan2(p2.y - p1.y, p2.x - p1.x) * (180 / Math.PI));
-
-      setRobotPose({
-        x: Number(curX.toFixed(1)),
-        y: Number(curY.toFixed(1)),
-        heading: (angleDeg + 360) % 360,
-        speed: 0.55
-      });
-    }, 50);
-
-    return () => clearInterval(interval);
-  }, [isSimulatingPatrol, waypoints, patrolLinks, walls, keepoutZones, autoBypassObstacles]);
-
-  // Dense SLAM Point Cloud Scatter Generator
-  const pointCloudDots = useMemo(() => {
-    const dots: { x: number; y: number; opacity: number }[] = [];
-    walls.forEach(w => {
-      const dist = Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
-      const stepCount = Math.max(8, Math.floor(dist * 5));
-      for (let i = 0; i <= stepCount; i++) {
-        const t = i / stepCount;
-        const bx = w.x1 + (w.x2 - w.x1) * t;
-        const by = w.y1 + (w.y2 - w.y1) * t;
-        dots.push({ x: bx, y: by, opacity: 0.95 });
-
-        const jitter = (Math.random() - 0.5) * 0.7;
-        const jitter2 = (Math.random() - 0.5) * 0.7;
-        dots.push({ x: bx + jitter, y: by + jitter2, opacity: 0.65 });
-        if (Math.random() > 0.6) {
-          dots.push({ x: bx + jitter * 1.8, y: by + jitter2 * 1.8, opacity: 0.4 });
-        }
-      }
-    });
-    return dots;
-  }, [walls]);
+  const isNoMap = !isLoadingBackendMap && (activeMapKey === 'no_map' || !backendMap);
 
   return (
-    <div className="w-full h-full min-h-screen bg-[#07090E] text-slate-100 flex flex-col overflow-hidden select-none font-['Plus_Jakarta_Sans',sans-serif]">
-      
-      {/* Toast Alert positioned at bottom of screen */}
-      {toastMsg && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-[#121826]/95 backdrop-blur-md text-white px-5 py-2.5 rounded-xl shadow-2xl border border-sky-500/50 flex items-center space-x-3 text-xs font-bold animate-in fade-in slide-in-from-bottom-3 duration-200">
-          <div className="w-6 h-6 rounded-lg bg-sky-500/20 text-sky-400 flex items-center justify-center shrink-0">
-            <Sparkles className="w-3.5 h-3.5" />
-          </div>
-          <span>{toastMsg}</span>
-        </div>
-      )}
+    <div className="flex flex-col h-full w-full bg-[#F8FAFC] text-slate-800 select-none overflow-hidden relative font-sans">
+      <header className="h-16 min-h-[64px] max-h-[64px] bg-white border-b border-slate-200 px-6 flex items-center justify-between shrink-0 z-40 sticky top-0 select-none">
+        {/* Left: Compact Breadcrumbs & Selectors */}
+        <div className="flex items-center gap-2">
+          {/* House Selector */}
+          {houses.length > 0 && (
+            <div className="relative">
+              <button
+                onClick={() => {
+                  setIsHouseDropdownOpen(!isHouseDropdownOpen);
+                  setIsMapDropdownOpen(false);
+                }}
+                className="h-8.5 px-3 bg-slate-50 hover:bg-slate-100 text-slate-700 hover:text-slate-900 border border-slate-200 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
+                title="Chọn ngôi nhà"
+              >
+                <Home className="w-3.5 h-3.5 text-slate-500" />
+                <span className="truncate max-w-[120px]">{effectiveHouse?.house.houseName || 'House A'}</span>
+                <ChevronDown className="w-3 h-3 text-slate-400" />
+              </button>
 
-      {/* =========================================================================
-           TOP APP BAR:
-           - ONLY 2 Tabs: "Monitor" (active blue underline) | "Configure"
-           - Clean tabs with NO arrow buttons
-           - Right: Notification Bell (with red dot) | Language Indicator
-           ========================================================================= */}
-      <header className="h-11 min-h-[44px] max-h-[44px] bg-[#0A0E17] border-b border-slate-800/80 px-6 flex items-center justify-between shadow-md shrink-0 z-30">
-        
-        {/* Left: 2 Tabs ONLY (Monitor / Configure) */}
-        <div className="flex items-center space-x-8">
-          <button
-            onClick={() => {
-              handleSwitchTopTab('monitor');
-              setActiveConfigTool(null);
-            }}
-            className={`relative py-3 text-xs font-bold transition cursor-pointer flex items-center space-x-1.5 ${
-              topTab === 'monitor'
-                ? 'text-white'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <span>{t('common:monitor')}</span>
-            {topTab === 'monitor' && (
-              <div className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#1E88E5] rounded-full shadow-[0_0_8px_#1e88e5]" />
-            )}
-          </button>
-
-          <button
-            onClick={() => {
-              handleSwitchTopTab('configure');
-              setActiveLayerTab(null);
-            }}
-            className={`relative py-3 text-xs font-bold transition cursor-pointer flex items-center space-x-1.5 ${
-              topTab === 'configure'
-                ? 'text-white'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <span>{t('common:configure')}</span>
-            {topTab === 'configure' && (
-              <div className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#1E88E5] rounded-full shadow-[0_0_8px_#1e88e5]" />
-            )}
-          </button>
-        </div>
-
-        {/* Center/Right: SLAM Map Switcher & Add New SLAM Mapping Button */}
-        <div className="flex items-center space-x-3">
-          {/* Map Switcher Button */}
-          <button
-            onClick={() => {
-              setMapModalInitialTab('list');
-              setIsMapModalOpen(true);
-            }}
-            className="flex items-center space-x-2 px-3 py-1.5 bg-[#0D1527] hover:bg-[#131F37] border border-cyan-500/40 hover:border-cyan-400/80 rounded-lg text-xs transition cursor-pointer group shadow-lg shadow-cyan-950/50 active:scale-95"
-            title={t('common:viewListAndSwitchSlam')}
-          >
-            <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <MapIcon className="w-3.5 h-3.5 text-cyan-400 group-hover:rotate-6 transition-transform" />
-            <div className="text-left font-mono">
-              <span className="text-[10px] text-slate-400 block leading-tight">
-                {t('common:slamMap')}:
-              </span>
-              <span className="font-bold text-white text-xs block leading-tight truncate max-w-[130px] sm:max-w-[180px]">
-                {isVI ? currentActiveMap.nameVI : currentActiveMap.name}
-              </span>
+              {isHouseDropdownOpen && (
+                <div className="absolute left-0 mt-1.5 w-52 bg-white border border-slate-200 rounded-xl shadow-xl py-1 z-50 animate-in fade-in duration-150">
+                  <div className="px-3 py-1 text-[10px] uppercase font-bold text-slate-400 font-mono border-b border-slate-100 mb-1">
+                    Chọn Ngôi Nhà
+                  </div>
+                  {houses.map(h => (
+                    <button
+                      key={h.house.houseId}
+                      onClick={() => {
+                        if (onSelectHouse) onSelectHouse(h);
+                        setIsHouseDropdownOpen(false);
+                      }}
+                      className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between hover:bg-slate-50 transition cursor-pointer ${
+                        effectiveHouseId === h.house.houseId ? 'text-sky-600 font-bold bg-sky-50/50' : 'text-slate-700'
+                      }`}
+                    >
+                      <span className="truncate">{h.house.houseName}</span>
+                      {effectiveHouseId === h.house.houseId && <CheckCircle2 className="w-3.5 h-3.5 text-sky-600" />}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-white transition" />
-          </button>
+          )}
 
-          {/* Add New SLAM Mapping Button */}
-          <button
-            onClick={() => {
-              setMapModalInitialTab('create');
-              setIsMapModalOpen(true);
-            }}
-            className="flex items-center space-x-1.5 px-3 py-1.5 bg-gradient-to-r from-sky-600 via-cyan-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white rounded-lg text-xs font-bold transition shadow-lg shadow-sky-600/30 cursor-pointer active:scale-95 border border-sky-400/40"
-            title={t('common:addNewSlamMapping')}
-          >
-            <Plus className="w-4 h-4 stroke-[2.5]" />
-            <span className="hidden sm:inline">{t('common:addSlamMap')}</span>
-          </button>
-        </div>
+          <ChevronRight className="w-3.5 h-3.5 text-slate-300 shrink-0" />
 
-        {/* Right: Notification Bell with red dot & Language */}
-        <div className="flex items-center space-x-4">
-          <button 
-            onClick={() => showToast(t('common:slamOsAgvFleetRunning'))}
-            className="relative p-1.5 text-slate-300 hover:text-white transition cursor-pointer"
-            title={t('common:systemNotifications')}
-          >
-            <Bell className="w-4 h-4" />
-            <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#E53935] ring-2 ring-[#0A0E17]" />
-          </button>
+          {/* Map Selector */}
+          <div className="relative">
+            <button
+              onClick={() => {
+                setIsMapDropdownOpen(!isMapDropdownOpen);
+                setIsHouseDropdownOpen(false);
+              }}
+              className={`h-8.5 px-3 border rounded-lg text-xs font-semibold flex items-center gap-2 transition cursor-pointer ${
+                activeMapKey === 'no_map'
+                  ? 'bg-amber-50/90 hover:bg-amber-100/90 text-amber-900 border-amber-300'
+                  : 'bg-sky-50/70 hover:bg-sky-50 text-sky-900 border-sky-200'
+              }`}
+              title="Đổi bản đồ robot trong ngôi nhà"
+            >
+              <div className={`w-2 h-2 rounded-full ${activeMapKey === 'no_map' ? 'bg-amber-500' : 'bg-emerald-500 animate-pulse'} shrink-0`} />
+              <span className="truncate max-w-[180px] font-bold">
+                {activeMapKey === 'no_map' ? (isVI ? 'Chưa có bản đồ' : 'No Map') : activeCatalog.name}
+              </span>
+              {activeMapKey !== 'no_map' ? (
+                <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 text-[10px] font-mono font-medium">
+                  {activeCatalog.walkableAreaM2} m²
+                </span>
+              ) : (
+                <span className="px-1.5 py-0.5 rounded bg-amber-200/70 text-amber-900 text-[10px] font-bold">
+                  EMPTY
+                </span>
+              )}
+              <ChevronDown className="w-3 h-3 text-slate-500 ml-0.5" />
+            </button>
 
-          {/* Language Indicator */}
-          <div className="flex items-center space-x-1.5 text-slate-300 text-xs font-medium bg-slate-900/60 px-2.5 py-1 rounded-lg border border-slate-800">
-            <Globe className="w-3.5 h-3.5 text-slate-400" />
-            <span>{t('common:english')}</span>
+            {isMapDropdownOpen && (
+              <div className="absolute left-0 mt-1.5 w-80 bg-white border border-slate-200 rounded-xl shadow-xl py-1.5 z-50 animate-in fade-in duration-150">
+                <div className="px-3 py-1 text-[10px] uppercase font-bold text-slate-400 font-mono border-b border-slate-100 mb-1 flex items-center justify-between">
+                  <span>Bản Đồ Trong Ngôi Nhà</span>
+                  <span className="text-sky-600 font-normal">{Object.keys(MAPS_CATALOG).length} bản đồ mẫu</span>
+                </div>
+                {Object.values(MAPS_CATALOG).map(cat => (
+                  <button
+                    key={cat.key}
+                    onClick={() => handleSwitchMap(cat.key)}
+                    className={`w-full px-3 py-2.5 text-left text-xs flex items-center justify-between hover:bg-slate-50 transition cursor-pointer ${
+                      activeMapKey === cat.key ? 'text-sky-700 font-bold bg-sky-50/60' : 'text-slate-700'
+                    }`}
+                  >
+                    <div className="truncate pr-2">
+                      <div className="font-bold truncate text-slate-900">{cat.name}</div>
+                      <div className="text-[10px] text-slate-500 font-mono mt-0.5">
+                        {cat.dimensionsText} • {cat.walkableAreaM2} m² • {cat.robotMapKey}
+                      </div>
+                    </div>
+                    {activeMapKey === cat.key && <CheckCircle2 className="w-4 h-4 text-sky-600 shrink-0" />}
+                  </button>
+                ))}
+
+                {/* Empty State Testing Option */}
+                <div className="my-1 border-t border-slate-100" />
+                <button
+                  onClick={() => handleSwitchMap('no_map')}
+                  className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between hover:bg-amber-50/60 transition cursor-pointer ${
+                    activeMapKey === 'no_map' ? 'text-amber-800 font-bold bg-amber-50' : 'text-slate-600'
+                  }`}
+                >
+                  <div className="truncate pr-2">
+                    <div className="font-semibold truncate flex items-center gap-1.5 text-amber-800">
+                      <Compass className="w-3.5 h-3.5 text-amber-600" />
+                      <span>{isVI ? '🚫 [Thử nghiệm] Chưa có bản đồ (Empty State)' : '🚫 [Test] No Map Empty State'}</span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 mt-0.5 pl-5">
+                      {isVI ? 'Mô phỏng nhà mới tạo: Hiện nút Quét SLAM & Tải file' : 'Simulate empty house: SLAM scan & Upload buttons'}
+                    </div>
+                  </div>
+                  {activeMapKey === 'no_map' && <CheckCircle2 className="w-4 h-4 text-amber-600 shrink-0" />}
+                </button>
+              </div>
+            )}
           </div>
         </div>
-      </header>
 
-      {/* =========================================================================
-           MAIN WORKSPACE VIEWPORT (CANVAS + DYNAMIC RIGHT TABBAR)
-           ========================================================================= */}
-      <div className="flex-1 flex overflow-hidden relative">
-        
-        {/* VIEWPORT CANVAS (ACTIVE IN BOTH MODES) */}
-        <div 
-          ref={viewportRef}
-          onMouseDown={handleMouseDown}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
-          onMouseLeave={handleMouseUp}
-          onWheel={handleWheel}
-          className="flex-1 relative bg-[#090C12] overflow-hidden flex flex-col justify-between select-none cursor-grab active:cursor-grabbing"
-        >
-          
-          {/* =====================================================================
-               FLOATING ROUND ACTION BUTTONS ON CANVAS (TOP-RIGHT)
-               - Displayed ONLY in Monitor mode (Hidden in Configure mode)
-               - Cyan circle stacked discs (Quick Layers Action)
-               - Ruler measuring tool
-               - Crosshair 2D Nav Goal Pose tool
-               ===================================================================== */}
-          {topTab === 'monitor' && (
-            <div 
-              className="absolute top-4 right-16 z-30 flex flex-col space-y-2.5 pointer-events-auto"
-              onMouseDown={(e) => e.stopPropagation()}
+        {/* Center: Sleek Segmented Mode Switcher (Only visible when map exists) */}
+        {!isNoMap && (
+          <div className="flex items-center bg-slate-100/90 p-1 rounded-xl border border-slate-200/80 shadow-xs">
+            <button
+              onClick={() => handleSwitchMapDisplayMode('robot')}
+              className={`h-7.5 px-3 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+                mapDisplayMode === 'robot'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
             >
-              {/* 0. SLAM Maps Manager (Switch / Add) */}
-              <button
-                onClick={() => {
-                  setMapModalInitialTab('list');
-                  setIsMapModalOpen(true);
-                }}
-                className="w-10 h-10 rounded-full bg-slate-900/90 hover:bg-slate-800 text-sky-400 hover:text-sky-300 flex items-center justify-center shadow-xl border border-sky-500/50 ring-2 ring-sky-500/20 transition-transform active:scale-95 cursor-pointer backdrop-blur-md"
-                title={isVI ? `Đổi bản đồ SLAM (${currentActiveMap.nameVI})` : `Switch SLAM Map (${currentActiveMap.name})`}
-              >
-                <MapIcon className="w-5 h-5" />
-              </button>
+              <Bot className={`w-3.5 h-3.5 ${mapDisplayMode === 'robot' ? 'text-sky-600' : 'text-slate-400'}`} />
+              <span>Robot SLAM</span>
+            </button>
 
-              {/* 1. Quick Layers Toggle */}
-              <button
-                onClick={() => {
-                  const allOn = showPointClouds && showKeepoutZones;
-                  setShowPointClouds(!allOn);
-                  setShowKeepoutZones(!allOn);
-                  showToast(allOn 
-                    ? (t('common:dimmedMapLayers')) 
-                    : (t('common:restoredAllMapLayers'))
-                  );
-                }}
-                className="w-10 h-10 rounded-full bg-[#1EA7D8] hover:bg-[#1892BD] text-white flex items-center justify-center shadow-xl shadow-cyan-900/40 ring-2 ring-cyan-300/40 transition-transform active:scale-95 cursor-pointer"
-                title={t('common:quickTogglePrimaryLayers')}
-              >
-                <Layers className="w-5 h-5 text-white" />
-              </button>
+            <button
+              onClick={() => handleSwitchMapDisplayMode('architectural')}
+              className={`h-7.5 px-3 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+                mapDisplayMode === 'architectural'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Layers className={`w-3.5 h-3.5 ${mapDisplayMode === 'architectural' ? 'text-sky-600' : 'text-slate-400'}`} />
+              <span>{isVI ? 'Bản Vẽ CAD' : 'Vector CAD'}</span>
+            </button>
 
-              {/* 2. Ruler Measuring Tool */}
+            <button
+              onClick={() => handleSwitchMapDisplayMode('hybrid')}
+              className={`h-7.5 px-3 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+                mapDisplayMode === 'hybrid'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Sparkles className={`w-3.5 h-3.5 ${mapDisplayMode === 'hybrid' ? 'text-sky-600' : 'text-slate-400'}`} />
+              <span>{isVI ? 'Kết Hợp' : 'Hybrid'}</span>
+            </button>
+          </div>
+        )}
+
+        {/* Right: Grouped Tools & Action */}
+        <div className="flex items-center gap-2">
+          {/* Measurement & Nav Target Tools (Only visible when map exists) */}
+          {!isNoMap && (
+            <div className="flex items-center bg-slate-50 p-0.5 rounded-lg border border-slate-200">
               <button
                 onClick={() => {
-                  if (activeFloatingTool === 'ruler') {
-                    setActiveFloatingTool('none');
-                    setRulerPoints([]);
-                    showToast(t('common:rulerModeDeactivated'));
-                  } else {
-                    setActiveFloatingTool('ruler');
-                    setRulerPoints([]);
-                    showToast(t('common:rulerModeClick2Points'));
-                  }
+                  const next = activeFloatingTool === 'ruler' ? 'none' : 'ruler';
+                  setActiveFloatingTool(next);
+                  if (next === 'ruler') showToast(isVI ? '📏 Chế độ thước đo: Click 2 điểm để đo khoảng cách' : '📏 Ruler: Click 2 points to measure');
                 }}
-                className={`w-10 h-10 rounded-full flex items-center justify-center shadow-xl backdrop-blur-md transition-transform active:scale-95 cursor-pointer border ${
+                className={`h-7.5 w-7.5 rounded-md flex items-center justify-center transition cursor-pointer ${
                   activeFloatingTool === 'ruler'
-                    ? 'bg-amber-500 text-white border-amber-300 ring-2 ring-amber-400/50 shadow-amber-500/30'
-                    : 'bg-white/90 hover:bg-white text-slate-800 border-slate-300 hover:text-black'
+                    ? 'bg-amber-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
                 }`}
-                title={t('common:rulerDistanceMeasurementClick2')}
+                title="Thước đo khoảng cách mét"
               >
-                <Ruler className="w-5 h-5" />
+                <Ruler className="w-3.5 h-3.5" />
               </button>
 
-              {/* 3. Target / 2D Nav Goal Pose Tool */}
               <button
                 onClick={() => {
-                  if (activeFloatingTool === 'target') {
-                    setActiveFloatingTool('none');
-                    showToast(t('common:navGoalModeDeactivated'));
-                  } else {
-                    setActiveFloatingTool('target');
-                    showToast(t('common:navGoalClickMapTo'));
-                  }
+                  const next = activeFloatingTool === 'target' ? 'none' : 'target';
+                  setActiveFloatingTool(next);
+                  if (next === 'target') showToast(isVI ? '🎯 Chế độ điều hướng: Click vị trí để đặt mục tiêu' : '🎯 Target: Click map to set goal');
                 }}
-                className={`w-10 h-10 rounded-full flex items-center justify-center shadow-xl backdrop-blur-md transition-transform active:scale-95 cursor-pointer border ${
+                className={`h-7.5 w-7.5 rounded-md flex items-center justify-center transition cursor-pointer ${
                   activeFloatingTool === 'target'
-                    ? 'bg-sky-500 text-white border-sky-300 ring-2 ring-sky-400/50 shadow-sky-500/30'
-                    : 'bg-white/90 hover:bg-white text-slate-800 border-slate-300 hover:text-black'
+                    ? 'bg-rose-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
                 }`}
-                title={t('common:2dNavGoalPose')}
+                title="Đặt mục tiêu 2D Nav Goal cho robot"
               >
-                <Crosshair className="w-5 h-5" />
+                <Crosshair className="w-3.5 h-3.5" />
               </button>
             </div>
           )}
 
-          {/* =====================================================================
-               CENTRAL SLAM MAP CANVAS
-               ===================================================================== */}
-          <SlamCanvas
-            canvasRef={canvasRef}
-            panOffset={panOffset}
-            zoomLevel={zoomLevel}
-            mapRotation={mapRotation}
-            isDragging={isDragging}
-            onCanvasClick={handleCanvasClick}
-            topTab={topTab}
-            activeConfigTool={activeConfigTool}
-            activeDrawingTool={activeDrawingTool}
-            setActiveDrawingTool={setActiveDrawingTool}
-            setActiveConfigTool={setActiveConfigTool}
-            selectedZone={selectedZone}
-            setSelectedZone={setSelectedZone}
-            showOccupancyGrid={showOccupancyGrid}
-            showPointClouds={showPointClouds}
-            showKeepoutZones={showKeepoutZones}
-            showSpeedZones={showSpeedZones}
-            showLanes={showLanes}
-            showWaypoints={showWaypoints}
-            showAnnotations={showAnnotations}
-            showPoiPins={showPoiPins}
-            showDocks={showDocks}
-            showVehicles={showVehicles}
-            walls={walls}
-            setWalls={setWalls}
-            pointCloudDots={pointCloudDots}
-            keepoutZones={keepoutZones}
-            setKeepoutZones={setKeepoutZones}
-            speedZones={speedZones}
-            setSpeedZones={setSpeedZones}
-            customZones={customZones}
-            setCustomZones={setCustomZones}
-            trafficLanes={trafficLanes}
-            setTrafficLanes={setTrafficLanes}
-            waypoints={waypoints}
-            setWaypoints={setWaypoints}
-            patrolLinks={patrolLinks}
-            setPatrolLinks={setPatrolLinks}
-            autoBypassObstacles={autoBypassObstacles}
-            selectedWaypointId={selectedWaypointId}
-            setSelectedWaypointId={setSelectedWaypointId}
-            annotations={annotations}
-            setAnnotations={setAnnotations}
-            dockStations={dockStations}
-            setDockStations={setDockStations}
-            robotPose={robotPose}
-            agvPose={agvPose}
-            navGoal={navGoal}
-            setNavGoal={setNavGoal}
-            rulerPoints={rulerPoints}
-            setRulerPoints={setRulerPoints}
-            onToast={showToast}
-          />
+          {/* Zoom Controls (Only visible when map exists) */}
+          {!isNoMap && (
+            <div className="flex items-center bg-slate-50 p-0.5 rounded-lg border border-slate-200">
+              <button
+                onClick={() => setZoomLevel(prev => Math.max(0.4, prev * 0.85))}
+                className="h-7.5 w-7.5 rounded-md flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 transition cursor-pointer"
+                title="Thu nhỏ"
+              >
+                <ZoomOut className="w-3.5 h-3.5" />
+              </button>
 
-          {/* =====================================================================
-               BOTTOM CANVAS TELEMETRY & VIEW CONTROLS BAR
-               ===================================================================== */}
-          <div 
-            className="absolute bottom-4 left-6 right-16 z-30 flex items-center justify-between pointer-events-none"
-            onMouseDown={(e) => e.stopPropagation()}
+              <button
+                onClick={resetView}
+                className="px-2 h-7.5 text-[11px] font-mono text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 rounded-md transition cursor-pointer"
+                title="Khôi phục góc nhìn 100%"
+              >
+                {Math.round(zoomLevel * 100)}%
+              </button>
+
+              <button
+                onClick={() => setZoomLevel(prev => Math.min(4.0, prev * 1.15))}
+                className="h-7.5 w-7.5 rounded-md flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 transition cursor-pointer"
+                title="Phóng to"
+              >
+                <ZoomIn className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* Import Map Button */}
+          <button
+            onClick={() => setIsImportModalOpen(true)}
+            className={`h-8.5 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition shadow-2xs cursor-pointer ml-0.5 ${
+              isNoMap
+                ? 'bg-blue-600 hover:bg-blue-700 text-white border border-blue-600'
+                : 'bg-white hover:bg-slate-50 text-slate-700 border border-slate-200'
+            }`}
+            title="Tải lên bản đồ từ máy tính (.yaml & .pgm)"
           >
-            {/* Left: Real-time Robot Telemetry Status */}
-            <div className="bg-[#0B0F17]/90 backdrop-blur-md border border-slate-800/90 rounded-xl px-4 py-2 flex items-center space-x-4 text-xs pointer-events-auto shadow-2xl font-mono">
-              <div className="flex items-center space-x-2">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                <span className="font-bold text-slate-200">SLAM 2D Online</span>
-              </div>
-              <button
-                onClick={() => {
-                  setMapModalInitialTab('list');
-                  setIsMapModalOpen(true);
-                }}
-                className="flex items-center space-x-1.5 px-2 py-0.5 rounded-md bg-sky-950/70 border border-sky-700/60 text-sky-300 hover:text-white hover:border-sky-500 transition cursor-pointer"
-                title={t('common:clickToSwitchSlamMap')}
-              >
-                <MapIcon className="w-3 h-3 text-sky-400" />
-                <span className="font-bold text-[11px] truncate max-w-[130px]">
-                  {isVI ? currentActiveMap.nameVI : currentActiveMap.name}
-                </span>
-              </button>
-              <div className="text-slate-400 hidden sm:block">
-                Pose: <span className="text-sky-400 font-bold">X:{robotPose.x}m Y:{robotPose.y}m</span>
-              </div>
-              <div className="text-slate-400 hidden md:block">
-                Yaw: <span className="text-sky-400 font-bold">{robotPose.heading}°</span>
-              </div>
-              <div className="text-slate-400 hidden lg:block">
-                Vel: <span className="text-emerald-400 font-bold">{robotPose.speed} m/s</span>
-              </div>
-              <div className="text-slate-400 hidden xl:block">
-                Res: <span className="text-slate-200 font-bold">0.05m/px</span>
-              </div>
-            </div>
+            <UploadCloud className={`w-3.5 h-3.5 ${isNoMap ? 'text-white' : 'text-indigo-600'}`} />
+            <span>{isVI ? 'Nhập Bản Đồ' : 'Import'}</span>
+          </button>
 
-            {/* Right: Map Zoom & Pan Control Bar */}
-            <div className="bg-[#0B0F17]/90 backdrop-blur-md border border-slate-800/90 rounded-xl px-3 py-1.5 flex items-center space-x-2 pointer-events-auto shadow-2xl text-xs">
-              <button
-                onClick={() => setZoomLevel(prev => Math.max(30, prev - 15))}
-                className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition cursor-pointer"
-                title={t('common:zoomOut')}
-              >
-                <ZoomOut className="w-4 h-4" />
-              </button>
-              
-              <span className="font-mono font-bold text-slate-200 min-w-[45px] text-center">
-                {zoomLevel}%
-              </span>
-
-              <button
-                onClick={() => setZoomLevel(prev => Math.min(300, prev + 15))}
-                className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition cursor-pointer"
-                title={t('common:zoomIn')}
-              >
-                <ZoomIn className="w-4 h-4" />
-              </button>
-
-              <div className="w-[1px] h-4 bg-slate-800 mx-1" />
-
-              <button
-                onClick={() => setMapRotation(prev => (prev + 90) % 360)}
-                className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition cursor-pointer"
-                title={t('common:rotate90')}
-              >
-                <RotateCw className="w-4 h-4" />
-              </button>
-
-              <button
-                onClick={() => {
-                  setPanOffset({ x: 0, y: 0 });
-                  setZoomLevel(100);
-                  setMapRotation(0);
-                  showToast(t('common:mapViewportReset'));
-                }}
-                className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition cursor-pointer"
-                title={t('common:resetCenter')}
-              >
-                <Maximize2 className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
+          {/* Primary Action Button (Only visible when map exists) */}
+          {!isNoMap && (
+            <button
+              onClick={handleExportConfiguration}
+              className="h-8.5 px-3 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition shadow-xs cursor-pointer ml-0.5"
+              title="Xuất gói cấu hình robot (YAML/ZIP)"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>{isVI ? 'Xuất Cấu Hình' : 'Export'}</span>
+            </button>
+          )}
         </div>
+      </header>
 
-        {/* =========================================================================
-             CONDITIONAL RIGHT SIDEBAR & VERTICAL TABBAR:
-             - If topTab === 'monitor': Direct toggle icon bar (lit up = ON, dim = OFF, no sub-panel)
-             - If topTab === 'configure': Expandable drawer with CAD tools & parameters
-             ========================================================================= */}
-        {topTab === 'monitor' ? (
-          <MonitorRightSidebar
-            lang={lang}
-            showPointClouds={showPointClouds}
-            setShowPointClouds={setShowPointClouds}
-            showVehicles={showVehicles}
-            setShowVehicles={setShowVehicles}
-            showWaypoints={showWaypoints}
-            setShowWaypoints={setShowWaypoints}
-            showAnnotations={showAnnotations}
-            setShowAnnotations={setShowAnnotations}
-            showPoiPins={showPoiPins}
-            setShowPoiPins={setShowPoiPins}
-            showKeepoutZones={showKeepoutZones}
-            setShowKeepoutZones={setShowKeepoutZones}
-            showLanes={showLanes}
-            setShowLanes={setShowLanes}
-            showSpeedZones={showSpeedZones}
-            setShowSpeedZones={setShowSpeedZones}
-            showDocks={showDocks}
-            setShowDocks={setShowDocks}
-            onToast={showToast}
-          />
-        ) : (
-          <ConfigureRightSidebar
-            lang={lang}
-            activeConfigTool={activeConfigTool}
-            setActiveConfigTool={setActiveConfigTool}
-            activeDrawingTool={activeDrawingTool}
-            setActiveDrawingTool={setActiveDrawingTool}
-            selectedZone={selectedZone}
-            setSelectedZone={setSelectedZone}
-            showOccupancyGrid={showOccupancyGrid}
-            setShowOccupancyGrid={setShowOccupancyGrid}
-            showPointClouds={showPointClouds}
-            setShowPointClouds={setShowPointClouds}
-            showKeepoutZones={showKeepoutZones}
-            setShowKeepoutZones={setShowKeepoutZones}
-            showSpeedZones={showSpeedZones}
-            setShowSpeedZones={setShowSpeedZones}
-            showLanes={showLanes}
-            setShowLanes={setShowLanes}
-            showWaypoints={showWaypoints}
-            setShowWaypoints={setShowWaypoints}
-            showAnnotations={showAnnotations}
-            setShowAnnotations={setShowAnnotations}
-            showPoiPins={showPoiPins}
-            setShowPoiPins={setShowPoiPins}
-            showDocks={showDocks}
-            setShowDocks={setShowDocks}
-            showVehicles={showVehicles}
-            setShowVehicles={setShowVehicles}
-            walls={walls}
-            setWalls={setWalls}
-            keepoutZones={keepoutZones}
-            setKeepoutZones={setKeepoutZones}
-            speedZones={speedZones}
-            setSpeedZones={setSpeedZones}
-            customZones={customZones}
-            setCustomZones={setCustomZones}
-            trafficLanes={trafficLanes}
-            setTrafficLanes={setTrafficLanes}
-            waypoints={waypoints}
-            setWaypoints={setWaypoints}
-            patrolLinks={patrolLinks}
-            setPatrolLinks={setPatrolLinks}
-            autoBypassObstacles={autoBypassObstacles}
-            setAutoBypassObstacles={setAutoBypassObstacles}
-            selectedWaypointId={selectedWaypointId}
-            setSelectedWaypointId={setSelectedWaypointId}
-            isSimulatingPatrol={isSimulatingPatrol}
-            setIsSimulatingPatrol={setIsSimulatingPatrol}
-            annotations={annotations}
-            setAnnotations={setAnnotations}
-            dockStations={dockStations}
-            setDockStations={setDockStations}
-            onToast={showToast}
-          />
+      {/* =========================================================================
+          2. MAIN BODY (CANVAS VIEWPORT + RIGHT SIDEBAR)
+          ========================================================================= */}
+      <div className="flex-1 flex overflow-hidden relative">
+        {/* Toast Alert */}
+        {toastMsg && (
+          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-50 bg-white border border-sky-500 text-slate-900 text-xs font-bold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 backdrop-blur-md animate-in fade-in slide-in-from-top-2 duration-150">
+            <span>{toastMsg}</span>
+            <button onClick={() => setToastMsg(null)} className="text-slate-400 hover:text-slate-700">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
         )}
 
+        {/* Canvas Interactive Viewport (Light Canvas Background) */}
+        <div
+          className="flex-1 h-full overflow-hidden relative flex items-center justify-center bg-[#F1F5F9]"
+          onWheel={handleWheel}
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseUp={handleMouseUp}
+        >
+          {isLoadingBackendMap ? (
+            <div className="flex flex-col items-center justify-center space-y-3 z-10 text-slate-500 animate-in fade-in duration-150">
+              <div className="w-9 h-9 border-3 border-sky-600 border-t-transparent rounded-full animate-spin" />
+              <span className="text-xs font-semibold text-slate-600">
+                {isVI ? 'Đang kiểm tra dữ liệu bản đồ ngôi nhà...' : 'Checking house map...'}
+              </span>
+            </div>
+          ) : activeMapKey === 'no_map' || !backendMap ? (
+            <NoMapEmptyState
+              lang={lang}
+              onStartSlamScan={() => {
+                showToast(
+                  isVI
+                    ? '🤖 Đang kết nối ROS2 Robot để bắt đầu phiên quét SLAM LiDAR...'
+                    : '🤖 Connecting to ROS2 Robot for SLAM LiDAR scan...'
+                );
+              }}
+              onOpenImportModal={() => setIsImportModalOpen(true)}
+              onLoadDemoMap={(mapKey) => {
+                handleSwitchMap(mapKey === 'classroom_2' ? 'map_classroom_2' : mapKey);
+              }}
+            />
+          ) : (
+            <>
+              {/* Subtle Architectural Dot Grid */}
+              <div 
+                className="absolute inset-0 pointer-events-none opacity-40"
+                style={{
+                  backgroundImage: 'radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.4) 1px, transparent 0)',
+                  backgroundSize: '24px 24px'
+                }}
+              />
+
+              {/* The Canvas Component */}
+              <SlamCanvas
+                mapDisplayMode={mapDisplayMode}
+                hybridRasterOpacity={hybridRasterOpacity}
+                mapRasterUrl={mapRasterUrl}
+                backendMap={backendMap}
+                catalogItem={activeCatalog}
+                backendZones={backendZones}
+                backendEndpoints={backendEndpoints}
+                selectedZoneId={selectedZoneId}
+                onSelectBackendZone={(zId) => setSelectedZoneId(zId)}
+                selectedEndpointId={selectedEndpointId}
+                onSelectBackendEndpoint={(epId) => setSelectedEndpointId(epId)}
+                showFurniture={showFurniture}
+                showDimensions={showDimensions}
+                showMetricGrid={showMetricGrid}
+                panOffset={panOffset}
+                zoomLevel={zoomLevel}
+                mapRotation={mapRotation}
+                isDragging={isDragging}
+                robotPose={robotPose}
+                navGoal={navGoal}
+                setNavGoal={setNavGoal}
+                activeFloatingTool={activeFloatingTool}
+                rulerPoints={rulerPoints}
+                setRulerPoints={setRulerPoints}
+                onToast={showToast}
+              />
+
+              {/* Bottom Floating Telemetry & Metric Coordinate HUD (Light Glass Badge) */}
+              <div className="absolute bottom-4 left-4 z-20 flex items-center gap-2 pointer-events-none">
+                <div className="bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-xl px-3.5 py-2 flex items-center gap-3 text-xs font-mono shadow-md text-slate-700">
+                  <div className="flex items-center gap-1.5 text-sky-700">
+                    <Bot className="w-3.5 h-3.5" />
+                    <span className="font-bold">Robot Pose:</span>
+                    <span className="font-semibold">[{robotPose.x.toFixed(2)}m, {robotPose.y.toFixed(2)}m, {(robotPose.heading * 57.3).toFixed(1)}°]</span>
+                  </div>
+                  <span className="text-slate-300">|</span>
+                  <div className="text-slate-500 text-[11px]">
+                    <span>Gốc: </span>
+                    <span className="text-slate-800 font-bold">[{activeCatalog.originX.toFixed(2)}, {activeCatalog.originY.toFixed(2)}]</span>
+                  </div>
+                  <span className="text-slate-300">|</span>
+                  <div className="text-emerald-700 text-[11px] font-bold">
+                    {activeCatalog.resolution * 100}cm/pixel • {activeCatalog.walkableAreaM2} m²
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Right Sidebar: Clean & Realistic Robot Configuration (Only visible when map exists) */}
+        {!isNoMap && (
+          <RealisticMappingSidebar
+            backendMap={backendMap}
+            catalogItem={activeCatalog}
+            houseName={effectiveHouse?.house.houseName || 'House A'}
+            onSwitchMap={handleSwitchMap}
+            backendZones={backendZones}
+            backendEndpoints={backendEndpoints}
+            mapDisplayMode={mapDisplayMode}
+            setMapDisplayMode={handleSwitchMapDisplayMode}
+            hybridRasterOpacity={hybridRasterOpacity}
+            setHybridRasterOpacity={setHybridRasterOpacity}
+            selectedZoneId={selectedZoneId}
+            onSelectZone={setSelectedZoneId}
+            selectedEndpointId={selectedEndpointId}
+            onSelectEndpoint={setSelectedEndpointId}
+            onCreateZone={handleCreateZone}
+            onDeleteZone={handleDeleteZone}
+            onCreateEndpoint={handleCreateEndpoint}
+            onDeleteEndpoint={handleDeleteEndpoint}
+            onExportConfiguration={handleExportConfiguration}
+            showFurniture={showFurniture}
+            setShowFurniture={setShowFurniture}
+            showDimensions={showDimensions}
+            setShowDimensions={setShowDimensions}
+            showMetricGrid={showMetricGrid}
+            setShowMetricGrid={setShowMetricGrid}
+            onToast={showToast}
+            isSaving={isSaving}
+          />
+        )}
       </div>
 
-      {/* SLAM Map Switcher & Creator Modal */}
-      <SlamMapModal
-        isOpen={isMapModalOpen}
-        onClose={() => setIsMapModalOpen(false)}
-        maps={maps}
-        activeMapId={activeMapId}
-        onSelectMap={handleSelectMap}
-        onCreateMap={handleCreateMap}
-        onDeleteMap={handleDeleteMap}
+      {/* Import Map Modal */}
+      <ImportMapModal
+        isOpen={isImportModalOpen}
+        onClose={() => setIsImportModalOpen(false)}
         lang={lang}
-        initialTab={mapModalInitialTab}
+        houseId={effectiveHouseId}
+        houseName={effectiveHouse?.house.houseName || 'Ngôi nhà'}
+        onImportSuccess={() => {
+          showToast(isVI ? '🎉 Bản đồ đã được nhập thành công!' : '🎉 Map imported successfully!');
+          handleSwitchMap('map_classroom_2');
+          loadBackendMappingData(effectiveHouseId);
+        }}
       />
     </div>
   );
 };
-
-export { SlamStudioView as SlamStudioPage };
