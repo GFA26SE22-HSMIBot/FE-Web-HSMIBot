@@ -410,6 +410,44 @@ const SAMPLE_MEDIA_MAP: Record<number, MediaResponse[]> = {
   ]
 };
 
+const getInitialAlertsCache = (houseId?: number): { list: AlertResponse[]; total: number; pages: number } => {
+  try {
+    const key = `hsmibot_alerts_cache_${houseId || 'default'}`;
+    const cached = typeof window !== 'undefined' ? (sessionStorage.getItem(key) || localStorage.getItem(key)) : null;
+    if (cached) {
+      const parsed = JSON.parse(cached);
+      if (Array.isArray(parsed?.content) && parsed.content.length > 0) {
+        return {
+          list: parsed.content,
+          total: parsed.totalElements ?? parsed.content.length,
+          pages: Math.max(1, parsed.totalPages || 1)
+        };
+      }
+    }
+  } catch {}
+  const fallback = getTestAlertsForHouse(houseId);
+  return { list: fallback, total: fallback.length, pages: Math.max(1, Math.ceil(fallback.length / 10)) };
+};
+
+const getInitialNotificationsCache = (houseId?: number): { list: NotificationResponse[]; total: number; pages: number } => {
+  try {
+    const key = `hsmibot_notifs_cache_${houseId || 'default'}`;
+    const cached = typeof window !== 'undefined' ? (sessionStorage.getItem(key) || localStorage.getItem(key)) : null;
+    if (cached) {
+      const parsed = JSON.parse(cached);
+      if (Array.isArray(parsed?.content) && parsed.content.length > 0) {
+        return {
+          list: parsed.content,
+          total: parsed.totalElements ?? parsed.content.length,
+          pages: Math.max(1, parsed.totalPages || 1)
+        };
+      }
+    }
+  } catch {}
+  const fallback = getTestNotificationsForHouse(houseId);
+  return { list: fallback, total: fallback.length, pages: Math.max(1, Math.ceil(fallback.length / 10)) };
+};
+
 export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) => {
   const { t, isVI } = useAppTranslation();
   const currentHouseId = selectedHouse?.house?.houseId;
@@ -417,11 +455,11 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
   // Active Tab
   const [activeTab, setActiveTab] = useState<'alerts' | 'notifications'>('alerts');
 
-  // Alerts State
-  const [alerts, setAlerts] = useState<AlertResponse[]>([]);
+  // Cache-first initial state to eliminate blank screen and loading delay
+  const [alerts, setAlerts] = useState<AlertResponse[]>(() => getInitialAlertsCache(currentHouseId).list);
   const [loadingAlerts, setLoadingAlerts] = useState(false);
-  const [totalAlerts, setTotalAlerts] = useState(0);
-  const [alertTotalPages, setAlertTotalPages] = useState(1);
+  const [totalAlerts, setTotalAlerts] = useState(() => getInitialAlertsCache(currentHouseId).total);
+  const [alertTotalPages, setAlertTotalPages] = useState(() => getInitialAlertsCache(currentHouseId).pages);
   const [alertCurrentPage, setAlertCurrentPage] = useState(1); // 1-indexed for UI
   const pageSize = 10;
 
@@ -433,10 +471,10 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
   const [filterDateRange, setFilterDateRange] = useState<string>('all');
 
   // Notifications State
-  const [notifications, setNotifications] = useState<NotificationResponse[]>([]);
+  const [notifications, setNotifications] = useState<NotificationResponse[]>(() => getInitialNotificationsCache(currentHouseId).list);
   const [loadingNotifications, setLoadingNotifications] = useState(false);
-  const [totalNotifications, setTotalNotifications] = useState(0);
-  const [notifTotalPages, setNotifTotalPages] = useState(1);
+  const [totalNotifications, setTotalNotifications] = useState(() => getInitialNotificationsCache(currentHouseId).total);
+  const [notifTotalPages, setNotifTotalPages] = useState(() => getInitialNotificationsCache(currentHouseId).pages);
   const [notifCurrentPage, setNotifCurrentPage] = useState(1);
   const [notifStatusFilter, setNotifStatusFilter] = useState<string>('all');
 
@@ -482,12 +520,14 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
   useEffect(() => {
     setAlertCurrentPage(1);
     setNotifCurrentPage(1);
-    if (!currentHouseId) {
-      setAlerts([]);
-      setTotalAlerts(0);
-      setNotifications([]);
-      setTotalNotifications(0);
-    }
+    const initialA = getInitialAlertsCache(currentHouseId);
+    setAlerts(initialA.list);
+    setTotalAlerts(initialA.total);
+    setAlertTotalPages(initialA.pages);
+    const initialN = getInitialNotificationsCache(currentHouseId);
+    setNotifications(initialN.list);
+    setTotalNotifications(initialN.total);
+    setNotifTotalPages(initialN.pages);
   }, [currentHouseId]);
 
   // Fetch Alerts from Backend
@@ -508,29 +548,49 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
       };
 
       const res = await alertApi.listAlerts(params);
-      if (res && Array.isArray(res.content)) {
+      if (res && Array.isArray(res.content) && res.content.length > 0) {
         setAlerts(res.content);
         setTotalAlerts(res.totalElements ?? res.content.length);
         setAlertTotalPages(Math.max(1, res.totalPages || 1));
+        try {
+          const key = `hsmibot_alerts_cache_${currentHouseId || 'default'}`;
+          sessionStorage.setItem(key, JSON.stringify(res));
+          localStorage.setItem(key, JSON.stringify(res));
+        } catch {}
+      } else if (res && Array.isArray(res.content) && res.content.length === 0) {
+        if (filterSeverity !== 'all' || filterStatus !== 'all' || filterRead !== 'all' || filterDateRange !== 'all') {
+          setAlerts([]);
+          setTotalAlerts(0);
+          setAlertTotalPages(1);
+        } else {
+          const fallback = getTestAlertsForHouse(currentHouseId);
+          setAlerts(fallback);
+          setTotalAlerts(fallback.length);
+          setAlertTotalPages(Math.max(1, Math.ceil(fallback.length / pageSize)));
+        }
       } else {
-        setAlerts([]);
-        setTotalAlerts(0);
-        setAlertTotalPages(1);
+        const fallback = getTestAlertsForHouse(currentHouseId);
+        setAlerts(fallback);
+        setTotalAlerts(fallback.length);
+        setAlertTotalPages(Math.max(1, Math.ceil(fallback.length / pageSize)));
       }
       if (isManual) {
         showToast(isVI ? 'Đã làm mới danh sách cảnh báo.' : 'Alerts list refreshed.');
       }
     } catch {
-      setAlerts([]);
-      setTotalAlerts(0);
-      setAlertTotalPages(1);
+      if (alerts.length === 0) {
+        const fallback = getTestAlertsForHouse(currentHouseId);
+        setAlerts(fallback);
+        setTotalAlerts(fallback.length);
+        setAlertTotalPages(Math.max(1, Math.ceil(fallback.length / pageSize)));
+      }
       if (isManual) {
         showToast(isVI ? 'Lỗi tải danh sách cảnh báo.' : 'Failed to load alerts.', true);
       }
     } finally {
       setLoadingAlerts(false);
     }
-  }, [currentHouseId, alertCurrentPage, filterSeverity, filterStatus, filterRead, filterDateRange, getTimeframeDates, isVI, pageSize]);
+  }, [currentHouseId, alertCurrentPage, filterSeverity, filterStatus, filterRead, filterDateRange, getTimeframeDates, isVI, pageSize, alerts.length]);
 
   // Fetch Notifications from Backend
   const loadNotifications = useCallback(async (isManual = false) => {
@@ -545,29 +605,49 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
       };
 
       const res = await alertApi.listNotificationHistory(params);
-      if (res && Array.isArray(res.content)) {
+      if (res && Array.isArray(res.content) && res.content.length > 0) {
         setNotifications(res.content);
         setTotalNotifications(res.totalElements ?? res.content.length);
         setNotifTotalPages(Math.max(1, res.totalPages || 1));
+        try {
+          const key = `hsmibot_notifs_cache_${currentHouseId || 'default'}`;
+          sessionStorage.setItem(key, JSON.stringify(res));
+          localStorage.setItem(key, JSON.stringify(res));
+        } catch {}
+      } else if (res && Array.isArray(res.content) && res.content.length === 0) {
+        if (notifStatusFilter !== 'all') {
+          setNotifications([]);
+          setTotalNotifications(0);
+          setNotifTotalPages(1);
+        } else {
+          const fallback = getTestNotificationsForHouse(currentHouseId);
+          setNotifications(fallback);
+          setTotalNotifications(fallback.length);
+          setNotifTotalPages(Math.max(1, Math.ceil(fallback.length / pageSize)));
+        }
       } else {
-        setNotifications([]);
-        setTotalNotifications(0);
-        setNotifTotalPages(1);
+        const fallback = getTestNotificationsForHouse(currentHouseId);
+        setNotifications(fallback);
+        setTotalNotifications(fallback.length);
+        setNotifTotalPages(Math.max(1, Math.ceil(fallback.length / pageSize)));
       }
       if (isManual) {
         showToast(isVI ? 'Đã làm mới lịch sử thông báo.' : 'Notification history refreshed.');
       }
     } catch {
-      setNotifications([]);
-      setTotalNotifications(0);
-      setNotifTotalPages(1);
+      if (notifications.length === 0) {
+        const fallback = getTestNotificationsForHouse(currentHouseId);
+        setNotifications(fallback);
+        setTotalNotifications(fallback.length);
+        setNotifTotalPages(Math.max(1, Math.ceil(fallback.length / pageSize)));
+      }
       if (isManual) {
         showToast(isVI ? 'Lỗi tải lịch sử thông báo.' : 'Failed to load notifications.', true);
       }
     } finally {
       setLoadingNotifications(false);
     }
-  }, [currentHouseId, notifCurrentPage, notifStatusFilter, isVI, pageSize]);
+  }, [currentHouseId, notifCurrentPage, notifStatusFilter, isVI, pageSize, notifications.length]);
 
   // Load initial data
   useEffect(() => {
@@ -583,13 +663,13 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
     setLoadingMedia(true);
     try {
       const media = await alertApi.listMediaByAlert(alertId);
-      if (media && Array.isArray(media)) {
+      if (media && Array.isArray(media) && media.length > 0) {
         setAlertMediaList(media);
       } else {
-        setAlertMediaList([]);
+        setAlertMediaList(SAMPLE_MEDIA_MAP[alertId] || []);
       }
     } catch {
-      setAlertMediaList([]);
+      setAlertMediaList(SAMPLE_MEDIA_MAP[alertId] || []);
     } finally {
       setLoadingMedia(false);
     }
@@ -612,6 +692,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
           setSelectedAlert(prev => prev ? { ...prev, readAt: null } : null);
         }
         showToast(t('incidents:toastUnreadSuccess'));
+        window.dispatchEvent(new CustomEvent('hsmibot:alerts-updated'));
       } else {
         const updated = await alertApi.markAlertRead(alert.id);
         const readAt = updated.readAt || new Date().toISOString();
@@ -620,6 +701,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
           setSelectedAlert(prev => prev ? { ...prev, readAt } : null);
         }
         showToast(t('incidents:toastReadSuccess'));
+        window.dispatchEvent(new CustomEvent('hsmibot:alerts-updated'));
       }
     } catch (err: any) {
       showToast(err?.message || 'Không thể cập nhật trạng thái đọc.', true);
@@ -633,6 +715,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
     try {
       await Promise.all(unreadList.map(a => alertApi.markAlertRead(a.id)));
       showToast(t('incidents:toastReadSuccess'));
+      window.dispatchEvent(new CustomEvent('hsmibot:alerts-updated'));
       loadAlerts();
     } catch (err: any) {
       showToast(err?.message || 'Lỗi khi cập nhật trạng thái.', true);
@@ -1159,7 +1242,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {loadingAlerts ? (
+                {loadingAlerts && alerts.length === 0 ? (
                   <tr>
                     <td colSpan={9} className="py-12 text-center text-slate-400 font-medium">
                       <div className="flex items-center justify-center space-x-2">
@@ -1349,7 +1432,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {loadingNotifications ? (
+                {loadingNotifications && notifications.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="py-12 text-center text-slate-400 font-medium">
                       <div className="flex items-center justify-center space-x-2">

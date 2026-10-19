@@ -32,6 +32,8 @@ export interface LoginResponseData {
 const ACCESS_TOKEN_KEY = 'hsmibot_access_token';
 const USER_KEY = 'hsmibot_user';
 
+let activeRefreshPromise: Promise<string> | null = null;
+
 export const authApi = {
   getAccessToken(): string | null {
     return localStorage.getItem(ACCESS_TOKEN_KEY);
@@ -44,6 +46,29 @@ export const authApi = {
   clearSession(): void {
     localStorage.removeItem(ACCESS_TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
+    localStorage.removeItem('hsmibot_selected_house_id');
+    localStorage.removeItem('hsmibot_houses_cache');
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('hsmibot:session-expired'));
+    }
+  },
+
+  /**
+   * Kiểm tra xem JWT access token hiện tại đã hết hạn hoặc sắp hết hạn trong vòng thresholdSeconds không.
+   */
+  isTokenExpiringSoon(thresholdSeconds = 45): boolean {
+    const token = this.getAccessToken();
+    if (!token) return true;
+    try {
+      const parts = token.split('.');
+      if (parts.length !== 3) return true;
+      const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+      if (!payload.exp) return false;
+      const nowSeconds = Math.floor(Date.now() / 1000);
+      return payload.exp - nowSeconds <= thresholdSeconds;
+    } catch {
+      return true;
+    }
   },
 
   /**
@@ -257,35 +282,65 @@ export const authApi = {
   },
 
   /**
-   * Cấp mới JWT và xoay vòng Refresh Token
-   * Method: POST /api/auth/refresh (Không cần Bearer, xác thực bằng cookie HttpOnly)
-   * Web: gửi body {}, nhận refresh token từ cookie HttpOnly hsmibot_refresh.
-   * Cơ chế Token Family / Rotation: phát hiện reuse token đã thu hồi sẽ thu hồi toàn bộ phiên.
+   * Cấp mới JWT và xoay vòng Refresh Token (Deduplicated & Serialized)
+   * Tuân thủ quy chuẩn Backend: loại bỏ race condition khi nhiều request 401 đồng thời,
+   * tránh bị Backend phạt thu hồi toàn bộ token family (TokenReuseException).
    */
   async refresh(): Promise<string> {
-    const res = await fetch('/api/auth/refresh', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Client-Type': 'web',
-      },
-      credentials: 'include',
-      body: JSON.stringify({}),
-    });
-
-    const resJson = await res.json().catch(() => null);
-
-    if (!res.ok) {
-      this.clearSession();
-      const errorMsg = resJson?.message || 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
-      throw new Error(errorMsg);
+    if (activeRefreshPromise) {
+      return activeRefreshPromise;
     }
 
-    const data: LoginResponseData = resJson.data;
-    if (data.accessToken) {
-      this.setAccessToken(data.accessToken);
-    }
-    return data.accessToken;
+    activeRefreshPromise = (async () => {
+      try {
+        const res = await fetch('/api/auth/refresh', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Client-Type': 'web',
+          },
+          credentials: 'include',
+          body: JSON.stringify({}),
+        });
+
+        const resJson = await res.json().catch(() => null);
+
+        if (!res.ok) {
+          this.clearSession();
+          const errorMsg = resJson?.message || 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+          throw new Error(errorMsg);
+        }
+
+        const data: LoginResponseData = resJson.data;
+        if (data?.accessToken) {
+          this.setAccessToken(data.accessToken);
+        }
+
+        if (data?.account) {
+          const prevUserStr = localStorage.getItem(USER_KEY);
+          let prevUser: Partial<UserProfile> = {};
+          if (prevUserStr) {
+            try { prevUser = JSON.parse(prevUserStr); } catch {}
+          }
+          const user: UserProfile = {
+            id: `usr_${data.account.accountId}`,
+            name: data.account.fullName || data.account.email,
+            email: data.account.email,
+            avatar: data.account.avatarUrl || prevUser.avatar || '/avatars/robot-blue.jpg',
+            role: prevUser.role || 'admin',
+            robotId: prevUser.robotId || 'HSMI-BOT-9042-X',
+            robotName: prevUser.robotName || 'HSMIBot Alpha Sentry',
+          };
+          localStorage.setItem(USER_KEY, JSON.stringify(user));
+        }
+
+        return data.accessToken;
+      } finally {
+        activeRefreshPromise = null;
+      }
+    })();
+
+    return activeRefreshPromise;
   },
 
   /**
@@ -331,13 +386,21 @@ export const authApi = {
    * Fetch helper tự động kèm Access Token và tự động refresh nếu token hết hạn (401)
    */
   async authFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-    let token = this.getAccessToken();
-
-    const headers = new Headers(init?.headers || {});
-    if (token) {
-      headers.set('Authorization', `Bearer ${token}`);
+    // 1. Proactive Refresh: nếu access token sắp hết hạn trong 30s hoặc đã hết hạn, tự động refresh trước
+    if (this.isTokenExpiringSoon(30)) {
+      try {
+        await this.refresh();
+      } catch (err) {
+        // Nếu refresh trước thất bại (ví dụ chưa có cookie), để request chạy tự nhiên và nhận 401
+      }
     }
-    if (!headers.has('Content-Type')) {
+
+    const tokenBefore = this.getAccessToken();
+    const headers = new Headers(init?.headers || {});
+    if (tokenBefore) {
+      headers.set('Authorization', `Bearer ${tokenBefore}`);
+    }
+    if (!headers.has('Content-Type') && !(init?.body instanceof FormData)) {
       headers.set('Content-Type', 'application/json');
     }
 
@@ -347,14 +410,28 @@ export const authApi = {
       credentials: 'include',
     });
 
-    // Nếu trả về 401 UNAUTHORIZED, tự động thử xoay vòng refresh token một lần
+    // 2. Reactive Refresh: nếu Backend vẫn trả về 401 UNAUTHORIZED, tự động thử refresh và retry 1 lần
     if (response.status === 401) {
       try {
-        const newToken = await this.refresh();
-        headers.set('Authorization', `Bearer ${newToken}`);
+        const tokenNow = this.getAccessToken();
+        let activeToken = tokenNow;
+
+        // Nếu token trong localStorage đã được một request song song khác refresh mới rồi, tái sử dụng luôn
+        if (!activeToken || activeToken === tokenBefore) {
+          activeToken = await this.refresh();
+        }
+
+        const retryHeaders = new Headers(init?.headers || {});
+        if (activeToken) {
+          retryHeaders.set('Authorization', `Bearer ${activeToken}`);
+        }
+        if (!retryHeaders.has('Content-Type') && !(init?.body instanceof FormData)) {
+          retryHeaders.set('Content-Type', 'application/json');
+        }
+
         response = await fetch(input, {
           ...init,
-          headers,
+          headers: retryHeaders,
           credentials: 'include',
         });
       } catch (refreshErr) {

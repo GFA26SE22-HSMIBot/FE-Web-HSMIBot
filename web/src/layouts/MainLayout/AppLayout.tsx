@@ -5,14 +5,12 @@ import { Sidebar, NavTabId } from './Sidebar';
 import { Header } from './Header';
 import { NotificationsDrawer } from './NotificationsDrawer';
 import { DashboardView } from '../../features/dashboard';
-import { NavigationMapView } from '../../features/map';
 import { SlamStudioView } from '../../features/mapping';
 import { PatrolSchedulerView } from '../../features/patrol';
 import { FaceRecognitionView } from '../../features/face';
 import { FireMatrixView } from '../../features/fire';
 import { LiveTeleopVoiceView } from '../../features/camera';
 import { IncidentsView } from '../../features/incidents';
-import { TelemetryView } from '../../features/telemetry';
 import { SettingsView } from '../../features/settings';
 import { UserProfileView } from '../../features/profile';
 import { houseApi, HouseDetail, alertApi } from '../../services';
@@ -28,7 +26,7 @@ interface AppLayoutProps {
 const VALID_TABS: NavTabId[] = [
   'dashboard', 'camera', 'navigation', 'slam_studio', 
   'scheduler', 'face_id', 'fire_matrix', 'incidents', 
-  'telemetry', 'settings', 'profile'
+  'settings', 'profile'
 ];
 
 export const AppLayout: React.FC<AppLayoutProps> = ({
@@ -96,10 +94,35 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     });
   };
 
-  // House Management State
-  const [houses, setHouses] = useState<HouseDetail[]>([]);
-  const [selectedHouse, setSelectedHouse] = useState<HouseDetail | null>(null);
-  const [isLoadingHouses, setIsLoadingHouses] = useState<boolean>(true);
+  // House Management State - Khởi tạo từ bộ nhớ cache localStorage để không bị giật/nháy màn hình chưa tạo nhà khi vừa đăng nhập
+  const [houses, setHouses] = useState<HouseDetail[]>(() => {
+    try {
+      const cached = localStorage.getItem('hsmibot_houses_cache');
+      return cached ? JSON.parse(cached) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [selectedHouse, setSelectedHouse] = useState<HouseDetail | null>(() => {
+    try {
+      const cached = localStorage.getItem('hsmibot_houses_cache');
+      const items: HouseDetail[] = cached ? JSON.parse(cached) : [];
+      if (items.length > 0) {
+        const savedIdStr = localStorage.getItem('hsmibot_selected_house_id');
+        const savedId = savedIdStr ? parseInt(savedIdStr, 10) : null;
+        return items.find(h => h.house.houseId === savedId) || items[0];
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  });
+
+  const [isLoadingHouses, setIsLoadingHouses] = useState<boolean>(() => {
+    return !localStorage.getItem('hsmibot_houses_cache');
+  });
+
   const [showCreateHouseModal, setShowCreateHouseModal] = useState<boolean>(false);
   const [showInvitationsModal, setShowInvitationsModal] = useState<boolean>(false);
   const [showHouseSettingsModal, setShowHouseSettingsModal] = useState<boolean>(false);
@@ -108,12 +131,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
   // Tải danh sách nhà, số lời mời và cảnh báo chưa đọc từ Backend (hỗ trợ silent để không nháy loading khi poll)
   const loadHouses = async (silent = false) => {
-    if (!silent) setIsLoadingHouses(true);
+    if (!silent && houses.length === 0) setIsLoadingHouses(true);
     try {
+      const savedIdStr = localStorage.getItem('hsmibot_selected_house_id');
+      const targetHouseId = selectedHouse?.house?.houseId ?? (savedIdStr ? parseInt(savedIdStr, 10) : undefined);
+
       const [res, invRes, alertRes] = await Promise.allSettled([
         houseApi.listMyHouses(0, 50),
         houseApi.listMyInvitations('PENDING', 0, 1),
-        alertApi.listAlerts({ unread: true, size: 1 }),
+        alertApi.listAlerts({ houseId: targetHouseId, unread: true, size: 1 }),
       ]);
 
       if (invRes.status === 'fulfilled') {
@@ -121,15 +147,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       }
 
       if (alertRes.status === 'fulfilled') {
-        setUnreadAlertsCount(alertRes.value.totalElements);
+        setUnreadAlertsCount(alertRes.value.totalElements || 0);
       }
 
       if (res.status === 'fulfilled') {
         const items = res.value.items || [];
         setHouses(items);
+        localStorage.setItem('hsmibot_houses_cache', JSON.stringify(items));
 
         if (items.length > 0) {
-          const savedIdStr = localStorage.getItem('hsmibot_selected_house_id');
           const savedId = savedIdStr ? parseInt(savedIdStr, 10) : null;
           const found = items.find(h => h.house.houseId === savedId);
           if (found) {
@@ -141,6 +167,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         } else {
           setSelectedHouse(null);
           localStorage.removeItem('hsmibot_selected_house_id');
+          localStorage.removeItem('hsmibot_houses_cache');
         }
       }
     } catch (err) {
@@ -168,11 +195,17 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       }
     };
 
+    const handleAlertsUpdated = () => {
+      loadHouses(true);
+    };
+
+    window.addEventListener('hsmibot:alerts-updated', handleAlertsUpdated);
     window.addEventListener('focus', handleFocus);
     document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
       clearInterval(pollInterval);
+      window.removeEventListener('hsmibot:alerts-updated', handleAlertsUpdated);
       window.removeEventListener('focus', handleFocus);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
@@ -181,6 +214,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const handleSelectHouse = (house: HouseDetail) => {
     setSelectedHouse(house);
     localStorage.setItem('hsmibot_selected_house_id', String(house.house.houseId));
+    alertApi.listAlerts({ houseId: house.house.houseId, unread: true, size: 1 })
+      .then(res => setUnreadAlertsCount(res.totalElements || 0))
+      .catch(() => {});
   };
 
   const handleHouseCreated = (newHouse: HouseDetail) => {
@@ -281,9 +317,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   ]);
 
   const hasHouses = houses.length > 0;
-  const unresolvedCount = hasHouses
-    ? (unreadAlertsCount !== null ? unreadAlertsCount : incidents.filter(i => !i.resolved).length)
-    : 0;
+  // Đồng bộ số sự cố chưa đọc thực tế từ Backend của ngôi nhà được chọn, không dùng fallback mock (3)
+  const unresolvedCount = hasHouses ? (unreadAlertsCount ?? 0) : 0;
 
   const handleResolveIncident = (id: string) => {
     setIncidents(prev => prev.map(item => item.id === id ? { ...item, resolved: true } : item));
@@ -302,7 +337,21 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   };
 
   const renderActiveView = () => {
-    // Nếu tài khoản chưa có bất kỳ ngôi nhà nào: Khóa mọi màn hình thiết bị/robot, chỉ mở Onboarding và Profile
+    // 1. Khi đang tải thông tin nhà lần đầu và chưa có dữ liệu trong cache: Hiển thị spinner, không nháy màn hình chưa tạo nhà
+    if (isLoadingHouses && houses.length === 0) {
+      return (
+        <div className="min-h-[calc(100vh-64px)] w-full flex flex-col items-center justify-center p-6 bg-slate-50 select-none">
+          <div className="flex flex-col items-center gap-3">
+            <div className="w-8 h-8 border-3 border-blue-600 border-t-transparent rounded-full animate-spin" />
+            <span className="text-xs font-semibold text-slate-500">
+              {lang === 'vi' ? 'Đang tải không gian ngôi nhà...' : 'Loading home space...'}
+            </span>
+          </div>
+        </div>
+      );
+    }
+
+    // 2. Nếu đã hoàn tất tải và tài khoản thực sự chưa có bất kỳ ngôi nhà nào: Khóa mọi màn hình thiết bị/robot, chỉ mở Onboarding và Profile
     if (!isLoadingHouses && houses.length === 0) {
       if (currentTab === 'profile') {
         return (
@@ -339,14 +388,33 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       case 'camera':
         return <LiveTeleopVoiceView lang={lang} />;
       case 'navigation':
-        return <NavigationMapView lang={lang} />;
+        return (
+          <SlamStudioView
+            lang={lang}
+            viewMode="navigate"
+            selectedHouse={selectedHouse}
+            houses={houses}
+            onSelectHouse={handleSelectHouse}
+            telemetry={telemetry}
+            onOpenNotifications={() => setIsDrawerOpen(true)}
+            pendingInvitationsCount={pendingInvitationsCount}
+            onLanguageChange={onLanguageChange}
+            onNavigateTab={handleSelectTab}
+          />
+        );
       case 'slam_studio':
         return (
           <SlamStudioView
             lang={lang}
+            viewMode="configure"
             selectedHouse={selectedHouse}
             houses={houses}
             onSelectHouse={handleSelectHouse}
+            telemetry={telemetry}
+            onOpenNotifications={() => setIsDrawerOpen(true)}
+            pendingInvitationsCount={pendingInvitationsCount}
+            onLanguageChange={onLanguageChange}
+            onNavigateTab={handleSelectTab}
           />
         );
       case 'scheduler':
@@ -365,8 +433,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             onDispatchRobot={handleDispatchRobot}
           />
         );
-      case 'telemetry':
-        return <TelemetryView lang={lang} telemetry={telemetry} />;
       case 'settings':
         return (
           <SettingsView
@@ -417,8 +483,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
       {/* Main Content Column */}
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
-        {/* 2. Header cố định phía trên (Top Header - H: 64px) - Ẩn khi ở tab SLAM Studio để dùng Header riêng của SLAM */}
-        {currentTab !== 'slam_studio' && (
+        {/* 2. Header cố định phía trên (Top Header - H: 64px) - Ẩn khi ở tab Bản đồ để dùng Toolbar tích hợp của Bản đồ */}
+        {currentTab !== 'navigation' && currentTab !== 'slam_studio' && (
           <Header
             currentTab={currentTab}
             telemetry={telemetry}
@@ -437,7 +503,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         )}
 
         {/* 3. View Viewport Body */}
-        <main className={`flex-1 ${currentTab === 'slam_studio' ? 'overflow-hidden bg-[#F8FAFC]' : 'overflow-y-auto bg-[#F8FAFC]'}`}>
+        <main className={`flex-1 ${(currentTab === 'navigation' || currentTab === 'slam_studio') ? 'overflow-hidden bg-[#F8FAFC]' : 'overflow-y-auto bg-[#F8FAFC]'}`}>
           {renderActiveView()}
         </main>
       </div>

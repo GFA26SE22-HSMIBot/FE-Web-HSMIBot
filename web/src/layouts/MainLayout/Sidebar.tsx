@@ -1,5 +1,5 @@
 import { useAppTranslation } from '../../i18n';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   LayoutDashboard, 
   Video, 
@@ -19,12 +19,14 @@ import {
   PanelLeftOpen,
   Bot,
   Sparkles,
-  Lock
+  Lock,
+  Navigation,
+  ChevronDown
 } from 'lucide-react';
 import { Language, UserProfile } from '../../types';
 import { translations } from '../../i18n/translations';
 
-export type NavTabId = 'dashboard' | 'camera' | 'navigation' | 'slam_studio' | 'scheduler' | 'face_id' | 'fire_matrix' | 'incidents' | 'telemetry' | 'settings' | 'profile';
+export type NavTabId = 'dashboard' | 'camera' | 'navigation' | 'slam_studio' | 'scheduler' | 'face_id' | 'fire_matrix' | 'incidents' | 'settings' | 'profile';
 
 interface SidebarProps {
   currentTab: NavTabId;
@@ -57,6 +59,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const isCollapsed = controlledIsCollapsed !== undefined ? controlledIsCollapsed : internalIsCollapsed;
 
+  const isMapActive = currentTab === 'navigation' || currentTab === 'slam_studio';
+  const [isMapExpanded, setIsMapExpanded] = useState<boolean>(true);
+
+  useEffect(() => {
+    if (isMapActive) {
+      setIsMapExpanded(true);
+    }
+  }, [isMapActive]);
+
   const handleToggle = () => {
     if (onToggleCollapse) {
       onToggleCollapse();
@@ -65,8 +76,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }
   };
 
-
-  const navItems = [
+  const topNavItems = [
     {
       id: 'dashboard' as NavTabId,
       label: t.navDashboard,
@@ -79,13 +89,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: Video,
       badge: '4K AI',
       badgeColor: 'bg-emerald-100 text-emerald-800'
-    },
+    }
+  ];
+
+  const mapSubItems = [
     {
       id: 'navigation' as NavTabId,
-      label: t.navNavigation,
-      icon: Map,
-      badge: null
+      label: isVI ? 'Điều hướng' : 'Navigation',
+      icon: Navigation,
+      badge: null,
+      desc: isVI ? 'Giám sát & điều hướng robot' : 'Live monitor & navigation'
     },
+    {
+      id: 'slam_studio' as NavTabId,
+      label: isVI ? 'Cấu hình bản đồ' : 'Map Studio',
+      icon: Layers,
+      badge: null,
+      desc: isVI ? 'Quản lý phân vùng & điểm đến' : 'Zoning & endpoints'
+    }
+  ];
+
+  const bottomNavItems = [
     {
       id: 'scheduler' as NavTabId,
       label: t.navScheduler,
@@ -114,25 +138,105 @@ export const Sidebar: React.FC<SidebarProps> = ({
       badgeColor: 'bg-red-500 text-white'
     },
     {
-      id: 'slam_studio' as NavTabId,
-      label: t.navSlamStudio,
-      icon: Layers,
-      badge: 'v1.4',
-      badgeColor: 'bg-sky-100 text-sky-700'
-    },
-    {
-      id: 'telemetry' as NavTabId,
-      label: t.navTelemetry,
-      icon: Activity,
-      badge: 'ROS2'
-    },
-    {
       id: 'settings' as NavTabId,
       label: t.navSettings,
       icon: Settings,
       badge: null
     }
   ];
+
+  const renderSingleNavItem = (item: {
+    id: NavTabId;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    badge?: string | null;
+    badgeColor?: string;
+  }) => {
+    const Icon = item.icon;
+    const isActive = currentTab === item.id;
+    const isLocked = !hasHouses;
+
+    return (
+      <div key={item.id} className="relative group/item">
+        <button
+          onClick={() => {
+            if (isLocked) {
+              onPromptCreateHouse?.();
+            } else {
+              onSelectTab(item.id);
+            }
+          }}
+          className={`w-full flex items-center rounded-xl transition-all cursor-pointer ${
+            isCollapsed 
+              ? 'justify-center p-2.5 h-10' 
+              : 'justify-between px-3 py-2.5 text-xs font-semibold'
+          } ${
+            isLocked
+              ? 'text-slate-400 hover:text-slate-600 hover:bg-slate-50 opacity-60'
+              : isActive
+                ? 'bg-[#0284C7] text-white shadow-sm shadow-sky-600/30 font-bold'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+          }`}
+          title={isLocked ? `${item.label} (Cần tạo hoặc tham gia nhà trước)` : item.label}
+        >
+          <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'space-x-2.5 truncate'}`}>
+            <div className="relative flex items-center justify-center">
+              <Icon
+                className={`w-4 h-4 shrink-0 transition-transform ${!isLocked && 'group-hover/item:scale-110'} ${
+                  isActive && !isLocked ? 'text-white' : 'text-slate-400'
+                }`}
+              />
+              {/* Lock dot in collapsed mode when 0 houses */}
+              {isCollapsed && isLocked && (
+                <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-amber-400 ring-1 ring-white" />
+              )}
+              {/* Tiny badge dot in collapsed mode */}
+              {isCollapsed && !isLocked && item.badge && (
+                <span className="absolute -top-1.5 -right-1.5 w-2 h-2 rounded-full bg-red-500 border border-white ring-1 ring-red-300" />
+              )}
+            </div>
+
+            {!isCollapsed && (
+              <span className="truncate whitespace-nowrap">{item.label}</span>
+            )}
+          </div>
+
+          {!isCollapsed && (
+            isLocked ? (
+              <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            ) : item.badge ? (
+              <span
+                className={`ml-2 px-1.5 py-0.5 text-[10px] font-bold rounded-md shrink-0 ${
+                  item.badgeColor ||
+                  (isActive
+                    ? 'bg-white/20 text-white'
+                    : 'bg-slate-100 text-slate-600 border border-slate-200')
+                }`}
+              >
+                {item.badge}
+              </span>
+            ) : null
+          )}
+        </button>
+
+        {/* Floating Tooltip on Collapsed Navigation Item */}
+        {isCollapsed && (
+          <div className="fixed left-[76px] hidden group-hover/item:flex items-center space-x-2 z-50 bg-slate-900 text-white px-3 py-1.5 rounded-lg text-xs font-medium shadow-xl whitespace-nowrap pointer-events-none -translate-y-8 animate-in fade-in slide-in-from-left-1 duration-150">
+            <span>{item.label}</span>
+            {isLocked ? (
+              <span className="px-1.5 py-0.2 text-[9px] font-bold bg-amber-500 text-white rounded">
+                Cần có nhà
+              </span>
+            ) : item.badge ? (
+              <span className="px-1.5 py-0.2 text-[9px] font-bold bg-blue-500 text-white rounded">
+                {item.badge}
+              </span>
+            ) : null}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <aside 
@@ -157,10 +261,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             }`}
           >
             {isLogoHovered ? (
-              // Khi hover: Hiển thị icon Sidebar Toggle theo phong cách Gemini (như ảnh 2)
               isCollapsed ? (
                 <div className="relative flex items-center justify-center">
-                  {/* Gemini Sidebar Open Icon: Rectangle with vertical line and right arrowhead */}
                   <svg 
                     className="w-5 h-5 text-white transition-transform duration-150 group-hover:scale-110" 
                     viewBox="0 0 24 24" 
@@ -177,7 +279,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </div>
               ) : (
                 <div className="relative flex items-center justify-center">
-                  {/* Gemini Sidebar Collapse Icon */}
                   <svg 
                     className="w-5 h-5 text-white transition-transform duration-150 group-hover:scale-110" 
                     viewBox="0 0 24 24" 
@@ -194,14 +295,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </div>
               )
             ) : (
-              // Khi không hover: Giữ nguyên Robot / CPU icon của ứng dụng
               <div className="relative flex items-center justify-center">
                 <Bot className="w-5 h-5 text-white" />
               </div>
             )}
           </button>
 
-          {/* Floating Tooltip khi Hover vào Icon Robot ở chế độ Thu Gọn (Chuẩn như Ảnh 2 của Gemini) */}
+          {/* Floating Tooltip khi Hover vào Icon Robot ở chế độ Thu Gọn */}
           {isCollapsed && isLogoHovered && (
             <div className="fixed left-[78px] top-3.5 z-50 bg-[#E8EAED] text-slate-900 px-3.5 py-1.5 rounded-full text-xs font-semibold shadow-xl border border-slate-300/80 whitespace-nowrap animate-in fade-in slide-in-from-left-2 duration-150 pointer-events-none flex items-center space-x-1.5">
               <span>{t('common:openSidebar')}</span>
@@ -233,115 +333,106 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         )}
 
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const isActive = currentTab === item.id;
-          const isLocked = !hasHouses;
+        {/* Top items: Dashboard, Camera */}
+        {topNavItems.map(renderSingleNavItem)}
 
-          return (
-            <div key={item.id} className="relative group/item">
-              <button
-                onClick={() => {
-                  if (isLocked) {
-                    onPromptCreateHouse?.();
+        {/* Map Section: 2 Sub-tabs (Navigation & Map Studio) */}
+        {isCollapsed ? (
+          // In collapsed mode: Direct icon buttons for Navigation & Map Studio
+          mapSubItems.map(renderSingleNavItem)
+        ) : (
+          // In expanded mode: Group header with collapsible tree sub-items
+          <div className="pt-0.5">
+            <button
+              onClick={() => {
+                if (!hasHouses) {
+                  onPromptCreateHouse?.();
+                } else {
+                  if (!isMapExpanded) {
+                    setIsMapExpanded(true);
+                    if (!isMapActive) onSelectTab('navigation');
                   } else {
-                    onSelectTab(item.id);
+                    setIsMapExpanded(false);
                   }
-                }}
-                className={`w-full flex items-center rounded-xl transition-all cursor-pointer ${
-                  isCollapsed 
-                    ? 'justify-center p-2.5 h-10' 
-                    : 'justify-between px-3 py-2.5 text-xs font-semibold'
-                } ${
-                  isLocked
-                    ? 'text-slate-400 hover:text-slate-600 hover:bg-slate-50 opacity-60'
-                    : isActive
-                      ? 'bg-[#0284C7] text-white shadow-sm shadow-sky-600/30 font-bold'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                }
+              }}
+              className={`w-full flex items-center justify-between px-3 py-2 text-xs font-bold rounded-xl transition cursor-pointer ${
+                !hasHouses
+                  ? 'text-slate-400 opacity-60'
+                  : isMapActive
+                  ? 'text-sky-700 bg-sky-50/80 font-bold border border-sky-100 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
+              }`}
+              title={!hasHouses ? "Bản đồ (Cần tạo hoặc tham gia nhà trước)" : (isVI ? "Bản đồ & Không gian" : "Map & Space")}
+            >
+              <div className="flex items-center space-x-2.5">
+                <Map className={`w-4 h-4 ${isMapActive ? 'text-sky-600' : 'text-slate-400'}`} />
+                <span className="truncate whitespace-nowrap">{isVI ? 'Bản đồ không gian' : 'Map & Space'}</span>
+              </div>
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${
+                  isMapExpanded ? 'rotate-0' : '-rotate-90'
                 }`}
-                title={isLocked ? `${item.label} (Cần tạo hoặc tham gia nhà trước)` : item.label}
-              >
-                <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'space-x-2.5 truncate'}`}>
-                  <div className="relative flex items-center justify-center">
-                    <Icon
-                      className={`w-4 h-4 shrink-0 transition-transform ${!isLocked && 'group-hover/item:scale-110'} ${
-                        isActive && !isLocked ? 'text-white' : 'text-slate-400'
-                      }`}
-                    />
-                    {/* Lock dot in collapsed mode when 0 houses */}
-                    {isCollapsed && isLocked && (
-                      <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-amber-400 ring-1 ring-white" />
-                    )}
-                    {/* Tiny badge dot in collapsed mode */}
-                    {isCollapsed && !isLocked && item.badge && (
-                      <span className="absolute -top-1.5 -right-1.5 w-2 h-2 rounded-full bg-red-500 border border-white ring-1 ring-red-300" />
-                    )}
+              />
+            </button>
+
+            {/* 2 Sub-tabs under Map Area */}
+            {isMapExpanded && (
+              <div className="mt-1 ml-3.5 pl-2.5 border-l-2 border-slate-200 space-y-1">
+                {/* Sub-tab 1: Điều hướng */}
+                <button
+                  onClick={() => {
+                    if (!hasHouses) onPromptCreateHouse?.();
+                    else onSelectTab('navigation');
+                  }}
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                    !hasHouses
+                      ? 'text-slate-400 opacity-60'
+                      : currentTab === 'navigation'
+                      ? 'bg-[#0284C7] text-white shadow-xs font-bold'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                  }`}
+                  title={isVI ? 'Giám sát & điều hướng robot' : 'Live monitor & navigation'}
+                >
+                  <div className="flex items-center space-x-2 truncate">
+                    <Navigation className={`w-3.5 h-3.5 shrink-0 ${currentTab === 'navigation' ? 'text-white' : 'text-slate-400'}`} />
+                    <span className="truncate">{isVI ? 'Điều hướng' : 'Navigation'}</span>
                   </div>
-
-                  {!isCollapsed && (
-                    <span className="truncate whitespace-nowrap">{item.label}</span>
+                  {currentTab === 'navigation' && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
                   )}
-                </div>
+                </button>
 
-                {!isCollapsed && (
-                  isLocked ? (
-                    <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  ) : item.badge ? (
-                    <span
-                      className={`ml-2 px-1.5 py-0.5 text-[10px] font-bold rounded-md shrink-0 ${
-                        item.badgeColor ||
-                        (isActive
-                          ? 'bg-white/20 text-white'
-                          : 'bg-slate-100 text-slate-600 border border-slate-200')
-                      }`}
-                    >
-                      {item.badge}
-                    </span>
-                  ) : null
-                )}
-              </button>
-
-              {/* Floating Tooltip on Collapsed Navigation Item */}
-              {isCollapsed && (
-                <div className="fixed left-[76px] hidden group-hover/item:flex items-center space-x-2 z-50 bg-slate-900 text-white px-3 py-1.5 rounded-lg text-xs font-medium shadow-xl whitespace-nowrap pointer-events-none -translate-y-8 animate-in fade-in slide-in-from-left-1 duration-150">
-                  <span>{item.label}</span>
-                  {isLocked ? (
-                    <span className="px-1.5 py-0.2 text-[9px] font-bold bg-amber-500 text-white rounded">
-                      Cần có nhà
-                    </span>
-                  ) : item.badge ? (
-                    <span className="px-1.5 py-0.2 text-[9px] font-bold bg-blue-500 text-white rounded">
-                      {item.badge}
-                    </span>
-                  ) : null}
-                </div>
-              )}
-            </div>
-          );
-        })}
-
-        {/* Live Patrol Mini Status Card inside Sidebar (Expanded only & Chỉ hiện khi ĐÃ CÓ NHÀ) */}
-        {!isCollapsed && hasHouses && (
-          <div className="pt-3 px-1">
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/90 text-slate-700">
-              <div className="flex items-center justify-between mb-1.5">
-                <div className="flex items-center space-x-1.5 text-xs font-bold text-slate-900">
-                  <Radio className="w-3.5 h-3.5 text-blue-600 animate-pulse" />
-                  <span>{currentUser.robotName}</span>
-                </div>
-                <span className="text-[10px] font-mono font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.2 rounded">
-                  DDS
-                </span>
+                {/* Sub-tab 2: Cấu hình bản đồ */}
+                <button
+                  onClick={() => {
+                    if (!hasHouses) onPromptCreateHouse?.();
+                    else onSelectTab('slam_studio');
+                  }}
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                    !hasHouses
+                      ? 'text-slate-400 opacity-60'
+                      : currentTab === 'slam_studio'
+                      ? 'bg-[#0284C7] text-white shadow-xs font-bold'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                  }`}
+                  title={isVI ? 'Quản lý bản đồ, phân vùng Zone & Endpoint' : 'Map Studio, Zones & Endpoints'}
+                >
+                  <div className="flex items-center space-x-2 truncate">
+                    <Layers className={`w-3.5 h-3.5 shrink-0 ${currentTab === 'slam_studio' ? 'text-white' : 'text-slate-400'}`} />
+                    <span className="truncate">{isVI ? 'Cấu hình bản đồ' : 'Map Studio'}</span>
+                  </div>
+                  {currentTab === 'slam_studio' && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
+                  )}
+                </button>
               </div>
-              <div className="text-[11px] text-slate-600 flex justify-between items-center">
-                <span>{t('common:deviceId')}</span>
-                <span className="font-mono text-[10px] font-semibold text-slate-800">
-                  {currentUser.robotId}
-                </span>
-              </div>
-            </div>
+            )}
           </div>
         )}
+
+        {/* Bottom items: Scheduler, Face ID, Fire Matrix, Incidents, Settings */}
+        {bottomNavItems.map(renderSingleNavItem)}
       </div>
 
       {/* 3. Dưới đáy Sidebar: Tài khoản người dùng + Nút đăng xuất */}

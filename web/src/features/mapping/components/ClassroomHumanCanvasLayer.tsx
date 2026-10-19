@@ -15,6 +15,7 @@ interface ClassroomHumanCanvasLayerProps {
   showFurniture?: boolean;
   showZones?: boolean;
   showEndpoints?: boolean;
+  isRobotModeOnly?: boolean;
 }
 
 export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps> = ({
@@ -29,7 +30,8 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
   showDimensions = true,
   showFurniture = true,
   showZones = true,
-  showEndpoints = true
+  showEndpoints = true,
+  isRobotModeOnly = false
 }) => {
   const activeCatalog = catalogItem || MAPS_CATALOG[DEFAULT_MAP_KEY];
   const vectorMapData = activeCatalog.vectorData;
@@ -112,114 +114,118 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
         </filter>
       </defs>
 
-      {/* =========================================================================
-          1. WALKABLE FLOOR SHADING & GRID (LIGHT ARCHITECTURAL)
-          ========================================================================= */}
-      <polygon
-        points={boundaryPointsStr}
-        fill="#FFFFFF"
-        stroke="#CBD5E1"
-        strokeWidth="0.4"
-      />
-      <polygon
-        points={boundaryPointsStr}
-        fill="url(#clsFloorGridLight)"
-      />
+      {!isRobotModeOnly && (
+        <>
+          {/* =========================================================================
+              1. WALKABLE FLOOR SHADING & GRID (LIGHT ARCHITECTURAL)
+              ========================================================================= */}
+          <polygon
+            points={boundaryPointsStr}
+            fill="#FFFFFF"
+            stroke="#CBD5E1"
+            strokeWidth="0.4"
+          />
+          <polygon
+            points={boundaryPointsStr}
+            fill="url(#clsFloorGridLight)"
+          />
 
-      {/* =========================================================================
-          2. ARCHITECTURAL STRUCTURAL WALLS (DOUBLE-LINE + CONCRETE HATCH)
-          ========================================================================= */}
-      {/* Outer Wall Body (Thick Concrete Wall) */}
-      <polygon
-        points={boundaryPointsStr}
-        fill="none"
-        stroke="url(#clsWallHatchLight)"
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-      />
-      {/* Wall Inner Boundary Line */}
-      <polygon
-        points={boundaryPointsStr}
-        fill="none"
-        stroke="#1E293B"
-        strokeWidth="0.5"
-        strokeLinejoin="round"
-      />
-      {/* Wall Outer Perimeter Accent Line */}
-      <polygon
-        points={boundaryPointsStr}
-        fill="none"
-        stroke="#475569"
-        strokeWidth="0.25"
-        strokeLinejoin="round"
-      />
+          {/* =========================================================================
+              2. ARCHITECTURAL STRUCTURAL WALLS (DOUBLE-LINE + CONCRETE HATCH)
+              ========================================================================= */}
+          {/* Outer Wall Body (Thick Concrete Wall) */}
+          <polygon
+            points={boundaryPointsStr}
+            fill="none"
+            stroke="url(#clsWallHatchLight)"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          {/* Wall Inner Boundary Line */}
+          <polygon
+            points={boundaryPointsStr}
+            fill="none"
+            stroke="#1E293B"
+            strokeWidth="0.5"
+            strokeLinejoin="round"
+          />
+          {/* Wall Outer Perimeter Accent Line */}
+          <polygon
+            points={boundaryPointsStr}
+            fill="none"
+            stroke="#475569"
+            strokeWidth="0.25"
+            strokeLinejoin="round"
+          />
 
-      {/* =========================================================================
-          3. DETECTED GEOMETRIC OBSTACLES FROM LIDAR (SQUARES & RECTANGLES)
-          ========================================================================= */}
-      {showFurniture && (
-        <g id="detectedObstaclesGroup">
-          {(vectorMapData?.detected_obstacles || vectorMapData?.detected_furniture || []).map((obs: any) => {
-            const pt = metricToPct(obs.x, obs.y);
-            const wPct = (obs.w / totalWidthM) * 100;
-            const hPct = (obs.h / totalHeightM) * 100;
-            const isSquare = obs.shape === 'square' || obs.type === 'column' || obs.w === obs.h;
+          {/* =========================================================================
+              3. DETECTED GEOMETRIC OBSTACLES FROM LIDAR (SQUARES & RECTANGLES)
+              ========================================================================= */}
+          {showFurniture && (
+            <g id="detectedObstaclesGroup">
+              {(vectorMapData?.detected_obstacles || vectorMapData?.detected_furniture || []).map((obs: any) => {
+                const pt = metricToPct(obs.x, obs.y);
+                const wPct = (obs.w / totalWidthM) * 100;
+                const hPct = (obs.h / totalHeightM) * 100;
+                const isSquare = obs.shape === 'square' || obs.type === 'column' || obs.w === obs.h;
 
-            if (isSquare) {
-              return (
-                <g key={obs.id} transform={`translate(${pt.x - wPct / 2}, ${pt.y - hPct / 2})`}>
-                  {/* Square obstacle / pillar */}
-                  <rect
-                    width={wPct}
-                    height={hPct}
-                    fill="#E2E8F0"
-                    stroke="#475569"
-                    strokeWidth="0.25"
-                    rx="0.25"
-                    filter="url(#clsCardShadowLight)"
-                  />
-                  {/* Structural cross pattern */}
-                  <line x1="0" y1="0" x2={wPct} y2={hPct} stroke="#94A3B8" strokeWidth="0.18" />
-                  <line x1={wPct} y1="0" x2="0" y2={hPct} stroke="#94A3B8" strokeWidth="0.18" />
-                  {/* Subtle inner center point */}
-                  <circle cx={wPct / 2} cy={hPct / 2} r={Math.min(wPct, hPct) * 0.15} fill="#475569" />
-                </g>
-              );
-            }
+                if (isSquare) {
+                  return (
+                    <g key={obs.id} transform={`translate(${pt.x - wPct / 2}, ${pt.y - hPct / 2})`}>
+                      {/* Square obstacle / pillar */}
+                      <rect
+                        width={wPct}
+                        height={hPct}
+                        fill="#E2E8F0"
+                        stroke="#475569"
+                        strokeWidth="0.25"
+                        rx="0.25"
+                        filter="url(#clsCardShadowLight)"
+                      />
+                      {/* Structural cross pattern */}
+                      <line x1="0" y1="0" x2={wPct} y2={hPct} stroke="#94A3B8" strokeWidth="0.18" />
+                      <line x1={wPct} y1="0" x2="0" y2={hPct} stroke="#94A3B8" strokeWidth="0.18" />
+                      {/* Subtle inner center point */}
+                      <circle cx={wPct / 2} cy={hPct / 2} r={Math.min(wPct, hPct) * 0.15} fill="#475569" />
+                    </g>
+                  );
+                }
 
-            // Rectangular obstacle block (clean architectural CAD representation)
-            return (
-              <g key={obs.id} transform={`translate(${pt.x - wPct / 2}, ${pt.y - hPct / 2})`}>
-                {/* Outer obstacle block body */}
-                <rect
-                  width={wPct}
-                  height={hPct}
-                  fill="#F8FAFC"
-                  stroke="#64748B"
-                  strokeWidth="0.25"
-                  rx="0.3"
-                  filter="url(#clsCardShadowLight)"
-                />
-                {/* Inner architectural inset */}
-                <rect
-                  x={wPct * 0.08}
-                  y={hPct * 0.08}
-                  width={wPct * 0.84}
-                  height={hPct * 0.84}
-                  fill="#F1F5F9"
-                  stroke="#CBD5E1"
-                  strokeWidth="0.15"
-                  rx="0.2"
-                />
-                {/* Subtle corner ticks indicating physical object boundary */}
-                <line x1={wPct * 0.08} y1={hPct * 0.25} x2={wPct * 0.08} y2={hPct * 0.08} stroke="#94A3B8" strokeWidth="0.2" />
-                <line x1={wPct * 0.08} y1={hPct * 0.08} x2={wPct * 0.25} y2={hPct * 0.08} stroke="#94A3B8" strokeWidth="0.2" />
-                <line x1={wPct * 0.92} y1={hPct * 0.75} x2={wPct * 0.92} y2={hPct * 0.92} stroke="#94A3B8" strokeWidth="0.2" />
-                <line x1={wPct * 0.92} y1={hPct * 0.92} x2={wPct * 0.75} y2={hPct * 0.92} stroke="#94A3B8" strokeWidth="0.2" />
-              </g>
-            );
-          })}
-        </g>
+                // Rectangular obstacle block (clean architectural CAD representation)
+                return (
+                  <g key={obs.id} transform={`translate(${pt.x - wPct / 2}, ${pt.y - hPct / 2})`}>
+                    {/* Outer obstacle block body */}
+                    <rect
+                      width={wPct}
+                      height={hPct}
+                      fill="#F8FAFC"
+                      stroke="#64748B"
+                      strokeWidth="0.25"
+                      rx="0.3"
+                      filter="url(#clsCardShadowLight)"
+                    />
+                    {/* Inner architectural inset */}
+                    <rect
+                      x={wPct * 0.08}
+                      y={hPct * 0.08}
+                      width={wPct * 0.84}
+                      height={hPct * 0.84}
+                      fill="#F1F5F9"
+                      stroke="#CBD5E1"
+                      strokeWidth="0.15"
+                      rx="0.2"
+                    />
+                    {/* Subtle corner ticks indicating physical object boundary */}
+                    <line x1={wPct * 0.08} y1={hPct * 0.25} x2={wPct * 0.08} y2={hPct * 0.08} stroke="#94A3B8" strokeWidth="0.2" />
+                    <line x1={wPct * 0.08} y1={hPct * 0.08} x2={wPct * 0.25} y2={hPct * 0.08} stroke="#94A3B8" strokeWidth="0.2" />
+                    <line x1={wPct * 0.92} y1={hPct * 0.75} x2={wPct * 0.92} y2={hPct * 0.92} stroke="#94A3B8" strokeWidth="0.2" />
+                    <line x1={wPct * 0.92} y1={hPct * 0.92} x2={wPct * 0.75} y2={hPct * 0.92} stroke="#94A3B8" strokeWidth="0.2" />
+                  </g>
+                );
+              })}
+            </g>
+          )}
+        </>
       )}
 
       {/* =========================================================================

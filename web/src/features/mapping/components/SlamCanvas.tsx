@@ -20,6 +20,8 @@ interface SlamCanvasProps {
   showFurniture?: boolean;
   showDimensions?: boolean;
   showMetricGrid?: boolean;
+  showZones?: boolean;
+  showEndpoints?: boolean;
   // Viewport Pan & Zoom
   panOffset: { x: number; y: number };
   zoomLevel: number;
@@ -50,6 +52,8 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
   showFurniture = true,
   showDimensions = true,
   showMetricGrid = true,
+  showZones = true,
+  showEndpoints = true,
   panOffset,
   zoomLevel,
   mapRotation,
@@ -163,22 +167,23 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
       )}
 
       {/* =========================================================================
-          LAYER 2: ARCHITECTURAL HUMAN VECTOR FLOORPLAN (ALGORITHMIC MAP)
+          LAYER 2: ARCHITECTURAL HUMAN VECTOR FLOORPLAN / ROBOT OVERLAYS
           ========================================================================= */}
-      {(mapDisplayMode === 'architectural' || mapDisplayMode === 'hybrid') && (
-        <ClassroomHumanCanvasLayer
-          backendMap={backendMap}
-          catalogItem={activeCatalog}
-          backendZones={backendZones}
-          backendEndpoints={backendEndpoints}
-          selectedZoneId={selectedZoneId}
-          onSelectZone={onSelectBackendZone}
-          selectedEndpointId={selectedEndpointId}
-          onSelectEndpoint={onSelectBackendEndpoint}
-          showFurniture={showFurniture}
-          showDimensions={showDimensions}
-        />
-      )}
+      <ClassroomHumanCanvasLayer
+        backendMap={backendMap}
+        catalogItem={activeCatalog}
+        backendZones={backendZones}
+        backendEndpoints={backendEndpoints}
+        selectedZoneId={selectedZoneId}
+        onSelectZone={onSelectBackendZone}
+        selectedEndpointId={selectedEndpointId}
+        onSelectEndpoint={onSelectBackendEndpoint}
+        showFurniture={showFurniture}
+        showDimensions={showDimensions}
+        showZones={showZones}
+        showEndpoints={showEndpoints}
+        isRobotModeOnly={mapDisplayMode === 'robot'}
+      />
 
       {/* =========================================================================
           LAYER 3: ROS 2 METRIC AXES & GRID (5cm RESOLUTION, ORIGIN: [-7.89, -11.9])
