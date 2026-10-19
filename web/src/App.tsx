@@ -42,6 +42,43 @@ export default function App() {
     return null;
   });
 
+  // Kiểm tra phiên đăng nhập tự động qua refresh token cookie nếu localStorage trống
+  const [isCheckingSession, setIsCheckingSession] = useState(() => {
+    return !localStorage.getItem('hsmibot_user');
+  });
+
+  useEffect(() => {
+    let mounted = true;
+    if (!currentUser) {
+      authApi.refresh()
+        .then(() => {
+          if (!mounted) return;
+          const restored = localStorage.getItem('hsmibot_user');
+          if (restored) {
+            try {
+              setCurrentUser(JSON.parse(restored));
+            } catch {}
+          }
+        })
+        .catch(() => {
+          // Không có refresh token hợp lệ -> hiển thị màn hình đăng nhập
+        })
+        .finally(() => {
+          if (mounted) setIsCheckingSession(false);
+        });
+    }
+
+    const handleSessionExpired = () => {
+      setCurrentUser(null);
+    };
+
+    window.addEventListener('hsmibot:session-expired', handleSessionExpired);
+    return () => {
+      mounted = false;
+      window.removeEventListener('hsmibot:session-expired', handleSessionExpired);
+    };
+  }, []);
+
   // Handle language switch
   const handleLanguageChange = (newLang: Language) => {
     setLang(newLang);
@@ -72,6 +109,20 @@ export default function App() {
     }
     setCurrentUser(null);
   };
+
+  // Nếu đang kiểm tra phiên làm việc ban đầu
+  if (isCheckingSession) {
+    return (
+      <div className="flex min-h-screen w-full items-center justify-center bg-[#F8FAFC]">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-8 h-8 border-3 border-blue-600 border-t-transparent rounded-full animate-spin" />
+          <span className="text-xs font-semibold text-slate-500">
+            {isVI ? 'Đang khởi tạo phiên làm việc...' : 'Initializing session...'}
+          </span>
+        </div>
+      </div>
+    );
+  }
 
   // If user is authenticated, show Full HSMIBot OS Portal Layout
   if (currentUser) {

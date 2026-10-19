@@ -35,7 +35,7 @@ export const ImportMapModal: React.FC<ImportMapModalProps> = ({
   const { isVI: i18nIsVI } = useAppTranslation();
   const isVI = lang ? lang === 'vi' : i18nIsVI;
 
-  const [mapName, setMapName] = useState<string>('Bản đồ Tầng 1');
+  const [mapName, setMapName] = useState<string>('');
   const [yamlFile, setYamlFile] = useState<File | null>(null);
   const [pgmFile, setPgmFile] = useState<File | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -75,32 +75,48 @@ export const ImportMapModal: React.FC<ImportMapModalProps> = ({
     setErrorMsg(null);
 
     try {
-      // Call actual backend import API
-      const formData = new FormData();
-      formData.append('name', mapName.trim());
-      formData.append('pgm', pgmFile);
-      formData.append('yaml', yamlFile);
+      // Đọc và chuẩn hóa nội dung file YAML để khớp chuẩn Backend HSMIBot
+      let yamlText = await yamlFile.text();
+      const purePgmName = pgmFile.name.replace(/^.*[\\/]/, '');
 
-      const res = await fetch(`/api/houses/${houseId}/map/import`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('hsmibot_access_token') || ''}`
-        },
-        body: formData
-      });
-
-      if (!res.ok) {
-        const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson.message || `Lỗi tải lên (${res.status})`);
+      // Đảm bảo trường image trỏ đúng tên file PGM (không chứa đường dẫn thư mục / hoặc \)
+      if (/^\s*image:\s*/m.test(yamlText)) {
+        yamlText = yamlText.replace(/^(\s*image:\s*).*$/m, `$1${purePgmName}`);
+      } else {
+        yamlText = `image: ${purePgmName}\n` + yamlText;
       }
 
-      const resJson = await res.json();
-      onImportSuccess(resJson.data);
+      // Đảm bảo thuộc tính mode tồn tại
+      if (!/^\s*mode:\s*/m.test(yamlText)) {
+        yamlText += '\nmode: trinary\n';
+      }
+
+      const sanitizedYamlBlob = new Blob([yamlText], { type: 'text/yaml' });
+
+      // Sinh 2 file YAML phụ trợ (endpoints.yaml và zones.yaml) với map_id khớp nhau
+      const rawKey = yamlFile.name.replace(/\.[^/.]+$/, '').trim();
+      const mapKey = rawKey.replace(/[^a-zA-Z0-9_-]/g, '_') || 'map_imported';
+
+      const endpointsYamlText = `map_id: ${mapKey}\nendpoints: {}\n`;
+      const zonesYamlText = `map_id: ${mapKey}\nzones: {}\n`;
+
+      const endpointsBlob = new Blob([endpointsYamlText], { type: 'text/yaml' });
+      const zonesBlob = new Blob([zonesYamlText], { type: 'text/yaml' });
+
+      // Khởi tạo FormData với đúng định danh tham số của Backend HouseMapController
+      const formData = new FormData();
+      formData.append('mapName', mapName.trim());
+      formData.append('pgmFile', pgmFile, purePgmName);
+      formData.append('mapYamlFile', sanitizedYamlBlob, yamlFile.name);
+      formData.append('endpointsYamlFile', endpointsBlob, 'endpoints.yaml');
+      formData.append('zonesYamlFile', zonesBlob, 'zones.yaml');
+
+      const newMap = await mappingApi.importMap(houseId, formData);
+      onImportSuccess(newMap);
       onClose();
     } catch (err: any) {
-      // If BE fails or unauthenticated, give clear guidance
-      console.warn('Backend map import fallback:', err);
-      setErrorMsg(err.message || (isVI ? 'Lỗi khi tải file lên Backend.' : 'Failed to import map to backend.'));
+      console.error('Import map error:', err);
+      setErrorMsg(err.message || (isVI ? 'Lỗi khi tải bản đồ lên máy chủ.' : 'Failed to import map to backend.'));
     } finally {
       setIsLoading(false);
     }
@@ -108,10 +124,9 @@ export const ImportMapModal: React.FC<ImportMapModalProps> = ({
 
   // Nạp nhanh file mẫu có sẵn
   const handleQuickLoadSample = () => {
-    setMapName('Classroom 1 (Lớp học mẫu)');
-    // Fake dummy files for demonstration
-    const dummyYaml = new File([`image: map_classroom.pgm\nresolution: 0.05\norigin: [-10.0, -10.0, 0.0]\nnegate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.25`], 'map_classroom.yaml', { type: 'text/yaml' });
-    const dummyPgm = new File(['P5\n'], 'map_classroom.pgm', { type: 'application/octet-stream' });
+    setMapName(isVI ? 'Lớp học mẫu' : 'Sample Classroom');
+    const dummyYaml = new File([`image: map_classroom.pgm\nresolution: 0.05\norigin: [-10.0, -10.0, 0.0]\nnegate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.25\nmode: trinary\n`], 'map_classroom.yaml', { type: 'text/yaml' });
+    const dummyPgm = new File(['P2\n2 2\n255\n0 255\n255 0\n'], 'map_classroom.pgm', { type: 'text/plain' });
     setYamlFile(dummyYaml);
     setPgmFile(dummyPgm);
     setErrorMsg(null);

@@ -79,8 +79,12 @@ export const mappingApi = {
     return json.data;
   },
 
-  async getMapImageBlobUrl(houseId: number): Promise<string> {
-    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/houses/${houseId}/map/image`);
+  async getHouseMap(houseId: number): Promise<MapView> {
+    return this.getMap(houseId);
+  },
+
+  async getMapImageBlobUrl(mapId: number): Promise<string> {
+    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}/image`);
     if (!res.ok) {
       throw new Error(`Lỗi tải ảnh bản đồ (${res.status})`);
     }
@@ -88,8 +92,8 @@ export const mappingApi = {
     return URL.createObjectURL(blob);
   },
 
-  async listZones(houseId: number): Promise<ZoneView[]> {
-    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/houses/${houseId}/map/zones`);
+  async listZones(mapId: number): Promise<ZoneView[]> {
+    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}/zones`);
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.message || `Lỗi tải danh sách vùng (${res.status})`);
@@ -98,8 +102,8 @@ export const mappingApi = {
     return json.data || [];
   },
 
-  async getZone(houseId: number, zoneId: number): Promise<ZoneView> {
-    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/houses/${houseId}/map/zones/${zoneId}`);
+  async getZone(mapId: number, zoneId: number): Promise<ZoneView> {
+    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}/zones/${zoneId}`);
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.message || `Lỗi tải thông tin vùng (${res.status})`);
@@ -108,7 +112,7 @@ export const mappingApi = {
     return json.data;
   },
 
-  async createZone(houseId: number, req: ZoneCreateRequest): Promise<ZoneView> {
+  async createZone(mapId: number, req: ZoneCreateRequest): Promise<ZoneView> {
     const payload = {
       zoneKey: req.zoneKey,
       name: req.name,
@@ -116,7 +120,7 @@ export const mappingApi = {
       wallFollowingEnabled: req.wallFollowingEnabled ?? false,
       polygon: req.polygon
     };
-    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/houses/${houseId}/map/zones`, {
+    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}/zones`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -129,14 +133,14 @@ export const mappingApi = {
     return json.data;
   },
 
-  async updateZone(houseId: number, zoneId: number, req: ZoneUpdateRequest): Promise<ZoneView> {
+  async updateZone(mapId: number, zoneId: number, req: ZoneUpdateRequest): Promise<ZoneView> {
     const payload = {
       name: req.name,
       frameId: req.frameId || 'map',
       wallFollowingEnabled: req.wallFollowingEnabled ?? false,
       polygon: req.polygon
     };
-    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/houses/${houseId}/map/zones/${zoneId}`, {
+    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}/zones/${zoneId}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -149,8 +153,8 @@ export const mappingApi = {
     return json.data;
   },
 
-  async deleteZone(houseId: number, zoneId: number): Promise<void> {
-    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/houses/${houseId}/map/zones/${zoneId}`, {
+  async deleteZone(mapId: number, zoneId: number): Promise<void> {
+    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}/zones/${zoneId}`, {
       method: 'DELETE'
     });
     if (!res.ok) {
@@ -159,8 +163,8 @@ export const mappingApi = {
     }
   },
 
-  async listEndpoints(houseId: number): Promise<EndpointView[]> {
-    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/houses/${houseId}/map/endpoints`);
+  async listEndpoints(mapId: number): Promise<EndpointView[]> {
+    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}/endpoints`);
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.message || `Lỗi tải danh sách điểm (${res.status})`);
@@ -169,7 +173,7 @@ export const mappingApi = {
     return json.data || [];
   },
 
-  async createEndpoint(houseId: number, req: EndpointCreateRequest): Promise<EndpointView> {
+  async createEndpoint(mapId: number, req: EndpointCreateRequest): Promise<EndpointView> {
     const payload = {
       endpointKey: req.endpointKey,
       name: req.name,
@@ -178,7 +182,7 @@ export const mappingApi = {
       y: req.y,
       yaw: req.yaw ?? 0.0
     };
-    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/houses/${houseId}/map/endpoints`, {
+    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}/endpoints`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -191,8 +195,8 @@ export const mappingApi = {
     return json.data;
   },
 
-  async deleteEndpoint(houseId: number, endpointId: number): Promise<void> {
-    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/houses/${houseId}/map/endpoints/${endpointId}`, {
+  async deleteEndpoint(mapId: number, endpointId: number): Promise<void> {
+    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}/endpoints/${endpointId}`, {
       method: 'DELETE'
     });
     if (!res.ok) {
@@ -201,11 +205,24 @@ export const mappingApi = {
     }
   },
 
-  async exportConfiguration(houseId: number): Promise<Blob> {
-    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/houses/${houseId}/map/export`);
+  async exportConfiguration(mapId: number): Promise<Blob> {
+    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}/export`);
     if (!res.ok) {
       throw new Error(`Lỗi export cấu hình (${res.status})`);
     }
     return await res.blob();
+  },
+
+  async importMap(houseId: number, formData: FormData): Promise<MapView> {
+    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/houses/${houseId}/map/import`, {
+      method: 'POST',
+      body: formData,
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Lỗi tải lên bản đồ (${res.status})`);
+    }
+    const json = await res.json();
+    return json.data;
   }
 };
