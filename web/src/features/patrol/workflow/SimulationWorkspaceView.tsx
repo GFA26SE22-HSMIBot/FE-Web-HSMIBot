@@ -32,7 +32,13 @@ import {
   Crosshair,
   Compass,
   Plus,
-  Minus
+  Minus,
+  Tv,
+  Columns2,
+  Video,
+  VolumeX,
+  Zap,
+  Gamepad2
 } from 'lucide-react';
 import { 
   WorkflowDefinition, 
@@ -45,6 +51,12 @@ import {
   SimulationLogEntry 
 } from './workflowTypes';
 import { Language } from '../../../types';
+import { GazeboStreamViewport } from './GazeboStreamViewport';
+import { FloatingGazeboSimWindow } from './FloatingGazeboSimWindow';
+import { MiniVillaFloorplanView } from './MiniVillaFloorplanView';
+import { MiniVillaGazebo3DView } from './MiniVillaGazebo3DView';
+import { HotelWorkflowStepsList } from './HotelWorkflowStepsList';
+import { INITIAL_WORKFLOWS } from './initialData';
 
 interface SimulationWorkspaceViewProps {
   workflow: WorkflowDefinition;
@@ -131,13 +143,33 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
   // Stable random simulation ID
   const [simulationId] = useState(() => `SIM-${Math.floor(1000 + Math.random() * 9000)}`);
 
-  // Guaranteed safe normalized steps within horizontal floorplan
+  // Active Selected Workflow (defaults to Mini Villa Patrol or passed workflow)
+  const [selectedWfId, setSelectedWfId] = useState<string>(() => workflow?.id || 'wf_mini_villa_patrol');
+  const activeWf = useMemo(() => {
+    return INITIAL_WORKFLOWS.find(w => w.id === selectedWfId) || workflow || INITIAL_WORKFLOWS[0];
+  }, [selectedWfId, workflow]);
+
+  // Sim Mode: Web simulation or live ROS / Gazebo Bridge
+  const [simEngineMode, setSimEngineMode] = useState<'web' | 'ros'>('web');
+  const [isGazeboSimOpen, setIsGazeboSimOpen] = useState<boolean>(false);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+
+  // Interactive Target Waypoint (when clicking on floorplan)
+  const [interactiveTarget, setInteractiveTarget] = useState<{ x: number; y: number } | null>(null);
+
+  // ROSBridge WebSocket state
+  const [rosStatus, setRosStatus] = useState<'connected' | 'connecting' | 'disconnected'>('disconnected');
+  const [rosWsUrl, setRosWsUrl] = useState<string>('ws://localhost:9090');
+  const rosSocketRef = useRef<WebSocket | null>(null);
+
+  // Guaranteed safe steps within mini villa floorplan (5.0m x 6.0m)
   const safeSteps = useMemo(() => {
-    return (workflow.steps || []).map((s, idx) => {
-      const { x, y } = normalizeToLandscapeFloorplan(s, idx);
-      return { ...s, x, y };
-    });
-  }, [workflow.steps]);
+    return (activeWf.steps || []).map((s) => ({
+      ...s,
+      x: s.x ?? 2.50,
+      y: s.y ?? 0.80
+    }));
+  }, [activeWf.steps]);
 
   // Simulation Status
   const [status, setStatus] = useState<SimulationStatus>('READY');
@@ -148,11 +180,10 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
 
   // Virtual robot simulated coordinates and heading (degrees)
   const [robotPos, setRobotPos] = useState<{ x: number; y: number }>(() => {
-    if (workflow.steps && workflow.steps.length > 0) {
-      const { x, y } = normalizeToLandscapeFloorplan(workflow.steps[0], 0);
-      return { x, y };
+    if (safeSteps.length > 0) {
+      return { x: safeSteps[0].x, y: safeSteps[0].y };
     }
-    return { x: 22.0, y: 28.0 };
+    return { x: 2.50, y: 0.80 };
   });
   const [robotHeading, setRobotHeading] = useState<number>(0);
 
@@ -163,6 +194,9 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
   const [showFurniture, setShowFurniture] = useState<boolean>(true);
   const [zoomScale, setZoomScale] = useState<number>(1.0);
   const [showLegendModal, setShowLegendModal] = useState<boolean>(false);
+
+  // Simulation Viewport Mode: '2d' (Map) | 'split' (2D Map + 3D Gazebo) | '3d' (Full 3D Gazebo)
+  const [simulationViewMode, setSimulationViewMode] = useState<'2d' | 'split' | '3d'>('split');
 
   // Simulated Sensors State
   const [sensors, setSensors] = useState<SimulatedSensors>({
@@ -175,21 +209,18 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
 
   // Steps runtime state
   const [stepStates, setStepStates] = useState<SimulationStepState[]>(() => {
-    return (workflow.steps || []).map((s, idx) => {
-      const { x, y } = normalizeToLandscapeFloorplan(s, idx);
-      return {
-        stepId: s.id,
-        order: s.order,
-        type: s.type,
-        name: s.name,
-        endpointName: s.endpointName,
-        x,
-        y,
-        dwellSeconds: s.dwellSeconds || 15,
-        status: 'PENDING',
-        progress: 0
-      };
-    });
+    return safeSteps.map(s => ({
+      stepId: s.id,
+      order: s.order,
+      type: s.type,
+      name: s.name,
+      endpointName: s.endpointName,
+      x: s.x,
+      y: s.y,
+      dwellSeconds: s.dwellSeconds || 15,
+      status: 'PENDING',
+      progress: 0
+    }));
   });
 
   // Logs state
@@ -284,6 +315,138 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
       `Initialized simulation workspace [${simulationId}] for workflow "${workflow.nameEN || workflow.name}". Ready to run.`
     );
   }, [workflow.id]);
+
+  // ROSBridge WebSocket Client Connection
+  useEffect(() => {
+    if (simEngineMode !== 'ros') {
+      if (rosSocketRef.current) {
+        rosSocketRef.current.close();
+        rosSocketRef.current = null;
+      }
+      setRosStatus('disconnected');
+      return;
+    }
+
+    setRosStatus('connecting');
+    const ws = new WebSocket(rosWsUrl);
+    rosSocketRef.current = ws;
+
+    ws.onopen = () => {
+      setRosStatus('connected');
+      addLog(
+        'info',
+        `Đã kết nối thành công tới ROS 2 Gazebo Bridge (${rosWsUrl}). Đang lắng nghe /odom...`,
+        `Successfully connected to ROS 2 Gazebo Bridge (${rosWsUrl}). Listening to /odom...`
+      );
+      // Subscribe to /odom (nav_msgs/msg/Odometry)
+      ws.send(JSON.stringify({
+        op: 'subscribe',
+        topic: '/odom',
+        type: 'nav_msgs/msg/Odometry'
+      }));
+      // Also subscribe to /amcl_pose
+      ws.send(JSON.stringify({
+        op: 'subscribe',
+        topic: '/amcl_pose',
+        type: 'geometry_msgs/msg/PoseWithCovarianceStamped'
+      }));
+    };
+
+    ws.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        if (data.topic === '/odom' && data.msg?.pose?.pose) {
+          const pos = data.msg.pose.pose.position;
+          const ori = data.msg.pose.pose.orientation;
+          const siny_cosp = 2 * (ori.w * ori.z + ori.x * ori.y);
+          const cosy_cosp = 1 - 2 * (ori.y * ori.y + ori.z * ori.z);
+          const yaw = Math.atan2(siny_cosp, cosy_cosp) * (180 / Math.PI);
+          
+          setRobotPos({
+            x: Math.max(0.5, Math.min(9.5, Number(pos.x.toFixed(2)))),
+            y: Math.max(0.5, Math.min(5.5, Number(pos.y.toFixed(2))))
+          });
+          setRobotHeading(Math.round((yaw + 360) % 360));
+        }
+      } catch (err) {
+        // ignore parse error
+      }
+    };
+
+    ws.onerror = () => {
+      setRosStatus('disconnected');
+    };
+
+    ws.onclose = () => {
+      setRosStatus('disconnected');
+    };
+
+    return () => {
+      ws.close();
+    };
+  }, [simEngineMode, rosWsUrl]);
+
+  // Publish /goal_pose to Nav2
+  const sendRosGoalPose = (targetX: number, targetY: number) => {
+    if (!rosSocketRef.current || rosSocketRef.current.readyState !== WebSocket.OPEN) return;
+    const goalMsg = {
+      op: 'publish',
+      topic: '/goal_pose',
+      msg: {
+        header: {
+          stamp: { sec: Math.floor(Date.now() / 1000), nanosec: 0 },
+          frame_id: 'map'
+        },
+        pose: {
+          position: { x: targetX, y: targetY, z: 0.0 },
+          orientation: { x: 0, y: 0, z: 0, w: 1.0 }
+        }
+      }
+    };
+    rosSocketRef.current.send(JSON.stringify(goalMsg));
+  };
+
+  // Interactive Floorplan Click to Navigate
+  const handleFloorplanClick = (e: React.MouseEvent<SVGSVGElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const clickX = e.clientX - rect.left;
+    const clickY = e.clientY - rect.top;
+    const metricX = Math.max(0.3, Math.min(4.7, Number(((clickX / rect.width) * 5.0).toFixed(2))));
+    const metricY = Math.max(0.3, Math.min(5.7, Number(((clickY / rect.height) * 6.0).toFixed(2))));
+
+    setInteractiveTarget({ x: metricX, y: metricY });
+    addLog(
+      'info',
+      `[Điều hướng đích]: Thiết lập điểm đến mới (${metricX}m, ${metricY}m).`,
+      `[Navigation]: Set new waypoint destination (${metricX}m, ${metricY}m).`
+    );
+
+    if (simEngineMode === 'ros') {
+      sendRosGoalPose(metricX, metricY);
+    } else {
+      // Smooth movement towards target in Web simulation
+      const startX = robotPos.x;
+      const startY = robotPos.y;
+      const dx = metricX - startX;
+      const dy = metricY - startY;
+      const angle = Math.round((Math.atan2(dy, dx) * 180) / Math.PI);
+      setRobotHeading((angle + 360) % 360);
+
+      let step = 0;
+      const totalSteps = 25;
+      const moveInterval = setInterval(() => {
+        step++;
+        const prog = step / totalSteps;
+        setRobotPos({
+          x: Number((startX + dx * prog).toFixed(2)),
+          y: Number((startY + dy * prog).toFixed(2))
+        });
+        if (step >= totalSteps) {
+          clearInterval(moveInterval);
+        }
+      }, 40);
+    }
+  };
 
   // Calculate smooth Bezier SVG vector path (OTTO Style)
   const svgPathD = useMemo(() => {
@@ -381,9 +544,9 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
       return;
     }
 
-    const TICK_INTERVAL = 100; // 100ms tick
+    const TICK_INTERVAL = 50; // 50ms tick (20 FPS smooth animation)
     intervalRef.current = setInterval(() => {
-      setElapsedSeconds(prev => prev + 0.1);
+      setElapsedSeconds(prev => prev + 0.05);
 
       // Check current step
       const stepIdx = currentStepIndex;
@@ -463,37 +626,45 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
       }
 
       // Step progress increment:
-      // Base step simulated time is roughly 8.0 seconds per step, adjusted by speed multiplier
-      const increment = (100 / (80 / speedMultiplier));
+      // Gentle patrol speed: 220 ticks * 50ms = 11.0 seconds per step at 1x speed
+      const increment = (100 / (220 / speedMultiplier));
 
       setStepProgress(prevProg => {
         const nextProg = prevProg + increment;
 
-        // Smoothly interpolate robot position and heading between previous point and target
-        const prevPoint = stepIdx > 0 ? allSteps[stepIdx - 1] : { x: 22.0, y: 28.0 };
+        // Start from realistic previous point within mini villa (never 22.0, 28.0)
+        const prevPoint = stepIdx > 0 
+          ? { x: allSteps[stepIdx - 1].x ?? 2.50, y: allSteps[stepIdx - 1].y ?? 0.80 } 
+          : { x: allSteps[0]?.x ?? 2.50, y: allSteps[0]?.y ?? 0.80 };
         const targetPoint = currentStep;
 
-        // Navigation travel phase is 0% to 65% of the step duration
-        // Dwelling / task inspection phase is 65% to 100%
-        const travelFraction = Math.min(1, Math.max(0, nextProg / 65));
-        const curX = prevPoint.x + (targetPoint.x - prevPoint.x) * travelFraction;
-        const curY = prevPoint.y + (targetPoint.y - prevPoint.y) * travelFraction;
+        // Navigation travel phase is 0% to 75% of step duration
+        // Dwelling / task inspection phase is 75% to 100%
+        const travelFraction = Math.min(1, Math.max(0, nextProg / 75));
+        // Smooth ease-in-out curve for gentle realistic acceleration and stopping
+        const ease = travelFraction < 0.5
+          ? 2 * travelFraction * travelFraction
+          : 1 - Math.pow(-2 * travelFraction + 2, 2) / 2;
+
+        const curX = prevPoint.x + (targetPoint.x - prevPoint.x) * ease;
+        const curY = prevPoint.y + (targetPoint.y - prevPoint.y) * ease;
         setRobotPos({ x: Number(curX.toFixed(2)), y: Number(curY.toFixed(2)) });
 
         const dx = targetPoint.x - prevPoint.x;
         const dy = targetPoint.y - prevPoint.y;
-        if (travelFraction < 1 && (Math.abs(dx) > 0.3 || Math.abs(dy) > 0.3)) {
-          const moveAngle = Math.round(Math.atan2(dy, dx) * 180 / Math.PI);
+        if (travelFraction < 1 && (Math.abs(dx) > 0.05 || Math.abs(dy) > 0.05)) {
+          // Angle in degrees where 0 is East (+X), 90 is South (+Y) matching SVG and 3D
+          const moveAngle = Math.round((Math.atan2(dy, dx) * 180) / Math.PI);
           setRobotHeading(moveAngle);
-          setSensors(s => ({ ...s, speedMps: currentStep.speedLimit || 0.65 }));
+          setSensors(s => ({ ...s, speedMps: currentStep.speedLimit || 0.35 }));
         } else {
-          // Dwelling at destination
+          // Dwelling at destination (patrol inspection)
           setSensors(s => ({ ...s, speedMps: 0 }));
           if (currentStep.type === 'SECURITY_SCAN') {
-            setRobotHeading(h => (h + 10) % 360);
+            setRobotHeading(h => (h + 2) % 360);
           }
           if (currentStep.type === 'DOCK_CHARGE') {
-            setSensors(s => ({ ...s, batteryPercent: Math.min(100, s.batteryPercent + 0.3) }));
+            setSensors(s => ({ ...s, batteryPercent: Math.min(100, s.batteryPercent + 0.1) }));
           }
         }
 
@@ -672,870 +843,94 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
       {/* =========================================================================
           1. TOP HEADER & NAVIGATION (SIMPLIFIED & CLEANED)
           ========================================================================= */}
-      <div className="bg-white rounded-2xl border border-[#E2E8F0] p-4 px-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Back Button */}
+      {/* =========================================================================
+          1. TOP HEADER & ACTION BAR (EXACT MATCH TO REFERENCE SCREENSHOT)
+          ========================================================================= */}
+      <div className="bg-white rounded-2xl border border-[#E2E8F0] p-4 px-5 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+        {/* Title and Badge */}
+        <div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-lg font-bold text-slate-900 tracking-tight">
+              Quản Lý Chu Trình Nhiệm Vụ Robot (Step Workflows)
+            </h1>
+            <span className="px-2 py-0.5 rounded-md bg-sky-100 border border-sky-300 text-sky-800 text-[11px] font-bold uppercase tracking-wider">
+              BIỆT THỰ MINI 5M X 6M (CÓ SÂN VƯỜN)
+            </span>
+          </div>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Mô phỏng chu trình nhiệm vụ robot tuần tra, báo cháy và tiếp đón khách theo mô hình thực tế (Ảnh 1 &amp; 2)
+          </p>
+        </div>
+
+        {/* Action Controls */}
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Danh Sách Kịch Bản (9) */}
           <button
             type="button"
-            id="btn-back-from-simulation"
             onClick={onBack}
-            className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 hover:text-sky-600 font-semibold text-xs transition cursor-pointer shadow-2xs"
+            className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs transition cursor-pointer shadow-2xs"
           >
-            <ArrowLeft className="w-4 h-4" />
-            <span>{lang === 'vi' ? 'Quay lại Điều phối kịch bản' : 'Back to Workflow Orchestrator'}</span>
+            Danh Sách Kịch Bản ({INITIAL_WORKFLOWS.length})
           </button>
 
-          <div className="h-4 w-px bg-slate-200 hidden sm:block" />
-
-          {/* Workflow Title */}
-          <h1 className="text-lg font-bold text-slate-900 tracking-tight">
-            {lang === 'vi' ? (workflow.nameVI || workflow.name) : (workflow.nameEN || workflow.name)}
-          </h1>
-
-          {/* Steps Count */}
-          <span className="text-xs text-slate-500 font-medium bg-slate-100 px-2.5 py-0.5 rounded-full border border-slate-200">
-            {safeSteps.length} {lang === 'vi' ? 'bước' : 'steps'}
-          </span>
-        </div>
-
-        {/* Status Badge */}
-        <div className="flex items-center space-x-2">
-          {status === 'READY' && (
-            <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold flex items-center space-x-1.5">
-              <span className="w-2 h-2 rounded-full bg-slate-400" />
-              <span>{lang === 'vi' ? 'Sẵn sàng' : 'Ready'}</span>
-            </span>
-          )}
-          {status === 'RUNNING' && (
-            <span className="px-3 py-1 rounded-full bg-sky-50 text-sky-700 border border-sky-200 text-xs font-bold flex items-center space-x-1.5 shadow-2xs">
-              <span className="w-2 h-2 rounded-full bg-sky-500 animate-ping" />
-              <span>{lang === 'vi' ? 'Đang chạy giả lập' : 'Simulating'}</span>
-            </span>
-          )}
-          {status === 'PAUSED' && (
-            <span className="px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold flex items-center space-x-1.5">
-              <span className="w-2 h-2 rounded-full bg-amber-500" />
-              <span>{lang === 'vi' ? 'Tạm dừng' : 'Paused'}</span>
-            </span>
-          )}
-          {status === 'PASSED' && (
-            <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-300 text-xs font-bold flex items-center space-x-1.5 shadow-2xs">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-              <span>{lang === 'vi' ? 'Mô phỏng hoàn thành' : 'Simulation Completed'}</span>
-            </span>
-          )}
-          {status === 'FAILED' && (
-            <span className="px-3 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-300 text-xs font-bold flex items-center space-x-1.5 shadow-2xs">
-              <AlertTriangle className="w-3.5 h-3.5 text-rose-600" />
-              <span>{lang === 'vi' ? 'Lỗi mô phỏng' : 'Simulation Failed'}</span>
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* =========================================================================
-          2. MAIN WORKSPACE: MAP (LEFT) + TIMELINE & PROGRESS (RIGHT)
-          ========================================================================= */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        {/* LEFT COLUMN: SIMULATION MAP (7 COLS) */}
-        <div 
-          ref={mapCardRef}
-          className="lg:col-span-7 bg-white rounded-2xl border border-[#E2E8F0] shadow-xs overflow-hidden flex flex-col"
-        >
-          {/* Map Header */}
-          <div className="px-4 py-3 bg-[#F8FAFC] border-b border-[#E2E8F0] flex items-center justify-between shrink-0">
-            <div className="flex items-center space-x-2">
-              <Navigation className="w-4 h-4 text-[#0284C7]" />
-              <span className="text-xs font-bold text-[#0F172A]">
-                {t('workflow:2dSimulationMapFloorplan')}
-              </span>
-              <span className="px-2 py-0.5 rounded-md bg-[#E0F2FE] text-[#0284C7] font-semibold text-[10px] border border-[#BAE6FD]">
-                {t('workflow:floor1')}
-              </span>
-            </div>
-
-            <div className="flex items-center space-x-3 text-[11px] text-[#64748B] font-mono">
-              <div className="flex items-center space-x-1">
-                <span className="w-2 h-2 rounded-full bg-[#0284C7]" />
-                <span>{t('workflow:virtualAmr')}</span>
-              </div>
-              <span>•</span>
-              <div className="flex items-center space-x-1">
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                <span>{t('workflow:completed')}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* 2D Canvas - OTTO Motors High-Tech Dark Map */}
-          <div className="p-4 bg-[#080C14] flex-1 flex flex-col justify-center relative overflow-hidden">
-            {/* Top-Left Real-time HUD Telemetry */}
-            <div className="absolute top-6 left-6 z-20 flex items-center space-x-2 bg-[#0F172A]/90 border border-cyan-500/50 px-3 py-1.5 rounded-xl backdrop-blur text-xs font-mono shadow-2xl text-slate-200">
-              <Crosshair className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-              <span>
-                X: <strong className="text-cyan-300 font-bold">{Math.max(0, Math.min(8, ((robotPos.x - 6) / 88) * 8.0)).toFixed(2)}m</strong>
-              </span>
-              <span className="text-slate-600">|</span>
-              <span>
-                Y: <strong className="text-cyan-300 font-bold">{Math.max(0, Math.min(5, ((robotPos.y - 22) / 55) * 5.0)).toFixed(2)}m</strong>
-              </span>
-              <span className="text-slate-600">|</span>
-              <span className="text-amber-400 font-bold">θ: {robotHeading}°</span>
-              <span className="text-slate-600">|</span>
-              <span className="text-emerald-400 font-bold">{sensors.speedMps.toFixed(2)} m/s</span>
-            </div>
-
-            {/* Top-Right Floating Toolbars: Layers, Center, Zoom */}
-            <div className="absolute top-6 right-6 z-20 flex flex-col space-y-2">
-              {/* Layers Toggle Dropdown Button */}
-              <div className="flex bg-[#0F172A]/90 border border-slate-700/80 rounded-xl overflow-hidden shadow-xl p-1 space-x-1 text-slate-300">
-                <button
-                  type="button"
-                  onClick={() => setShowLidarRays(!showLidarRays)}
-                  className={`px-2 py-1 text-[10px] font-mono font-bold rounded-lg transition cursor-pointer ${
-                    showLidarRays ? 'bg-cyan-600 text-white' : 'hover:bg-slate-800 text-slate-400'
-                  }`}
-                  title="LiDAR Rays"
-                >
-                  LiDAR
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowTrafficLanes(!showTrafficLanes)}
-                  className={`px-2 py-1 text-[10px] font-mono font-bold rounded-lg transition cursor-pointer ${
-                    showTrafficLanes ? 'bg-blue-600 text-white' : 'hover:bg-slate-800 text-slate-400'
-                  }`}
-                  title="Traffic Lanes"
-                >
-                  Lanes
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowZones(!showZones)}
-                  className={`px-2 py-1 text-[10px] font-mono font-bold rounded-lg transition cursor-pointer ${
-                    showZones ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800 text-slate-400'
-                  }`}
-                  title="Functional Zones"
-                >
-                  Zones
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowFurniture(!showFurniture)}
-                  className={`px-2 py-1 text-[10px] font-mono font-bold rounded-lg transition cursor-pointer ${
-                    showFurniture ? 'bg-emerald-600 text-white' : 'hover:bg-slate-800 text-slate-400'
-                  }`}
-                  title="Furniture Fixtures"
-                >
-                  Fixtures
-                </button>
-              </div>
-
-              {/* Zoom In & Out */}
-              <div className="flex flex-col rounded-xl bg-[#0F172A]/90 border border-slate-700/80 overflow-hidden shadow-xl self-end">
-                <button
-                  type="button"
-                  onClick={() => setZoomScale(prev => Math.min(prev + 0.15, 1.6))}
-                  className="w-8 h-8 hover:bg-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition border-b border-slate-800 cursor-pointer"
-                  title="Zoom In"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setZoomScale(prev => Math.max(prev - 0.15, 0.85))}
-                  className="w-8 h-8 hover:bg-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition cursor-pointer"
-                  title="Zoom Out"
-                >
-                  <Minus className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-
-            {/* Bottom-Center OTTO Signature Badge */}
-            <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-20 flex items-center space-x-2 bg-[#022c22]/90 border border-emerald-500/80 px-3.5 py-1 rounded-full shadow-2xl backdrop-blur pointer-events-none">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="text-[11px] font-mono font-black text-emerald-300 tracking-wider">
-                Live &gt; v10: latest
-              </span>
-            </div>
-
-            {/* Bottom-Right Shortcuts & Map Legend */}
-            <div className="absolute bottom-6 right-6 z-20 flex items-center space-x-2">
-              <button
-                type="button"
-                onClick={() => setShowLegendModal(!showLegendModal)}
-                className="px-2.5 py-1 rounded-lg bg-[#0F172A]/90 hover:bg-[#1E293B] border border-slate-700 text-slate-300 hover:text-white text-[10px] font-mono font-bold transition shadow-xl cursor-pointer"
-              >
-                Map Legend
-              </button>
-            </div>
-
-            {/* Map Canvas Frame */}
-            <div 
-              className="relative w-full aspect-[4/3] bg-[#080C14] rounded-xl overflow-hidden border border-slate-800 shadow-inner select-none transition-transform duration-300"
-              style={{ transform: `scale(${zoomScale})` }}
-            >
-              {/* Subtle Tech Grid pattern */}
-              <div 
-                className="absolute inset-0 opacity-20" 
-                style={{ 
-                  backgroundImage: 'radial-gradient(#38bdf8 1px, transparent 1px)', 
-                  backgroundSize: '16px 16px' 
-                }} 
-              />
-
-              {/* 2D SVG MAP VIEW (0 0 100 100) */}
-              <svg className="absolute inset-0 w-full h-full select-none" viewBox="0 0 100 100" preserveAspectRatio="none">
-                <defs>
-                  {/* AMR Safety Halo Gradient */}
-                  <radialGradient id="ottoAmrHalo" cx="50%" cy="50%" r="50%">
-                    <stop offset="0%" stopColor="#00F0FF" stopOpacity="0.4" />
-                    <stop offset="70%" stopColor="#0284C7" stopOpacity="0.15" />
-                    <stop offset="100%" stopColor="#0284C7" stopOpacity="0" />
-                  </radialGradient>
-                </defs>
-
-                {/* 1. SLAM OCCUPANCY GRID & DENSE 360° LIDAR RAYS (Horizontal) */}
-                {showLidarRays && (
-                  <g opacity="0.65" stroke="#334155" strokeWidth="0.15">
-                    {/* LiDAR Fan Lines through Rooms & Doorways */}
-                    <path d="M 12 38 L 6 25 M 12 38 L 6 50 M 12 38 L 6 70 M 12 38 L 17 25 M 12 38 L 17 60" />
-                    <path d="M 33 38 L 17 25 M 33 38 L 17 38 M 33 38 L 22 22 M 33 38 L 40 22 M 33 38 L 50 25 M 33 38 L 50 35" />
-                    <path d="M 33 38 L 22 55 M 33 38 L 33 66 M 33 38 L 42 55 M 33 66 L 20 75 M 33 66 L 45 75" />
-                    <path d="M 61 38 L 50 25 M 61 38 L 50 38 M 61 38 L 55 22 M 61 38 L 68 22 M 61 38 L 72 25 M 61 38 L 72 38" />
-                    <path d="M 61 38 L 55 55 M 61 38 L 61 66 M 61 38 L 68 55 M 61 66 L 52 75 M 61 66 L 70 75" />
-                    <path d="M 83 38 L 72 25 M 83 38 L 72 38 M 83 38 L 78 22 M 83 38 L 88 22 M 83 38 L 94 25 M 83 38 L 94 38 M 83 38 L 94 50" />
-                    {/* Point Cloud Dots on Walls */}
-                    <g fill="#38BDF8" opacity="0.7">
-                      <circle cx="6" cy="25" r="0.3" /><circle cx="6" cy="45" r="0.3" /><circle cx="6" cy="65" r="0.3" />
-                      <circle cx="94" cy="25" r="0.3" /><circle cx="94" cy="40" r="0.3" /><circle cx="94" cy="55" r="0.3" /><circle cx="94" cy="70" r="0.3" />
-                      <circle cx="25" cy="22" r="0.3" /><circle cx="45" cy="22" r="0.3" /><circle cx="65" cy="22" r="0.3" /><circle cx="85" cy="22" r="0.3" />
-                      <circle cx="25" cy="77" r="0.3" /><circle cx="45" cy="77" r="0.3" /><circle cx="65" cy="77" r="0.3" /><circle cx="85" cy="77" r="0.3" />
-                      <circle cx="50" cy="28" r="0.3" /><circle cx="72" cy="28" r="0.3" /><circle cx="50" cy="65" r="0.3" /><circle cx="72" cy="65" r="0.3" />
-                    </g>
-                  </g>
-                )}
-
-                {/* 2. MINI VILLA STRUCTURAL WALLS (Horizontal 8m x 5m: 88% x 55%) */}
-                <g stroke="#64748B" strokeWidth="0.7" fill="#0A0F1D">
-                  {/* Outer Boundary Wall (8m x 5m) */}
-                  <rect x="6" y="22" width="88" height="55" rx="0.5" />
-
-                  {/* Sân Vườn Wall at X = 17 with Main Entrance Door */}
-                  <line x1="17" y1="22" x2="17" y2="34" stroke="#64748B" strokeWidth="0.8" />
-                  <line x1="17" y1="42" x2="17" y2="77" stroke="#64748B" strokeWidth="0.8" />
-                  {/* Main Entrance Door Swing Arc */}
-                  <path d="M 17 34 A 8 8 0 0 1 25 42" stroke="#38BDF8" strokeWidth="0.3" strokeDasharray="0.8,0.8" fill="none" />
-
-                  {/* Main Horizontal Dividing Wall (Separates Top 3m and Bottom 2m at Y = 55) */}
-                  <line x1="17" y1="55" x2="30" y2="55" stroke="#64748B" strokeWidth="0.8" />
-                  {/* Door into Ngủ 1 (X: 30 to 36) */}
-                  <path d="M 30 55 A 6 6 0 0 1 36 61" stroke="#818CF8" strokeWidth="0.3" strokeDasharray="0.8,0.8" fill="none" />
-                  <line x1="36" y1="55" x2="58" y2="55" stroke="#64748B" strokeWidth="0.8" />
-                  {/* Door into Ngủ 2 (X: 58 to 64) */}
-                  <path d="M 58 55 A 6 6 0 0 1 64 61" stroke="#818CF8" strokeWidth="0.3" strokeDasharray="0.8,0.8" fill="none" />
-                  {/* Closed Wall along WC (X: 64 to 94) */}
-                  <line x1="64" y1="55" x2="94" y2="55" stroke="#64748B" strokeWidth="0.8" />
-
-                  {/* Vertical Dividing Wall between Khách & Ăn (X = 50, with open archway Y: 33 to 44) */}
-                  <line x1="50" y1="22" x2="50" y2="33" stroke="#64748B" strokeWidth="0.8" />
-                  <line x1="50" y1="44" x2="50" y2="55" stroke="#64748B" strokeWidth="0.8" />
-
-                  {/* Vertical Dividing Wall between Ngủ 1 & Ngủ 2 (X = 50, Y: 55 to 77) */}
-                  <line x1="50" y1="55" x2="50" y2="77" stroke="#64748B" strokeWidth="0.8" />
-
-                  {/* Vertical Dividing Wall between Ngủ 2 & WC (X = 72, Y: 55 to 77) */}
-                  <line x1="72" y1="55" x2="72" y2="77" stroke="#64748B" strokeWidth="0.8" />
-
-                  {/* Low Counter partition between Ăn and Bếp (X = 72, Y: 22 to 44) */}
-                  <line x1="72" y1="22" x2="72" y2="44" stroke="#F97316" strokeWidth="0.4" strokeDasharray="1,1" opacity="0.7" />
-
-                  {/* Windows */}
-                  <line x1="30" y1="22" x2="42" y2="22" stroke="#38BDF8" strokeWidth="0.6" />
-                  <line x1="56" y1="22" x2="66" y2="22" stroke="#38BDF8" strokeWidth="0.6" />
-                  <line x1="94" y1="28" x2="94" y2="38" stroke="#38BDF8" strokeWidth="0.6" />
-                  <line x1="28" y1="77" x2="38" y2="77" stroke="#38BDF8" strokeWidth="0.6" />
-                  <line x1="56" y1="77" x2="66" y2="77" stroke="#38BDF8" strokeWidth="0.6" />
-                </g>
-
-                {/* 3. OTTO FUNCTIONAL ZONES WITH ACCENT FILLS (Horizontal) */}
-                {showZones && (
-                  <g>
-                    {/* Sân Vườn Zone */}
-                    <rect x="6" y="22" width="11" height="55" fill="#064E3B" fillOpacity="0.18" stroke="#10B981" strokeWidth="0.3" strokeDasharray="1,1" />
-
-                    {/* Phòng Khách Zone */}
-                    <rect x="17" y="22" width="33" height="33" fill="#0284C7" fillOpacity="0.12" stroke="#0284C7" strokeWidth="0.3" strokeDasharray="1,1" />
-
-                    {/* Charging Dock Station Zone */}
-                    <rect x="19" y="24" width="7" height="7" fill="#713F12" fillOpacity="0.3" stroke="#EAB308" strokeWidth="0.4" strokeDasharray="0.8,0.8" />
-
-                    {/* Phòng Ăn Zone */}
-                    <rect x="50" y="22" width="22" height="33" fill="#334155" fillOpacity="0.15" stroke="#64748B" strokeWidth="0.3" strokeDasharray="1,1" />
-
-                    {/* Phòng Bếp Zone */}
-                    <rect x="72" y="22" width="22" height="33" fill="#7C2D12" fillOpacity="0.15" stroke="#EA580C" strokeWidth="0.3" strokeDasharray="1,1" />
-
-                    {/* Phòng Ngủ 1 Zone */}
-                    <rect x="17" y="55" width="33" height="22" fill="#312E81" fillOpacity="0.15" stroke="#6366F1" strokeWidth="0.3" strokeDasharray="1,1" />
-
-                    {/* Phòng Ngủ 2 Zone */}
-                    <rect x="50" y="55" width="22" height="22" fill="#2E1065" fillOpacity="0.15" stroke="#8B5CF6" strokeWidth="0.3" strokeDasharray="1,1" />
-
-                    {/* Nhà Vệ Sinh Zone - KHỐI ĐẶC CẤM VÀO (NO DETAILS) */}
-                    <rect x="72" y="55" width="22" height="22" fill="#0B132B" stroke="#475569" strokeWidth="0.5" />
-                    <rect x="74" y="57" width="18" height="18" fill="#1E293B" fillOpacity="0.5" stroke="#EF4444" strokeWidth="0.3" strokeDasharray="1,1" />
-                  </g>
-                )}
-
-                {/* 4. ARCHITECTURAL FURNITURE FIXTURES (No WC fixtures!) */}
-                {showFurniture && (
-                  <g fill="#1E293B" stroke="#475569" strokeWidth="0.25">
-                    {/* Sofa & Coffee Table in Living Room */}
-                    <rect x="25" y="32" width="14" height="4" rx="0.5" />
-                    <rect x="28" y="38" width="8" height="4" rx="0.4" fill="#0F172A" stroke="#38BDF8" strokeWidth="0.25" />
-                    {/* TV Stand */}
-                    <rect x="46" y="24" width="2" height="14" rx="0.3" />
-                    {/* Dining Table & Chairs in Dining Room */}
-                    <rect x="57" y="32" width="8" height="10" rx="0.5" fill="#0F172A" />
-                    <rect x="55" y="34" width="1.5" height="2" rx="0.2" />
-                    <rect x="55" y="38" width="1.5" height="2" rx="0.2" />
-                    <rect x="65.5" y="34" width="1.5" height="2" rx="0.2" />
-                    <rect x="65.5" y="38" width="1.5" height="2" rx="0.2" />
-                    {/* Kitchen Counters & Gas Stove */}
-                    <rect x="74" y="24" width="18" height="4" rx="0.5" fill="#1E1B4B" stroke="#F97316" strokeWidth="0.3" />
-                    <circle cx="81" cy="26" r="0.8" fill="#F97316" stroke="#F97316" />
-                    <circle cx="85" cy="26" r="0.8" fill="#F97316" stroke="#F97316" />
-                    <rect x="88" y="29" width="4" height="8" rx="0.3" fill="#0F172A" stroke="#38BDF8" strokeWidth="0.2" />
-                    {/* Beds in Bedrooms */}
-                    <rect x="23" y="60" width="12" height="13" rx="0.5" stroke="#818CF8" strokeWidth="0.3" />
-                    <rect x="55" y="60" width="9" height="12" rx="0.5" stroke="#6366F1" strokeWidth="0.3" />
-                    {/* NOTE: Restroom has NO furniture fixtures as requested */}
-                  </g>
-                )}
-
-                {/* 5. OTTO BLUE HIGHWAY TRAFFIC LANES & CHEVRONS (Horizontal) */}
-                {showTrafficLanes && (
-                  <g>
-                    {/* Central East-West Corridor */}
-                    <rect x="17" y="35" width="70" height="6" fill="#0284C7" fillOpacity="0.18" rx="0.5" />
-                    {/* Branch corridor to Bedrooms */}
-                    <rect x="31" y="41" width="4" height="25" fill="#0284C7" fillOpacity="0.12" rx="0.5" />
-                    <rect x="59" y="41" width="4" height="25" fill="#0284C7" fillOpacity="0.12" rx="0.5" />
-                    {/* Flow Chevrons */}
-                    <g fill="#0284C7" fillOpacity="0.8">
-                      <path d="M 28 37 L 30 38 L 28 39 Z" />
-                      <path d="M 45 37 L 47 38 L 45 39 Z" />
-                      <path d="M 68 37 L 70 38 L 68 39 Z" />
-                      <path d="M 32 48 L 33 50 L 34 48 Z" />
-                      <path d="M 60 48 L 61 50 L 62 48 Z" />
-                    </g>
-                  </g>
-                )}
-
-                {/* 6. SMOOTH NAV2 BEZIER CURVED TRAJECTORY PATH */}
-                {svgPathD && (
-                  <g>
-                    {/* Outer Glow */}
-                    <path
-                      d={svgPathD}
-                      fill="none"
-                      stroke="#0284C7"
-                      strokeWidth="1.2"
-                      strokeDasharray="2,1.5"
-                      className="opacity-75"
-                    />
-                    {/* Glowing Cyan Centerline */}
-                    <path
-                      d={svgPathD}
-                      fill="none"
-                      stroke="#00F0FF"
-                      strokeWidth="0.6"
-                      strokeLinecap="round"
-                    />
-                  </g>
-                )}
-
-                {/* 6b. PROMINENT ROOM LABELS (Rendered ON TOP of Furniture, Zones & Lanes with High Contrast) */}
-                {showZones && (
-                  <g className="pointer-events-none select-none">
-                    {/* Sân Vườn */}
-                    <g transform="translate(11.5, 49.5) rotate(-90)">
-                      <rect x="-18" y="-2.2" width="36" height="4.4" rx="1" fill="#064E3B" fillOpacity="0.9" stroke="#10B981" strokeWidth="0.25" />
-                      <text x="0" y="0.8" fill="#6EE7B7" fontSize="1.7" fontFamily="monospace" fontWeight="bold" textAnchor="middle">SÂN VƯỜN (1m x 5m)</text>
-                    </g>
-
-                    {/* Phòng Khách */}
-                    <g transform="translate(36, 27.5)">
-                      <rect x="-17" y="-2.2" width="34" height="4.4" rx="1" fill="#0F172A" fillOpacity="0.9" stroke="#38BDF8" strokeWidth="0.25" />
-                      <text x="0" y="0.8" fill="#7DD3FC" fontSize="1.8" fontFamily="monospace" fontWeight="bold" textAnchor="middle">PHÒNG KHÁCH (3m x 3m)</text>
-                    </g>
-
-                    {/* Charging Dock Station Badge */}
-                    <g transform="translate(22.5, 27.5)">
-                      <rect x="-4.5" y="-1.8" width="9" height="3.6" rx="0.8" fill="#713F12" fillOpacity="0.95" stroke="#EAB308" strokeWidth="0.25" />
-                      <text x="0" y="0.7" fill="#FDE047" fontSize="1.3" fontFamily="monospace" fontWeight="bold" textAnchor="middle">⚡ DOCK</text>
-                    </g>
-
-                    {/* Phòng Ăn */}
-                    <g transform="translate(61, 27.5)">
-                      <rect x="-15" y="-2.2" width="30" height="4.4" rx="1" fill="#0F172A" fillOpacity="0.9" stroke="#94A3B8" strokeWidth="0.25" />
-                      <text x="0" y="0.8" fill="#E2E8F0" fontSize="1.8" fontFamily="monospace" fontWeight="bold" textAnchor="middle">PHÒNG ĂN (2m x 3m)</text>
-                    </g>
-
-                    {/* Phòng Bếp (Placed in open lower area of kitchen, clear of top counter) */}
-                    <g transform="translate(83, 47.0)">
-                      <rect x="-15" y="-2.2" width="30" height="4.4" rx="1" fill="#1E1B4B" fillOpacity="0.9" stroke="#F97316" strokeWidth="0.25" />
-                      <text x="0" y="0.8" fill="#FDBA74" fontSize="1.8" fontFamily="monospace" fontWeight="bold" textAnchor="middle">PHÒNG BẾP (2m x 3m)</text>
-                    </g>
-
-                    {/* Phòng Ngủ 1 (Placed at top entrance of bedroom, clear of bed) */}
-                    <g transform="translate(33.5, 58.5)">
-                      <rect x="-16" y="-2.2" width="32" height="4.4" rx="1" fill="#1E1B4B" fillOpacity="0.9" stroke="#818CF8" strokeWidth="0.25" />
-                      <text x="0" y="0.8" fill="#C7D2FE" fontSize="1.7" fontFamily="monospace" fontWeight="bold" textAnchor="middle">PHÒNG NGỦ 1 (3m x 2m)</text>
-                    </g>
-
-                    {/* Phòng Ngủ 2 (Placed at top entrance of bedroom, clear of bed) */}
-                    <g transform="translate(61, 58.5)">
-                      <rect x="-15" y="-2.2" width="30" height="4.4" rx="1" fill="#1E1B4B" fillOpacity="0.9" stroke="#8B5CF6" strokeWidth="0.25" />
-                      <text x="0" y="0.8" fill="#DDD6FE" fontSize="1.7" fontFamily="monospace" fontWeight="bold" textAnchor="middle">PHÒNG NGỦ 2 (2m x 2m)</text>
-                    </g>
-
-                    {/* Nhà Vệ Sinh (Cấm vào) */}
-                    <g transform="translate(83, 64.0)">
-                      <rect x="-12" y="-2.2" width="24" height="4.4" rx="1" fill="#0B132B" fillOpacity="0.95" stroke="#EF4444" strokeWidth="0.25" />
-                      <text x="0" y="0.8" fill="#F87171" fontSize="1.6" fontFamily="monospace" fontWeight="bold" textAnchor="middle">NHÀ VỆ SINH</text>
-                      <text x="0" y="4.5" fill="#EF4444" fontSize="1.1" fontFamily="monospace" fontWeight="bold" textAnchor="middle">⛔ CẤM VÀO (NO ENTRY)</text>
-                    </g>
-                  </g>
-                )}
-
-                {/* 7. NUMBERED STATION WAYPOINT PINS */}
-                {safeSteps.map((step, idx) => {
-                  const stState = stepStates[idx];
-                  const isCurrent = idx === currentStepIndex && status === 'RUNNING';
-                  const isCompleted = stState?.status === 'COMPLETED';
-                  const isFailed = stState?.status === 'FAILED';
-
-                  return (
-                    <g 
-                      key={`station_${step.id}`}
-                      transform={`translate(${step.x}, ${step.y})`}
-                      className="cursor-pointer"
-                      onClick={() => setInspectedStepId(step.id)}
-                    >
-                      {/* Active Ring Animation */}
-                      {(isCurrent) && (
-                        <circle cx="0" cy="0" r="3.5" fill="none" stroke="#00F0FF" strokeWidth="0.4" strokeDasharray="1,1" className="animate-spin" />
-                      )}
-                      {/* Waypoint Station Circle */}
-                      <circle 
-                        cx="0" 
-                        cy="0" 
-                        r="2.2" 
-                        fill={isFailed ? '#E11D48' : isCompleted ? '#10B981' : isCurrent ? '#0284C7' : '#1E293B'} 
-                        stroke="#FFFFFF" 
-                        strokeWidth="0.3" 
-                      />
-                      <text 
-                        x="0" 
-                        y="0.7" 
-                        fill="#FFFFFF" 
-                        fontSize="1.6" 
-                        fontFamily="monospace" 
-                        fontWeight="bold" 
-                        textAnchor="middle"
-                      >
-                        {isCompleted ? '✓' : String(idx + 1).padStart(2, '0')}
-                      </text>
-                    </g>
-                  );
-                })}
-
-                {/* 8. AUTHENTIC INDUSTRIAL OTTO AMR ROBOT AVATAR */}
-                {robotPos && (
-                  <g 
-                    transform={`translate(${robotPos.x}, ${robotPos.y}) rotate(${robotHeading})`}
-                    className="transition-transform duration-100 ease-linear pointer-events-none"
-                  >
-                    {/* Safety Field Halo Glow */}
-                    <circle cx="0" cy="0" r="7" fill="url(#ottoAmrHalo)" />
-                    <circle 
-                      cx="0" 
-                      cy="0" 
-                      r="5.5" 
-                      fill="none" 
-                      stroke={status === 'FAILED' ? '#EF4444' : currentStepIndex === workflow.steps.length - 1 ? '#10B981' : '#00F0FF'} 
-                      strokeWidth="0.3" 
-                      strokeDasharray="0.8,0.8" 
-                      className="animate-spin" 
-                    />
-
-                    {/* Forward LED Light Cone */}
-                    <path d="M 3.5 -2.2 L 9 -5 A 10 10 0 0 1 9 5 L 3.5 2.2 Z" fill="#38BDF8" fillOpacity="0.25" />
-
-                    {/* AMR Industrial Chassis (Rectangular Body, 5.5 x 3.6 units) */}
-                    <rect x="-3" y="-2" width="6" height="4" rx="0.8" fill="#0F172A" stroke="#38BDF8" strokeWidth="0.35" />
-
-                    {/* Dual Drive Wheels */}
-                    <rect x="-1.8" y="-2.5" width="3.6" height="0.6" rx="0.2" fill="#0284C7" />
-                    <rect x="-1.8" y="1.9" width="3.6" height="0.6" rx="0.2" fill="#0284C7" />
-
-                    {/* Dual LiDAR Scanners on Diagonals */}
-                    <circle cx="2" cy="-1.2" r="0.5" fill="#00F0FF" />
-                    <circle cx="-2" cy="1.2" r="0.5" fill="#00F0FF" />
-
-                    {/* Forward Heading Pointer */}
-                    <polygon points="3,0 1.6,-1.2 1.6,1.2" fill="#38BDF8" />
-
-                    {/* Center Core Beacon */}
-                    <circle cx="0" cy="0" r="0.9" fill="#10B981" stroke="#FFFFFF" strokeWidth="0.2" />
-
-                    {/* AMR Label Tag */}
-                    <text x="0" y="-3.2" fill="#38BDF8" fontSize="1.1" fontFamily="monospace" fontWeight="bold" textAnchor="middle">
-                      OTTO-AMR
-                    </text>
-                  </g>
-                )}
-              </svg>
-            </div>
-
-            {/* Map Sub-bar: Real-time Endpoint Details */}
-            <div className="mt-3 flex flex-wrap items-center justify-between text-xs text-slate-400 px-1 font-mono">
-              <div className="flex items-center space-x-2">
-                <span className="font-bold text-slate-200">
-                  {t('workflow:selectedEndpoint')}:
-                </span>
-                <span className="px-2 py-0.5 rounded bg-slate-800 text-cyan-300 font-semibold border border-slate-700">
-                  {workflow.steps?.find(s => s.id === inspectedStepId)?.endpointName || 'N/A'}
-                </span>
-              </div>
-
-              <div className="text-[11px] text-slate-400">
-                Virtual Pose: X: {(((robotPos.x - 6) / 88) * 8.0).toFixed(2)}m • Y: {(((robotPos.y - 22) / 55) * 5.0).toFixed(2)}m • θ: {robotHeading}°
-              </div>
-            </div>
-
-            {/* Modal: Map Legend */}
-            {showLegendModal && (
-              <div className="absolute inset-0 z-40 bg-black/80 backdrop-blur-sm p-6 flex items-center justify-center">
-                <div className="bg-[#111827] border border-slate-700 rounded-2xl p-5 max-w-md w-full text-slate-200 font-sans shadow-2xl space-y-3">
-                  <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                    <h4 className="text-sm font-bold text-white font-mono uppercase">OTTO Simulation Legend</h4>
-                    <button type="button" onClick={() => setShowLegendModal(false)} className="text-slate-400 hover:text-white cursor-pointer font-bold">✕</button>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 text-xs font-mono">
-                    <div className="flex items-center space-x-2">
-                      <span className="w-3 h-3 rounded bg-blue-600/40 border border-blue-400" />
-                      <span>Traffic Highway Lane</span>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <span className="w-3 h-3 rounded bg-emerald-600/40 border border-emerald-400" />
-                      <span>Sân Vườn (Garden)</span>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <span className="w-3 h-3 rounded bg-sky-600/40 border border-sky-400" />
-                      <span>Phòng Khách (Living)</span>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <span className="w-3 h-3 rounded bg-orange-600/40 border border-orange-400" />
-                      <span>Phòng Bếp (Kitchen)</span>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <span className="w-3 h-3 rounded bg-amber-600/40 border border-amber-400" />
-                      <span>Charging Dock Base</span>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <span className="w-3 h-3 rounded bg-indigo-600/40 border border-indigo-400" />
-                      <span>Phòng Ngủ 1 & 2</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* RIGHT COLUMN: SIMULATION TIMELINE & STEP PROGRESS (5 COLS) */}
-        <div 
-          style={isDesktop && mapCardHeight ? { height: `${mapCardHeight}px` } : undefined}
-          className="lg:col-span-5 bg-white rounded-2xl border border-[#E2E8F0] shadow-xs overflow-hidden flex flex-col min-h-0"
-        >
-          {/* Header */}
-          <div className="px-5 py-3.5 bg-[#F8FAFC] border-b border-[#E2E8F0] flex items-center justify-between shrink-0">
-            <div className="flex items-center space-x-2">
-              <Activity className="w-4 h-4 text-[#0284C7]" />
-              <h3 className="text-xs font-black text-[#0F172A] uppercase tracking-wider">
-                {t('workflow:stepPipelineTimeline')}
-              </h3>
-            </div>
-
-            <span className="text-xs font-mono font-bold text-[#64748B]">
-              {status === 'PASSED'
-                ? `${workflow.steps?.length}/${workflow.steps?.length} (100%)`
-                : `${Math.min(currentStepIndex, workflow.steps?.length || 0)}/${workflow.steps?.length || 0}`}
-            </span>
-          </div>
-
-          {/* Timeline List */}
-          <div className="p-4 space-y-3 overflow-y-auto flex-1 min-h-0">
-            {(workflow.steps || []).map((step, idx) => {
-              const stState = stepStates[idx];
-              const isCurrent = idx === currentStepIndex && status === 'RUNNING';
-              const isCompleted = stState?.status === 'COMPLETED';
-              const isFailed = stState?.status === 'FAILED';
-              const isSkipped = stState?.status === 'SKIPPED';
-              const isPending = stState?.status === 'PENDING';
-              const meta = STEP_TYPE_METAS[step.type];
-
-              return (
-                <div
-                  key={`timeline_step_${step.id}`}
-                  className={`p-3.5 rounded-xl border transition duration-200 ${
-                    isFailed
-                      ? 'bg-rose-50/70 border-rose-300'
-                      : isCurrent
-                      ? 'bg-[#F0F9FF] border-[#0284C7] ring-1 ring-[#0284C7]/20 shadow-xs'
-                      : isCompleted
-                      ? 'bg-emerald-50/40 border-emerald-200'
-                      : isSkipped
-                      ? 'bg-slate-50 border-slate-200 opacity-50'
-                      : 'bg-white border-slate-200 hover:border-slate-300'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-start space-x-2.5 min-w-0">
-                      {/* Step Number Badge */}
-                      <div className={`w-6 h-6 rounded-lg flex items-center justify-center font-mono text-[11px] font-black shrink-0 ${
-                        isFailed
-                          ? 'bg-rose-600 text-white'
-                          : isCompleted
-                          ? 'bg-emerald-600 text-white'
-                          : isCurrent
-                          ? 'bg-[#0284C7] text-white shadow-xs'
-                          : 'bg-slate-100 text-slate-600 border border-slate-200'
-                      }`}>
-                        {isCompleted ? '✓' : idx + 1}
-                      </div>
-
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {/* Step Type Chip */}
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase tracking-wider flex items-center space-x-1 ${meta?.badgeClass || 'bg-slate-100 text-slate-700'}`}>
-                            {getStepIcon(step.type)}
-                            <span>{lang === 'vi' ? meta?.labelVI : meta?.labelEN}</span>
-                          </span>
-
-                          {/* Endpoint location */}
-                          <span className="text-[11px] text-[#64748B] font-medium truncate">
-                            @ {step.endpointName}
-                          </span>
-                        </div>
-
-                        {/* Step Name */}
-                        <div className="text-xs font-bold text-[#0F172A] truncate">
-                          {step.name}
-                        </div>
-
-                        {/* Summary details */}
-                        <div className="text-[10px] text-[#64748B] font-mono">
-                          {step.configSummary}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Step Status Badge */}
-                    <div className="shrink-0 text-right">
-                      {isCompleted && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                          {t('workflow:completed_1')}
-                        </span>
-                      )}
-                      {isCurrent && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-[#0284C7] border border-sky-300 animate-pulse">
-                          {t('workflow:running')}
-                        </span>
-                      )}
-                      {isFailed && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300">
-                          {t('workflow:failed')}
-                        </span>
-                      )}
-                      {isSkipped && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500">
-                          {t('workflow:skipped')}
-                        </span>
-                      )}
-                      {isPending && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">
-                          {t('workflow:pending')}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Active Step Progress Bar */}
-                  {isCurrent && (
-                    <div className="mt-2.5 pt-2 border-t border-sky-200 space-y-1">
-                      <div className="flex items-center justify-between text-[10px] text-[#0284C7] font-mono font-bold">
-                        <span>{t('workflow:simulatedExecution')}</span>
-                        <span>{Math.round(stepProgress)}%</span>
-                      </div>
-                      <div className="w-full h-1.5 bg-sky-100 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-[#0284C7] rounded-full transition-all duration-100"
-                          style={{ width: `${stepProgress}%` }}
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Failure reason explanation */}
-                  {isFailed && stState?.failureReason && (
-                    <div className="mt-2 text-[11px] text-rose-700 bg-rose-100/60 p-2 rounded-lg font-medium flex items-center space-x-1.5">
-                      <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                      <span>{stState.failureReason}</span>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      {/* =========================================================================
-          3. SIMULATION CONTROLS & SPEED BAR
-          ========================================================================= */}
-      <div className="bg-white rounded-2xl border border-[#E2E8F0] p-4 shadow-xs flex flex-wrap items-center justify-between gap-4">
-        {/* Left: Execution Action Buttons */}
-        <div className="flex items-center space-x-2">
-          {status === 'READY' && (
+          {/* Phòng giả lập gazebo (Mở khung cửa sổ 3D xem song song cùng Bản đồ 2D) */}
+          <button
+            type="button"
+            onClick={() => {
+              setIsGazeboSimOpen(prev => !prev);
+              setSimulationViewMode('2d');
+            }}
+            className={`px-3.5 py-1.5 rounded-xl font-bold text-xs transition flex items-center space-x-1.5 cursor-pointer shadow-2xs ${
+              isGazeboSimOpen
+                ? 'bg-sky-50 text-[#0284C7] border border-[#0284C7] ring-2 ring-sky-500/20 shadow-xs'
+                : 'bg-white hover:bg-slate-50 text-slate-700 border border-slate-300'
+            }`}
+            title="Mở khung cửa sổ Phòng giả lập Gazebo 3D để quan sát song song với Bản đồ 2D"
+          >
+            <span className={`w-2 h-2 rounded-full ${isGazeboSimOpen ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
+            <span>[•] Phòng giả lập gazebo</span>
+          </button>
+
+          {/* Play / Pause (Green) */}
+          {status === 'RUNNING' ? (
             <button
               type="button"
-              id="btn-simulation-start"
-              onClick={startSimulation}
-              className="px-5 py-2.5 bg-[#0284C7] hover:bg-sky-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-2 shadow-xs shadow-sky-500/20 cursor-pointer"
+              onClick={pauseSimulation}
+              className="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1 cursor-pointer shadow-xs"
             >
-              <Play className="w-4 h-4 fill-white" />
-              <span>{t('workflow:startSimulation')}</span>
+              <Pause className="w-3.5 h-3.5 fill-white" />
+              <span>Tạm Dừng</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={startSimulation}
+              className="px-4 py-1.5 bg-[#16A34A] hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1 cursor-pointer shadow-xs shadow-emerald-600/20"
+            >
+              <Play className="w-3.5 h-3.5 fill-white" />
+              <span>Chạy</span>
             </button>
           )}
 
-          {status === 'RUNNING' && (
-            <>
-              <button
-                type="button"
-                id="btn-simulation-pause"
-                onClick={pauseSimulation}
-                className="px-4 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer"
-              >
-                <Pause className="w-4 h-4 fill-amber-700" />
-                <span>{t('workflow:simulationPause')}</span>
-              </button>
+          {/* Reset */}
+          <button
+            type="button"
+            onClick={resetSimulation}
+            className="w-8 h-8 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 flex items-center justify-center transition cursor-pointer shadow-2xs"
+            title="Làm mới mô phỏng"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+          </button>
 
+          {/* Speed Pills 1x, 2x, 4x */}
+          <div className="flex bg-slate-100 p-0.5 rounded-xl border border-slate-200">
+            {[1, 2, 4].map(spd => (
               <button
-                type="button"
-                id="btn-simulation-stop"
-                onClick={stopSimulation}
-                className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer"
-              >
-                <Square className="w-4 h-4 fill-slate-700" />
-                <span>{t('workflow:stop')}</span>
-              </button>
-            </>
-          )}
-
-          {status === 'PAUSED' && (
-            <>
-              <button
-                type="button"
-                id="btn-simulation-resume"
-                onClick={resumeSimulation}
-                className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-xs cursor-pointer"
-              >
-                <Play className="w-4 h-4 fill-white" />
-                <span>{t('workflow:resume')}</span>
-              </button>
-
-              <button
-                type="button"
-                id="btn-simulation-stop-paused"
-                onClick={stopSimulation}
-                className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer"
-              >
-                <Square className="w-4 h-4 fill-slate-700" />
-                <span>{t('workflow:stop')}</span>
-              </button>
-            </>
-          )}
-
-          {status === 'PASSED' && (
-            <>
-              <button
-                type="button"
-                id="btn-simulation-rerun"
-                onClick={resetSimulation}
-                className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer"
-              >
-                <RotateCcw className="w-4 h-4" />
-                <span>{t('workflow:rerunSimulation')}</span>
-              </button>
-
-              {/* CRITICAL: REAL RUN BUTTON (Only shown when passed) */}
-              <button
-                type="button"
-                id="btn-open-real-preflight"
-                onClick={handleOpenPreflight}
-                className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-2 shadow-sm shadow-emerald-600/30 cursor-pointer"
-              >
-                <Rocket className="w-4 h-4 fill-white" />
-                <span>{t('workflow:executeOnRealRobot')}</span>
-              </button>
-            </>
-          )}
-
-          {status === 'FAILED' && (
-            <>
-              <button
-                type="button"
-                id="btn-simulation-rerun-fail"
-                onClick={resetSimulation}
-                className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer"
-              >
-                <RotateCcw className="w-4 h-4" />
-                <span>{t('workflow:rerunSimulation')}</span>
-              </button>
-
-              <button
-                type="button"
-                id="btn-edit-workflow-from-fail"
-                onClick={() => onEditWorkflow(workflow.id)}
-                className="px-4 py-2.5 bg-[#0284C7] hover:bg-sky-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-xs cursor-pointer"
-              >
-                <Edit3 className="w-4 h-4" />
-                <span>{t('workflow:editWorkflow')}</span>
-              </button>
-            </>
-          )}
-        </div>
-
-        {/* Right: Simulation Speed Adjuster */}
-        <div className="flex items-center space-x-3 text-xs">
-          <span className="font-bold text-[#64748B]">
-            {t('workflow:simulationSpeed_1')}
-          </span>
-          <div className="flex items-center space-x-1 p-1 bg-slate-100 rounded-xl border border-slate-200">
-            {[0.5, 1, 2, 5].map(spd => (
-              <button
-                key={`spd_${spd}`}
+                key={spd}
                 type="button"
                 onClick={() => setSpeedMultiplier(spd)}
-                className={`px-2.5 py-1 text-xs font-mono font-bold rounded-lg transition cursor-pointer ${
-                  speedMultiplier === spd
-                    ? 'bg-white text-[#0284C7] shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                className={`px-2 py-0.5 rounded-lg text-xs font-mono font-bold transition cursor-pointer ${
+                  speedMultiplier === spd ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-900'
                 }`}
               >
                 {spd}x
@@ -1543,15 +938,217 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
             ))}
           </div>
 
-          <span className="text-[11px] font-mono text-slate-500">
-            {Math.floor(elapsedSeconds / 60).toString().padStart(2, '0')}:
-            {Math.floor(elapsedSeconds % 60).toString().padStart(2, '0')}
-          </span>
+          {/* Sound Toggle */}
+          <button
+            type="button"
+            onClick={() => setSoundEnabled(!soundEnabled)}
+            className="w-8 h-8 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 flex items-center justify-center transition cursor-pointer shadow-2xs"
+            title={soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh'}
+          >
+            {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5 text-slate-400" />}
+          </button>
         </div>
       </div>
 
+      {/* Subheader: ((•)) GIẢ LẬP [ ⚡ GIẢ LẬP WEB | BẬT ROS ] + Dropdown */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-1">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center space-x-1.5 text-xs font-mono font-black text-slate-700 uppercase">
+            <Radio className="w-4 h-4 text-sky-600 animate-pulse" />
+            <span>GIẢ LẬP</span>
+          </div>
+
+          {/* Toggle: GIẢ LẬP WEB | BẬT ROS */}
+          <div className="flex bg-slate-200/90 p-1 rounded-xl border border-slate-300 shadow-2xs">
+            <button
+              type="button"
+              onClick={() => setSimEngineMode('web')}
+              className={`px-3 py-1 rounded-lg text-xs font-mono font-bold transition flex items-center space-x-1.5 cursor-pointer ${
+                simEngineMode === 'web'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Zap className="w-3.5 h-3.5 text-amber-500" />
+              <span>GIẢ LẬP WEB</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSimEngineMode('ros')}
+              className={`px-3 py-1 rounded-lg text-xs font-mono font-bold transition flex items-center space-x-1.5 cursor-pointer ${
+                simEngineMode === 'ros'
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-300 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span className={`w-2 h-2 rounded-full ${rosStatus === 'connected' ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`} />
+              <span>BẬT ROS</span>
+            </button>
+          </div>
+
+          {/* Workflow Selector Dropdown */}
+          <div className="relative min-w-[320px]">
+            <select
+              value={selectedWfId}
+              onChange={(e) => {
+                const newId = e.target.value;
+                setSelectedWfId(newId);
+                const targetWf = INITIAL_WORKFLOWS.find(w => w.id === newId) || workflow;
+                const initialSteps = (targetWf.steps || []).map((s) => ({
+                  ...s,
+                  x: s.x ?? 2.50,
+                  y: s.y ?? 0.80
+                }));
+                if (initialSteps.length > 0) {
+                  setRobotPos({ x: initialSteps[0].x, y: initialSteps[0].y });
+                  setInspectedStepId(initialSteps[0].id);
+                }
+                setStepStates(
+                  initialSteps.map(s => ({
+                    stepId: s.id,
+                    order: s.order,
+                    type: s.type,
+                    name: s.name,
+                    endpointName: s.endpointName,
+                    x: s.x,
+                    y: s.y,
+                    dwellSeconds: s.dwellSeconds || 15,
+                    status: 'PENDING',
+                    progress: 0
+                  }))
+                );
+                setCurrentStepIndex(0);
+                setStepProgress(0);
+                setStatus('READY');
+                setInteractiveTarget(null);
+              }}
+              className="w-full bg-white border border-slate-300 text-slate-900 text-xs font-medium rounded-xl py-1.5 pl-3 pr-8 focus:ring-2 focus:ring-sky-500 outline-none cursor-pointer shadow-2xs"
+            >
+              {INITIAL_WORKFLOWS.map((wf) => (
+                <option key={wf.id} value={wf.id}>
+                  {wf.nameVI || wf.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* ROS Connection Status Info */}
+        {simEngineMode === 'ros' && (
+          <div className="flex items-center space-x-2 text-xs font-mono bg-emerald-50 text-emerald-800 px-3 py-1 rounded-xl border border-emerald-200 shadow-2xs">
+            <span className={`w-2 h-2 rounded-full ${rosStatus === 'connected' ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
+            <span>ROSBridge: {rosStatus === 'connected' ? `Đã kết nối (${rosWsUrl})` : `Đang kết nối... (${rosWsUrl})`}</span>
+          </div>
+        )}
+      </div>
+
       {/* =========================================================================
-          4. SIMULATION RESULT BANNERS (PASSED OR FAILED)
+          2. MAIN WORKSPACE: MAP (LEFT) + TIMELINE & PROGRESS (RIGHT)
+          ========================================================================= */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          {/* LEFT COLUMN: TIẾN TRÌNH KỊCH BẢN (4 COLS) */}
+          <HotelWorkflowStepsList
+            steps={safeSteps}
+            currentStepIndex={currentStepIndex}
+            status={status}
+            stepStates={stepStates}
+            stepProgress={stepProgress}
+            onSelectStep={(idx) => {
+              setCurrentStepIndex(idx);
+              setInspectedStepId(safeSteps[idx]?.id || '');
+              if (safeSteps[idx]) {
+                setRobotPos({ x: safeSteps[idx].x, y: safeSteps[idx].y });
+              }
+            }}
+            onResetTarget={() => setInteractiveTarget(null)}
+          />
+
+          {/* RIGHT COLUMN: SIMULATION ENVIRONMENT TABS (8 COLS) */}
+          <div 
+            ref={mapCardRef}
+            className="lg:col-span-8 bg-white rounded-2xl border border-[#E2E8F0] shadow-xs overflow-hidden flex flex-col"
+          >
+            {/* Header with 2 Distinct Tabs + Split View */}
+            <div className="px-5 py-3 bg-[#F8FAFC] border-b border-[#E2E8F0] flex flex-wrap gap-3 items-center justify-between shrink-0">
+              <div className="flex items-center space-x-2">
+                <Navigation className="w-4 h-4 text-[#0284C7]" />
+                <h3 className="text-xs font-black text-[#0F172A] tracking-wider uppercase">
+                  MÔ HÌNH BIỆT THỰ MINI 5M × 6M (SÂN VƯỜN 1M)
+                </h3>
+              </div>
+
+              {/* Tab Switcher: [ 🎮 MÔI TRƯỜNG 3D (GAZEBO) ] | [ 📐 BẢN ĐỒ 2D (FE) ] */}
+              <div className="flex items-center space-x-2">
+                <div className="flex items-center bg-slate-200/90 p-0.5 rounded-xl border border-slate-300">
+                  <button
+                    type="button"
+                    onClick={() => setSimulationViewMode('3d')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer ${
+                      simulationViewMode === '3d'
+                        ? 'bg-[#0284C7] text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Bot className="w-3.5 h-3.5" />
+                    <span>MÔI TRƯỜNG 3D (GAZEBO)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSimulationViewMode('2d')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer ${
+                      simulationViewMode === '2d'
+                        ? 'bg-[#0284C7] text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>BẢN ĐỒ 2D (FE)</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Sub-bar hint */}
+            <div className="px-5 py-1.5 bg-slate-100/70 border-b border-slate-200/80 flex items-center justify-between text-[11px] text-slate-500 font-mono">
+              {simulationViewMode === '3d' ? (
+                <span>Kéo chuột xoay góc nhìn 3D • Cuộn chuột để phóng to/thu nhỏ • Robot LiDAR phản hồi thời gian thực</span>
+              ) : (
+                <span>Nhấp chuột vào bất kỳ vị trí trên sàn hoặc điểm mốc để điều hướng robot tới mục tiêu</span>
+              )}
+              <span className="text-[10px] text-slate-400">Gốc tọa độ (0,0,0) tại góc Tây Nam (Sân vườn)</span>
+            </div>
+
+            {/* Simulation Canvas Body */}
+            <div className="p-3 bg-slate-50/50 flex-1 flex flex-col items-center justify-center min-h-[580px]">
+              {simulationViewMode === '3d' ? (
+                <div className="w-full flex-1 flex flex-col">
+                  <MiniVillaGazebo3DView
+                    robotPos={robotPos}
+                    robotHeading={robotHeading}
+                    interactiveTarget={interactiveTarget}
+                    status={status}
+                    isRosConnected={rosStatus === 'connected'}
+                  />
+                </div>
+              ) : (
+                <div className="w-full flex-1 flex items-center justify-center">
+                  <MiniVillaFloorplanView
+                    robotPos={robotPos}
+                    robotHeading={robotHeading}
+                    interactiveTarget={interactiveTarget}
+                    onFloorplanClick={handleFloorplanClick}
+                    status={status}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+      {/* =========================================================================
+          3. SIMULATION RESULT BANNERS (PASSED OR FAILED)
           ========================================================================= */}
       {status === 'PASSED' && (
         <div className="p-5 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-900 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4 animate-in fade-in">
@@ -1563,7 +1160,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
               </h3>
             </div>
             <p className="text-xs text-emerald-800">
-              {t('workflow:simulationReadyDescription', { count: workflow.steps?.length || 0 })}
+              {t('workflow:simulationReadyDescription', { count: safeSteps.length })}
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] font-mono text-emerald-700">
               <span>✓ {t('workflow:stepSequenceValid')}</span>
@@ -1623,231 +1220,103 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
       )}
 
       {/* =========================================================================
-          5. LOWER SECTION: SENSORS & PRESETS (LEFT) + SIMULATION LOG (RIGHT)
+          4. REDESIGNED SIMULATION AUDIT & TELEMETRY LOG (FULL WIDTH)
           ========================================================================= */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* SENSOR SIMULATION & PRESETS (7 COLS) */}
-        <div className="lg:col-span-7 bg-white rounded-2xl border border-[#E2E8F0] shadow-xs overflow-hidden flex flex-col">
-          {/* Header */}
-          <div className="px-5 py-3.5 bg-[#F8FAFC] border-b border-[#E2E8F0] flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <Sliders className="w-4 h-4 text-[#0284C7]" />
-              <h3 className="text-xs font-black text-[#0F172A] uppercase tracking-wider">
-                {t('workflow:simulatedSensorsPresets')}
-              </h3>
+      <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-xs overflow-hidden flex flex-col">
+        {/* Header with Live Telemetry Monitoring Pills */}
+        <div className="px-5 py-3.5 bg-[#F8FAFC] border-b border-[#E2E8F0] flex flex-wrap gap-3 items-center justify-between">
+          <div className="flex items-center space-x-2.5">
+            <div className="w-8 h-8 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center font-bold">
+              <Activity className="w-4 h-4 text-[#0284C7]" />
             </div>
-            <span className="text-[11px] text-[#64748B] font-mono">
-              {t('workflow:realtimeTuning')}
-            </span>
+            <div>
+              <div className="flex items-center space-x-2">
+                <h3 className="text-xs font-black text-[#0F172A] uppercase tracking-wider">
+                  NHẬT KÝ MÔ PHỎNG & GIÁM SÁT TELEMETRY
+                </h3>
+                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  status === 'RUNNING' 
+                    ? 'bg-emerald-100 text-emerald-800' 
+                    : status === 'PAUSED'
+                    ? 'bg-amber-100 text-amber-800'
+                    : status === 'PASSED'
+                    ? 'bg-sky-100 text-sky-800'
+                    : 'bg-slate-100 text-slate-700'
+                }`}>
+                  <span className={`w-1.5 h-1.5 rounded-full mr-1.5 ${status === 'RUNNING' ? 'bg-emerald-500 animate-ping' : 'bg-slate-400'}`} />
+                  {status}
+                </span>
+              </div>
+              <p className="text-[11px] text-[#64748B]">
+                Hệ thống ghi nhận sự kiện điều hướng, chấp hành viên và telemetry thời gian thực
+              </p>
+            </div>
           </div>
 
-          <div className="p-5 space-y-5">
-            {/* Quick Preset Buttons */}
-            <div>
-              <label className="block text-[10px] font-mono font-bold text-[#64748B] uppercase tracking-wider mb-2">
-                {t('workflow:sensorTestPresets')}
-              </label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <button
-                  type="button"
-                  id="preset-normal"
-                  onClick={() => applyPreset('normal')}
-                  className="px-2.5 py-2 text-xs font-bold rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-800 transition cursor-pointer text-center"
-                >
-                  {t('workflow:normal')}
-                </button>
-                <button
-                  type="button"
-                  id="preset-fire"
-                  onClick={() => applyPreset('fire')}
-                  className="px-2.5 py-2 text-xs font-bold rounded-xl border border-orange-200 bg-orange-50/70 hover:bg-orange-100 text-orange-800 transition cursor-pointer text-center"
-                >
-                  {t('workflow:fireRisk')}
-                </button>
-
-                <button
-                  type="button"
-                  id="preset-fail"
-                  onClick={() => applyPreset('sensor_fail')}
-                  className="px-2.5 py-2 text-xs font-bold rounded-xl border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-800 transition cursor-pointer text-center"
-                >
-                  {t('workflow:sensorFail')}
-                </button>
-              </div>
+          {/* Real-time Telemetry Status Badges */}
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+            <div className="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-700">
+              <span className="text-slate-400">Vị trí:</span> <strong className="text-sky-700 font-bold">X={robotPos.x.toFixed(2)}m, Y={robotPos.y.toFixed(2)}m</strong>
+            </div>
+            <div className="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-700">
+              <span className="text-slate-400">Hướng:</span> <strong className="text-slate-900 font-bold">{robotHeading}°</strong>
+            </div>
+            <div className="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-700">
+              <span className="text-slate-400">Vận tốc:</span> <strong className="text-emerald-700 font-bold">{sensors.speedMps.toFixed(2)} m/s</strong>
+            </div>
+            <div className="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-700">
+              <span className="text-slate-400">Bước:</span> <strong className="text-indigo-700 font-bold">{Math.min(currentStepIndex + 1, safeSteps.length)}/{safeSteps.length}</strong>
+            </div>
+            <div className="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-700">
+              <span className="text-slate-400">Pin:</span> <strong className="text-emerald-700 font-bold">{Math.round(sensors.batteryPercent)}%</strong>
             </div>
 
-            {/* Slider Controls */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {/* Gas Sensor */}
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                <div className="flex items-center justify-between text-xs font-bold text-slate-800">
-                  <span className="flex items-center space-x-1.5">
-                    <Flame className="w-3.5 h-3.5 text-orange-600" />
-                    <span>{t('workflow:gasSensorMq2')}</span>
-                  </span>
-                  <span className={`font-mono px-2 py-0.5 rounded text-[11px] ${
-                    sensors.gasPpm > 400 ? 'bg-rose-100 text-rose-700 font-black' : 'bg-white text-slate-800'
-                  }`}>
-                    {sensors.gasPpm} ppm
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min="0"
-                  max="1000"
-                  value={sensors.gasPpm}
-                  onChange={(e) => setSensors(prev => ({ ...prev, gasPpm: Number(e.target.value) }))}
-                  className="w-full accent-orange-600 cursor-pointer"
-                />
-                <div className="flex justify-between text-[10px] text-slate-400 font-mono">
-                  <span>0 ppm (Sạch)</span>
-                  <span className="text-orange-600">Ngưỡng: 400 ppm</span>
-                  <span>1000 ppm</span>
-                </div>
-              </div>
-
-              {/* Temperature */}
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                <div className="flex items-center justify-between text-xs font-bold text-slate-800">
-                  <span className="flex items-center space-x-1.5">
-                    <Flame className="w-3.5 h-3.5 text-rose-600" />
-                    <span>{t('workflow:flirThermal')}</span>
-                  </span>
-                  <span className={`font-mono px-2 py-0.5 rounded text-[11px] ${
-                    sensors.temperatureCelsius > 60 ? 'bg-rose-100 text-rose-700 font-black' : 'bg-white text-slate-800'
-                  }`}>
-                    {sensors.temperatureCelsius.toFixed(1)} °C
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min="15"
-                  max="100"
-                  step="0.5"
-                  value={sensors.temperatureCelsius}
-                  onChange={(e) => setSensors(prev => ({ ...prev, temperatureCelsius: Number(e.target.value) }))}
-                  className="w-full accent-rose-600 cursor-pointer"
-                />
-                <div className="flex justify-between text-[10px] text-slate-400 font-mono">
-                  <span>15 °C</span>
-                  <span className="text-rose-600">Ngưỡng: 60 °C</span>
-                  <span>100 °C</span>
-                </div>
-              </div>
-
-
-
-              {/* Hardware Health Status Toggle */}
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                <div className="flex items-center justify-between text-xs font-bold text-slate-800">
-                  <span>{t('workflow:sensorHealthStatus')}</span>
-                  <span className={`font-mono px-2 py-0.5 rounded text-[10px] font-bold ${
-                    sensors.sensorStatus === 'online'
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-rose-100 text-rose-800'
-                  }`}>
-                    {sensors.sensorStatus.toUpperCase()}
-                  </span>
-                </div>
-                <div className="flex items-center space-x-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setSensors(prev => ({ ...prev, sensorStatus: 'online' }))}
-                    className={`flex-1 py-1 text-xs font-bold rounded-lg border transition cursor-pointer ${
-                      sensors.sensorStatus === 'online'
-                        ? 'bg-[#0284C7] text-white border-[#0284C7]'
-                        : 'bg-white text-slate-600 border-slate-200'
-                    }`}
-                  >
-                    Online
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSensors(prev => ({ ...prev, sensorStatus: 'unavailable' }))}
-                    className={`flex-1 py-1 text-xs font-bold rounded-lg border transition cursor-pointer ${
-                      sensors.sensorStatus === 'unavailable'
-                        ? 'bg-rose-600 text-white border-rose-600'
-                        : 'bg-white text-slate-600 border-slate-200'
-                    }`}
-                  >
-                    Unavailable
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Condition Evaluation Card (if currentConditionInfo exists) */}
-            {currentConditionInfo && (
-              <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 text-xs text-amber-900 space-y-2 animate-in fade-in">
-                <div className="flex items-center justify-between font-bold">
-                  <span className="flex items-center space-x-1.5">
-                    <GitBranch className="w-4 h-4 text-amber-600" />
-                    <span>{t('workflow:conditionalBranchEvaluation')}</span>
-                  </span>
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-black ${
-                    currentConditionInfo.result ? 'bg-orange-200 text-orange-900' : 'bg-emerald-200 text-emerald-900'
-                  }`}>
-                    {currentConditionInfo.result ? 'RESULT: TRUE' : 'RESULT: FALSE'}
-                  </span>
-                </div>
-                <div className="text-[11px] font-mono bg-white/80 p-2 rounded border border-amber-200/60 space-y-1">
-                  <div><strong>Condition:</strong> {currentConditionInfo.expression}</div>
-                  <div><strong>Actual:</strong> {currentConditionInfo.actual}</div>
-                  <div><strong>Branch Executed:</strong> {currentConditionInfo.branchDescription}</div>
-                </div>
-              </div>
+            {/* Clear logs button */}
+            {logs.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setLogs([])}
+                className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-600 font-sans text-xs font-semibold transition cursor-pointer"
+                title="Xóa danh sách nhật ký"
+              >
+                Xóa nhật ký
+              </button>
             )}
           </div>
         </div>
 
-        {/* SIMULATION LOG (5 COLS) */}
-        <div className="lg:col-span-5 bg-white rounded-2xl border border-[#E2E8F0] shadow-xs overflow-hidden flex flex-col">
-          {/* Header */}
-          <div className="px-5 py-3.5 bg-[#F8FAFC] border-b border-[#E2E8F0] flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <FileText className="w-4 h-4 text-[#0284C7]" />
-              <h3 className="text-xs font-black text-[#0F172A] uppercase tracking-wider">
-                {t('workflow:simulationAuditLog')}
-              </h3>
+        {/* Log Stream Terminal */}
+        <div 
+          ref={logContainerRef}
+          className="p-4 space-y-2 overflow-y-auto max-h-[340px] font-mono text-[11px] bg-slate-950 text-slate-200"
+        >
+          {logs.length === 0 ? (
+            <div className="text-slate-500 py-10 text-center italic">
+              Chưa có sự kiện nào được ghi lại. Nhấn [Chạy] trên thanh điều khiển để bắt đầu ghi nhận dữ liệu.
             </div>
-            <span className="text-[11px] text-[#64748B] font-mono">
-              {logs.length} {t('workflow:events')}
-            </span>
-          </div>
-
-          {/* Log Stream */}
-          <div 
-            ref={logContainerRef}
-            className="p-4 space-y-2 overflow-y-auto max-h-[380px] flex-1 font-mono text-[11px] bg-slate-950 text-slate-200 rounded-b-2xl"
-          >
-            {logs.length === 0 ? (
-              <div className="text-slate-500 py-8 text-center italic">
-                {t('workflow:noLogsRecordedYet')}
+          ) : (
+            logs.map(log => (
+              <div key={log.id} className="flex items-start space-x-2.5 leading-relaxed hover:bg-slate-900/60 p-1 rounded transition">
+                <span className="text-slate-500 shrink-0 select-none">[{log.timestamp}]</span>
+                <span className={`shrink-0 px-1.5 py-0.2 rounded text-[10px] font-bold tracking-wider ${
+                  log.type === 'error'
+                    ? 'bg-rose-950 text-rose-400 border border-rose-800'
+                    : log.type === 'warn'
+                    ? 'bg-amber-950 text-amber-400 border border-amber-800'
+                    : log.type === 'success'
+                    ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
+                    : log.type === 'condition'
+                    ? 'bg-purple-950 text-purple-400 border border-purple-800'
+                    : 'bg-sky-950 text-sky-400 border border-sky-800'
+                }`}>
+                  {log.type.toUpperCase()}
+                </span>
+                <span className="text-slate-300 flex-1">
+                  {lang === 'vi' ? log.messageVI : log.messageEN}
+                </span>
               </div>
-            ) : (
-              logs.map(log => (
-                <div key={log.id} className="flex items-start space-x-2 leading-relaxed">
-                  <span className="text-slate-500 shrink-0 select-none">[{log.timestamp}]</span>
-                  <span className={`shrink-0 font-bold ${
-                    log.type === 'error'
-                      ? 'text-rose-400'
-                      : log.type === 'warn'
-                      ? 'text-amber-400'
-                      : log.type === 'success'
-                      ? 'text-emerald-400'
-                      : log.type === 'condition'
-                      ? 'text-purple-400'
-                      : 'text-sky-400'
-                  }`}>
-                    {log.type.toUpperCase()}:
-                  </span>
-                  <span className="text-slate-300">
-                    {lang === 'vi' ? log.messageVI : log.messageEN}
-                  </span>
-                </div>
-              ))
-            )}
-          </div>
+            ))
+          )}
         </div>
       </div>
 
@@ -2024,6 +1493,17 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
           </div>
         </div>
       )}
+      {/* FLOATING DRAGGABLE GAZEBO SIM 3D WINDOW (Ubuntu Yaru Style) */}
+      <FloatingGazeboSimWindow
+        isOpen={isGazeboSimOpen}
+        onClose={() => setIsGazeboSimOpen(false)}
+        robotPos={robotPos}
+        robotHeading={robotHeading}
+        speedMps={sensors.speedMps}
+        status={status}
+        isRosConnected={rosStatus === 'connected'}
+        rosUrl={rosWsUrl}
+      />
     </div>
   );
 };

@@ -7,8 +7,8 @@ import {
 } from './workflowTypes';
 import { INITIAL_WORKFLOWS, INITIAL_ACTIVE_MISSION, MISSION_HISTORY } from './initialData';
 
-const WORKFLOWS_STORAGE_KEY = 'hsmibot_otto_fleet_workflows_v5_landscape';
-const MISSIONS_STORAGE_KEY = 'hsmibot_otto_fleet_missions_v5_landscape';
+const WORKFLOWS_STORAGE_KEY = 'hsmibot_otto_fleet_workflows_v6_minivilla';
+const MISSIONS_STORAGE_KEY = 'hsmibot_otto_fleet_missions_v6_minivilla';
 
 export class WorkflowService {
   /**
@@ -18,10 +18,8 @@ export class WorkflowService {
   private static readonly DEFAULT_WORKFLOW_IDS = [
     'wf_mini_villa_patrol',
     'wf_fire_security',
-    'wf_away_patrol',
-    'wf_away_security',
-    'wf_service_delivery',
-    'wf_night_security'
+    'wf_guest_welcome',
+    'wf_night_patrol'
   ];
 
   /**
@@ -35,6 +33,7 @@ export class WorkflowService {
       localStorage.removeItem('hsmibot_otto_fleet_workflows');
       localStorage.removeItem('hsmibot_otto_fleet_workflows_v2');
       localStorage.removeItem('hsmibot_otto_fleet_workflows_v3');
+      localStorage.removeItem('hsmibot_otto_fleet_workflows_v5_landscape');
     } catch {
       // ignore
     }

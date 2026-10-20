@@ -368,7 +368,6 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
       // Demo map mode: create in local state
       const newZone: ZoneView = {
         zoneId: Date.now(),
-        mapId: 0,
         zoneKey: req.zoneKey,
         name: req.name,
         frameId: req.frameId || 'map',
@@ -428,7 +427,6 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
       // Demo map mode: create in local state
       const newEp: EndpointView = {
         endpointId: Date.now(),
-        mapId: 0,
         endpointKey: req.endpointKey,
         name: req.name,
         frameId: req.frameId || 'map',
