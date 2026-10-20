@@ -1,20 +1,17 @@
 import React, { useRef, useMemo, useCallback } from 'react';
-import { Bot, Target, Compass, Move } from 'lucide-react';
+import { Bot, Target, Compass, MapPin } from 'lucide-react';
 import { MapView, ZoneView, EndpointView } from '../../../services/mappingApi';
 import { ClassroomHumanCanvasLayer } from './ClassroomHumanCanvasLayer';
-import { MapDisplayMode } from './RealisticMappingSidebar';
 import { MapCatalogItem, MAPS_CATALOG, DEFAULT_MAP_KEY } from '../data/mapsCatalog';
 
 interface SlamCanvasProps {
-  mapDisplayMode?: MapDisplayMode;
-  hybridRasterOpacity?: number;
   mapRasterUrl?: string | null;
   backendMap?: MapView | null;
   catalogItem?: MapCatalogItem;
   backendZones?: ZoneView[];
   backendEndpoints?: EndpointView[];
   selectedZoneId?: number | null;
-  onSelectBackendZone?: (zoneId: number) => void;
+  onSelectBackendZone?: (zoneId: number | null) => void;
   selectedEndpointId?: number | null;
   onSelectBackendEndpoint?: (endpointId: number) => void;
   showFurniture?: boolean;
@@ -35,11 +32,26 @@ interface SlamCanvasProps {
   rulerPoints?: { x: number; y: number }[];
   setRulerPoints?: React.Dispatch<React.SetStateAction<{ x: number; y: number }[]>>;
   onToast?: (msg: string) => void;
+  draftZonePolygon?: { x: number; y: number }[] | null;
+  draftZoneLabel?: string;
+  onDraftZonePolygonChange?: (polygon: { x: number; y: number }[]) => void;
+  draftEndpointPosition?: { x: number; y: number } | null;
+  draftEndpointLabel?: string;
+  onDraftEndpointPositionChange?: (position: { x: number; y: number }) => void;
+  onRobotPoseChange?: (pose: { x: number; y: number; heading: number; speed?: number }) => void;
+  isReadOnly?: boolean;
 }
 
+type DraftDrag = {
+  mode: 'move' | 'resize' | 'rotate';
+  start: { x: number; y: number };
+  initial: { x: number; y: number }[];
+  corner?: number;
+};
+
+type MarkerDrag = { pointerId: number; marker: 'robot' | 'endpoint' };
+
 export const SlamCanvas: React.FC<SlamCanvasProps> = ({
-  mapDisplayMode = 'architectural',
-  hybridRasterOpacity = 0.65,
   mapRasterUrl = null,
   backendMap = null,
   catalogItem = MAPS_CATALOG[DEFAULT_MAP_KEY],
@@ -64,9 +76,21 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
   activeFloatingTool = 'none',
   rulerPoints = [],
   setRulerPoints,
-  onToast
+  onToast,
+  draftZonePolygon = null,
+  draftZoneLabel = 'Vùng mới',
+  onDraftZonePolygonChange,
+  draftEndpointPosition = null,
+  draftEndpointLabel = 'Điểm mới',
+  onDraftEndpointPositionChange,
+  onRobotPoseChange,
+  isReadOnly = false
 }) => {
   const canvasRef = useRef<HTMLDivElement>(null);
+  const coordinateSvgRef = useRef<SVGSVGElement>(null);
+  const draftSvgRef = useRef<SVGSVGElement>(null);
+  const draftDragRef = useRef<DraftDrag | null>(null);
+  const markerDragRef = useRef<MarkerDrag | null>(null);
   const activeCatalog = catalogItem || MAPS_CATALOG[DEFAULT_MAP_KEY];
 
   // Active Map metadata
@@ -89,8 +113,120 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
     return { x: pctX, y: pctY };
   }, [originX, originY, totalWidthM, totalHeightM]);
 
+  const pointerToMetric = useCallback((clientX: number, clientY: number) => {
+    const svg = coordinateSvgRef.current;
+    const matrix = svg?.getScreenCTM();
+    if (!svg || !matrix) return null;
+    const point = svg.createSVGPoint();
+    point.x = clientX;
+    point.y = clientY;
+    const local = point.matrixTransform(matrix.inverse());
+    return {
+      x: originX + (local.x / 100) * totalWidthM,
+      y: originY + totalHeightM - (local.y / 100) * totalHeightM
+    };
+  }, [originX, totalWidthM, originY, totalHeightM]);
+
+  const startDraftDrag = (event: React.PointerEvent<SVGElement>, mode: DraftDrag['mode'], corner?: number) => {
+    if (!draftZonePolygon || draftZonePolygon.length !== 4 || !onDraftZonePolygonChange) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const start = pointerToMetric(event.clientX, event.clientY);
+    if (!start) return;
+    draftDragRef.current = { mode, corner, start, initial: draftZonePolygon.map(point => ({ ...point })) };
+    draftSvgRef.current?.setPointerCapture(event.pointerId);
+  };
+
+  const handleDraftPointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
+    const drag = draftDragRef.current;
+    if (!drag || !onDraftZonePolygonChange) return;
+    const current = pointerToMetric(event.clientX, event.clientY);
+    if (!current) return;
+    const dx = current.x - drag.start.x;
+    const dy = current.y - drag.start.y;
+    const polygon = drag.initial;
+
+    if (drag.mode === 'move') {
+      onDraftZonePolygonChange(polygon.map(point => ({ x: point.x + dx, y: point.y + dy })));
+      return;
+    }
+
+    const center = polygon.reduce((sum, point) => ({ x: sum.x + point.x / 4, y: sum.y + point.y / 4 }), { x: 0, y: 0 });
+    const edgeX = { x: polygon[1].x - polygon[0].x, y: polygon[1].y - polygon[0].y };
+    const edgeY = { x: polygon[3].x - polygon[0].x, y: polygon[3].y - polygon[0].y };
+    const width = Math.hypot(edgeX.x, edgeX.y);
+    const height = Math.hypot(edgeY.x, edgeY.y);
+    const axisX = { x: edgeX.x / width, y: edgeX.y / width };
+    const axisY = { x: edgeY.x / height, y: edgeY.y / height };
+
+    if (drag.mode === 'rotate') {
+      const angle = Math.atan2(current.y - center.y, current.x - center.x) - Math.PI / 2;
+      const halfW = width / 2;
+      const halfH = height / 2;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      onDraftZonePolygonChange([
+        { x: center.x + cos * -halfW - sin * -halfH, y: center.y + sin * -halfW + cos * -halfH },
+        { x: center.x + cos * halfW - sin * -halfH, y: center.y + sin * halfW + cos * -halfH },
+        { x: center.x + cos * halfW - sin * halfH, y: center.y + sin * halfW + cos * halfH },
+        { x: center.x + cos * -halfW - sin * halfH, y: center.y + sin * -halfW + cos * halfH }
+      ]);
+      return;
+    }
+
+    const corner = drag.corner ?? 0;
+    const anchor = polygon[(corner + 2) % 4];
+    const delta = { x: current.x - anchor.x, y: current.y - anchor.y };
+    const nextWidth = Math.max(0.2, Math.abs(delta.x * axisX.x + delta.y * axisX.y));
+    const nextHeight = Math.max(0.2, Math.abs(delta.x * axisY.x + delta.y * axisY.y));
+    const signX = corner === 0 || corner === 3 ? -1 : 1;
+    const signY = corner === 0 || corner === 1 ? -1 : 1;
+    const nextCenter = {
+      x: anchor.x + axisX.x * signX * nextWidth / 2 + axisY.x * signY * nextHeight / 2,
+      y: anchor.y + axisX.y * signX * nextWidth / 2 + axisY.y * signY * nextHeight / 2
+    };
+    onDraftZonePolygonChange([
+      { x: nextCenter.x - axisX.x * nextWidth / 2 - axisY.x * nextHeight / 2, y: nextCenter.y - axisX.y * nextWidth / 2 - axisY.y * nextHeight / 2 },
+      { x: nextCenter.x + axisX.x * nextWidth / 2 - axisY.x * nextHeight / 2, y: nextCenter.y + axisX.y * nextWidth / 2 - axisY.y * nextHeight / 2 },
+      { x: nextCenter.x + axisX.x * nextWidth / 2 + axisY.x * nextHeight / 2, y: nextCenter.y + axisX.y * nextWidth / 2 + axisY.y * nextHeight / 2 },
+      { x: nextCenter.x - axisX.x * nextWidth / 2 + axisY.x * nextHeight / 2, y: nextCenter.y - axisX.y * nextWidth / 2 + axisY.y * nextHeight / 2 }
+    ]);
+  };
+
+  const startMarkerDrag = (event: React.PointerEvent<HTMLDivElement>, marker: MarkerDrag['marker']) => {
+    event.preventDefault();
+    event.stopPropagation();
+    markerDragRef.current = { pointerId: event.pointerId, marker };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const handleMarkerPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = markerDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const pointerPosition = pointerToMetric(event.clientX, event.clientY);
+    if (!pointerPosition) return;
+    const position = {
+      x: Math.max(originX, Math.min(originX + totalWidthM, pointerPosition.x)),
+      y: Math.max(originY, Math.min(originY + totalHeightM, pointerPosition.y))
+    };
+    if (drag.marker === 'robot') {
+      onRobotPoseChange?.({ ...robotPose, x: position.x, y: position.y });
+    } else {
+      onDraftEndpointPositionChange?.(position);
+    }
+  };
+
+  const finishMarkerDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (markerDragRef.current?.pointerId !== event.pointerId) return;
+    markerDragRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+  };
+
   // Click on canvas for measurement or nav goal
   const handleCanvasClick = (e: React.MouseEvent) => {
+    // Keep a new-zone draft active when the user clicks elsewhere to continue adjusting it.
+    // Clicking elsewhere while editing a saved zone still closes that editor.
+    if (!draftZonePolygon || selectedZoneId !== null) onSelectBackendZone?.(null);
     if (!canvasRef.current) return;
     const rect = canvasRef.current.getBoundingClientRect();
     const clickPctX = ((e.clientX - rect.left) / rect.width) * 100;
@@ -144,18 +280,23 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
         transformOrigin: 'center center'
       }}
     >
+      <svg
+        ref={coordinateSvgRef}
+        aria-hidden="true"
+        className="absolute inset-0 w-full h-full pointer-events-none z-0"
+        viewBox="0 0 100 100"
+        preserveAspectRatio="none"
+      />
       {/* =========================================================================
           LAYER 1: ROBOT SLAM OCCUPANCY RASTER (PGM / PNG FROM BACKEND)
           ========================================================================= */}
-      {(mapDisplayMode === 'robot' || mapDisplayMode === 'hybrid') && (
-        <div 
+      <div
           className="absolute inset-0 w-full h-full pointer-events-none select-none z-10"
-          style={{ opacity: mapDisplayMode === 'hybrid' ? hybridRasterOpacity : 1.0 }}
         >
           {mapRasterUrl ? (
             <img
               src={mapRasterUrl}
-              alt="SLAM Occupancy Grid"
+              alt="Bản đồ SLAM gốc của robot"
               className="w-full h-full object-fill [image-rendering:pixelated] rounded-xl shadow-inner"
             />
           ) : (
@@ -163,8 +304,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
               Đang tải ảnh quét SLAM từ Backend...
             </div>
           )}
-        </div>
-      )}
+      </div>
 
       {/* =========================================================================
           LAYER 2: ARCHITECTURAL HUMAN VECTOR FLOORPLAN / ROBOT OVERLAYS
@@ -177,18 +317,130 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
         selectedZoneId={selectedZoneId}
         onSelectZone={onSelectBackendZone}
         selectedEndpointId={selectedEndpointId}
+        editingEndpointId={selectedEndpointId}
         onSelectEndpoint={onSelectBackendEndpoint}
         showFurniture={showFurniture}
-        showDimensions={showDimensions}
+        showDimensions={showDimensions && !isReadOnly}
         showZones={showZones}
         showEndpoints={showEndpoints}
-        isRobotModeOnly={mapDisplayMode === 'robot'}
+        isRobotModeOnly={true}
+        isInteractive={!isReadOnly}
       />
+
+      {draftEndpointPosition && (
+        <div
+          className="absolute z-[60] -translate-x-1/2 -translate-y-1/2 cursor-grab active:cursor-grabbing touch-none"
+          style={{ left: `${metricToPct(draftEndpointPosition.x, draftEndpointPosition.y).x}%`, top: `${metricToPct(draftEndpointPosition.x, draftEndpointPosition.y).y}%` }}
+          onPointerDown={(event) => startMarkerDrag(event, 'endpoint')}
+          onPointerMove={handleMarkerPointerMove}
+          onPointerUp={finishMarkerDrag}
+          onPointerCancel={finishMarkerDrag}
+          onClick={(event) => event.stopPropagation()}
+          title="Kéo điểm đến tới vị trí mong muốn"
+        >
+          <span className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-rose-600 text-white shadow-lg ring-2 ring-rose-300">
+            <MapPin className="h-4 w-4" />
+          </span>
+          <span className="absolute left-1/2 top-9 -translate-x-1/2 whitespace-nowrap rounded bg-white px-2 py-1 text-[10px] font-semibold text-slate-700 shadow">{draftEndpointLabel}</span>
+        </div>
+      )}
+
+      {draftZonePolygon && draftZonePolygon.length === 4 && (
+        <svg
+          ref={draftSvgRef}
+          className="absolute inset-0 w-full h-full z-40 overflow-visible pointer-events-none"
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          onClick={(event) => event.stopPropagation()}
+          onPointerMove={handleDraftPointerMove}
+          onPointerUp={(event) => {
+            draftDragRef.current = null;
+            if (draftSvgRef.current?.hasPointerCapture(event.pointerId)) draftSvgRef.current.releasePointerCapture(event.pointerId);
+          }}
+          onPointerCancel={() => { draftDragRef.current = null; }}
+        >
+          {(() => {
+            const points = draftZonePolygon.map(point => metricToPct(point.x, point.y));
+            const center = points.reduce((sum, point) => ({ x: sum.x + point.x / 4, y: sum.y + point.y / 4 }), { x: 0, y: 0 });
+            const topMid = { x: (points[2].x + points[3].x) / 2, y: (points[2].y + points[3].y) / 2 };
+            const rotateHandle = { x: topMid.x + (topMid.x - center.x) * 0.28, y: topMid.y + (topMid.y - center.y) * 0.28 };
+            const polygonText = points.map(point => `${point.x},${point.y}`).join(' ');
+            return (
+              <g>
+                <polygon
+                  points={polygonText}
+                  fill="rgba(14, 165, 233, 0.18)"
+                  stroke="#0284C7"
+                  strokeWidth="0.42"
+                  strokeDasharray="1.2 0.55"
+                  className="pointer-events-auto cursor-move"
+                  onPointerDown={(event) => startDraftDrag(event, 'move')}
+                  onMouseDown={(event) => event.stopPropagation()}
+                  onClick={(event) => event.stopPropagation()}
+                />
+                <line x1={topMid.x} y1={topMid.y} x2={rotateHandle.x} y2={rotateHandle.y} stroke="#0284C7" strokeWidth="0.3" className="pointer-events-none" />
+                <circle
+                  cx={rotateHandle.x}
+                  cy={rotateHandle.y}
+                  r="1.35"
+                  fill="#FFFFFF"
+                  stroke="#0284C7"
+                  strokeWidth="0.45"
+                  className="pointer-events-auto cursor-alias"
+                  onPointerDown={(event) => startDraftDrag(event, 'rotate')}
+                  onMouseDown={(event) => event.stopPropagation()}
+                  onClick={(event) => event.stopPropagation()}
+                />
+                {points.map((point, index) => (
+                  <circle
+                    key={index}
+                    cx={point.x}
+                    cy={point.y}
+                    r="1.15"
+                    fill="#FFFFFF"
+                    stroke="#0284C7"
+                    strokeWidth="0.45"
+                    className="pointer-events-auto cursor-nwse-resize"
+                    onPointerDown={(event) => startDraftDrag(event, 'resize', index)}
+                    onMouseDown={(event) => event.stopPropagation()}
+                    onClick={(event) => event.stopPropagation()}
+                  />
+                ))}
+                <g transform={`translate(${center.x}, ${center.y})`} className="pointer-events-none">
+                  <rect x="-5.5" y="-1.4" width="11" height="2.8" rx="0.7" fill="#FFFFFF" stroke="#0284C7" strokeWidth="0.25" />
+                  <text y="0.35" fill="#0369A1" fontSize="0.85" fontWeight="700" textAnchor="middle">{draftZoneLabel}</text>
+                </g>
+              </g>
+            );
+          })()}
+        </svg>
+      )}
+
+      {/* Keep endpoint hit areas above an active zone editor so endpoints remain selectable. */}
+      {!isReadOnly && showEndpoints && backendEndpoints.filter(endpoint => endpoint.endpointId !== selectedEndpointId).map(endpoint => {
+        const position = metricToPct(endpoint.x, endpoint.y);
+        return (
+          <button
+            key={`endpoint-hit-${endpoint.endpointId}`}
+            type="button"
+            className="absolute z-50 h-8 w-8 -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-full bg-transparent"
+            style={{ left: `${position.x}%`, top: `${position.y}%` }}
+            onPointerDown={event => event.stopPropagation()}
+            onMouseDown={event => event.stopPropagation()}
+            onClick={event => {
+              event.stopPropagation();
+              onSelectBackendEndpoint?.(endpoint.endpointId);
+            }}
+            title={endpoint.name}
+            aria-label={`Chọn endpoint ${endpoint.name}`}
+          />
+        );
+      })}
 
       {/* =========================================================================
           LAYER 3: ROS 2 METRIC AXES & GRID (5cm RESOLUTION, ORIGIN: [-7.89, -11.9])
           ========================================================================= */}
-      {showMetricGrid && (
+      {showMetricGrid && !isReadOnly && (
         <svg className="absolute inset-0 w-full h-full pointer-events-none select-none z-20 overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none">
           <defs>
             <pattern id="slamMetricGrid5mLight" width="26.8" height="21.78" patternUnits="userSpaceOnUse">
@@ -220,12 +472,17 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
           LAYER 4: REAL-TIME ROBOT POSE & HEADING (LIDAR CARRIER)
           ========================================================================= */}
       <div
-        className="absolute pointer-events-none z-30 transition-transform duration-200"
+        className={`absolute z-30 -translate-x-1/2 -translate-y-1/2 ${isReadOnly ? 'pointer-events-none' : 'cursor-grab active:cursor-grabbing touch-none'}`}
         style={{
           left: `${robotPct.x}%`,
           top: `${robotPct.y}%`,
-          transform: 'translate(-50%, -50%)'
         }}
+        onPointerDown={isReadOnly ? undefined : (event) => startMarkerDrag(event, 'robot')}
+        onPointerMove={isReadOnly ? undefined : handleMarkerPointerMove}
+        onPointerUp={isReadOnly ? undefined : finishMarkerDrag}
+        onPointerCancel={isReadOnly ? undefined : finishMarkerDrag}
+        onClick={(event) => event.stopPropagation()}
+        title={isReadOnly ? 'Vị trí robot' : 'Kéo để di chuyển robot'}
       >
         <div className="relative flex items-center justify-center">
           {/* Pulsing Lidar Aura */}

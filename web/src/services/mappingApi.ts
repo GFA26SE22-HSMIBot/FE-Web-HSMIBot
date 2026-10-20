@@ -64,6 +64,14 @@ export interface EndpointCreateRequest {
   yaw?: number;
 }
 
+export interface EndpointUpdateRequest {
+  name: string;
+  frameId?: string;
+  x: number;
+  y: number;
+  yaw: number;
+}
+
 const getApiBaseUrl = () => {
   return '';
 };
@@ -190,6 +198,27 @@ export const mappingApi = {
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.message || `Lỗi tạo điểm (${res.status})`);
+    }
+    const json = await res.json();
+    return json.data;
+  },
+
+  async updateEndpoint(mapId: number, endpointId: number, req: EndpointUpdateRequest): Promise<EndpointView> {
+    const payload = {
+      name: req.name,
+      frameId: req.frameId || 'map',
+      x: req.x,
+      y: req.y,
+      yaw: req.yaw
+    };
+    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}/endpoints/${endpointId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Lỗi cập nhật điểm (${res.status})`);
     }
     const json = await res.json();
     return json.data;
