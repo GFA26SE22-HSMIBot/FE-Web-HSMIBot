@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { 
   MapPin, 
   Layers, 
@@ -26,14 +26,14 @@ import {
   MapView, 
   ZoneView, 
   ZoneCreateRequest, 
+  ZoneUpdateRequest,
   EndpointView, 
-  EndpointCreateRequest 
+  EndpointCreateRequest,
+  EndpointUpdateRequest
 } from '../../../services/mappingApi';
 import { MapCatalogItem, MAPS_CATALOG, DEFAULT_MAP_KEY } from '../data/mapsCatalog';
 import { DeleteZoneModal } from './DeleteZoneModal';
 import { DeleteEndpointModal } from './DeleteEndpointModal';
-
-export type MapDisplayMode = 'robot' | 'architectural' | 'hybrid';
 
 interface RealisticMappingSidebarProps {
   backendMap: MapView | null;
@@ -42,18 +42,24 @@ interface RealisticMappingSidebarProps {
   onSwitchMap?: (mapKey: string) => void;
   backendZones: ZoneView[];
   backendEndpoints: EndpointView[];
-  mapDisplayMode: MapDisplayMode;
-  setMapDisplayMode: (mode: MapDisplayMode) => void;
-  hybridRasterOpacity: number;
-  setHybridRasterOpacity: (opacity: number) => void;
   selectedZoneId: number | null;
   onSelectZone: (zoneId: number | null) => void;
   selectedEndpointId: number | null;
   onSelectEndpoint: (endpointId: number | null) => void;
   onCreateZone: (req: ZoneCreateRequest) => Promise<void>;
+  onUpdateZone: (zoneId: number, req: ZoneUpdateRequest) => Promise<void>;
+  editingZone: ZoneView | null;
+  draftZonePolygon: { x: number; y: number }[] | null;
+  onStartZoneDraft: () => void;
+  onCancelZoneDraft: () => void;
   onDeleteZone: (zoneId: number) => Promise<void>;
   onCreateEndpoint: (req: EndpointCreateRequest) => Promise<void>;
+  draftEndpointPosition: { x: number; y: number } | null;
+  onStartEndpointDraft: () => void;
+  onCancelEndpointDraft: () => void;
+  onDraftEndpointPositionChange: (position: { x: number; y: number }) => void;
   onDeleteEndpoint: (endpointId: number) => Promise<void>;
+  onUpdateEndpoint: (endpointId: number, req: EndpointUpdateRequest) => Promise<void>;
   onExportConfiguration: () => void;
   showFurniture: boolean;
   setShowFurniture: (show: boolean) => void;
@@ -89,18 +95,24 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
   isDemoSelected = false,
   backendZones,
   backendEndpoints,
-  mapDisplayMode,
-  setMapDisplayMode,
-  hybridRasterOpacity,
-  setHybridRasterOpacity,
   selectedZoneId,
   onSelectZone,
   selectedEndpointId,
   onSelectEndpoint,
   onCreateZone,
+  onUpdateZone,
+  editingZone,
+  draftZonePolygon,
+  onStartZoneDraft,
+  onCancelZoneDraft,
   onDeleteZone,
   onCreateEndpoint,
+  draftEndpointPosition,
+  onStartEndpointDraft,
+  onCancelEndpointDraft,
+  onDraftEndpointPositionChange,
   onDeleteEndpoint,
+  onUpdateEndpoint,
   onExportConfiguration,
   showFurniture,
   setShowFurniture,
@@ -127,11 +139,12 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
   const [activeTab, setActiveTab] = useState<'navigate' | 'zones' | 'endpoints' | 'layers' | 'info'>(
     activeViewMode === 'configure' ? 'zones' : 'navigate'
   );
+  const lastAutoOpenedEndpointId = useRef<number | null>(null);
 
   useEffect(() => {
     if (activeViewMode === 'configure' && activeTab === 'navigate') {
       setActiveTab('zones');
-    } else if (activeViewMode === 'navigate' && (activeTab === 'zones' || activeTab === 'endpoints')) {
+    } else if (activeViewMode === 'navigate' && activeTab !== 'navigate') {
       setActiveTab('navigate');
     }
   }, [activeViewMode]);
@@ -165,10 +178,26 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
   const [formZoneKey, setFormZoneKey] = useState('ZONE_NEW');
   const [formZoneName, setFormZoneName] = useState('Khu Vực Mới');
   const [formWallFollowing, setFormWallFollowing] = useState(false);
-  const [formX1, setFormX1] = useState(0.0);
-  const [formY1, setFormY1] = useState(0.0);
-  const [formX2, setFormX2] = useState(2.0);
-  const [formY2, setFormY2] = useState(2.0);
+
+  useEffect(() => {
+    if (!editingZone) return;
+    setActiveTab('zones');
+    onViewModeChange?.('configure');
+    setIsCreatingZone(false);
+    setFormZoneKey(editingZone.zoneKey);
+    setFormZoneName(editingZone.name);
+    setFormWallFollowing(editingZone.wallFollowingEnabled);
+  }, [editingZone?.zoneId, onViewModeChange]);
+
+  useEffect(() => {
+    if (selectedEndpointId === null) {
+      lastAutoOpenedEndpointId.current = null;
+      return;
+    }
+    if (lastAutoOpenedEndpointId.current === selectedEndpointId) return;
+    lastAutoOpenedEndpointId.current = selectedEndpointId;
+    setActiveTab('endpoints');
+  }, [selectedEndpointId]);
 
   // New Endpoint Form State
   const [formEpKey, setFormEpKey] = useState('EP_NEW');
@@ -176,37 +205,91 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
   const [formEpX, setFormEpX] = useState(1.5);
   const [formEpY, setFormEpY] = useState(1.5);
   const [formEpYaw, setFormEpYaw] = useState(0.0);
+  const editingEndpoint = selectedEndpointId === null
+    ? null
+    : backendEndpoints.find(endpoint => endpoint.endpointId === selectedEndpointId) || null;
+
+  useEffect(() => {
+    if (!draftEndpointPosition) return;
+    setFormEpX(draftEndpointPosition.x);
+    setFormEpY(draftEndpointPosition.y);
+  }, [draftEndpointPosition?.x, draftEndpointPosition?.y]);
+
+  useEffect(() => {
+    if (!editingEndpoint) return;
+    setActiveTab('endpoints');
+    setIsCreatingEndpoint(false);
+    setFormEpKey(editingEndpoint.endpointKey);
+    setFormEpName(editingEndpoint.name);
+    setFormEpX(editingEndpoint.x);
+    setFormEpY(editingEndpoint.y);
+    setFormEpYaw(editingEndpoint.yaw);
+    onDraftEndpointPositionChange({ x: editingEndpoint.x, y: editingEndpoint.y });
+  }, [editingEndpoint?.endpointId]);
 
   // Submit Zone
   const handleSubmitZone = async (e: React.FormEvent) => {
     e.preventDefault();
     const key = formZoneKey.trim().toUpperCase() || `ZONE_${Date.now().toString().slice(-4)}`;
     const name = formZoneName.trim() || 'Khu Vực Mới';
-    const minX = Math.min(formX1, formX2);
-    const maxX = Math.max(formX1, formX2);
-    const minY = Math.min(formY1, formY2);
-    const maxY = Math.max(formY1, formY2);
-
-    const polygon = [
-      { x: Math.round(minX * 100) / 100, y: Math.round(minY * 100) / 100 },
-      { x: Math.round(maxX * 100) / 100, y: Math.round(minY * 100) / 100 },
-      { x: Math.round(maxX * 100) / 100, y: Math.round(maxY * 100) / 100 },
-      { x: Math.round(minX * 100) / 100, y: Math.round(maxY * 100) / 100 }
-    ];
+    if (!draftZonePolygon || draftZonePolygon.length !== 4) {
+      onToast('Hãy thêm vùng trên bản đồ trước khi lưu.');
+      return;
+    }
 
     try {
-      await onCreateZone({
-        zoneKey: key,
-        name,
-        frameId: 'map',
-        wallFollowingEnabled: formWallFollowing,
-        polygon
-      });
+      if (editingZone) {
+        await onUpdateZone(editingZone.zoneId, {
+          name,
+          frameId: editingZone.frameId || 'map',
+          wallFollowingEnabled: formWallFollowing,
+          polygon: draftZonePolygon
+        });
+      } else {
+        await onCreateZone({
+          zoneKey: key,
+          name,
+          frameId: 'map',
+          wallFollowingEnabled: formWallFollowing,
+          polygon: draftZonePolygon
+        });
+      }
       setIsCreatingZone(false);
+      onCancelZoneDraft();
     } catch (err: any) {
       onToast(`Lỗi: ${err.message}`);
     }
   };
+
+  const handleToggleZoneDraft = () => {
+    if (isCreatingZone) {
+      setIsCreatingZone(false);
+      onCancelZoneDraft();
+      return;
+    }
+    const existingKeys = new Set(backendZones.map(zone => zone.zoneKey.toUpperCase()));
+    let nextNumber = backendZones.length + 1;
+    while (existingKeys.has(`ZONE_${String(nextNumber).padStart(2, '0')}`)) nextNumber += 1;
+    setFormZoneKey(`ZONE_${String(nextNumber).padStart(2, '0')}`);
+    setFormZoneName(`Khu Vực ${nextNumber}`);
+    setIsCreatingZone(true);
+    onStartZoneDraft();
+  };
+
+  const handleCancelZoneEdit = () => {
+    setIsCreatingZone(false);
+    onCancelZoneDraft();
+  };
+
+  const draftWidth = draftZonePolygon?.length === 4
+    ? Math.hypot(draftZonePolygon[1].x - draftZonePolygon[0].x, draftZonePolygon[1].y - draftZonePolygon[0].y)
+    : 0;
+  const draftHeight = draftZonePolygon?.length === 4
+    ? Math.hypot(draftZonePolygon[3].x - draftZonePolygon[0].x, draftZonePolygon[3].y - draftZonePolygon[0].y)
+    : 0;
+  const draftAngle = draftZonePolygon?.length === 4
+    ? Math.atan2(draftZonePolygon[1].y - draftZonePolygon[0].y, draftZonePolygon[1].x - draftZonePolygon[0].x) * 180 / Math.PI
+    : 0;
 
   // Submit Endpoint
   const handleSubmitEndpoint = async (e: React.FormEvent) => {
@@ -215,15 +298,29 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
     const name = formEpName.trim() || 'Điểm Dừng Mới';
 
     try {
-      await onCreateEndpoint({
-        endpointKey: key,
-        name,
-        frameId: 'map',
-        x: formEpX,
-        y: formEpY,
-        yaw: formEpYaw
-      });
+      const x = draftEndpointPosition?.x ?? formEpX;
+      const y = draftEndpointPosition?.y ?? formEpY;
+      if (editingEndpoint) {
+        await onUpdateEndpoint(editingEndpoint.endpointId, {
+          name,
+          frameId: editingEndpoint.frameId || 'map',
+          x,
+          y,
+          yaw: formEpYaw
+        });
+        onSelectEndpoint(null);
+      } else {
+        await onCreateEndpoint({
+          endpointKey: key,
+          name,
+          frameId: 'map',
+          x,
+          y,
+          yaw: formEpYaw
+        });
+      }
       setIsCreatingEndpoint(false);
+      onCancelEndpointDraft();
     } catch (err: any) {
       onToast(`Lỗi: ${err.message}`);
     }
@@ -234,8 +331,8 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
       {/* Sidebar Header Tabs: Icons Only + Collapse Button */}
       <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/90 px-2 py-2 shrink-0">
         <div className="flex items-center gap-1 flex-1">
-          {/* Tab 1: Navigation */}
-          <button
+          {/* Tab 1: Navigation is only shown outside map configuration. */}
+          {activeViewMode === 'navigate' && <button
             onClick={() => {
               setActiveTab('navigate');
               if (onViewModeChange) onViewModeChange('navigate');
@@ -248,8 +345,9 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
             title="Điều hướng & Giám sát robot"
           >
             <Navigation className="w-4 h-4" />
-          </button>
+          </button>}
 
+          {activeViewMode === 'configure' && <>
           {/* Tab 2: Zones */}
           <button
             onClick={() => {
@@ -307,6 +405,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
           >
             <Info className="w-4 h-4" />
           </button>
+          </>}
         </div>
 
         {/* Collapse Button */}
@@ -369,8 +468,8 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
               </div>
             </div>
 
-            {/* Map Layer Overlays Quick Toggles (Zone & Endpoint switches) */}
-            <div className="p-3.5 rounded-2xl bg-white border border-slate-200/90 shadow-xs space-y-2.5">
+            {/* Layer visibility controls are available in configuration only. */}
+            {activeViewMode === 'configure' && <div className="p-3.5 rounded-2xl bg-white border border-slate-200/90 shadow-xs space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-800 font-mono flex items-center gap-1.5">
                   <Layers className="w-3.5 h-3.5 text-sky-600" />
@@ -446,7 +545,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                   </div>
                 </button>
               </div>
-            </div>
+            </div>}
 
             {/* Active Nav Goal Card */}
             <div className="p-3.5 rounded-2xl bg-white border border-slate-200/90 shadow-xs space-y-2.5">
@@ -595,7 +694,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                 <p className="text-[11px] text-slate-500">Đồng bộ trực tiếp với Database Backend</p>
               </div>
               <button
-                onClick={() => setIsCreatingZone(!isCreatingZone)}
+                onClick={handleToggleZoneDraft}
                 className="py-1 px-2.5 bg-sky-600 hover:bg-sky-500 text-white rounded text-xs font-bold flex items-center gap-1 transition shadow-sm"
               >
                 {isCreatingZone ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
@@ -604,10 +703,10 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
             </div>
 
             {/* Create Zone Form */}
-            {isCreatingZone && (
+            {(isCreatingZone || editingZone) && (
               <form onSubmit={handleSubmitZone} className="bg-white border border-sky-400/80 rounded-xl p-3 space-y-2.5 shadow-md animate-in fade-in duration-200">
                 <div className="text-[11px] font-bold text-sky-700 uppercase font-mono border-b border-slate-100 pb-1.5 flex items-center justify-between">
-                  <span>+ Tạo Vùng Mới Cho Robot</span>
+                  <span>{editingZone ? 'Chỉnh Sửa Vùng Robot' : '+ Tạo Vùng Mới Cho Robot'}</span>
                   <span className="text-[9px] text-slate-400">Khung: map</span>
                 </div>
 
@@ -617,6 +716,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                     type="text"
                     value={formZoneKey}
                     onChange={(e) => setFormZoneKey(e.target.value.toUpperCase())}
+                    readOnly={Boolean(editingZone)}
                     className="w-full bg-slate-50 border border-slate-300 rounded px-2.5 py-1 text-xs text-slate-900 font-mono focus:border-sky-500 focus:bg-white outline-none"
                     placeholder="ZONE_BALCONY"
                     required
@@ -645,35 +745,30 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                   <span className="text-xs text-slate-700 font-medium">Bám tường tuần tra (Wall Following)</span>
                 </label>
 
-                <div className="space-y-1 font-mono text-[10px]">
-                  <span className="text-slate-600 block font-bold">Toạ độ chữ nhật mét [map]:</span>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <div className="bg-slate-50 p-1.5 rounded border border-slate-200 flex items-center justify-between">
-                      <span className="text-slate-500">X1:</span>
-                      <input type="number" step="0.25" value={formX1} onChange={(e) => setFormX1(Number(e.target.value))} className="w-12 bg-transparent text-slate-900 font-bold text-right outline-none" />
-                    </div>
-                    <div className="bg-slate-50 p-1.5 rounded border border-slate-200 flex items-center justify-between">
-                      <span className="text-slate-500">Y1:</span>
-                      <input type="number" step="0.25" value={formY1} onChange={(e) => setFormY1(Number(e.target.value))} className="w-12 bg-transparent text-slate-900 font-bold text-right outline-none" />
-                    </div>
-                    <div className="bg-slate-50 p-1.5 rounded border border-slate-200 flex items-center justify-between">
-                      <span className="text-slate-500">X2:</span>
-                      <input type="number" step="0.25" value={formX2} onChange={(e) => setFormX2(Number(e.target.value))} className="w-12 bg-transparent text-slate-900 font-bold text-right outline-none" />
-                    </div>
-                    <div className="bg-slate-50 p-1.5 rounded border border-slate-200 flex items-center justify-between">
-                      <span className="text-slate-500">Y2:</span>
-                      <input type="number" step="0.25" value={formY2} onChange={(e) => setFormY2(Number(e.target.value))} className="w-12 bg-transparent text-slate-900 font-bold text-right outline-none" />
-                    </div>
+                <div className="rounded-lg border border-sky-100 bg-sky-50 px-2.5 py-2 text-[10px] text-sky-800 space-y-1.5">
+                  <p className="font-semibold">Kéo vùng trên bản đồ để di chuyển.</p>
+                  <p>Kéo 4 góc để đổi kích thước, kéo nút tròn phía trên để xoay.</p>
+                  <div className="flex items-center justify-between border-t border-sky-100 pt-1.5 font-mono tabular-nums">
+                    <span>{draftWidth.toFixed(2)} × {draftHeight.toFixed(2)} m</span>
+                    <span>{draftAngle.toFixed(0)}°</span>
                   </div>
                 </div>
 
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className="w-full py-2 bg-sky-600 hover:bg-sky-500 text-white rounded text-xs font-bold flex items-center justify-center gap-1.5 transition mt-2 cursor-pointer shadow-sm"
-                >
-                  {isSaving ? 'Đang lưu...' : 'Lưu Vùng Xuống Backend'}
-                </button>
+                <div className="grid grid-cols-[auto_1fr] gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleCancelZoneEdit}
+                    disabled={isSaving}
+                    className="px-3 py-2 border border-slate-200 hover:bg-slate-50 text-slate-600 rounded text-xs font-bold transition cursor-pointer"
+                  >Hủy</button>
+                  <button
+                    type="submit"
+                    disabled={isSaving || !draftZonePolygon}
+                    className="py-2 bg-sky-600 hover:bg-sky-500 text-white rounded text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer shadow-sm disabled:opacity-60"
+                  >
+                    {isSaving ? 'Đang lưu...' : editingZone ? 'Lưu thay đổi' : 'Lưu vùng'}
+                  </button>
+                </div>
               </form>
             )}
 
@@ -750,7 +845,20 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                 <p className="text-[11px] text-slate-500">Vị trí điều hướng robot ROS 2 Navigation</p>
               </div>
               <button
-                onClick={() => setIsCreatingEndpoint(!isCreatingEndpoint)}
+                onClick={() => {
+                  if (isCreatingEndpoint) {
+                    setIsCreatingEndpoint(false);
+                    onCancelEndpointDraft();
+                    return;
+                  }
+                  const existingKeys = new Set(backendEndpoints.map(endpoint => endpoint.endpointKey.toUpperCase()));
+                  let nextNumber = backendEndpoints.length + 1;
+                  while (existingKeys.has(`EP_${String(nextNumber).padStart(2, '0')}`)) nextNumber += 1;
+                  setFormEpKey(`EP_${String(nextNumber).padStart(2, '0')}`);
+                  setFormEpName(`Điểm Dừng ${nextNumber}`);
+                  setIsCreatingEndpoint(true);
+                  onStartEndpointDraft();
+                }}
                 className="py-1 px-2.5 bg-sky-600 hover:bg-sky-500 text-white rounded text-xs font-bold flex items-center gap-1 transition shadow-sm"
               >
                 {isCreatingEndpoint ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
@@ -759,10 +867,10 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
             </div>
 
             {/* Create Endpoint Form */}
-            {isCreatingEndpoint && (
+            {(isCreatingEndpoint || editingEndpoint) && (
               <form onSubmit={handleSubmitEndpoint} className="bg-white border border-sky-400/80 rounded-xl p-3 space-y-2.5 shadow-md animate-in fade-in duration-200">
                 <div className="text-[11px] font-bold text-sky-700 uppercase font-mono border-b border-slate-100 pb-1.5">
-                  + Thêm Điểm Điều Hướng Mới
+                  {editingEndpoint ? 'Chỉnh Sửa Điểm Điều Hướng' : '+ Thêm Điểm Điều Hướng Mới'}
                 </div>
 
                 <div className="space-y-1">
@@ -771,6 +879,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                     type="text"
                     value={formEpKey}
                     onChange={(e) => setFormEpKey(e.target.value.toUpperCase())}
+                    readOnly={Boolean(editingEndpoint)}
                     className="w-full bg-slate-50 border border-slate-300 rounded px-2.5 py-1 text-xs text-slate-900 font-mono focus:border-sky-500 focus:bg-white outline-none"
                     placeholder="EP_LAB_BENCH"
                     required
@@ -792,11 +901,19 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                 <div className="grid grid-cols-3 gap-1.5 font-mono text-[10px]">
                   <div className="bg-slate-50 p-1.5 rounded border border-slate-200">
                     <span className="text-slate-500 block">X (m):</span>
-                    <input type="number" step="0.1" value={formEpX} onChange={(e) => setFormEpX(Number(e.target.value))} className="w-full bg-transparent text-slate-900 font-bold outline-none" />
+                    <input type="number" step="0.1" value={formEpX} onChange={(e) => {
+                      const x = Number(e.target.value);
+                      setFormEpX(x);
+                      onDraftEndpointPositionChange({ x, y: formEpY });
+                    }} className="w-full bg-transparent text-slate-900 font-bold outline-none" />
                   </div>
                   <div className="bg-slate-50 p-1.5 rounded border border-slate-200">
                     <span className="text-slate-500 block">Y (m):</span>
-                    <input type="number" step="0.1" value={formEpY} onChange={(e) => setFormEpY(Number(e.target.value))} className="w-full bg-transparent text-slate-900 font-bold outline-none" />
+                    <input type="number" step="0.1" value={formEpY} onChange={(e) => {
+                      const y = Number(e.target.value);
+                      setFormEpY(y);
+                      onDraftEndpointPositionChange({ x: formEpX, y });
+                    }} className="w-full bg-transparent text-slate-900 font-bold outline-none" />
                   </div>
                   <div className="bg-slate-50 p-1.5 rounded border border-slate-200">
                     <span className="text-slate-500 block">Yaw (rad):</span>
@@ -804,13 +921,26 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                   </div>
                 </div>
 
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className="w-full py-2 bg-sky-600 hover:bg-sky-500 text-white rounded text-xs font-bold flex items-center justify-center gap-1.5 transition mt-2 cursor-pointer shadow-sm"
-                >
-                  {isSaving ? 'Đang lưu...' : 'Lưu Điểm Xuống Backend'}
-                </button>
+                <p className="text-[10px] text-sky-700">Kéo chấm màu đỏ trên bản đồ để đặt vị trí endpoint.</p>
+
+                <div className={editingEndpoint ? 'grid grid-cols-[auto_1fr] gap-2' : ''}>
+                  {editingEndpoint && <button
+                    type="button"
+                    onClick={() => {
+                      onSelectEndpoint(null);
+                      onCancelEndpointDraft();
+                    }}
+                    disabled={isSaving}
+                    className="px-3 py-2 border border-slate-200 hover:bg-slate-50 text-slate-600 rounded text-xs font-bold transition cursor-pointer"
+                  >Hủy</button>}
+                  <button
+                    type="submit"
+                    disabled={isSaving || !draftEndpointPosition}
+                    className="w-full py-2 bg-sky-600 hover:bg-sky-500 text-white rounded text-xs font-bold flex items-center justify-center gap-1.5 transition mt-2 cursor-pointer shadow-sm"
+                  >
+                    {isSaving ? 'Đang lưu...' : editingEndpoint ? 'Lưu thay đổi' : 'Lưu Điểm Xuống Backend'}
+                  </button>
+                </div>
               </form>
             )}
 
@@ -874,72 +1004,8 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 font-mono">
                 Chế Độ & Lớp Bản Đồ
               </h3>
-              <p className="text-[11px] text-slate-500">Chuyển đổi góc nhìn kỹ thuật robot vs bản vẽ</p>
+              <p className="text-[11px] text-slate-500">Bật hoặc tắt lớp bản đồ SLAM của robot</p>
             </div>
-
-            {/* 3 Map Display Modes */}
-            <div className="space-y-2">
-              <span className="text-[10px] font-bold uppercase text-slate-600 font-mono">Chế Độ Hiển Thị</span>
-              <div className="grid grid-cols-3 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setMapDisplayMode('robot')}
-                  className={`py-2 px-1 text-center rounded-lg text-xs font-bold transition cursor-pointer ${
-                    mapDisplayMode === 'robot'
-                      ? 'bg-sky-600 text-white shadow-sm'
-                      : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
-                  }`}
-                >
-                  <div className="text-[11px]">🤖 SLAM</div>
-                  <div className="text-[9px] opacity-80">Laser Grid</div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setMapDisplayMode('architectural')}
-                  className={`py-2 px-1 text-center rounded-lg text-xs font-bold transition cursor-pointer ${
-                    mapDisplayMode === 'architectural'
-                      ? 'bg-sky-600 text-white shadow-sm'
-                      : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
-                  }`}
-                >
-                  <div className="text-[11px]">📐 Vector</div>
-                  <div className="text-[9px] opacity-80">Bản Vẽ CAD</div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setMapDisplayMode('hybrid')}
-                  className={`py-2 px-1 text-center rounded-lg text-xs font-bold transition cursor-pointer ${
-                    mapDisplayMode === 'hybrid'
-                      ? 'bg-sky-600 text-white shadow-sm'
-                      : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
-                  }`}
-                >
-                  <div className="text-[11px]">🔲 Kết Hợp</div>
-                  <div className="text-[9px] opacity-80">Hybrid</div>
-                </button>
-              </div>
-            </div>
-
-            {/* Hybrid Opacity Slider */}
-            {mapDisplayMode === 'hybrid' && (
-              <div className="bg-white border border-sky-300 rounded-xl p-3 space-y-2 shadow-sm">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-slate-700">Độ Mờ Lưới Robot (Opacity):</span>
-                  <span className="font-mono text-sky-700 font-bold">{Math.round(hybridRasterOpacity * 100)}%</span>
-                </div>
-                <input
-                  type="range"
-                  min="0.1"
-                  max="1.0"
-                  step="0.05"
-                  value={hybridRasterOpacity}
-                  onChange={(e) => setHybridRasterOpacity(Number(e.target.value))}
-                  className="w-full accent-sky-600 cursor-pointer"
-                />
-              </div>
-            )}
 
             {/* Layer Toggles */}
             <div className="space-y-2 pt-2 border-t border-slate-200">

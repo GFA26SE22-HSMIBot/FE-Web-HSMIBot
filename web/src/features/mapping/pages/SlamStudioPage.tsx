@@ -11,7 +11,6 @@ import {
   Home, 
   ChevronDown, 
   ChevronRight, 
-  Sparkles, 
   Bot, 
   MapPin, 
   CheckCircle2, 
@@ -32,10 +31,12 @@ import {
   ZoneView, 
   EndpointView, 
   ZoneCreateRequest, 
-  EndpointCreateRequest 
+  ZoneUpdateRequest,
+  EndpointCreateRequest,
+  EndpointUpdateRequest
 } from '../../../services/mappingApi';
 import { SlamCanvas } from '../components/SlamCanvas';
-import { RealisticMappingSidebar, MapDisplayMode } from '../components/RealisticMappingSidebar';
+import { RealisticMappingSidebar } from '../components/RealisticMappingSidebar';
 import { MAPS_CATALOG, MapCatalogItem, DEFAULT_MAP_KEY } from '../data/mapsCatalog';
 import { NoMapEmptyState } from '../components/NoMapEmptyState';
 import { ImportMapModal } from '../components/ImportMapModal';
@@ -79,11 +80,6 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   useEffect(() => {
     if (viewMode) {
       setInternalViewMode(viewMode);
-      if (viewMode === 'navigate') {
-        setActiveFloatingTool('target');
-      } else {
-        setActiveFloatingTool('none');
-      }
     }
   }, [viewMode]);
 
@@ -114,19 +110,6 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   const activeCatalog = useMemo(() => {
     return MAPS_CATALOG[activeMapKey] || MAPS_CATALOG[DEFAULT_MAP_KEY];
   }, [activeMapKey]);
-
-  // 3-Mode Map Display State
-  const [mapDisplayMode, setMapDisplayMode] = useState<MapDisplayMode>(() => {
-    const saved = localStorage.getItem('hsmibot_map_display_mode') as MapDisplayMode;
-    return (saved === 'robot' || saved === 'architectural' || saved === 'hybrid') ? saved : 'architectural';
-  });
-
-  const handleSwitchMapDisplayMode = (mode: MapDisplayMode) => {
-    setMapDisplayMode(mode);
-    localStorage.setItem('hsmibot_map_display_mode', mode);
-  };
-
-  const [hybridRasterOpacity, setHybridRasterOpacity] = useState<number>(0.65);
 
   // Right Sidebar Collapse State
   const [isRightSidebarCollapsed, setIsRightSidebarCollapsed] = useState<boolean>(() => {
@@ -187,6 +170,8 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     const saved = localStorage.getItem('hsmibot_active_map_key');
     return isDemo && saved && MAPS_CATALOG[saved] ? MAPS_CATALOG[saved].defaultZones : [];
   });
+  const [draftZonePolygon, setDraftZonePolygon] = useState<{ x: number; y: number }[] | null>(null);
+  const [draftEndpointPosition, setDraftEndpointPosition] = useState<{ x: number; y: number } | null>(null);
   const [backendEndpoints, setBackendEndpoints] = useState<EndpointView[]>(() => {
     const isDemo = localStorage.getItem('hsmibot_user_selected_demo') === 'true';
     const saved = localStorage.getItem('hsmibot_active_map_key');
@@ -205,6 +190,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
 
   // Selected Zone / Endpoint
   const [selectedZoneId, setSelectedZoneId] = useState<number | null>(null);
+  const [editingZoneId, setEditingZoneId] = useState<number | null>(null);
   const [selectedEndpointId, setSelectedEndpointId] = useState<number | null>(null);
 
   // Layer Visibility
@@ -213,6 +199,8 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   const [showMetricGrid, setShowMetricGrid] = useState<boolean>(true);
   const [showZones, setShowZones] = useState<boolean>(true);
   const [showEndpoints, setShowEndpoints] = useState<boolean>(true);
+  const [showCoordinateHud, setShowCoordinateHud] = useState<boolean>(true);
+  const [isMapLayersOpen, setIsMapLayersOpen] = useState<boolean>(false);
 
   // Toast Notification
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -238,14 +226,32 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     activeCatalog.defaultRobotPose
   );
 
+  useEffect(() => {
+    setActiveFloatingTool('none');
+    setRulerPoints([]);
+    if (activeViewMode === 'navigate') {
+      setDraftZonePolygon(null);
+      setDraftEndpointPosition(null);
+      setEditingZoneId(null);
+      setSelectedZoneId(null);
+      setSelectedEndpointId(null);
+      setIsMapLayersOpen(false);
+    }
+  }, [activeViewMode]);
+
   // Dropdown States
   const [isHouseDropdownOpen, setIsHouseDropdownOpen] = useState<boolean>(false);
   const [isMapDropdownOpen, setIsMapDropdownOpen] = useState<boolean>(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState<boolean>(false);
+  const editingZone = backendZones.find(zone => zone.zoneId === editingZoneId) || null;
 
   // Handler for Switching to Live House Map
   const handleSelectBackendMap = useCallback(async () => {
     if (!backendMap) return;
+    setDraftZonePolygon(null);
+    setDraftEndpointPosition(null);
+    setEditingZoneId(null);
+    setSelectedZoneId(null);
     setIsDemoSelected(false);
     localStorage.removeItem('hsmibot_user_selected_demo');
     setActiveMapKey(backendMap.robotMapKey || 'map_classroom_2');
@@ -256,6 +262,10 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
 
   // Handler for Switching Maps
   const handleSwitchMap = (mapKey: string) => {
+    setDraftZonePolygon(null);
+    setDraftEndpointPosition(null);
+    setEditingZoneId(null);
+    setSelectedZoneId(null);
     if (mapKey === 'backend') {
       handleSelectBackendMap();
       return;
@@ -332,7 +342,6 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
         if (!isDemo && mapData.status === 'READY') {
           setIsDemoSelected(false);
           setActiveMapKey(mapData.robotMapKey || 'map_classroom_2');
-          setMapDisplayMode('hybrid');
         }
       } else {
         // Ngôi nhà này chưa có bản đồ trong Backend -> Hiển thị Empty State
@@ -394,7 +403,109 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     }
   };
 
+  const handleSelectZone = (zoneId: number | null) => {
+    // Do not replace or discard a new-zone draft when another saved zone is clicked.
+    if (zoneId !== null && draftZonePolygon && editingZoneId === null) return;
+    setSelectedZoneId(zoneId);
+    setActiveViewMode('configure');
+    setSelectedEndpointId(null);
+    setDraftEndpointPosition(null);
+    if (zoneId === null) {
+      setEditingZoneId(null);
+      setDraftZonePolygon(null);
+      return;
+    }
+    const zone = backendZones.find(item => item.zoneId === zoneId);
+    if (!zone) return;
+    setEditingZoneId(zoneId);
+    setDraftZonePolygon(zone.polygon.map(point => ({ ...point })));
+  };
+
+  const handleSelectEndpoint = (endpointId: number) => {
+    const endpoint = backendEndpoints.find(item => item.endpointId === endpointId);
+    if (!endpoint) return;
+    setSelectedEndpointId(endpointId);
+    setSelectedZoneId(null);
+    setDraftEndpointPosition({ x: endpoint.x, y: endpoint.y });
+    if (editingZoneId !== null) {
+      setEditingZoneId(null);
+      setDraftZonePolygon(null);
+    }
+    setActiveViewMode('configure');
+  };
+
+  const handleUpdateEndpoint = async (endpointId: number, req: EndpointUpdateRequest) => {
+    if (isDemoSelected || !backendMap) {
+      setBackendEndpoints(prev => prev.map(endpoint => endpoint.endpointId === endpointId
+        ? { ...endpoint, name: req.name, frameId: req.frameId || 'map', x: req.x, y: req.y, yaw: req.yaw }
+        : endpoint));
+      showToast(isVI ? `Đã cập nhật vị trí điểm "${req.name}".` : `Updated endpoint "${req.name}".`);
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      await mappingApi.updateEndpoint(backendMap.mapId, endpointId, req);
+      const updatedEndpoints = await mappingApi.listEndpoints(backendMap.mapId);
+      setBackendEndpoints(updatedEndpoints);
+      showToast(isVI ? `Đã lưu vị trí mới của điểm "${req.name}".` : `Saved the new position for "${req.name}".`);
+    } catch (err: any) {
+      console.error('handleUpdateEndpoint failed:', err);
+      showToast(`Lỗi cập nhật điểm: ${err.message || 'Không thể cập nhật điểm'}`);
+      throw err;
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleUpdateZone = async (zoneId: number, req: ZoneUpdateRequest) => {
+    if (isDemoSelected || !backendMap) {
+      setBackendZones(prev => prev.map(zone => zone.zoneId === zoneId
+        ? { ...zone, name: req.name, frameId: req.frameId || 'map', wallFollowingEnabled: req.wallFollowingEnabled ?? false, polygon: req.polygon }
+        : zone));
+      showToast(isVI ? `Đã cập nhật vùng "${req.name}".` : `Updated zone "${req.name}".`);
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      await mappingApi.updateZone(backendMap.mapId, zoneId, req);
+      const updatedZones = await mappingApi.listZones(backendMap.mapId);
+      setBackendZones(updatedZones);
+      showToast(isVI ? `Đã cập nhật vùng "${req.name}".` : `Updated zone "${req.name}".`);
+    } catch (err: any) {
+      console.error('handleUpdateZone failed:', err);
+      showToast(`Lỗi cập nhật vùng: ${err.message || 'Không thể cập nhật vùng'}`);
+      throw err;
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleStartZoneDraft = () => {
+    setEditingZoneId(null);
+    setSelectedZoneId(null);
+    const originX = backendMap ? Number(backendMap.originX) : activeCatalog.originX;
+    const originY = backendMap ? Number(backendMap.originY) : activeCatalog.originY;
+    const widthM = (backendMap ? backendMap.width : activeCatalog.width) * (backendMap ? Number(backendMap.resolution) : activeCatalog.resolution);
+    const heightM = (backendMap ? backendMap.height : activeCatalog.height) * (backendMap ? Number(backendMap.resolution) : activeCatalog.resolution);
+    const centerX = originX + widthM / 2;
+    const centerY = originY + heightM / 2;
+    const halfWidth = Math.min(0.75, widthM * 0.2);
+    const halfHeight = Math.min(0.5, heightM * 0.2);
+    setDraftZonePolygon([
+      { x: centerX - halfWidth, y: centerY - halfHeight },
+      { x: centerX + halfWidth, y: centerY - halfHeight },
+      { x: centerX + halfWidth, y: centerY + halfHeight },
+      { x: centerX - halfWidth, y: centerY + halfHeight }
+    ]);
+  };
+
   const handleDeleteZone = async (zoneId: number) => {
+    if (editingZoneId === zoneId) {
+      setEditingZoneId(null);
+      setDraftZonePolygon(null);
+    }
     if (isDemoSelected || !backendMap) {
       // Demo map mode: delete from local state
       setBackendZones(prev => prev.filter(z => z.zoneId !== zoneId));
@@ -452,6 +563,17 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleStartEndpointDraft = () => {
+    const originX = backendMap ? Number(backendMap.originX) : activeCatalog.originX;
+    const originY = backendMap ? Number(backendMap.originY) : activeCatalog.originY;
+    const resolution = backendMap ? Number(backendMap.resolution) : activeCatalog.resolution;
+    const widthM = (backendMap ? backendMap.width : activeCatalog.width) * resolution;
+    const heightM = (backendMap ? backendMap.height : activeCatalog.height) * resolution;
+    setDraftEndpointPosition({ x: originX + widthM / 2, y: originY + heightM / 2 });
+    setSelectedEndpointId(null);
+    setShowEndpoints(true);
   };
 
   const handleDeleteEndpoint = async (endpointId: number) => {
@@ -714,8 +836,8 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
           </div>
         </div>
 
-        {/* Center: Layer Switcher Pill & Mode Context (Only visible when map exists) */}
-        {!isNoMap && (
+        {/* Center: Map configuration context */}
+        {!isNoMap && activeViewMode === 'configure' && (
           <div className="flex items-center gap-2">
             {activeViewMode === 'configure' && (
               <div className="hidden md:flex items-center gap-1.5 px-3 py-1 bg-sky-50 border border-sky-200/70 rounded-xl text-sky-800 text-xs font-bold">
@@ -724,43 +846,6 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
               </div>
             )}
 
-            <div className="flex items-center bg-slate-100/90 p-1 rounded-xl border border-slate-200/80 shadow-2xs">
-              <button
-                onClick={() => handleSwitchMapDisplayMode('robot')}
-                className={`h-7 px-2.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1 cursor-pointer ${
-                  mapDisplayMode === 'robot'
-                    ? 'bg-white text-slate-900 shadow-xs font-bold'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                <Bot className={`w-3.5 h-3.5 ${mapDisplayMode === 'robot' ? 'text-sky-600' : 'text-slate-400'}`} />
-                <span>Robot</span>
-              </button>
-
-              <button
-                onClick={() => handleSwitchMapDisplayMode('architectural')}
-                className={`h-7 px-2.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1 cursor-pointer ${
-                  mapDisplayMode === 'architectural'
-                    ? 'bg-white text-slate-900 shadow-xs font-bold'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                <Layers className={`w-3.5 h-3.5 ${mapDisplayMode === 'architectural' ? 'text-sky-600' : 'text-slate-400'}`} />
-                <span>CAD</span>
-              </button>
-
-              <button
-                onClick={() => handleSwitchMapDisplayMode('hybrid')}
-                className={`h-7 px-2.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1 cursor-pointer ${
-                  mapDisplayMode === 'hybrid'
-                    ? 'bg-white text-slate-900 shadow-xs font-bold'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                <Sparkles className={`w-3.5 h-3.5 ${mapDisplayMode === 'hybrid' ? 'text-sky-600' : 'text-slate-400'}`} />
-                <span>Hybrid</span>
-              </button>
-            </div>
           </div>
         )}
 
@@ -900,17 +985,15 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
 
               {/* The Canvas Component */}
               <SlamCanvas
-                mapDisplayMode={mapDisplayMode}
-                hybridRasterOpacity={hybridRasterOpacity}
                 mapRasterUrl={mapRasterUrl}
                 backendMap={backendMap}
                 catalogItem={activeCatalog}
                 backendZones={backendZones}
                 backendEndpoints={backendEndpoints}
                 selectedZoneId={selectedZoneId}
-                onSelectBackendZone={(zId) => setSelectedZoneId(zId)}
+                onSelectBackendZone={handleSelectZone}
                 selectedEndpointId={selectedEndpointId}
-                onSelectBackendEndpoint={(epId) => setSelectedEndpointId(epId)}
+                onSelectBackendEndpoint={handleSelectEndpoint}
                 showFurniture={showFurniture}
                 showDimensions={showDimensions}
                 showMetricGrid={showMetricGrid}
@@ -921,12 +1004,20 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                 mapRotation={mapRotation}
                 isDragging={isDragging}
                 robotPose={robotPose}
+                onRobotPoseChange={(pose) => setRobotPose({ ...pose, speed: pose.speed ?? robotPose.speed })}
                 navGoal={navGoal}
                 setNavGoal={setNavGoal}
                 activeFloatingTool={activeFloatingTool}
                 rulerPoints={rulerPoints}
                 setRulerPoints={setRulerPoints}
                 onToast={showToast}
+                draftZonePolygon={draftZonePolygon}
+                draftZoneLabel={editingZone?.name || 'Vùng mới'}
+                onDraftZonePolygonChange={setDraftZonePolygon}
+                draftEndpointPosition={draftEndpointPosition}
+                draftEndpointLabel={backendEndpoints.find(endpoint => endpoint.endpointId === selectedEndpointId)?.name || 'Điểm mới'}
+                onDraftEndpointPositionChange={setDraftEndpointPosition}
+                isReadOnly={activeViewMode === 'navigate'}
               />
 
               {/* Floating Top-Right Canvas Control Toolbar (Modern Glassmorphic Pill) */}
@@ -951,8 +1042,8 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                   </button>
                 )}
 
-                {/* 2. Ruler Distance Measurement Tool */}
-                <button
+                {/* Measurement controls are kept in map configuration only. */}
+                {activeViewMode === 'configure' && <button
                   onClick={() => {
                     const next = activeFloatingTool === 'ruler' ? 'none' : 'ruler';
                     setActiveFloatingTool(next);
@@ -967,7 +1058,20 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                 >
                   <Ruler className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">{isVI ? 'Thước Đo' : 'Ruler'}</span>
-                </button>
+                </button>}
+
+                {activeViewMode === 'configure' && <button
+                  type="button"
+                  onClick={() => setIsMapLayersOpen(open => !open)}
+                  className={`h-8 w-8 rounded-lg flex items-center justify-center transition cursor-pointer ${
+                    isMapLayersOpen ? 'bg-sky-100 text-sky-700' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                  }`}
+                  title={isVI ? 'Hiển thị lớp bản đồ' : 'Map layer visibility'}
+                  aria-label={isVI ? 'Hiển thị lớp bản đồ' : 'Map layer visibility'}
+                  aria-expanded={isMapLayersOpen}
+                >
+                  <Layers className="w-4 h-4" />
+                </button>}
 
                 {/* Vertical Divider */}
                 <div className="h-5 w-px bg-slate-200 mx-0.5" />
@@ -1020,8 +1124,40 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                 </button>
               </div>
 
+              {isMapLayersOpen && (
+                <div className="absolute top-[3.75rem] right-4 z-30 w-64 rounded-xl border border-slate-200 bg-white/95 p-3 shadow-xl backdrop-blur-md pointer-events-auto">
+                  <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-2">
+                    <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
+                      <Layers className="h-4 w-4 text-sky-600" />
+                      {isVI ? 'Lớp hiển thị' : 'Map layers'}
+                    </div>
+                    <button type="button" onClick={() => setIsMapLayersOpen(false)} className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label={isVI ? 'Đóng' : 'Close'}>
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-2 text-xs text-slate-700 hover:bg-slate-50">
+                      <span>Khu vực (Zones) <span className="text-slate-400">{backendZones.length}</span></span>
+                      <input type="checkbox" checked={showZones} onChange={event => setShowZones(event.target.checked)} className="h-4 w-4 accent-sky-600" />
+                    </label>
+                    <label className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-2 text-xs text-slate-700 hover:bg-slate-50">
+                      <span>Điểm đến (Endpoints) <span className="text-slate-400">{backendEndpoints.length}</span></span>
+                      <input type="checkbox" checked={showEndpoints} onChange={event => setShowEndpoints(event.target.checked)} className="h-4 w-4 accent-rose-600" />
+                    </label>
+                    <label className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-2 text-xs text-slate-700 hover:bg-slate-50">
+                      <span>Lưới & trục X/Y</span>
+                      <input type="checkbox" checked={showMetricGrid} onChange={event => setShowMetricGrid(event.target.checked)} className="h-4 w-4 accent-emerald-600" />
+                    </label>
+                    <label className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-2 text-xs text-slate-700 hover:bg-slate-50">
+                      <span>Thanh tọa độ X/Y</span>
+                      <input type="checkbox" checked={showCoordinateHud} onChange={event => setShowCoordinateHud(event.target.checked)} className="h-4 w-4 accent-emerald-600" />
+                    </label>
+                  </div>
+                </div>
+              )}
+
               {/* Bottom Floating Telemetry & Metric Coordinate HUD (Light Glass Badge) */}
-              <div className="absolute bottom-4 left-4 z-20 flex items-center gap-2 pointer-events-none">
+              {showCoordinateHud && <div className="absolute bottom-4 left-4 z-20 flex items-center gap-2 pointer-events-none">
                 <div className="bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-xl px-3.5 py-2 flex items-center gap-3 text-xs font-mono shadow-md text-slate-700">
                   <div className="flex items-center gap-1.5 text-sky-700">
                     <Bot className="w-3.5 h-3.5" />
@@ -1035,10 +1171,10 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                   </div>
                   <span className="text-slate-300">|</span>
                   <div className="text-emerald-700 text-[11px] font-bold">
-                    {activeCatalog.resolution * 100}cm/pixel • {activeCatalog.walkableAreaM2} m²
+                    {activeCatalog.resolution * 100}cm/pixel
                   </div>
                 </div>
-              </div>
+              </div>}
             </>
           )}
         </div>
@@ -1058,17 +1194,33 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
               isDemoSelected={isDemoSelected}
               backendZones={backendZones}
               backendEndpoints={backendEndpoints}
-              mapDisplayMode={mapDisplayMode}
-              setMapDisplayMode={handleSwitchMapDisplayMode}
-              hybridRasterOpacity={hybridRasterOpacity}
-              setHybridRasterOpacity={setHybridRasterOpacity}
               selectedZoneId={selectedZoneId}
-              onSelectZone={setSelectedZoneId}
+              onSelectZone={handleSelectZone}
               selectedEndpointId={selectedEndpointId}
-              onSelectEndpoint={setSelectedEndpointId}
+              onSelectEndpoint={(endpointId) => {
+                if (endpointId !== null) handleSelectEndpoint(endpointId);
+                else {
+                  setSelectedEndpointId(null);
+                  setDraftEndpointPosition(null);
+                }
+              }}
               onCreateZone={handleCreateZone}
+              onUpdateZone={handleUpdateZone}
+              editingZone={editingZone}
+              draftZonePolygon={draftZonePolygon}
+              onStartZoneDraft={handleStartZoneDraft}
+              onCancelZoneDraft={() => {
+                setDraftZonePolygon(null);
+                setEditingZoneId(null);
+                setSelectedZoneId(null);
+              }}
               onDeleteZone={handleDeleteZone}
               onCreateEndpoint={handleCreateEndpoint}
+              onUpdateEndpoint={handleUpdateEndpoint}
+              draftEndpointPosition={draftEndpointPosition}
+              onStartEndpointDraft={handleStartEndpointDraft}
+              onCancelEndpointDraft={() => setDraftEndpointPosition(null)}
+              onDraftEndpointPositionChange={setDraftEndpointPosition}
               onDeleteEndpoint={handleDeleteEndpoint}
               onExportConfiguration={handleExportConfiguration}
               showFurniture={showFurniture}
@@ -1106,6 +1258,10 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
         houseId={effectiveHouseId}
         houseName={effectiveHouse?.house.houseName || 'Ngôi nhà'}
         onImportSuccess={(newMap) => {
+          setDraftZonePolygon(null);
+          setDraftEndpointPosition(null);
+          setEditingZoneId(null);
+          setSelectedZoneId(null);
           showToast(isVI ? '🎉 Bản đồ đã được nhập thành công!' : '🎉 Map imported successfully!');
           localStorage.removeItem('hsmibot_user_selected_demo');
           setIsDemoSelected(false);

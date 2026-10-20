@@ -8,14 +8,16 @@ interface ClassroomHumanCanvasLayerProps {
   backendZones?: ZoneView[];
   backendEndpoints?: EndpointView[];
   selectedZoneId?: number | string | null;
-  onSelectZone?: (zoneId: number) => void;
+  onSelectZone?: (zoneId: number | null) => void;
   selectedEndpointId?: number | string | null;
+  editingEndpointId?: number | null;
   onSelectEndpoint?: (endpointId: number) => void;
   showDimensions?: boolean;
   showFurniture?: boolean;
   showZones?: boolean;
   showEndpoints?: boolean;
   isRobotModeOnly?: boolean;
+  isInteractive?: boolean;
 }
 
 export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps> = ({
@@ -26,12 +28,14 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
   selectedZoneId = null,
   onSelectZone,
   selectedEndpointId = null,
+  editingEndpointId = null,
   onSelectEndpoint,
   showDimensions = true,
   showFurniture = true,
   showZones = true,
   showEndpoints = true,
-  isRobotModeOnly = false
+  isRobotModeOnly = false,
+  isInteractive = true
 }) => {
   const activeCatalog = catalogItem || MAPS_CATALOG[DEFAULT_MAP_KEY];
   const vectorMapData = activeCatalog.vectorData;
@@ -63,14 +67,6 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
       })
       .join(' ');
   }, [vectorMapData, originX, originY, totalWidthM, totalHeightM]);
-
-  // Centroid for room title badge
-  const roomCentroid = React.useMemo(() => {
-    if (activeCatalog.key === 'map_classroom') {
-      return metricToPct(2.78, 3.60);
-    }
-    return metricToPct(1.61, 0.55);
-  }, [activeCatalog.key, originX, originY, totalWidthM, totalHeightM]);
 
   // Zone colors mapping (Light, elegant architectural pastels)
   const getZoneColor = (key: string) => {
@@ -259,14 +255,18 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
         area = Math.abs(area) / 2;
 
         return (
-          <g key={z.zoneId} className="pointer-events-auto cursor-pointer" onClick={() => onSelectZone && onSelectZone(z.zoneId)}>
+          <g key={z.zoneId} className="pointer-events-none">
             <polygon
               points={ptsStr}
               fill={col.fill}
               stroke={col.stroke}
               strokeWidth={isSelected ? '0.6' : '0.35'}
               strokeDasharray={isSelected ? 'none' : '1.5 0.8'}
-              className="transition-all hover:opacity-90"
+              className={`${isInteractive ? 'pointer-events-auto cursor-pointer hover:opacity-90' : 'pointer-events-none'} transition-all`}
+              onClick={isInteractive ? (event) => {
+                event.stopPropagation();
+                onSelectZone?.(z.zoneId);
+              } : undefined}
             />
             {/* Zone Center Badge (White Card Pill) */}
             <g transform={`translate(${centerPt.x}, ${centerPt.y})`} filter="url(#clsCardShadowLight)">
@@ -294,7 +294,7 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
       {/* =========================================================================
           5. BACKEND ENDPOINTS / WAYPOINTS
           ========================================================================= */}
-      {showEndpoints && backendEndpoints.map((ep) => {
+      {showEndpoints && backendEndpoints.filter(ep => ep.endpointId !== editingEndpointId).map((ep) => {
         const isSelected = selectedEndpointId === ep.endpointId || selectedEndpointId === String(ep.endpointId);
         const pt = metricToPct(ep.x, ep.y);
 
@@ -304,10 +304,15 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
         const arrowDy = -Math.sin(angleRad) * 2.2;
 
         return (
-          <g 
+          <g
             key={ep.endpointId}
-            className="pointer-events-auto cursor-pointer"
-            onClick={() => onSelectEndpoint && onSelectEndpoint(ep.endpointId)}
+            className={isInteractive ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'}
+            onPointerDown={isInteractive ? (event) => event.stopPropagation() : undefined}
+            onMouseDown={isInteractive ? (event) => event.stopPropagation() : undefined}
+            onClick={isInteractive ? (event) => {
+              event.stopPropagation();
+              onSelectEndpoint?.(ep.endpointId);
+            } : undefined}
             transform={`translate(${pt.x}, ${pt.y})`}
           >
             {/* Heading Arrow Line */}
@@ -355,30 +360,10 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
       })}
 
       {/* =========================================================================
-          6. ROOM TITLE & ARCHITECTURAL DIMENSIONS
+          6. ROOM INFORMATION & ARCHITECTURAL DIMENSIONS
           ========================================================================= */}
       {showDimensions && (
         <>
-          {/* Centered Room Badge (White Elevated Card) */}
-          <g transform={`translate(${roomCentroid.x}, ${roomCentroid.y})`} filter="url(#clsCardShadowLight)">
-            <rect
-              x="-14"
-              y="-3"
-              width="28"
-              height="6"
-              rx="1.2"
-              fill="#FFFFFF"
-              stroke="#0284C7"
-              strokeWidth="0.35"
-            />
-            <text x="0" y="-0.5" fill="#0369A1" fontSize="1.0" fontWeight="bold" textAnchor="middle" fontFamily="sans-serif">
-              {activeCatalog.name.toUpperCase()}
-            </text>
-            <text x="0" y="1.8" fill="#475569" fontSize="0.75" fontWeight="bold" textAnchor="middle" fontFamily="sans-serif">
-              Diện tích: {activeCatalog.walkableAreaM2} m² • Kích thước: {activeCatalog.dimensionsText}
-            </text>
-          </g>
-
           {/* Top Dimension Scale Bar */}
           <g id="topDimensionScale" transform="translate(10, 3)" filter="url(#clsCardShadowLight)">
             <line x1="0" y1="0" x2="80" y2="0" stroke="#64748B" strokeWidth="0.25" strokeDasharray="1 0.5" />
