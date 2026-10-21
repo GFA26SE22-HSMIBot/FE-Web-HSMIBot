@@ -617,7 +617,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {overviewTab === 'schedule' && onNavigateTab && (
                 <button
                   type="button"
-                  onClick={() => onNavigateTab('mission_coordination')}
+                  onClick={() => onNavigateTab('mission_list')}
                   className="text-[11px] font-bold text-blue-600 hover:text-blue-800 flex items-center cursor-pointer"
                 >
                   <span>{t('common:manage')}</span>
@@ -804,7 +804,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 {onNavigateTab && (
                   <button
                     type="button"
-                    onClick={() => onNavigateTab('mission_coordination')}
+                    onClick={() => onNavigateTab('mission_list')}
                     className="w-full py-2 bg-slate-100 hover:bg-blue-50 hover:text-blue-600 text-slate-700 rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1 cursor-pointer"
                   >
                     <span>{t('common:openPatrolScheduler')}</span>
