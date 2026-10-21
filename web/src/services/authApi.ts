@@ -7,6 +7,7 @@ export interface BackendAccount {
   phone?: string | null;
   avatarUrl?: string | null;
   status: 'ACTIVE' | 'INACTIVE' | 'PENDING_VERIFICATION';
+  systemRole?: 'USER' | 'ADMIN';
   emailVerified: boolean;
   emailVerifiedAt?: string | null;
   hasPassword?: boolean;
@@ -218,7 +219,8 @@ export const authApi = {
       name: data.account.fullName || data.account.email,
       email: data.account.email,
       avatar: data.account.avatarUrl || '/avatars/robot-blue.jpg',
-      role: 'admin', // Web Dashboard là quyền Admin / Gia chủ
+      systemRole: data.account.systemRole || 'USER',
+      hasPassword: data.account.hasPassword,
       robotId: 'HSMI-BOT-9042-X',
       robotName: 'HSMIBot Alpha Sentry',
     };
@@ -272,7 +274,8 @@ export const authApi = {
       name: data.account.fullName || data.account.email,
       email: data.account.email,
       avatar: data.account.avatarUrl || '/avatars/robot-blue.jpg',
-      role: 'admin',
+      systemRole: data.account.systemRole || 'USER',
+      hasPassword: data.account.hasPassword,
       robotId: 'HSMI-BOT-9042-X',
       robotName: 'HSMIBot Alpha Sentry',
     };
@@ -327,7 +330,8 @@ export const authApi = {
             name: data.account.fullName || data.account.email,
             email: data.account.email,
             avatar: data.account.avatarUrl || prevUser.avatar || '/avatars/robot-blue.jpg',
-            role: prevUser.role || 'admin',
+            systemRole: data.account.systemRole || prevUser.systemRole || 'USER',
+            hasPassword: data.account.hasPassword,
             robotId: prevUser.robotId || 'HSMI-BOT-9042-X',
             robotName: prevUser.robotName || 'HSMIBot Alpha Sentry',
           };

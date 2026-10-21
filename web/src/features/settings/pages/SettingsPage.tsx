@@ -12,7 +12,7 @@ import {
 import { Language } from '../../../types';
 import { translations } from '../../../i18n/translations';
 import { HouseDetail } from '../../../services';
-import { HouseManagementSettings } from '../components/HouseManagementSettings';
+import { OwnerHouseManagement } from '../../owner';
 
 interface SettingsViewProps {
   lang: Language;
@@ -214,7 +214,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       {activeSettingsTab === 'house' ? (
-        <HouseManagementSettings
+        <OwnerHouseManagement
           houses={houses}
           selectedHouse={selectedHouse}
           onSelectHouse={onSelectHouse}
