@@ -21,12 +21,19 @@ import {
   Sparkles,
   Lock,
   Navigation,
-  ChevronDown
+  ChevronDown,
+  ClipboardList,
+  History,
+  FlaskConical,
+  Workflow,
+  Link2,
+  Play,
+  RadioTower
 } from 'lucide-react';
 import { Language, UserProfile } from '../../types';
 import { translations } from '../../i18n/translations';
 
-export type NavTabId = 'dashboard' | 'camera' | 'navigation' | 'slam_studio' | 'mission_coordination' | 'family_members' | 'fire_matrix' | 'incidents' | 'settings' | 'profile';
+export type NavTabId = 'dashboard' | 'camera' | 'navigation' | 'slam_studio' | 'mission_list' | 'mission_events' | 'mission_history' | 'mission_test' | 'mission_workflows' | 'mission_bindings' | 'mission_runs' | 'mission_live' | 'family_members' | 'fire_matrix' | 'incidents' | 'settings' | 'profile';
 
 interface SidebarProps {
   currentTab: NavTabId;
@@ -61,12 +68,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const isMapActive = currentTab === 'navigation' || currentTab === 'slam_studio';
   const [isMapExpanded, setIsMapExpanded] = useState<boolean>(true);
+  const isMissionActive = currentTab === 'mission_list' || currentTab === 'mission_events' || currentTab === 'mission_history' || currentTab === 'mission_test' || currentTab === 'mission_workflows' || currentTab === 'mission_bindings' || currentTab === 'mission_runs' || currentTab === 'mission_live';
+  const [isMissionExpanded, setIsMissionExpanded] = useState<boolean>(true);
 
   useEffect(() => {
     if (isMapActive) {
       setIsMapExpanded(true);
     }
   }, [isMapActive]);
+
+  useEffect(() => {
+    if (isMissionActive) setIsMissionExpanded(true);
+  }, [isMissionActive]);
 
   const handleToggle = () => {
     if (onToggleCollapse) {
@@ -110,12 +123,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   ];
 
   const bottomNavItems = [
-    {
-      id: 'mission_coordination' as NavTabId,
-      label: t.navMissionCoordination,
-      icon: CalendarClock,
-      badge: null
-    },
     {
       id: 'family_members' as NavTabId,
       label: t.navFamilyMembers,
@@ -430,7 +437,81 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         )}
 
-        {/* Bottom items: Scheduler, Family Members, Fire Matrix, Incidents, Settings */}
+        {/* Mission sub-navigation */}
+        {isCollapsed ? (
+          renderSingleNavItem({
+            id: 'mission_list',
+            label: t.navMissionCoordination,
+            icon: CalendarClock,
+            badge: null,
+          })
+        ) : (
+          <section className="pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                if (!hasHouses) {
+                  onPromptCreateHouse?.();
+                } else if (!isMissionActive) {
+                  setIsMissionExpanded(true);
+                  onSelectTab('mission_list');
+                } else {
+                  setIsMissionExpanded((expanded) => !expanded);
+                }
+              }}
+              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                !hasHouses
+                  ? 'text-slate-400 opacity-60'
+                  : isMissionActive
+                    ? 'text-sky-700 bg-sky-50/80 border border-sky-100'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
+              }`}
+              title={t.navMissionCoordination}
+            >
+              <span className="flex min-w-0 items-center gap-2.5">
+                <CalendarClock className={`h-4 w-4 shrink-0 ${isMissionActive ? 'text-sky-600' : 'text-slate-400'}`} />
+                <span className="truncate">{t.navMissionCoordination}</span>
+              </span>
+              <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${isMissionExpanded ? '' : '-rotate-90'}`} />
+            </button>
+            {isMissionExpanded && (
+              <div className="mt-1 ml-3.5 space-y-1 border-l-2 border-slate-200 pl-2.5">
+                {([
+                  ['mission_workflows', isVI ? 'Quy trình' : 'Workflows', Workflow],
+                  ['mission_bindings', isVI ? 'Thư viện & liên kết' : 'Library & bindings', Link2],
+                  ['mission_list', isVI ? 'Nhiệm vụ' : 'Missions', ClipboardList],
+                  ['mission_runs', isVI ? 'Chạy quy trình' : 'Workflow runs', Play],
+                  ['mission_test', isVI ? 'Chạy thử' : 'Test run', FlaskConical],
+                  ['mission_live', isVI ? 'Realtime' : 'Live events', RadioTower],
+                  ['mission_events', isVI ? 'Sự kiện' : 'Events', Radio],
+                  ['mission_history', isVI ? 'Lịch sử' : 'History', History],
+                ] as const).map(([id, label, Icon]) => {
+                  const active = currentTab === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => hasHouses ? onSelectTab(id) : onPromptCreateHouse?.()}
+                      className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                        !hasHouses
+                          ? 'text-slate-400 opacity-60'
+                          : active
+                            ? 'bg-[#0284C7] text-white shadow-xs'
+                            : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
+                      }`}
+                    >
+                      <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-white' : 'text-slate-400'}`} />
+                      <span className="truncate">{label}</span>
+                      {active && <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-white" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Bottom items: Family Members, Fire Matrix, Incidents, Settings */}
         {bottomNavItems.map(renderSingleNavItem)}
       </div>
 

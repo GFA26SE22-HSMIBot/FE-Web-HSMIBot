@@ -25,36 +25,54 @@ interface AppLayoutProps {
 
 const VALID_TABS: NavTabId[] = [
   'dashboard', 'camera', 'navigation', 'slam_studio', 
-  'mission_coordination', 'family_members', 'fire_matrix', 'incidents',
+  'mission_list', 'mission_events', 'mission_history', 'mission_test', 'mission_workflows', 'mission_bindings', 'mission_runs', 'mission_live', 'family_members', 'fire_matrix', 'incidents',
   'settings', 'profile'
 ];
 
-const isMissionCoordinationHash = (value: string): boolean => {
-  const legacyRoutes = ['schedules', 'history', 'operator', 'workflows'];
-  return value === 'scheduler'
-    || value === 'mission-coordination'
-    || value.startsWith('mission-coordination/')
-    || legacyRoutes.some((route) => value === route || value.startsWith(`${route}/`));
+const missionRouteTab = (value: string): NavTabId | null => {
+  if (value === 'mission-coordination' || value.startsWith('mission-coordination/')) {
+    const section = value.split('/')[1];
+    if (section === 'events') return 'mission_events';
+    if (section === 'history') return 'mission_history';
+    if (section === 'test') return 'mission_test';
+    if (section === 'workflows') return 'mission_workflows';
+    if (section === 'bindings') return 'mission_bindings';
+    if (section === 'runs') return 'mission_runs';
+    if (section === 'live') return 'mission_live';
+    return 'mission_list';
+  }
+  if (value === 'history' || value.startsWith('history/')) return 'mission_history';
+  if (value === 'events' || value.startsWith('events/')) return 'mission_events';
+  if (value === 'scheduler' || value === 'schedules' || value.startsWith('schedules/') || value === 'operator' || value.startsWith('operator/') || value === 'workflows' || value.startsWith('workflows/')) return 'mission_list';
+  return null;
 };
 
 const canonicalHashForInput = (value: string): string | null => {
-  if (value === 'scheduler') return '#mission-coordination';
-  if (isMissionCoordinationHash(value) && !value.startsWith('mission-coordination')) {
-    return value === 'schedules' ? '#mission-coordination' : `#mission-coordination/${value}`;
-  }
   if (value === 'face_id') return '#family_members';
+  const routeTab = missionRouteTab(value);
+  if (routeTab) return hashForTab(routeTab);
   return null;
 };
 
 const normalizeTab = (value: string): NavTabId | null => {
   if (value === 'face_id') return 'family_members';
-  if (isMissionCoordinationHash(value)) return 'mission_coordination';
+  const missionTab = missionRouteTab(value);
+  if (missionTab) return missionTab;
   const tab = value as NavTabId;
   return VALID_TABS.includes(tab) ? tab : null;
 };
 
-const hashForTab = (tab: NavTabId): string =>
-  tab === 'mission_coordination' ? '#mission-coordination' : `#${tab}`;
+function hashForTab(tab: NavTabId): string {
+  if (tab === 'mission_list') return '#mission-coordination/missions';
+  if (tab === 'mission_events') return '#mission-coordination/events';
+  if (tab === 'mission_history') return '#mission-coordination/history';
+  if (tab === 'mission_test') return '#mission-coordination/test';
+  if (tab === 'mission_workflows') return '#mission-coordination/workflows';
+  if (tab === 'mission_bindings') return '#mission-coordination/bindings';
+  if (tab === 'mission_runs') return '#mission-coordination/runs';
+  if (tab === 'mission_live') return '#mission-coordination/live';
+  return `#${tab}`;
+}
 
 export const AppLayout: React.FC<AppLayoutProps> = ({
   currentUser,
@@ -453,8 +471,22 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             onNavigateTab={handleSelectTab}
           />
         );
-      case 'mission_coordination':
-        return <MissionCoordinationView lang={lang} />;
+      case 'mission_list':
+        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="missions" />;
+      case 'mission_events':
+        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="events" />;
+      case 'mission_history':
+        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="history" />;
+      case 'mission_test':
+        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="test" />;
+      case 'mission_workflows':
+        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="workflows" />;
+      case 'mission_bindings':
+        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="bindings" />;
+      case 'mission_runs':
+        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="runs" />;
+      case 'mission_live':
+        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="live" />;
       case 'family_members':
         return <FamilyMembersPage lang={lang} selectedHouse={selectedHouse} onHouseLeft={handleHouseLeft} />;
       case 'fire_matrix':
