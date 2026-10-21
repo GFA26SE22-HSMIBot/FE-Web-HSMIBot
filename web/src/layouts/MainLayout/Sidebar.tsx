@@ -26,7 +26,7 @@ import {
 import { Language, UserProfile } from '../../types';
 import { translations } from '../../i18n/translations';
 
-export type NavTabId = 'dashboard' | 'camera' | 'navigation' | 'slam_studio' | 'scheduler' | 'face_id' | 'fire_matrix' | 'incidents' | 'settings' | 'profile';
+export type NavTabId = 'dashboard' | 'camera' | 'navigation' | 'slam_studio' | 'mission_coordination' | 'family_members' | 'fire_matrix' | 'incidents' | 'settings' | 'profile';
 
 interface SidebarProps {
   currentTab: NavTabId;
@@ -111,17 +111,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const bottomNavItems = [
     {
-      id: 'scheduler' as NavTabId,
-      label: t.navScheduler,
+      id: 'mission_coordination' as NavTabId,
+      label: t.navMissionCoordination,
       icon: CalendarClock,
       badge: null
     },
     {
-      id: 'face_id' as NavTabId,
-      label: t.navFaceId,
+      id: 'family_members' as NavTabId,
+      label: t.navFamilyMembers,
       icon: UserCheck,
-      badge: '1 NEW',
-      badgeColor: 'bg-red-500 text-white'
+      badge: null
     },
     {
       id: 'fire_matrix' as NavTabId,
@@ -431,7 +430,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         )}
 
-        {/* Bottom items: Scheduler, Face ID, Fire Matrix, Incidents, Settings */}
+        {/* Bottom items: Scheduler, Family Members, Fire Matrix, Incidents, Settings */}
         {bottomNavItems.map(renderSingleNavItem)}
       </div>
 

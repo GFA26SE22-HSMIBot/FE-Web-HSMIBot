@@ -65,6 +65,10 @@ export interface InviteMemberRequest {
   targetMemberId?: number | null;
 }
 
+export interface CreateHouseMemberRequest {
+  displayName: string;
+}
+
 export interface AwayModeConfiguration {
   enabled: boolean;
   startTime: string | null;
@@ -281,6 +285,23 @@ export const houseApi = {
     }
 
     return resJson.data as PageView<MemberView>;
+  },
+
+  /** Tạo hồ sơ người thân chưa có tài khoản trong nhà. */
+  async createHouseMember(houseId: number, data: CreateHouseMemberRequest): Promise<MemberView> {
+    const res = await authApi.authFetch(`/api/houses/${houseId}/members`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ displayName: data.displayName.trim() }),
+    });
+
+    const resJson = await res.json().catch(() => null);
+    if (!res.ok) {
+      const fieldError = resJson?.fieldErrors ? Object.values(resJson.fieldErrors).join(', ') : '';
+      throw new Error(fieldError || resJson?.message || 'Không thể thêm thành viên.');
+    }
+
+    return resJson.data as MemberView;
   },
 
   /**

@@ -1,4 +1,4 @@
-export * from './pages/PatrolSchedulerPage';
+export * from './pages/MissionCoordinationPage';
 export * from './components/PatrolHubScreenA';
 export * from './components/ScheduleDetailView';
 export * from './components/ScheduleBuilderView';

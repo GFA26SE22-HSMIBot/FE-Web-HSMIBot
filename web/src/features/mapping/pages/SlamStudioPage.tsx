@@ -404,6 +404,11 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   };
 
   const handleSelectZone = (zoneId: number | null) => {
+    if (activeViewMode === 'navigate') {
+      setSelectedZoneId(zoneId);
+      setSelectedEndpointId(null);
+      return;
+    }
     // Do not replace or discard a new-zone draft when another saved zone is clicked.
     if (zoneId !== null && draftZonePolygon && editingZoneId === null) return;
     setSelectedZoneId(zoneId);
@@ -426,6 +431,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     if (!endpoint) return;
     setSelectedEndpointId(endpointId);
     setSelectedZoneId(null);
+    if (activeViewMode === 'navigate') return;
     setDraftEndpointPosition({ x: endpoint.x, y: endpoint.y });
     if (editingZoneId !== null) {
       setEditingZoneId(null);
@@ -1042,6 +1048,18 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                   </button>
                 )}
 
+                {activeViewMode === 'navigate' && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveViewMode('configure')}
+                    className="h-8 px-2.5 rounded-lg text-xs font-bold flex items-center gap-1.5 text-sky-700 hover:bg-sky-50 transition cursor-pointer"
+                    title={isVI ? 'Mở cấu hình zone và endpoint' : 'Open zone and endpoint configuration'}
+                  >
+                    <Compass className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">{isVI ? 'Cấu hình' : 'Configure'}</span>
+                  </button>
+                )}
+
                 {/* Measurement controls are kept in map configuration only. */}
                 {activeViewMode === 'configure' && <button
                   onClick={() => {
@@ -1060,7 +1078,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                   <span className="hidden sm:inline">{isVI ? 'Thước Đo' : 'Ruler'}</span>
                 </button>}
 
-                {activeViewMode === 'configure' && <button
+                <button
                   type="button"
                   onClick={() => setIsMapLayersOpen(open => !open)}
                   className={`h-8 w-8 rounded-lg flex items-center justify-center transition cursor-pointer ${
@@ -1071,7 +1089,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                   aria-expanded={isMapLayersOpen}
                 >
                   <Layers className="w-4 h-4" />
-                </button>}
+                </button>
 
                 {/* Vertical Divider */}
                 <div className="h-5 w-px bg-slate-200 mx-0.5" />
