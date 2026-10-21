@@ -35,7 +35,7 @@ import {
   houseApi 
 } from '../../../services';
 
-interface HouseManagementSettingsProps {
+interface OwnerHouseManagementProps {
   houses: HouseDetail[];
   selectedHouse: HouseDetail | null;
   onSelectHouse: (house: HouseDetail) => void;
@@ -44,7 +44,23 @@ interface HouseManagementSettingsProps {
   onOpenCreateHouse: () => void;
 }
 
-export const HouseManagementSettings: React.FC<HouseManagementSettingsProps> = ({
+export const OwnerHouseManagement: React.FC<OwnerHouseManagementProps> = (props) => {
+  if (!props.selectedHouse) {
+    return (
+      <div className="p-8 text-center bg-white rounded-3xl border border-slate-200">
+        <Home className="w-12 h-12 text-slate-300 mx-auto mb-3" />
+        <h3 className="text-base font-bold text-slate-800">Chưa có ngôi nhà nào được chọn</h3>
+        <p className="text-xs text-slate-500 mt-1 mb-4">Hãy tạo ngôi nhà đầu tiên hoặc kiểm tra lời mời để bắt đầu.</p>
+        <button onClick={props.onOpenCreateHouse} className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 transition">+ Tạo ngôi nhà mới</button>
+      </div>
+    );
+  }
+  return <OwnerHouseManagementContent {...props} selectedHouse={props.selectedHouse} />;
+};
+
+type OwnerHouseManagementContentProps = Omit<OwnerHouseManagementProps, 'selectedHouse'> & { selectedHouse: HouseDetail };
+
+const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = ({
   houses,
   selectedHouse,
   onSelectHouse,
@@ -52,22 +68,6 @@ export const HouseManagementSettings: React.FC<HouseManagementSettingsProps> = (
   onHouseLeft,
   onOpenCreateHouse,
 }) => {
-  if (!selectedHouse) {
-    return (
-      <div className="p-8 text-center bg-white rounded-3xl border border-slate-200">
-        <Home className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-        <h3 className="text-base font-bold text-slate-800">Chưa có ngôi nhà nào được chọn</h3>
-        <p className="text-xs text-slate-500 mt-1 mb-4">Hãy tạo ngôi nhà đầu tiên hoặc kiểm tra lời mời để bắt đầu.</p>
-        <button
-          onClick={onOpenCreateHouse}
-          className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 transition"
-        >
-          + Tạo ngôi nhà mới
-        </button>
-      </div>
-    );
-  }
-
   const isOwner = selectedHouse.membership.role === 'OWNER';
 
   // 1. House Profile Form State

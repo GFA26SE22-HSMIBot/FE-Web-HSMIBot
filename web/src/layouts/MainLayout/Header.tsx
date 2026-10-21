@@ -7,8 +7,9 @@ import {
   Cloud, 
   Bell, 
   Globe2, 
-  ShieldAlert, 
-  Smartphone
+  ShieldAlert,
+  Smartphone,
+  ShieldCheck
 } from 'lucide-react';
 import { Language, RobotTelemetry } from '../../types';
 import { translations } from '../../i18n/translations';
@@ -31,6 +32,7 @@ interface HeaderProps {
   onOpenInvitations: () => void;
   onOpenHouseSettings?: () => void;
   pendingInvitationsCount?: number;
+  systemAdmin?: boolean;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -47,13 +49,14 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenInvitations,
   onOpenHouseSettings,
   pendingInvitationsCount = 0,
+  systemAdmin = false,
 }) => {
   const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
 
   return (
     <header className="h-16 min-h-[64px] max-h-[64px] bg-white border-b border-slate-200 px-6 flex items-center justify-between sticky top-0 z-20 select-none">
       {/* 1. House Selector Dropdown / First House Button */}
-      <div className="flex items-center space-x-3 text-xs">
+      {systemAdmin ? <div className="flex items-center gap-2 text-sm font-semibold text-slate-700"><span className="rounded-lg bg-violet-50 p-2 text-violet-700"><ShieldCheck size={16}/></span>{lang === 'vi' ? 'Quản trị hệ thống' : 'System administration'}</div> : <div className="flex items-center space-x-3 text-xs">
         <HouseSelector
           houses={houses}
           selectedHouse={selectedHouse}
@@ -63,10 +66,10 @@ export const Header: React.FC<HeaderProps> = ({
           onOpenHouseSettings={onOpenHouseSettings}
           pendingInvitationsCount={pendingInvitationsCount}
         />
-      </div>
+      </div>}
 
       {/* 2. Active Robot Status Pill ("ROS2 Active") - Chỉ hiện khi ĐÃ CÓ NHÀ */}
-      {houses.length > 0 && (
+      {!systemAdmin && houses.length > 0 && (
         <div className="hidden md:flex items-center space-x-3">
           <div
             className="flex items-center space-x-2 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 shadow-2xs"
@@ -113,7 +116,7 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         {/* Icon Chuông thông báo (Notification Bell) có badge đếm số sự cố chưa xử lý và mở Drawer thông báo */}
-        <button
+        {!systemAdmin && <button
           onClick={onOpenNotifications}
           className="relative p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition shadow-2xs cursor-pointer group"
           title={t.notifications}
@@ -124,7 +127,7 @@ export const Header: React.FC<HeaderProps> = ({
               {unresolvedIncidentsCount}
             </span>
           )}
-        </button>
+        </button>}
       </div>
     </header>
   );

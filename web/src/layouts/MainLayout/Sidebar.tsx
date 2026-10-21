@@ -28,12 +28,13 @@ import {
   Workflow,
   Link2,
   Play,
-  RadioTower
+  RadioTower,
+  ShieldCheck
 } from 'lucide-react';
 import { Language, UserProfile } from '../../types';
 import { translations } from '../../i18n/translations';
 
-export type NavTabId = 'dashboard' | 'camera' | 'navigation' | 'slam_studio' | 'mission_list' | 'mission_events' | 'mission_history' | 'mission_test' | 'mission_workflows' | 'mission_bindings' | 'mission_runs' | 'mission_live' | 'family_members' | 'fire_matrix' | 'incidents' | 'settings' | 'profile';
+export type NavTabId = 'dashboard' | 'camera' | 'navigation' | 'slam_studio' | 'mission_list' | 'mission_events' | 'mission_history' | 'mission_test' | 'mission_workflows' | 'mission_bindings' | 'mission_runs' | 'mission_live' | 'family_members' | 'fire_matrix' | 'incidents' | 'settings' | 'profile' | 'system_admin';
 
 interface SidebarProps {
   currentTab: NavTabId;
@@ -160,7 +161,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }) => {
     const Icon = item.icon;
     const isActive = currentTab === item.id;
-    const isLocked = !hasHouses;
+    const isLocked = !hasHouses && item.id !== 'system_admin';
 
     return (
       <div key={item.id} className="relative group/item">
@@ -339,6 +340,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         )}
 
+        {currentUser.systemRole === 'ADMIN' ? renderSingleNavItem({ id: 'system_admin', label: isVI ? 'Quản trị hệ thống' : 'System administration', icon: ShieldCheck }) : <>
         {/* Top items: Dashboard, Camera */}
         {topNavItems.map(renderSingleNavItem)}
 
@@ -513,6 +515,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Bottom items: Family Members, Fire Matrix, Incidents, Settings */}
         {bottomNavItems.map(renderSingleNavItem)}
+        </>}
       </div>
 
       {/* 3. Dưới đáy Sidebar: Tài khoản người dùng + Nút đăng xuất */}

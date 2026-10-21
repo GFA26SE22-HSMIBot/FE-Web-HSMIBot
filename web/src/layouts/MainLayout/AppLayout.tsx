@@ -16,6 +16,8 @@ import { UserProfileView } from '../../features/profile';
 import { houseApi, HouseDetail, alertApi } from '../../services';
 import { CreateHouseModal, InvitationsModal, HouseOnboardingView, HouseSettingsModal } from '../../features/house';
 
+const SystemAdminPage = React.lazy(() => import('../../features/admin').then((module) => ({ default: module.SystemAdminPage })));
+
 interface AppLayoutProps {
   currentUser: UserProfile;
   onLogout: () => void;
@@ -26,7 +28,7 @@ interface AppLayoutProps {
 const VALID_TABS: NavTabId[] = [
   'dashboard', 'camera', 'navigation', 'slam_studio', 
   'mission_list', 'mission_events', 'mission_history', 'mission_test', 'mission_workflows', 'mission_bindings', 'mission_runs', 'mission_live', 'family_members', 'fire_matrix', 'incidents',
-  'settings', 'profile'
+  'settings', 'profile', 'system_admin'
 ];
 
 const missionRouteTab = (value: string): NavTabId | null => {
@@ -81,8 +83,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   onLanguageChange
 }) => {
   const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
+  const isSystemAdmin = currentUser.systemRole === 'ADMIN';
   // Navigation tab persistence across page reload (F5)
   const [currentTab, setCurrentTab] = useState<NavTabId>(() => {
+    if (currentUser.systemRole === 'ADMIN') return 'system_admin';
     // 1. Check URL Hash first (e.g. #slam_studio)
     const hash = normalizeTab(window.location.hash.replace('#', ''));
     if (hash) return hash;
@@ -95,6 +99,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   });
 
   const handleSelectTab = (tab: NavTabId) => {
+    if (isSystemAdmin && tab !== 'system_admin' && tab !== 'profile') tab = 'system_admin';
+    if (!isSystemAdmin && tab === 'system_admin') tab = 'dashboard';
     setCurrentTab(tab);
     localStorage.setItem('hsmibot_active_tab', tab);
     try {
@@ -108,7 +114,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     // Preserve direct links to nested mission coordination views and migrate old hash names.
     const rawHash = window.location.hash.replace(/^#\/?/, '');
     const canonicalHash = canonicalHashForInput(rawHash);
-    if (canonicalHash) {
+    if (isSystemAdmin && currentTab === 'system_admin') {
+      window.history.replaceState(null, '', '#system_admin');
+    } else if (canonicalHash) {
       window.history.replaceState(null, '', canonicalHash);
     } else if (!rawHash) {
       try {
@@ -120,10 +128,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
     const handleHashChange = () => {
       const rawHash = window.location.hash.replace('#', '');
-      const tab = normalizeTab(rawHash);
+      let tab = normalizeTab(rawHash);
+      if (isSystemAdmin && tab && tab !== 'system_admin' && tab !== 'profile') tab = 'system_admin';
+      if (!isSystemAdmin && tab === 'system_admin') tab = 'dashboard';
       if (tab) {
         const canonicalHash = canonicalHashForInput(rawHash);
-        if (canonicalHash) window.history.replaceState(null, '', canonicalHash);
+        if (isSystemAdmin && tab === 'system_admin') window.history.replaceState(null, '', '#system_admin');
+        else if (!isSystemAdmin && rawHash === 'system_admin') window.history.replaceState(null, '', '#dashboard');
+        else if (canonicalHash) window.history.replaceState(null, '', canonicalHash);
         if (tab !== currentTab) {
           setCurrentTab(tab);
           localStorage.setItem('hsmibot_active_tab', tab);
@@ -133,12 +145,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
-  }, [currentTab]);
+  }, [currentTab, isSystemAdmin]);
 
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   // Active user profile state with local update ability
   const [user, setUser] = useState<UserProfile>(currentUser);
+  useEffect(() => { setUser(currentUser); }, [currentUser]);
 
   const handleUpdateUser = (updated: Partial<UserProfile>) => {
     setUser(prev => {
@@ -150,6 +163,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
   // House Management State - Khởi tạo từ bộ nhớ cache localStorage để không bị giật/nháy màn hình chưa tạo nhà khi vừa đăng nhập
   const [houses, setHouses] = useState<HouseDetail[]>(() => {
+    if (currentUser.systemRole === 'ADMIN') return [];
     try {
       const cached = localStorage.getItem('hsmibot_houses_cache');
       return cached ? JSON.parse(cached) : [];
@@ -159,6 +173,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   });
 
   const [selectedHouse, setSelectedHouse] = useState<HouseDetail | null>(() => {
+    if (currentUser.systemRole === 'ADMIN') return null;
     try {
       const cached = localStorage.getItem('hsmibot_houses_cache');
       const items: HouseDetail[] = cached ? JSON.parse(cached) : [];
@@ -174,6 +189,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   });
 
   const [isLoadingHouses, setIsLoadingHouses] = useState<boolean>(() => {
+    if (currentUser.systemRole === 'ADMIN') return false;
     return !localStorage.getItem('hsmibot_houses_cache');
   });
 
@@ -185,6 +201,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
   // Tải danh sách nhà, số lời mời và cảnh báo chưa đọc từ Backend (hỗ trợ silent để không nháy loading khi poll)
   const loadHouses = async (silent = false) => {
+    if (isSystemAdmin) { setHouses([]); setSelectedHouse(null); setIsLoadingHouses(false); return; }
     if (!silent && houses.length === 0) setIsLoadingHouses(true);
     try {
       const savedIdStr = localStorage.getItem('hsmibot_selected_house_id');
@@ -232,6 +249,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   };
 
   useEffect(() => {
+    if (isSystemAdmin) return;
     loadHouses(false);
 
     // Auto-polling kiểm tra nhà & lời mời mới mỗi 4 giây
@@ -263,7 +281,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       window.removeEventListener('focus', handleFocus);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, []);
+  }, [isSystemAdmin]);
 
   const handleSelectHouse = (house: HouseDetail) => {
     setSelectedHouse(house);
@@ -391,6 +409,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   };
 
   const renderActiveView = () => {
+    if (isSystemAdmin) {
+      if (currentTab === 'profile') return <UserProfileView lang={lang} currentUser={user} onUpdateUser={handleUpdateUser} onLogout={onLogout} />;
+      return <React.Suspense fallback={<div className="p-8 text-sm text-slate-500">{lang === 'vi' ? 'Đang mở khu vực quản trị…' : 'Opening administration…'}</div>}><SystemAdminPage lang={lang} currentUser={user} /></React.Suspense>;
+    }
     // 1. Khi đang tải thông tin nhà lần đầu và chưa có dữ liệu trong cache: Hiển thị spinner, không nháy màn hình chưa tạo nhà
     if (isLoadingHouses && houses.length === 0) {
       return (
@@ -545,7 +567,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         onLogout={onLogout}
         lang={lang}
         unresolvedIncidentsCount={unresolvedCount}
-        hasHouses={houses.length > 0}
+        hasHouses={isSystemAdmin || houses.length > 0}
         onPromptCreateHouse={() => setShowCreateHouseModal(true)}
       />
 
@@ -567,6 +589,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             onOpenInvitations={() => setShowInvitationsModal(true)}
             onOpenHouseSettings={() => setShowHouseSettingsModal(true)}
             pendingInvitationsCount={pendingInvitationsCount}
+            systemAdmin={isSystemAdmin}
           />
         )}
 
@@ -577,7 +600,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       </div>
 
       {/* 4. Notifications Drawer */}
-      <NotificationsDrawer
+      {!isSystemAdmin && <NotificationsDrawer
         isOpen={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
         incidents={hasHouses ? incidents : []}
@@ -589,22 +612,22 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           setIsDrawerOpen(false);
           setShowCreateHouseModal(true);
         }}
-      />
+      />}
 
       {/* 5. House Management Modals */}
-      <CreateHouseModal
+      {!isSystemAdmin && <CreateHouseModal
         isOpen={showCreateHouseModal}
         onClose={() => setShowCreateHouseModal(false)}
         onCreatedSuccess={handleHouseCreated}
-      />
+      />}
 
-      <InvitationsModal
+      {!isSystemAdmin && <InvitationsModal
         isOpen={showInvitationsModal}
         onClose={() => setShowInvitationsModal(false)}
         onAcceptedSuccess={handleInvitationAccepted}
-      />
+      />}
 
-      <HouseSettingsModal
+      {!isSystemAdmin && <HouseSettingsModal
         isOpen={showHouseSettingsModal}
         onClose={() => setShowHouseSettingsModal(false)}
         selectedHouse={selectedHouse}
@@ -613,7 +636,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         onNavigateToFullSettings={() => {
           handleSelectTab('settings');
         }}
-      />
+      />}
     </div>
   );
 };

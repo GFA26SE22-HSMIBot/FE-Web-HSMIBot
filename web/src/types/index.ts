@@ -1,13 +1,13 @@
 export type Language = 'vi' | 'en';
 
-export type UserRole = 'admin' | 'member'; // 'admin' = Homeowner / Gia chủ, 'member' = Family Member / Thành viên
-
 export interface UserProfile {
   id: string;
   name: string;
   email: string;
   avatar: string;
-  role: UserRole;
+  /** System-level account permission. House roles come from HouseDetail.membership.role. */
+  systemRole?: 'USER' | 'ADMIN';
+  hasPassword?: boolean;
   robotId: string;
   robotName: string;
 }

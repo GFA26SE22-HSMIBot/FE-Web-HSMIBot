@@ -4,3 +4,4 @@ export * from './houseApi';
 export * from './alertApi';
 export * from './mappingApi';
 export * from './missionApi';
+export * from './adminApi';

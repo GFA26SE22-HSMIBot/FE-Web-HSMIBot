@@ -43,9 +43,7 @@ export default function App() {
   });
 
   // Kiểm tra phiên đăng nhập tự động qua refresh token cookie nếu localStorage trống
-  const [isCheckingSession, setIsCheckingSession] = useState(() => {
-    return !localStorage.getItem('hsmibot_user');
-  });
+  const [isCheckingSession, setIsCheckingSession] = useState(() => true);
 
   useEffect(() => {
     let mounted = true;
@@ -66,6 +64,40 @@ export default function App() {
         .finally(() => {
           if (mounted) setIsCheckingSession(false);
         });
+    } else if (authApi.getAccessToken()) {
+      // Rehydrate the system role from BE before rendering routes: the cached
+      // house role is not a system-admin permission and may be stale.
+      authApi.getMe()
+        .then((account) => {
+          if (!mounted) return;
+          const stored = localStorage.getItem('hsmibot_user');
+          const cached = stored ? JSON.parse(stored) as UserProfile : currentUser;
+          const verified: UserProfile = {
+            ...cached,
+            name: account.fullName || account.email,
+            email: account.email,
+            systemRole: account.systemRole || 'USER',
+            hasPassword: account.hasPassword,
+          };
+          localStorage.setItem('hsmibot_user', JSON.stringify(verified));
+          setCurrentUser(verified);
+        })
+        .catch(() => {
+          // Keep the session usable, but unknown legacy sessions get no admin access.
+          if (!authApi.getAccessToken()) {
+            setCurrentUser(null);
+            return;
+          }
+          const safeUser = { ...currentUser, systemRole: 'USER' as const };
+          setCurrentUser(safeUser);
+          localStorage.setItem('hsmibot_user', JSON.stringify(safeUser));
+        })
+        .finally(() => { if (mounted) setIsCheckingSession(false); });
+    } else {
+      const safeUser = { ...currentUser, systemRole: 'USER' as const };
+      setCurrentUser(safeUser);
+      localStorage.setItem('hsmibot_user', JSON.stringify(safeUser));
+      setIsCheckingSession(false);
     }
 
     const handleSessionExpired = () => {
