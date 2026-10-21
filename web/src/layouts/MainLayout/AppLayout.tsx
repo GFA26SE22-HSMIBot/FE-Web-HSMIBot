@@ -6,8 +6,8 @@ import { Header } from './Header';
 import { NotificationsDrawer } from './NotificationsDrawer';
 import { DashboardView } from '../../features/dashboard';
 import { SlamStudioView } from '../../features/mapping';
-import { PatrolSchedulerView } from '../../features/patrol';
-import { FaceRecognitionView } from '../../features/face';
+import { MissionCoordinationView } from '../../features/patrol';
+import { FamilyMembersPage } from '../../features/family';
 import { FireMatrixView } from '../../features/fire';
 import { LiveTeleopVoiceView } from '../../features/camera';
 import { IncidentsView } from '../../features/incidents';
@@ -25,9 +25,36 @@ interface AppLayoutProps {
 
 const VALID_TABS: NavTabId[] = [
   'dashboard', 'camera', 'navigation', 'slam_studio', 
-  'scheduler', 'face_id', 'fire_matrix', 'incidents', 
+  'mission_coordination', 'family_members', 'fire_matrix', 'incidents',
   'settings', 'profile'
 ];
+
+const isMissionCoordinationHash = (value: string): boolean => {
+  const legacyRoutes = ['schedules', 'history', 'operator', 'workflows'];
+  return value === 'scheduler'
+    || value === 'mission-coordination'
+    || value.startsWith('mission-coordination/')
+    || legacyRoutes.some((route) => value === route || value.startsWith(`${route}/`));
+};
+
+const canonicalHashForInput = (value: string): string | null => {
+  if (value === 'scheduler') return '#mission-coordination';
+  if (isMissionCoordinationHash(value) && !value.startsWith('mission-coordination')) {
+    return value === 'schedules' ? '#mission-coordination' : `#mission-coordination/${value}`;
+  }
+  if (value === 'face_id') return '#family_members';
+  return null;
+};
+
+const normalizeTab = (value: string): NavTabId | null => {
+  if (value === 'face_id') return 'family_members';
+  if (isMissionCoordinationHash(value)) return 'mission_coordination';
+  const tab = value as NavTabId;
+  return VALID_TABS.includes(tab) ? tab : null;
+};
+
+const hashForTab = (tab: NavTabId): string =>
+  tab === 'mission_coordination' ? '#mission-coordination' : `#${tab}`;
 
 export const AppLayout: React.FC<AppLayoutProps> = ({
   currentUser,
@@ -39,13 +66,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   // Navigation tab persistence across page reload (F5)
   const [currentTab, setCurrentTab] = useState<NavTabId>(() => {
     // 1. Check URL Hash first (e.g. #slam_studio)
-    const hash = window.location.hash.replace('#', '') as NavTabId;
-    if (VALID_TABS.includes(hash)) {
-      return hash;
-    }
+    const hash = normalizeTab(window.location.hash.replace('#', ''));
+    if (hash) return hash;
     // 2. Check localStorage
-    const saved = localStorage.getItem('hsmibot_active_tab') as NavTabId;
-    if (saved && VALID_TABS.includes(saved)) {
+    const saved = normalizeTab(localStorage.getItem('hsmibot_active_tab') || '');
+    if (saved) {
       return saved;
     }
     return 'dashboard';
@@ -55,25 +80,36 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     setCurrentTab(tab);
     localStorage.setItem('hsmibot_active_tab', tab);
     try {
-      window.history.replaceState(null, '', `#${tab}`);
+      window.history.replaceState(null, '', hashForTab(tab));
     } catch (e) {
-      window.location.hash = tab;
+      window.location.hash = hashForTab(tab).slice(1);
     }
   };
 
   useEffect(() => {
-    // Keep hash in sync on mount
-    try {
-      window.history.replaceState(null, '', `#${currentTab}`);
-    } catch (e) {
-      window.location.hash = currentTab;
+    // Preserve direct links to nested mission coordination views and migrate old hash names.
+    const rawHash = window.location.hash.replace(/^#\/?/, '');
+    const canonicalHash = canonicalHashForInput(rawHash);
+    if (canonicalHash) {
+      window.history.replaceState(null, '', canonicalHash);
+    } else if (!rawHash) {
+      try {
+        window.history.replaceState(null, '', hashForTab(currentTab));
+      } catch (e) {
+        window.location.hash = hashForTab(currentTab).slice(1);
+      }
     }
 
     const handleHashChange = () => {
-      const hash = window.location.hash.replace('#', '') as NavTabId;
-      if (VALID_TABS.includes(hash) && hash !== currentTab) {
-        setCurrentTab(hash);
-        localStorage.setItem('hsmibot_active_tab', hash);
+      const rawHash = window.location.hash.replace('#', '');
+      const tab = normalizeTab(rawHash);
+      if (tab) {
+        const canonicalHash = canonicalHashForInput(rawHash);
+        if (canonicalHash) window.history.replaceState(null, '', canonicalHash);
+        if (tab !== currentTab) {
+          setCurrentTab(tab);
+          localStorage.setItem('hsmibot_active_tab', tab);
+        }
       }
     };
 
@@ -417,10 +453,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             onNavigateTab={handleSelectTab}
           />
         );
-      case 'scheduler':
-        return <PatrolSchedulerView lang={lang} />;
-      case 'face_id':
-        return <FaceRecognitionView lang={lang} />;
+      case 'mission_coordination':
+        return <MissionCoordinationView lang={lang} />;
+      case 'family_members':
+        return <FamilyMembersPage lang={lang} selectedHouse={selectedHouse} onHouseLeft={handleHouseLeft} />;
       case 'fire_matrix':
         return <FireMatrixView lang={lang} selectedHouse={selectedHouse} />;
       case 'incidents':

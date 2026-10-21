@@ -317,14 +317,14 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
         selectedZoneId={selectedZoneId}
         onSelectZone={onSelectBackendZone}
         selectedEndpointId={selectedEndpointId}
-        editingEndpointId={selectedEndpointId}
+        editingEndpointId={isReadOnly ? null : selectedEndpointId}
         onSelectEndpoint={onSelectBackendEndpoint}
         showFurniture={showFurniture}
         showDimensions={showDimensions && !isReadOnly}
         showZones={showZones}
         showEndpoints={showEndpoints}
         isRobotModeOnly={true}
-        isInteractive={!isReadOnly}
+        isInteractive
       />
 
       {draftEndpointPosition && (
@@ -440,7 +440,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
       {/* =========================================================================
           LAYER 3: ROS 2 METRIC AXES & GRID (5cm RESOLUTION, ORIGIN: [-7.89, -11.9])
           ========================================================================= */}
-      {showMetricGrid && !isReadOnly && (
+      {showMetricGrid && (
         <svg className="absolute inset-0 w-full h-full pointer-events-none select-none z-20 overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none">
           <defs>
             <pattern id="slamMetricGrid5mLight" width="26.8" height="21.78" patternUnits="userSpaceOnUse">

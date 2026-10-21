@@ -20,11 +20,11 @@ import { WorkflowService } from '../workflow/workflowService';
 import { INITIAL_WORKFLOWS } from '../workflow/initialData';
 import { CheckCircle2, CalendarClock, Layers, History, Sliders } from 'lucide-react';
 
-interface PatrolSchedulerViewProps {
+interface MissionCoordinationViewProps {
   lang: Language;
 }
 
-export const PatrolSchedulerView: React.FC<PatrolSchedulerViewProps> = ({ lang }) => {
+export const MissionCoordinationView: React.FC<MissionCoordinationViewProps> = ({ lang }) => {
   const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
 
   // Primary Navigation Sub-Tabs:
@@ -55,7 +55,7 @@ export const PatrolSchedulerView: React.FC<PatrolSchedulerViewProps> = ({ lang }
           setWorkflowTemplates(list);
         }
       } catch (e) {
-        console.error('Failed to load workflow templates in PatrolSchedulerView', e);
+        console.error('Failed to load workflow templates in MissionCoordinationView', e);
       }
     };
     loadWfs();
@@ -158,8 +158,19 @@ export const PatrolSchedulerView: React.FC<PatrolSchedulerViewProps> = ({ lang }
   // HASH-BASED CANONICAL ROUTING & DEEP LINKING
   // =========================================================================
   const syncFromHash = useCallback(() => {
-    const rawHash = window.location.hash.replace(/^#\/?/, '');
+    const fullHash = window.location.hash.replace(/^#\/?/, '');
+    const routePrefix = 'mission-coordination';
+    const isCanonicalRoute = fullHash === routePrefix || fullHash.startsWith(`${routePrefix}/`);
+    const rawHash = fullHash === routePrefix || fullHash === 'scheduler'
+      ? 'schedules'
+      : isCanonicalRoute
+        ? fullHash.slice(routePrefix.length + 1)
+        : fullHash;
     if (!rawHash) return;
+
+    if (!isCanonicalRoute && (fullHash === 'scheduler' || ['schedules', 'history', 'operator', 'workflows'].some((route) => rawHash === route || rawHash.startsWith(`${route}/`)))) {
+      window.history.replaceState(null, '', fullHash === 'scheduler' ? `#${routePrefix}` : `#${routePrefix}/${rawHash}`);
+    }
 
     if (rawHash === 'schedules' || rawHash === 'schedules/') {
       setSubTab('schedules');
@@ -223,9 +234,9 @@ export const PatrolSchedulerView: React.FC<PatrolSchedulerViewProps> = ({ lang }
 
   const updateHash = (hash: string) => {
     try {
-      window.history.replaceState(null, '', `#${hash}`);
+      window.history.replaceState(null, '', `#mission-coordination/${hash}`);
     } catch (e) {
-      window.location.hash = hash;
+      window.location.hash = `mission-coordination/${hash}`;
     }
   };
 
@@ -798,4 +809,4 @@ export const PatrolSchedulerView: React.FC<PatrolSchedulerViewProps> = ({ lang }
   );
 };
 
-export { PatrolSchedulerView as PatrolSchedulerPage };
+export { MissionCoordinationView as MissionCoordinationPage };

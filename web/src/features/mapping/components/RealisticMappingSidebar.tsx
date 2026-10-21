@@ -34,6 +34,7 @@ import {
 import { MapCatalogItem, MAPS_CATALOG, DEFAULT_MAP_KEY } from '../data/mapsCatalog';
 import { DeleteZoneModal } from './DeleteZoneModal';
 import { DeleteEndpointModal } from './DeleteEndpointModal';
+import { useAppTranslation } from '../../../i18n';
 
 interface RealisticMappingSidebarProps {
   backendMap: MapView | null;
@@ -136,6 +137,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
   onActivateTargetTool,
   telemetry
 }) => {
+  const { isVI } = useAppTranslation();
   const [activeTab, setActiveTab] = useState<'navigate' | 'zones' | 'endpoints' | 'layers' | 'info'>(
     activeViewMode === 'configure' ? 'zones' : 'navigate'
   );
@@ -194,6 +196,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
       lastAutoOpenedEndpointId.current = null;
       return;
     }
+    if (activeViewMode === 'navigate') return;
     if (lastAutoOpenedEndpointId.current === selectedEndpointId) return;
     lastAutoOpenedEndpointId.current = selectedEndpointId;
     setActiveTab('endpoints');
@@ -208,6 +211,9 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
   const editingEndpoint = selectedEndpointId === null
     ? null
     : backendEndpoints.find(endpoint => endpoint.endpointId === selectedEndpointId) || null;
+  const selectedZone = selectedZoneId === null
+    ? null
+    : backendZones.find(zone => zone.zoneId === selectedZoneId) || null;
 
   useEffect(() => {
     if (!draftEndpointPosition) return;
@@ -217,6 +223,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
 
   useEffect(() => {
     if (!editingEndpoint) return;
+    if (activeViewMode === 'navigate') return;
     setActiveTab('endpoints');
     setIsCreatingEndpoint(false);
     setFormEpKey(editingEndpoint.endpointKey);
@@ -467,6 +474,30 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                 </div>
               </div>
             </div>
+
+            {(selectedZone || editingEndpoint) && <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-3.5 shadow-xs">
+              <div className="flex items-start gap-2.5">
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-sky-600 shadow-2xs">
+                  {selectedZone ? <Compass className="h-4 w-4" /> : <MapPin className="h-4 w-4" />}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-sky-700">
+                    {selectedZone ? (isVI ? 'Khu vực đã chọn' : 'Selected zone') : (isVI ? 'Điểm đến đã chọn' : 'Selected endpoint')}
+                  </p>
+                  <p className="mt-0.5 truncate text-sm font-semibold text-slate-900">
+                    {selectedZone?.name || editingEndpoint?.name}
+                  </p>
+                  <p className="mt-1 font-mono text-[10px] text-slate-500">
+                    {selectedZone ? selectedZone.zoneKey : editingEndpoint?.endpointKey}
+                  </p>
+                  {selectedZone && <p className="mt-1 text-[10px] text-slate-500">{selectedZone.polygon.length} {isVI ? 'đỉnh vùng' : 'polygon points'} · {selectedZone.wallFollowingEnabled ? (isVI ? 'Bám tường' : 'Wall following') : (isVI ? 'Di chuyển tự do' : 'Free movement')}</p>}
+                  {editingEndpoint && <p className="mt-1 font-mono text-[10px] text-slate-500">[{editingEndpoint.x.toFixed(2)}m, {editingEndpoint.y.toFixed(2)}m] · {editingEndpoint.yaw.toFixed(2)} rad</p>}
+                </div>
+              </div>
+              <button type="button" onClick={() => onViewModeChange?.('configure')} className="mt-3 w-full rounded-xl bg-sky-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-sky-700">
+                {isVI ? 'Mở cấu hình bản đồ để chỉnh sửa' : 'Open map configuration to edit'}
+              </button>
+            </div>}
 
             {/* Layer visibility controls are available in configuration only. */}
             {activeViewMode === 'configure' && <div className="p-3.5 rounded-2xl bg-white border border-slate-200/90 shadow-xs space-y-2.5">
