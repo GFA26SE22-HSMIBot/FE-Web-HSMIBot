@@ -1,7 +1,7 @@
 import { useAppTranslation } from '../../i18n';
 import React, { useState, useEffect } from 'react';
 import { Language, UserProfile, RobotTelemetry, SecurityIncident } from '../../types';
-import { Sidebar, NavTabId } from './Sidebar';
+import { AdminSection, Sidebar, NavTabId } from './Sidebar';
 import { Header } from './Header';
 import { NotificationsDrawer } from './NotificationsDrawer';
 import { DashboardView } from '../../features/dashboard';
@@ -84,6 +84,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 }) => {
   const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
   const isSystemAdmin = currentUser.systemRole === 'ADMIN';
+  const [adminSection, setAdminSection] = useState<AdminSection>('accounts');
   // Navigation tab persistence across page reload (F5)
   const [currentTab, setCurrentTab] = useState<NavTabId>(() => {
     if (currentUser.systemRole === 'ADMIN') return 'system_admin';
@@ -190,7 +191,16 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
   const [isLoadingHouses, setIsLoadingHouses] = useState<boolean>(() => {
     if (currentUser.systemRole === 'ADMIN') return false;
-    return !localStorage.getItem('hsmibot_houses_cache');
+    // A cached empty array is not proof that the account has no houses: it may
+    // belong to an older session or be a stale empty result. Keep the loading
+    // state until the current account's live house request finishes.
+    try {
+      const cached = localStorage.getItem('hsmibot_houses_cache');
+      const items: unknown = cached ? JSON.parse(cached) : null;
+      return !Array.isArray(items) || items.length === 0;
+    } catch {
+      return true;
+    }
   });
 
   const [showCreateHouseModal, setShowCreateHouseModal] = useState<boolean>(false);
@@ -411,7 +421,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const renderActiveView = () => {
     if (isSystemAdmin) {
       if (currentTab === 'profile') return <UserProfileView lang={lang} currentUser={user} onUpdateUser={handleUpdateUser} onLogout={onLogout} />;
-      return <React.Suspense fallback={<div className="p-8 text-sm text-slate-500">{lang === 'vi' ? 'Đang mở khu vực quản trị…' : 'Opening administration…'}</div>}><SystemAdminPage lang={lang} currentUser={user} /></React.Suspense>;
+      return <React.Suspense fallback={<div className="p-8 text-sm text-slate-500">{lang === 'vi' ? 'Đang mở khu vực quản trị…' : 'Opening administration…'}</div>}><SystemAdminPage lang={lang} currentUser={user} adminSection={adminSection} /></React.Suspense>;
     }
     // 1. Khi đang tải thông tin nhà lần đầu và chưa có dữ liệu trong cache: Hiển thị spinner, không nháy màn hình chưa tạo nhà
     if (isLoadingHouses && houses.length === 0) {
@@ -563,6 +573,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       <Sidebar
         currentTab={currentTab}
         onSelectTab={handleSelectTab}
+        adminSection={adminSection}
+        onSelectAdminSection={setAdminSection}
         currentUser={user}
         onLogout={onLogout}
         lang={lang}
