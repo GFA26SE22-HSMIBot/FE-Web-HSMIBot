@@ -29,12 +29,17 @@ import {
   Link2,
   Play,
   RadioTower,
-  ShieldCheck
+  ShieldCheck,
+  Users,
+  FileClock,
+  Wrench,
+  LockKeyhole
 } from 'lucide-react';
 import { Language, UserProfile } from '../../types';
 import { translations } from '../../i18n/translations';
 
 export type NavTabId = 'dashboard' | 'camera' | 'navigation' | 'slam_studio' | 'mission_list' | 'mission_events' | 'mission_history' | 'mission_test' | 'mission_workflows' | 'mission_bindings' | 'mission_runs' | 'mission_live' | 'family_members' | 'fire_matrix' | 'incidents' | 'settings' | 'profile' | 'system_admin';
+export type AdminSection = 'accounts' | 'audit' | 'maintenance' | 'ownership';
 
 interface SidebarProps {
   currentTab: NavTabId;
@@ -47,6 +52,8 @@ interface SidebarProps {
   onToggleCollapse?: () => void;
   hasHouses?: boolean;
   onPromptCreateHouse?: () => void;
+  adminSection?: AdminSection;
+  onSelectAdminSection?: (section: AdminSection) => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -59,7 +66,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isCollapsed: controlledIsCollapsed,
   onToggleCollapse,
   hasHouses = true,
-  onPromptCreateHouse
+  onPromptCreateHouse,
+  adminSection = 'accounts',
+  onSelectAdminSection
 }) => {
   const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
   const [internalIsCollapsed, setInternalIsCollapsed] = useState<boolean>(false);
@@ -150,6 +159,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: Settings,
       badge: null
     }
+  ];
+
+  const adminNavItems: { id: AdminSection; label: string; description: string; icon: React.ComponentType<{ className?: string }> }[] = [
+    { id: 'accounts', label: isVI ? 'Tài khoản' : 'Accounts', description: isVI ? 'Trạng thái và quyền hệ thống' : 'Account status and system roles', icon: Users },
+    { id: 'audit', label: isVI ? 'Nhật ký bảo mật' : 'Security audit', description: isVI ? 'Theo dõi thao tác quản trị' : 'Review administration activity', icon: FileClock },
+    { id: 'maintenance', label: isVI ? 'Thông báo bảo trì' : 'Maintenance message', description: isVI ? 'Nội dung hiển thị khi bảo trì' : 'Message shown during maintenance', icon: Wrench },
+    { id: 'ownership', label: isVI ? 'Khôi phục chủ sở hữu' : 'Ownership recovery', description: isVI ? 'Quy trình phê duyệt hai người' : 'Two-person approval process', icon: LockKeyhole },
   ];
 
   const renderSingleNavItem = (item: {
@@ -336,11 +352,42 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <div className={`flex-1 py-3 space-y-1 overflow-y-auto ${isCollapsed ? 'px-2' : 'px-3'}`}>
         {!isCollapsed && (
           <div className="px-3 pb-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-            {t('common:systemNavigation')}
+            {currentUser.systemRole === 'ADMIN' ? (isVI ? 'Bảng điều khiển quản trị' : 'Admin console') : t('common:systemNavigation')}
           </div>
         )}
 
-        {currentUser.systemRole === 'ADMIN' ? renderSingleNavItem({ id: 'system_admin', label: isVI ? 'Quản trị hệ thống' : 'System administration', icon: ShieldCheck }) : <>
+        {currentUser.systemRole === 'ADMIN' ? (
+          <div className="space-y-3">
+            {!isCollapsed && <div className="mx-1 rounded-2xl border border-violet-100 bg-gradient-to-br from-violet-50 via-white to-sky-50 p-3.5">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-violet-700 shadow-sm ring-1 ring-violet-100"><ShieldCheck className="h-4.5 w-4.5" /></span>
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-bold text-slate-900">{isVI ? 'Quản trị hệ thống' : 'System administration'}</p>
+                  <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[.12em] text-violet-700">System ADMIN</p>
+                </div>
+              </div>
+              <p className="mt-3 text-[11px] leading-4 text-slate-500">{isVI ? 'Quản lý tài khoản và cấu hình cấp hệ thống.' : 'Manage accounts and system-level settings.'}</p>
+            </div>}
+            <nav aria-label={isVI ? 'Điều hướng quản trị' : 'Administration navigation'} className="space-y-1">
+              {adminNavItems.map(({ id, label, description, icon: Icon }) => {
+                const active = adminSection === id;
+                return <button key={id} type="button" onClick={() => { onSelectTab('system_admin'); onSelectAdminSection?.(id); }} aria-current={active ? 'page' : undefined} title={isCollapsed ? label : undefined}
+                  className={`group flex w-full items-center gap-3 rounded-xl text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${isCollapsed ? 'justify-center px-2 py-3' : 'px-3 py-2.5'} ${active ? 'bg-sky-700 text-white shadow-sm shadow-sky-900/10' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}>
+                  <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition ${active ? 'bg-white/15 text-white' : 'bg-slate-100 text-slate-500 group-hover:bg-white group-hover:text-sky-700'}`}><Icon className="h-4 w-4" /></span>
+                  {!isCollapsed && <span className="min-w-0 flex-1">
+                    <span className="block truncate text-xs font-semibold">{label}</span>
+                    <span className={`mt-0.5 block truncate text-[10px] ${active ? 'text-sky-100' : 'text-slate-400'}`}>{description}</span>
+                  </span>}
+                  {!isCollapsed && active && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-white" />}
+                </button>;
+              })}
+            </nav>
+            {!isCollapsed && <div className="mx-1 mt-4 border-t border-slate-200/80 pt-4">
+              <div className="flex items-center justify-between px-2 text-[10px] text-slate-500"><span>{isVI ? 'Phạm vi quyền' : 'Access scope'}</span><span className="rounded-md bg-violet-50 px-1.5 py-0.5 font-bold tracking-wide text-violet-700">ADMIN</span></div>
+              <p className="px-2 pt-1.5 text-[10px] leading-4 text-slate-400">{isVI ? 'Quyền quản trị độc lập với quyền quản lý từng ngôi nhà.' : 'System administration is separate from house access.'}</p>
+            </div>}
+          </div>
+        ) : <>
         {/* Top items: Dashboard, Camera */}
         {topNavItems.map(renderSingleNavItem)}
 
