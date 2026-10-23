@@ -1,4 +1,5 @@
 import { useAppTranslation } from '../../../i18n';
+import { useAppDialog } from '../../../components/ui/AppDialogProvider';
 import React from 'react';
 import {
   ArrowLeft,
@@ -53,6 +54,7 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
   lang = 'vi'
 }) => {
   const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
+  const { confirm } = useAppDialog();
   const isActive = schedule.active;
   const name = lang === 'vi' ? schedule.nameVI : schedule.nameEN;
 
@@ -238,10 +240,9 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
           {/* DELETE */}
           <button
             type="button"
-            onClick={() => {
-              if (confirm(t('scheduler:confirmDeleteSchedule', { name }))) {
-                onDelete(schedule.id);
-              }
+            onClick={async () => {
+              const accepted = await confirm({ title: isVI ? 'Xóa lịch tuần tra?' : 'Delete patrol schedule?', description: isVI ? `Lịch “${name}” sẽ bị xóa khỏi hệ thống và không thể khôi phục bằng nút hoàn tác.` : `“${name}” will be removed from the system and cannot be restored with an undo action.`, confirmLabel: isVI ? 'Xóa lịch' : 'Delete schedule', cancelLabel: isVI ? 'Giữ lại' : 'Keep schedule', tone: 'danger' });
+              if (accepted) onDelete(schedule.id);
             }}
             className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 rounded-xl transition cursor-pointer"
             title={t('scheduler:deletePatrolSchedule')}

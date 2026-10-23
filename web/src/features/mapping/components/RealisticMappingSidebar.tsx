@@ -27,9 +27,11 @@ import {
   ZoneView, 
   ZoneCreateRequest, 
   ZoneUpdateRequest,
+  ZoneType,
   EndpointView, 
   EndpointCreateRequest,
-  EndpointUpdateRequest
+  EndpointUpdateRequest,
+  EndpointType
 } from '../../../services/mappingApi';
 import { MapCatalogItem, MAPS_CATALOG, DEFAULT_MAP_KEY } from '../data/mapsCatalog';
 import { DeleteZoneModal } from './DeleteZoneModal';
@@ -179,6 +181,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
   // New Zone Form State
   const [formZoneKey, setFormZoneKey] = useState('ZONE_NEW');
   const [formZoneName, setFormZoneName] = useState('Khu Vực Mới');
+  const [formZoneType, setFormZoneType] = useState<ZoneType>('KEEP_OUT');
   const [formWallFollowing, setFormWallFollowing] = useState(false);
 
   useEffect(() => {
@@ -188,6 +191,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
     setIsCreatingZone(false);
     setFormZoneKey(editingZone.zoneKey);
     setFormZoneName(editingZone.name);
+    setFormZoneType(editingZone.zoneType || 'KEEP_OUT');
     setFormWallFollowing(editingZone.wallFollowingEnabled);
   }, [editingZone?.zoneId, onViewModeChange]);
 
@@ -205,6 +209,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
   // New Endpoint Form State
   const [formEpKey, setFormEpKey] = useState('EP_NEW');
   const [formEpName, setFormEpName] = useState('Điểm Dừng Mới');
+  const [formEpType, setFormEpType] = useState<EndpointType>('WAYPOINT');
   const [formEpX, setFormEpX] = useState(1.5);
   const [formEpY, setFormEpY] = useState(1.5);
   const [formEpYaw, setFormEpYaw] = useState(0.0);
@@ -228,6 +233,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
     setIsCreatingEndpoint(false);
     setFormEpKey(editingEndpoint.endpointKey);
     setFormEpName(editingEndpoint.name);
+    setFormEpType(editingEndpoint.endpointType || 'WAYPOINT');
     setFormEpX(editingEndpoint.x);
     setFormEpY(editingEndpoint.y);
     setFormEpYaw(editingEndpoint.yaw);
@@ -248,6 +254,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
       if (editingZone) {
         await onUpdateZone(editingZone.zoneId, {
           name,
+          zoneType: formZoneType,
           frameId: editingZone.frameId || 'map',
           wallFollowingEnabled: formWallFollowing,
           polygon: draftZonePolygon
@@ -256,6 +263,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
         await onCreateZone({
           zoneKey: key,
           name,
+          zoneType: formZoneType,
           frameId: 'map',
           wallFollowingEnabled: formWallFollowing,
           polygon: draftZonePolygon
@@ -274,11 +282,16 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
       onCancelZoneDraft();
       return;
     }
+    startZoneDraft(formZoneType);
+  };
+
+  const startZoneDraft = (zoneType: ZoneType) => {
     const existingKeys = new Set(backendZones.map(zone => zone.zoneKey.toUpperCase()));
     let nextNumber = backendZones.length + 1;
     while (existingKeys.has(`ZONE_${String(nextNumber).padStart(2, '0')}`)) nextNumber += 1;
     setFormZoneKey(`ZONE_${String(nextNumber).padStart(2, '0')}`);
-    setFormZoneName(`Khu Vực ${nextNumber}`);
+    setFormZoneType(zoneType);
+    setFormZoneName(zoneType === 'KEEP_OUT' ? `Khu vực cấm ${nextNumber}` : zoneType === 'SPEED' ? `Khu vực giới hạn tốc độ ${nextNumber}` : `Khu vực cấm dừng ${nextNumber}`);
     setIsCreatingZone(true);
     onStartZoneDraft();
   };
@@ -310,6 +323,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
       if (editingEndpoint) {
         await onUpdateEndpoint(editingEndpoint.endpointId, {
           name,
+          endpointType: formEpType,
           frameId: editingEndpoint.frameId || 'map',
           x,
           y,
@@ -320,6 +334,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
         await onCreateEndpoint({
           endpointKey: key,
           name,
+          endpointType: formEpType,
           frameId: 'map',
           x,
           y,
@@ -331,6 +346,17 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
     } catch (err: any) {
       onToast(`Lỗi: ${err.message}`);
     }
+  };
+
+  const startEndpointDraft = (endpointType: EndpointType) => {
+    const existingKeys = new Set(backendEndpoints.map(endpoint => endpoint.endpointKey.toUpperCase()));
+    let nextNumber = backendEndpoints.length + 1;
+    while (existingKeys.has(`EP_${String(nextNumber).padStart(2, '0')}`)) nextNumber += 1;
+    setFormEpKey(`EP_${String(nextNumber).padStart(2, '0')}`);
+    setFormEpType(endpointType);
+    setFormEpName(endpointType === 'CHARGER' ? `Trạm sạc ${nextNumber}` : endpointType === 'PARK' ? `Điểm đỗ ${nextNumber}` : `Điểm đến ${nextNumber}`);
+    setIsCreatingEndpoint(true);
+    onStartEndpointDraft();
   };
 
   return (
@@ -766,6 +792,15 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                   />
                 </div>
 
+                <div className="space-y-1">
+                  <label className="text-[10px] uppercase font-bold text-slate-600">Loại vùng</label>
+                  <select value={formZoneType} onChange={event => setFormZoneType(event.target.value as ZoneType)} className="w-full bg-white border border-slate-300 rounded px-2.5 py-1.5 text-xs text-slate-900 focus:border-sky-500 outline-none">
+                    <option value="KEEP_OUT">KEEP_OUT · Khu vực cấm vào</option>
+                    <option value="SPEED">SPEED · Khu vực giới hạn tốc độ</option>
+                    <option value="NO_STOP">NO_STOP · Khu vực cấm dừng</option>
+                  </select>
+                </div>
+
                 <label className="flex items-center gap-2 cursor-pointer py-1">
                   <input
                     type="checkbox"
@@ -833,6 +868,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                       <div className="flex items-center gap-2 text-[10px] font-mono text-slate-500">
                         <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 font-bold">{z.zoneKey}</span>
                         <span className="text-emerald-700 font-bold">{area.toFixed(1)} m²</span>
+                        <span className="rounded bg-sky-50 px-1.5 py-0.5 text-sky-700 font-semibold">{z.zoneType === 'SPEED' ? 'Giới hạn tốc độ' : z.zoneType === 'NO_STOP' ? 'Cấm dừng' : 'Cấm vào'}</span>
                         <span>{z.wallFollowingEnabled ? '• Bám tường' : ''}</span>
                       </div>
                     </div>
@@ -882,13 +918,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                     onCancelEndpointDraft();
                     return;
                   }
-                  const existingKeys = new Set(backendEndpoints.map(endpoint => endpoint.endpointKey.toUpperCase()));
-                  let nextNumber = backendEndpoints.length + 1;
-                  while (existingKeys.has(`EP_${String(nextNumber).padStart(2, '0')}`)) nextNumber += 1;
-                  setFormEpKey(`EP_${String(nextNumber).padStart(2, '0')}`);
-                  setFormEpName(`Điểm Dừng ${nextNumber}`);
-                  setIsCreatingEndpoint(true);
-                  onStartEndpointDraft();
+                  startEndpointDraft(formEpType);
                 }}
                 className="py-1 px-2.5 bg-sky-600 hover:bg-sky-500 text-white rounded text-xs font-bold flex items-center gap-1 transition shadow-sm"
               >
@@ -927,6 +957,15 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                     placeholder="Bàn thiết bị 01"
                     required
                   />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] uppercase font-bold text-slate-600">Loại điểm</label>
+                  <select value={formEpType} onChange={event => setFormEpType(event.target.value as EndpointType)} className="w-full bg-white border border-slate-300 rounded px-2.5 py-1.5 text-xs text-slate-900 focus:border-sky-500 outline-none">
+                    <option value="WAYPOINT">WAYPOINT · Điểm đến</option>
+                    <option value="CHARGER">CHARGER · Trạm sạc</option>
+                    <option value="PARK">PARK · Điểm đỗ / chờ</option>
+                  </select>
                 </div>
 
                 <div className="grid grid-cols-3 gap-1.5 font-mono text-[10px]">
@@ -996,6 +1035,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                       </div>
                       <div className="flex items-center gap-2 text-[10px] font-mono text-slate-500">
                         <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 font-bold">{ep.endpointKey}</span>
+                        <span className={`px-1.5 py-0.5 rounded font-bold ${ep.endpointType === 'CHARGER' ? 'bg-emerald-50 text-emerald-700' : ep.endpointType === 'PARK' ? 'bg-amber-50 text-amber-700' : 'bg-sky-50 text-sky-700'}`}>{ep.endpointType === 'CHARGER' ? 'Trạm sạc' : ep.endpointType === 'PARK' ? 'Điểm đỗ' : 'Điểm đến'}</span>
                         <span className="text-slate-800 font-medium">[{ep.x.toFixed(2)}m, {ep.y.toFixed(2)}m]</span>
                       </div>
                     </div>

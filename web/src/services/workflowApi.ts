@@ -23,6 +23,16 @@ export interface WorkflowStepWrite {
   retryCount: number; retryDelaySeconds: number; status: 'ENABLED' | 'DISABLED';
   staticConfig: Record<string, unknown>; inputContract: Record<string, unknown>; outputMapping: Record<string, unknown>;
 }
+export interface StepTypeField {
+  name: string; type: string; required: boolean; allowedValues: string[];
+  minimum?: number | null; maximum?: number | null; maxLength?: number | null;
+}
+export interface StepTypeAction {
+  action: string; owner: string; executable: boolean; description: string; fields: StepTypeField[];
+}
+export interface StepTypeCatalogItem {
+  stepType: string; displayName: string; actions: StepTypeAction[];
+}
 export interface WorkflowLibraryVersion {
   definitionId: number; versionId: number; versionNo: number; status: string; createdAt: string;
   definitionDocument: { workflow?: { name?: string; workflowType?: string }; parameters?: Record<string, string>; tasks?: unknown[] };
@@ -49,6 +59,8 @@ const json = (method: string, body?: unknown): RequestInit => ({ method, ...(bod
 const q = (values: Record<string, string | number | undefined>) => { const p = new URLSearchParams(); Object.entries(values).forEach(([k,v]) => { if (v !== undefined) p.set(k, String(v)); }); return p.toString(); };
 
 export const workflowApi = {
+  stepTypes: () => request<StepTypeCatalogItem[]>('/api/step-types'),
+  stepType: (stepType: string) => request<StepTypeCatalogItem>(`/api/step-types/${encodeURIComponent(stepType)}`),
   list: (houseId: number, page = 0, size = 20, status?: string) => request<ApiPage<WorkflowDefinition>>(`/api/houses/${houseId}/workflows?${q({ page, size, status })}`),
   get: (houseId: number, id: number) => request<WorkflowDefinition>(`/api/houses/${houseId}/workflows/${id}`),
   create: (houseId: number, body: WorkflowWrite) => request<WorkflowDefinition>(`/api/houses/${houseId}/workflows`, json('POST', body)),

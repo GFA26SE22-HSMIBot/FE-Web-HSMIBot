@@ -1,4 +1,5 @@
 import { useAppTranslation } from '../../../i18n';
+import { useAppDialog } from '../../../components/ui/AppDialogProvider';
 import React, { useState } from 'react';
 import { PatrolSchedule } from '../../../types';
 import {
@@ -62,6 +63,7 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
   lang
 }) => {
   const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
+  const { confirm } = useAppDialog();
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState('');
   const [filterCategory, setFilterCategory] = useState<'all' | 'daily' | 'away' | 'weekend'>('all');
@@ -731,12 +733,9 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
                           {/* Delete Button */}
                           <button
                             type="button"
-                            onClick={() => {
-                              if (
-                                confirm(t('scheduler:confirmDeleteScheduleShort', { name }))
-                              ) {
-                                onDeleteSchedule(sch.id);
-                              }
+                            onClick={async () => {
+                              const accepted = await confirm({ title: isVI ? 'Xóa lịch tuần tra?' : 'Delete patrol schedule?', description: isVI ? `Lịch “${name}” sẽ bị xóa khỏi danh sách. Robot sẽ không còn lịch này để chạy tự động.` : `“${name}” will be removed from the schedule list and will no longer run automatically.`, confirmLabel: isVI ? 'Xóa lịch' : 'Delete schedule', cancelLabel: isVI ? 'Giữ lại' : 'Keep schedule', tone: 'danger' });
+                              if (accepted) onDeleteSchedule(sch.id);
                             }}
                             className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition cursor-pointer"
                             title={t('scheduler:delete')}

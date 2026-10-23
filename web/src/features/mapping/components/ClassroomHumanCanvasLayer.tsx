@@ -69,7 +69,12 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
   }, [vectorMapData, originX, originY, totalWidthM, totalHeightM]);
 
   // Zone colors mapping (Light, elegant architectural pastels)
-  const getZoneColor = (key: string) => {
+  const getZoneColor = (type: ZoneView['zoneType'], key: string) => {
+    // Zone type is the operational meaning understood by the backend/robot.
+    // Keep catalog colors as a fallback for older map payloads without a type.
+    if (type === 'KEEP_OUT') return { fill: 'rgba(225, 29, 72, 0.12)', stroke: '#E11D48', badgeColor: '#BE123C' };
+    if (type === 'SPEED') return { fill: 'rgba(217, 119, 6, 0.12)', stroke: '#D97706', badgeColor: '#B45309' };
+    if (type === 'NO_STOP') return { fill: 'rgba(124, 58, 237, 0.12)', stroke: '#7C3AED', badgeColor: '#6D28D9' };
     switch (key) {
       case 'ZONE_PODIUM':
         return { fill: 'rgba(2, 132, 199, 0.12)', stroke: '#0284C7', badgeColor: '#0284C7' }; // Sky
@@ -229,7 +234,7 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
           ========================================================================= */}
       {showZones && backendZones.map((z) => {
         const isSelected = selectedZoneId === z.zoneId || selectedZoneId === String(z.zoneId);
-        const col = getZoneColor(z.zoneKey);
+        const col = getZoneColor(z.zoneType, z.zoneKey);
 
         const ptsStr = z.polygon
           .map(p => {
@@ -284,7 +289,7 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
                 {z.name}
               </text>
               <text x="0" y="1.2" fill={col.badgeColor} fontSize="0.6" fontWeight="bold" textAnchor="middle" fontFamily="sans-serif">
-                {area.toFixed(1)} m² • {z.wallFollowingEnabled ? 'Bám tường' : 'Tự do'}
+                {z.zoneType === 'SPEED' ? 'Giới hạn tốc độ' : z.zoneType === 'NO_STOP' ? 'Cấm dừng' : 'Cấm vào'} • {area.toFixed(1)} m²
               </text>
             </g>
           </g>
@@ -297,6 +302,9 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
       {showEndpoints && backendEndpoints.filter(ep => ep.endpointId !== editingEndpointId).map((ep) => {
         const isSelected = selectedEndpointId === ep.endpointId || selectedEndpointId === String(ep.endpointId);
         const pt = metricToPct(ep.x, ep.y);
+        const markerColor = ep.endpointType === 'CHARGER' ? '#059669' : ep.endpointType === 'PARK' ? '#D97706' : '#0284C7';
+        const markerSelectedColor = ep.endpointType === 'CHARGER' ? '#047857' : ep.endpointType === 'PARK' ? '#B45309' : '#0369A1';
+        const endpointLabel = ep.endpointType === 'CHARGER' ? 'Trạm sạc' : ep.endpointType === 'PARK' ? 'Điểm đỗ' : 'Điểm đến';
 
         // Yaw heading arrow
         const angleRad = (ep.yaw || 0);
@@ -315,25 +323,26 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
             } : undefined}
             transform={`translate(${pt.x}, ${pt.y})`}
           >
+            <title>{`${ep.name} · ${endpointLabel}`}</title>
             {/* Heading Arrow Line */}
             <line
               x1="0"
               y1="0"
               x2={arrowDx}
               y2={arrowDy}
-              stroke={isSelected ? '#E11D48' : '#0284C7'}
+              stroke={isSelected ? '#E11D48' : markerColor}
               strokeWidth="0.4"
               strokeLinecap="round"
             />
             {/* Arrow Head */}
-            <circle cx={arrowDx} cy={arrowDy} r="0.3" fill={isSelected ? '#E11D48' : '#0284C7'} />
+            <circle cx={arrowDx} cy={arrowDy} r="0.3" fill={isSelected ? '#E11D48' : markerColor} />
 
             {/* Pin Center Marker */}
             <circle
               cx="0"
               cy="0"
               r={isSelected ? '1.0' : '0.75'}
-              fill={isSelected ? '#E11D48' : '#0284C7'}
+              fill={isSelected ? '#E11D48' : markerColor}
               stroke="#FFFFFF"
               strokeWidth="0.25"
             />
@@ -348,11 +357,14 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
                 height="2.2"
                 rx="0.4"
                 fill="#FFFFFF"
-                stroke={isSelected ? '#E11D48' : '#CBD5E1'}
+                stroke={isSelected ? '#E11D48' : markerSelectedColor}
                 strokeWidth="0.2"
               />
               <text x="0" y="2.7" fill="#0F172A" fontSize="0.65" fontWeight="bold" textAnchor="middle" fontFamily="sans-serif">
                 {ep.name}
+              </text>
+              <text x="0" y="3.05" fill={markerSelectedColor} fontSize="0.45" fontWeight="bold" textAnchor="middle" fontFamily="sans-serif">
+                {endpointLabel}
               </text>
             </g>
           </g>

@@ -3,6 +3,7 @@ import { AlertCircle, ArrowLeft, ArrowRight, Check, ChevronRight, ClipboardList,
 import { AdminAccount, AdminPage, AuditEvent, OwnershipRecovery, SystemSetting, adminApi } from '../../../services';
 import { UserProfile } from '../../../types';
 import { AdminSection } from '../../../layouts/MainLayout/Sidebar';
+import { useAppDialog } from '../../../components/ui/AppDialogProvider';
 
 type Section = AdminSection;
 type Props = { lang: 'vi' | 'en'; currentUser: UserProfile; adminSection?: AdminSection };
@@ -15,6 +16,7 @@ const input = 'w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 
 
 export const SystemAdminPage: React.FC<Props> = ({ lang, currentUser, adminSection }) => {
   const l = labels[lang];
+  const { confirm } = useAppDialog();
   const section: Section = adminSection || 'accounts';
   const [accountsPage, setAccountsPage] = useState<AdminPage<AdminAccount> | null>(null);
   const [auditPage, setAuditPage] = useState<AdminPage<AuditEvent> | null>(null);
@@ -77,7 +79,9 @@ export const SystemAdminPage: React.FC<Props> = ({ lang, currentUser, adminSecti
   };
 
   const cancelRecovery = async () => {
-    if (!requestId.trim() || !window.confirm(lang === 'vi' ? 'Hủy yêu cầu khôi phục này?' : 'Cancel this recovery request?')) return;
+    if (!requestId.trim()) return;
+    const accepted = await confirm({ title: lang === 'vi' ? 'Hủy yêu cầu khôi phục?' : 'Cancel recovery request?', description: lang === 'vi' ? `Yêu cầu ${requestId.trim()} sẽ chuyển sang trạng thái đã hủy. Thao tác này không thể tiếp tục phê duyệt.` : `Request ${requestId.trim()} will be marked as cancelled and can no longer be approved.`, confirmLabel: lang === 'vi' ? 'Hủy yêu cầu' : 'Cancel request', cancelLabel: lang === 'vi' ? 'Quay lại' : 'Go back', tone: 'danger' });
+    if (!accepted) return;
     setSaving(true); setError('');
     try { const result = await adminApi.cancelOwnershipRecovery(requestId.trim()); setRecovery(result); setNotice(l.saved); }
     catch (e) { setError((e as Error).message || l.error); }

@@ -5,6 +5,9 @@ export interface Point {
   y: number;
 }
 
+export type ZoneType = 'KEEP_OUT' | 'SPEED' | 'NO_STOP';
+export type EndpointType = 'WAYPOINT' | 'CHARGER' | 'PARK';
+
 export interface MapView {
   mapId: number;
   houseId: number;
@@ -25,6 +28,7 @@ export interface ZoneView {
   zoneId: number;
   zoneKey: string;
   name: string;
+  zoneType: ZoneType;
   frameId: string;
   wallFollowingEnabled: boolean;
   polygon: Point[];
@@ -33,6 +37,7 @@ export interface ZoneView {
 export interface ZoneCreateRequest {
   zoneKey: string;
   name: string;
+  zoneType: ZoneType;
   frameId?: string;
   wallFollowingEnabled?: boolean;
   polygon: Point[];
@@ -40,6 +45,7 @@ export interface ZoneCreateRequest {
 
 export interface ZoneUpdateRequest {
   name: string;
+  zoneType: ZoneType;
   frameId?: string;
   wallFollowingEnabled?: boolean;
   polygon: Point[];
@@ -49,6 +55,7 @@ export interface EndpointView {
   endpointId: number;
   endpointKey: string;
   name: string;
+  endpointType: EndpointType;
   frameId: string;
   x: number;
   y: number;
@@ -58,6 +65,7 @@ export interface EndpointView {
 export interface EndpointCreateRequest {
   endpointKey: string;
   name: string;
+  endpointType: EndpointType;
   frameId?: string;
   x: number;
   y: number;
@@ -66,6 +74,7 @@ export interface EndpointCreateRequest {
 
 export interface EndpointUpdateRequest {
   name: string;
+  endpointType: EndpointType;
   frameId?: string;
   x: number;
   y: number;
@@ -124,6 +133,7 @@ export const mappingApi = {
     const payload = {
       zoneKey: req.zoneKey,
       name: req.name,
+      zoneType: req.zoneType,
       frameId: req.frameId || 'map',
       wallFollowingEnabled: req.wallFollowingEnabled ?? false,
       polygon: req.polygon
@@ -144,6 +154,7 @@ export const mappingApi = {
   async updateZone(mapId: number, zoneId: number, req: ZoneUpdateRequest): Promise<ZoneView> {
     const payload = {
       name: req.name,
+      zoneType: req.zoneType,
       frameId: req.frameId || 'map',
       wallFollowingEnabled: req.wallFollowingEnabled ?? false,
       polygon: req.polygon
@@ -185,6 +196,7 @@ export const mappingApi = {
     const payload = {
       endpointKey: req.endpointKey,
       name: req.name,
+      endpointType: req.endpointType,
       frameId: req.frameId || 'map',
       x: req.x,
       y: req.y,
@@ -206,6 +218,7 @@ export const mappingApi = {
   async updateEndpoint(mapId: number, endpointId: number, req: EndpointUpdateRequest): Promise<EndpointView> {
     const payload = {
       name: req.name,
+      endpointType: req.endpointType,
       frameId: req.frameId || 'map',
       x: req.x,
       y: req.y,
