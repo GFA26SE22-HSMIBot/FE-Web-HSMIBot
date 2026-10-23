@@ -45,6 +45,7 @@ export const MAPS_CATALOG: Record<string, MapCatalogItem> = {
         zoneId: 1,
         zoneKey: 'ZONE_PODIUM',
         name: 'Bục Giảng & Bảng Viết',
+        zoneType: 'KEEP_OUT',
         frameId: 'map',
         wallFollowingEnabled: false,
         polygon: [
@@ -58,6 +59,7 @@ export const MAPS_CATALOG: Record<string, MapCatalogItem> = {
         zoneId: 2,
         zoneKey: 'ZONE_STUDY_DESKS',
         name: 'Khu Vực Bàn Học Viên',
+        zoneType: 'SPEED',
         frameId: 'map',
         wallFollowingEnabled: true,
         polygon: [
@@ -71,6 +73,7 @@ export const MAPS_CATALOG: Record<string, MapCatalogItem> = {
         zoneId: 3,
         zoneKey: 'ZONE_ENTRANCE',
         name: 'Cửa Ra Vào & Lối Đi',
+        zoneType: 'NO_STOP',
         frameId: 'map',
         wallFollowingEnabled: true,
         polygon: [
@@ -84,6 +87,7 @@ export const MAPS_CATALOG: Record<string, MapCatalogItem> = {
         zoneId: 4,
         zoneKey: 'ZONE_DOCK_CHARGING',
         name: 'Trạm Sạc Robot',
+        zoneType: 'KEEP_OUT',
         frameId: 'map',
         wallFollowingEnabled: false,
         polygon: [
@@ -97,6 +101,7 @@ export const MAPS_CATALOG: Record<string, MapCatalogItem> = {
         zoneId: 11,
         zoneKey: 'ZONE_LAB_STATION',
         name: 'Bàn Thiết Bị & Thực Hành',
+        zoneType: 'SPEED',
         frameId: 'map',
         wallFollowingEnabled: false,
         polygon: [
@@ -108,11 +113,11 @@ export const MAPS_CATALOG: Record<string, MapCatalogItem> = {
       }
     ],
     defaultEndpoints: [
-      { endpointId: 1, endpointKey: 'EP_PODIUM_CENTER', name: 'Điểm Bục Giảng', frameId: 'map', x: 3.25, y: 3.5, yaw: 1.57 },
-      { endpointId: 2, endpointKey: 'EP_CHARGING_DOCK', name: 'Trạm Sạc Tự Động', frameId: 'map', x: -0.75, y: -0.25, yaw: 3.14 },
-      { endpointId: 3, endpointKey: 'EP_CLASSROOM_DOOR', name: 'Cửa Ra Vào Lớp', frameId: 'map', x: -4.5, y: -8.25, yaw: 0.0 },
-      { endpointId: 4, endpointKey: 'EP_STUDY_AISLE', name: 'Lối Đi Học Viên', frameId: 'map', x: -1.5, y: -3.0, yaw: 1.57 },
-      { endpointId: 5, endpointKey: 'EP_LAB_BENCH', name: 'Bàn Thí Nghiệm', frameId: 'map', x: 6.0, y: -3.0, yaw: -1.57 }
+      { endpointId: 1, endpointKey: 'EP_PODIUM_CENTER', name: 'Điểm Bục Giảng', endpointType: 'WAYPOINT', frameId: 'map', x: 3.25, y: 3.5, yaw: 1.57 },
+      { endpointId: 2, endpointKey: 'EP_CHARGING_DOCK', name: 'Trạm Sạc Tự Động', endpointType: 'CHARGER', frameId: 'map', x: -0.75, y: -0.25, yaw: 3.14 },
+      { endpointId: 3, endpointKey: 'EP_CLASSROOM_DOOR', name: 'Cửa Ra Vào Lớp', endpointType: 'PARK', frameId: 'map', x: -4.5, y: -8.25, yaw: 0.0 },
+      { endpointId: 4, endpointKey: 'EP_STUDY_AISLE', name: 'Lối Đi Học Viên', endpointType: 'WAYPOINT', frameId: 'map', x: -1.5, y: -3.0, yaw: 1.57 },
+      { endpointId: 5, endpointKey: 'EP_LAB_BENCH', name: 'Bàn Thí Nghiệm', endpointType: 'PARK', frameId: 'map', x: 6.0, y: -3.0, yaw: -1.57 }
     ]
   }
 };

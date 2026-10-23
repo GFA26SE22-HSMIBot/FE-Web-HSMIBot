@@ -1,4 +1,5 @@
 import { useAppTranslation } from '../../../i18n';
+import { useAppDialog } from '../../../components/ui/AppDialogProvider';
 import React from 'react';
 import { 
   ArrowLeft, 
@@ -62,6 +63,7 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
   lang = 'vi'
 }) => {
   const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
+  const { confirm } = useAppDialog();
   // Find all schedules referencing this workflow
   const activeSchedules = schedules.filter(
     s => s.workflowId === workflow.id || 
@@ -207,11 +209,10 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
           {!isDefault && onDeleteWorkflow && (
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
                 const wfName = isVI ? (workflow.nameVI || workflow.name) : (workflow.nameEN || workflow.name);
-                if (confirm(isVI ? `Bạn có chắc chắn muốn xóa kịch bản "${wfName}"?` : `Are you sure you want to delete workflow "${wfName}"?`)) {
-                  onDeleteWorkflow(workflow.id);
-                }
+                const accepted = await confirm({ title: isVI ? 'Xóa kịch bản này?' : 'Delete this workflow?', description: isVI ? `“${wfName}” sẽ bị xóa khỏi thư viện kịch bản và không thể khôi phục bằng nút hoàn tác.` : `“${wfName}” will be removed from the workflow library and cannot be restored with an undo action.`, confirmLabel: isVI ? 'Xóa kịch bản' : 'Delete workflow', cancelLabel: isVI ? 'Giữ lại' : 'Keep workflow', tone: 'danger' });
+                if (accepted) onDeleteWorkflow(workflow.id);
               }}
               className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 rounded-xl transition cursor-pointer"
               title={isVI ? 'Xóa kịch bản tùy chỉnh này' : 'Delete this custom workflow'}

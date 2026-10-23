@@ -215,6 +215,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   const [panOffset, setPanOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [zoomLevel, setZoomLevel] = useState<number>(0.9);
   const [mapRotation, setMapRotation] = useState<number>(0);
+  const viewportRef = useRef<HTMLDivElement>(null);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const dragStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
@@ -379,6 +380,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
         zoneId: Date.now(),
         zoneKey: req.zoneKey,
         name: req.name,
+        zoneType: req.zoneType,
         frameId: req.frameId || 'map',
         wallFollowingEnabled: req.wallFollowingEnabled ?? false,
         polygon: req.polygon
@@ -443,7 +445,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   const handleUpdateEndpoint = async (endpointId: number, req: EndpointUpdateRequest) => {
     if (isDemoSelected || !backendMap) {
       setBackendEndpoints(prev => prev.map(endpoint => endpoint.endpointId === endpointId
-        ? { ...endpoint, name: req.name, frameId: req.frameId || 'map', x: req.x, y: req.y, yaw: req.yaw }
+        ? { ...endpoint, name: req.name, endpointType: req.endpointType, frameId: req.frameId || 'map', x: req.x, y: req.y, yaw: req.yaw }
         : endpoint));
       showToast(isVI ? `Đã cập nhật vị trí điểm "${req.name}".` : `Updated endpoint "${req.name}".`);
       return;
@@ -467,7 +469,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   const handleUpdateZone = async (zoneId: number, req: ZoneUpdateRequest) => {
     if (isDemoSelected || !backendMap) {
       setBackendZones(prev => prev.map(zone => zone.zoneId === zoneId
-        ? { ...zone, name: req.name, frameId: req.frameId || 'map', wallFollowingEnabled: req.wallFollowingEnabled ?? false, polygon: req.polygon }
+        ? { ...zone, name: req.name, zoneType: req.zoneType, frameId: req.frameId || 'map', wallFollowingEnabled: req.wallFollowingEnabled ?? false, polygon: req.polygon }
         : zone));
       showToast(isVI ? `Đã cập nhật vùng "${req.name}".` : `Updated zone "${req.name}".`);
       return;
@@ -546,6 +548,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
         endpointId: Date.now(),
         endpointKey: req.endpointKey,
         name: req.name,
+        endpointType: req.endpointType,
         frameId: req.frameId || 'map',
         x: req.x,
         y: req.y,
@@ -653,6 +656,32 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     setPanOffset({ x: 0, y: 0 });
     setZoomLevel(0.9);
     setMapRotation(0);
+  };
+
+  const fitMapToViewport = (rotation = mapRotation) => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+
+    const mapWidth = backendMap?.width ?? activeCatalog.width;
+    const mapHeight = backendMap?.height ?? activeCatalog.height;
+    const canvasWidth = 600;
+    const canvasHeight = (mapHeight / mapWidth) * canvasWidth;
+    const isQuarterTurn = Math.abs(Math.round(rotation / 90)) % 2 === 1;
+    const rotatedWidth = isQuarterTurn ? canvasHeight : canvasWidth;
+    const rotatedHeight = isQuarterTurn ? canvasWidth : canvasHeight;
+    const availableWidth = Math.max(120, viewport.clientWidth - 48);
+    // Leave room for the floating toolbar and a little breathing space.
+    const availableHeight = Math.max(120, viewport.clientHeight - 96);
+    const fitScale = Math.min(availableWidth / rotatedWidth, availableHeight / rotatedHeight, 4);
+
+    setPanOffset({ x: 0, y: 0 });
+    setZoomLevel(Math.max(0.2, fitScale));
+  };
+
+  const rotateMapClockwise = () => {
+    const nextRotation = (mapRotation + 90) % 360;
+    setMapRotation(nextRotation);
+    fitMapToViewport(nextRotation);
   };
 
   const hasMap = Boolean(backendMap && (backendMap.status === 'READY' || backendMap.mapId)) || (activeMapKey !== 'no_map' && Boolean(MAPS_CATALOG[activeMapKey]));
@@ -950,6 +979,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
 
         {/* Canvas Interactive Viewport (Light Canvas Background) */}
         <div
+          ref={viewportRef}
           className="flex-1 h-full overflow-hidden relative flex items-center justify-center bg-[#F1F5F9]"
           onWheel={handleWheel}
           onMouseDown={handleMouseDown}
@@ -1089,6 +1119,26 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                   aria-expanded={isMapLayersOpen}
                 >
                   <Layers className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={rotateMapClockwise}
+                  className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
+                  title={isVI ? 'Xoay bản đồ 90° theo chiều kim đồng hồ' : 'Rotate map 90° clockwise'}
+                  aria-label={isVI ? 'Xoay bản đồ 90° theo chiều kim đồng hồ' : 'Rotate map 90° clockwise'}
+                >
+                  <RotateCw className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => fitMapToViewport()}
+                  className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
+                  title={isVI ? 'Căn vừa bản đồ trong khung nhìn' : 'Fit map to viewport'}
+                  aria-label={isVI ? 'Căn vừa bản đồ trong khung nhìn' : 'Fit map to viewport'}
+                >
+                  <Maximize2 className="w-4 h-4" />
                 </button>
 
                 {/* Vertical Divider */}
