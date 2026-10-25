@@ -81,6 +81,33 @@ export interface EndpointUpdateRequest {
   yaw: number;
 }
 
+export interface EndpointGroupView {
+  groupId: number;
+  name: string;
+  description?: string | null;
+  endpointIds: number[];
+}
+
+export interface MapDependencies {
+  mapId: number;
+  zoneCount: number;
+  activeZoneCount: number;
+  endpointCount: number;
+  activeEndpointCount: number;
+  groupCount: number;
+  activeGroupCount: number;
+  robotCount: number;
+  activeMissionCount: number;
+  historyReferenceCount: number;
+  references: Array<{ type: string; id: number; name: string; status: string }>;
+}
+
+export interface MapStatusRequest {
+  status: 'INACTIVE';
+  deactivateZones: boolean;
+  detachInactiveRobots: boolean;
+}
+
 const getApiBaseUrl = () => {
   return '';
 };
@@ -190,6 +217,122 @@ export const mappingApi = {
     }
     const json = await res.json();
     return json.data || [];
+  },
+
+  async getEndpoint(mapId: number, endpointId: number): Promise<EndpointView> {
+    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}/endpoints/${endpointId}`);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Lỗi tải thông tin điểm (${res.status})`);
+    }
+    const json = await res.json();
+    return json.data;
+  },
+
+  async listEndpointGroups(mapId: number): Promise<EndpointGroupView[]> {
+    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}/endpoint-groups`);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Lỗi tải nhóm điểm (${res.status})`);
+    }
+    const json = await res.json();
+    return json.data || [];
+  },
+
+  async getEndpointGroup(mapId: number, groupId: number): Promise<EndpointGroupView> {
+    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}/endpoint-groups/${groupId}`);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Lỗi tải nhóm điểm (${res.status})`);
+    }
+    const json = await res.json();
+    return json.data;
+  },
+
+  async createEndpointGroup(mapId: number, body: { name: string; description?: string | null }): Promise<EndpointGroupView> {
+    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}/endpoint-groups`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Lỗi tạo nhóm điểm (${res.status})`);
+    }
+    const json = await res.json();
+    return json.data;
+  },
+
+  async updateEndpointGroup(mapId: number, groupId: number, body: { name: string; description?: string | null }): Promise<EndpointGroupView> {
+    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}/endpoint-groups/${groupId}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Lỗi cập nhật nhóm điểm (${res.status})`);
+    }
+    const json = await res.json();
+    return json.data;
+  },
+
+  async deleteEndpointGroup(mapId: number, groupId: number): Promise<void> {
+    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}/endpoint-groups/${groupId}`, { method: 'DELETE' });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Lỗi xóa nhóm điểm (${res.status})`);
+    }
+  },
+
+  async setEndpointGroupMembers(mapId: number, groupId: number, endpointIds: number[]): Promise<EndpointGroupView> {
+    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}/endpoint-groups/${groupId}/members`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpointIds })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Lỗi cập nhật các điểm trong nhóm (${res.status})`);
+    }
+    const json = await res.json();
+    return json.data;
+  },
+
+  async renameMap(mapId: number, mapName: string): Promise<MapView> {
+    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mapName })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Lỗi đổi tên bản đồ (${res.status})`);
+    }
+    const json = await res.json();
+    return json.data;
+  },
+
+  async getMapDependencies(mapId: number): Promise<MapDependencies> {
+    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}/dependencies`);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(`${err.message || 'Lỗi tải ràng buộc bản đồ.'} (HTTP ${res.status})`);
+    }
+    const json = await res.json();
+    return json.data;
+  },
+
+  async deactivateMap(mapId: number, body: MapStatusRequest): Promise<MapView> {
+    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}/status`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Lỗi vô hiệu hóa bản đồ (${res.status})`);
+    }
+    const json = await res.json();
+    return json.data;
+  },
+
+  async deleteMap(mapId: number): Promise<void> {
+    const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}`, { method: 'DELETE' });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Lỗi xóa bản đồ (${res.status})`);
+    }
   },
 
   async createEndpoint(mapId: number, req: EndpointCreateRequest): Promise<EndpointView> {
