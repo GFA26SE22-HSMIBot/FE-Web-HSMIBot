@@ -20,7 +20,9 @@ import {
   Crosshair,
   Bot,
   PanelRightClose,
-  PanelRightOpen
+  PanelRightOpen,
+  FolderKanban,
+  Settings2
 } from 'lucide-react';
 import { 
   MapView, 
@@ -37,6 +39,8 @@ import { MapCatalogItem, MAPS_CATALOG, DEFAULT_MAP_KEY } from '../data/mapsCatal
 import { DeleteZoneModal } from './DeleteZoneModal';
 import { DeleteEndpointModal } from './DeleteEndpointModal';
 import { useAppTranslation } from '../../../i18n';
+import { EndpointGroupsPanel } from './EndpointGroupsPanel';
+import { MapLifecyclePanel } from './MapLifecyclePanel';
 
 interface RealisticMappingSidebarProps {
   backendMap: MapView | null;
@@ -88,6 +92,9 @@ interface RealisticMappingSidebarProps {
   onActivateTargetTool?: () => void;
   telemetry?: any;
   isDemoSelected?: boolean;
+  isOwner?: boolean;
+  onMapUpdated?: (map: MapView) => void;
+  onMapDeleted?: () => void;
 }
 
 export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = ({
@@ -137,10 +144,13 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
   navGoal = null,
   onSetNavGoal,
   onActivateTargetTool,
-  telemetry
+  telemetry,
+  isOwner = false,
+  onMapUpdated,
+  onMapDeleted
 }) => {
   const { isVI } = useAppTranslation();
-  const [activeTab, setActiveTab] = useState<'navigate' | 'zones' | 'endpoints' | 'layers' | 'info'>(
+  const [activeTab, setActiveTab] = useState<'navigate' | 'zones' | 'endpoints' | 'layers' | 'info' | 'groups' | 'management'>(
     activeViewMode === 'configure' ? 'zones' : 'navigate'
   );
   const lastAutoOpenedEndpointId = useRef<number | null>(null);
@@ -438,6 +448,18 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
           >
             <Info className="w-4 h-4" />
           </button>
+
+          <button
+            onClick={() => setActiveTab('groups')}
+            className={`relative flex-1 py-2 px-1 rounded-xl transition flex items-center justify-center cursor-pointer ${activeTab === 'groups' ? 'text-sky-600 bg-white shadow-xs font-bold ring-1 ring-slate-200' : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200/50'}`}
+            title="Nhóm endpoint"
+          ><FolderKanban className="w-4 h-4" /></button>
+
+          <button
+            onClick={() => setActiveTab('management')}
+            className={`relative flex-1 py-2 px-1 rounded-xl transition flex items-center justify-center cursor-pointer ${activeTab === 'management' ? 'text-sky-600 bg-white shadow-xs font-bold ring-1 ring-slate-200' : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200/50'}`}
+            title="Quản lý vòng đời bản đồ"
+          ><Settings2 className="w-4 h-4" /></button>
           </>}
         </div>
 
@@ -457,6 +479,8 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
 
       {/* Sidebar Content Area */}
       <div className="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-4 bg-slate-50/50">
+        {activeTab === 'groups' && <EndpointGroupsPanel mapId={backendMap?.mapId ?? null} endpoints={backendEndpoints} isOwner={isOwner} isDemoSelected={isDemoSelected} onToast={onToast} />}
+        {activeTab === 'management' && <MapLifecyclePanel map={backendMap} isOwner={isOwner} isDemoSelected={isDemoSelected} onMapUpdated={map => onMapUpdated?.(map)} onMapDeleted={() => onMapDeleted?.()} onToast={onToast} />}
         {/* =========================================================================
             TAB 0: ĐIỀU HƯỚNG & GIÁM SÁT ROBOT (NAVIGATE)
             ========================================================================= */}

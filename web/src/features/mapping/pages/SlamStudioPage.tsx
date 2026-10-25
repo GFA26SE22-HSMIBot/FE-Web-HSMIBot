@@ -91,6 +91,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   }, [selectedHouse, houses]);
 
   const effectiveHouseId = effectiveHouse?.house.houseId || 1;
+  const isHouseOwner = effectiveHouse?.membership.role === 'OWNER';
 
   // Track whether user intentionally switched to Demo Map
   const [isDemoSelected, setIsDemoSelected] = useState<boolean>(() => {
@@ -192,6 +193,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   const [selectedZoneId, setSelectedZoneId] = useState<number | null>(null);
   const [editingZoneId, setEditingZoneId] = useState<number | null>(null);
   const [selectedEndpointId, setSelectedEndpointId] = useState<number | null>(null);
+  const selectedEndpointIdRef = useRef<number | null>(null);
 
   // Layer Visibility
   const [showFurniture, setShowFurniture] = useState<boolean>(true);
@@ -303,6 +305,28 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     showToast(isVI ? `✨ Đã chuyển sang bản đồ mẫu: ${cat.name}` : `✨ Switched to sample map: ${cat.name}`);
   };
 
+  const handleMapUpdated = (updatedMap: MapView) => {
+    setBackendMap(updatedMap);
+    setActiveMapKey(updatedMap.robotMapKey || activeMapKey);
+    showToast(isVI ? `Đã cập nhật bản đồ “${updatedMap.mapName}”.` : `Updated map “${updatedMap.mapName}”.`);
+  };
+
+  const handleMapDeleted = () => {
+    setBackendMap(null);
+    setBackendZones([]);
+    setBackendEndpoints([]);
+    setSelectedZoneId(null);
+    setSelectedEndpointId(null);
+    setDraftZonePolygon(null);
+    setDraftEndpointPosition(null);
+    setIsDemoSelected(false);
+    setActiveMapKey('no_map');
+    setMapRasterUrl(null);
+    localStorage.setItem('hsmibot_active_map_key', 'no_map');
+    localStorage.removeItem('hsmibot_user_selected_demo');
+    showToast(isVI ? 'Đã xóa bản đồ.' : 'Map deleted.');
+  };
+
   // Load Backend Data
   const loadBackendMappingData = useCallback(async (hId: number) => {
     setIsLoadingBackendMap(true);
@@ -406,6 +430,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   };
 
   const handleSelectZone = (zoneId: number | null) => {
+    selectedEndpointIdRef.current = null;
     if (activeViewMode === 'navigate') {
       setSelectedZoneId(zoneId);
       setSelectedEndpointId(null);
@@ -428,11 +453,22 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     setDraftZonePolygon(zone.polygon.map(point => ({ ...point })));
   };
 
-  const handleSelectEndpoint = (endpointId: number) => {
-    const endpoint = backendEndpoints.find(item => item.endpointId === endpointId);
+  const handleSelectEndpoint = async (endpointId: number) => {
+    let endpoint = backendEndpoints.find(item => item.endpointId === endpointId);
     if (!endpoint) return;
+    selectedEndpointIdRef.current = endpointId;
     setSelectedEndpointId(endpointId);
     setSelectedZoneId(null);
+    if (!isDemoSelected && backendMap) {
+      try {
+        const detailedEndpoint = await mappingApi.getEndpoint(backendMap.mapId, endpointId);
+        endpoint = detailedEndpoint;
+        setBackendEndpoints(current => current.map(item => item.endpointId === endpointId ? detailedEndpoint : item));
+      } catch (error) {
+        console.warn('getEndpoint failed; using the endpoint already loaded in the map list.', error);
+      }
+      if (selectedEndpointIdRef.current !== endpointId) return;
+    }
     if (activeViewMode === 'navigate') return;
     setDraftEndpointPosition({ x: endpoint.x, y: endpoint.y });
     if (editingZoneId !== null) {
@@ -1268,6 +1304,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
               onSelectEndpoint={(endpointId) => {
                 if (endpointId !== null) handleSelectEndpoint(endpointId);
                 else {
+                  selectedEndpointIdRef.current = null;
                   setSelectedEndpointId(null);
                   setDraftEndpointPosition(null);
                 }
@@ -1313,6 +1350,9 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                 showToast(isVI ? '🎯 Chế độ điều hướng: Click vị trí trên bản đồ để đặt mục tiêu' : '🎯 Click map to set target goal');
               }}
               telemetry={telemetry}
+              isOwner={isHouseOwner}
+              onMapUpdated={handleMapUpdated}
+              onMapDeleted={handleMapDeleted}
             />
           </div>
         )}
