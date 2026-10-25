@@ -38,7 +38,9 @@ export interface WorkflowLibraryVersion {
   definitionDocument: { workflow?: { name?: string; workflowType?: string }; parameters?: Record<string, string>; tasks?: unknown[] };
 }
 export interface WorkflowBinding {
-  bindingId: number; houseId: number; versionId: number; workflowId: number; parameters: Record<string, unknown>;
+  bindingId: number; houseId: number; versionId: number; workflowId: number;
+  workflowName?: string | null; workflowType?: string | null; versionNo?: number | null;
+  parameters: Record<string, unknown>;
   enabled: boolean; memberExecutionEnabled: boolean; revision: number; [key: string]: unknown;
 }
 export interface WorkflowRun {
@@ -61,7 +63,7 @@ const q = (values: Record<string, string | number | undefined>) => { const p = n
 export const workflowApi = {
   stepTypes: () => request<StepTypeCatalogItem[]>('/api/step-types'),
   stepType: (stepType: string) => request<StepTypeCatalogItem>(`/api/step-types/${encodeURIComponent(stepType)}`),
-  list: (houseId: number, page = 0, size = 20, status?: string) => request<ApiPage<WorkflowDefinition>>(`/api/houses/${houseId}/workflows?${q({ page, size, status })}`),
+  list: (houseId: number, page = 0, size = 20, status?: string, workflowType?: string, search?: string) => request<ApiPage<WorkflowDefinition>>(`/api/houses/${houseId}/workflows?${q({ page, size, status, workflowType: workflowType || undefined, search: search?.trim() || undefined })}`),
   get: (houseId: number, id: number) => request<WorkflowDefinition>(`/api/houses/${houseId}/workflows/${id}`),
   create: (houseId: number, body: WorkflowWrite) => request<WorkflowDefinition>(`/api/houses/${houseId}/workflows`, json('POST', body)),
   update: (houseId: number, id: number, body: WorkflowWrite) => request<WorkflowDefinition>(`/api/houses/${houseId}/workflows/${id}`, json('PUT', body)),

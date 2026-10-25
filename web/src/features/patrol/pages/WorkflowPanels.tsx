@@ -1780,6 +1780,7 @@ export const WorkflowBindingsPanel: React.FC<Props> = ({ lang, houseId, isOwner 
   }, [refresh]);
 
   const getBindingDisplayName = useCallback((b: WorkflowBinding) => {
+    if (b.workflowName) return String(b.workflowName);
     const wf = workflowsMap[b.workflowId];
     if (wf?.name) return wf.name;
     const libVer = library.find(item => item.versionId === b.versionId || item.definitionId === b.workflowId);

@@ -9,7 +9,7 @@ import { Language } from '../../../types';
 import { HouseDetail } from '../../../services/houseApi';
 import { MissionGazeboTestPanel } from './MissionGazeboTestPanel';
 import {
-  MissionBindingView, MissionEventView, MissionExecutionHistoryView, MissionExecutionView,
+  HouseRobotSummary, MissionBindingView, MissionEventView, MissionExecutionHistoryView, MissionExecutionView,
   MissionPage, MissionStatusHistoryView, MissionView, missionApi,
 } from '../../../services/missionApi';
 import { workflowApi } from '../../../services/workflowApi';
@@ -200,6 +200,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
   const [statusFilter, setStatusFilter] = useState('');
   const [historyClientStatus, setHistoryClientStatus] = useState('');
   const [eventTypeFilter, setEventTypeFilter] = useState('');
+  const [eventSeverityFilter, setEventSeverityFilter] = useState('');
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -214,6 +215,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
   const [busyAction, setBusyAction] = useState<'start' | 'pause' | 'resume' | 'cancel' | 'event' | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [bindings, setBindings] = useState<MissionBindingView[]>([]);
+  const [houseRobots, setHouseRobots] = useState<HouseRobotSummary[]>([]);
   const [workflowNames, setWorkflowNames] = useState<Record<number, string>>({});
   const [bindingsLoading, setBindingsLoading] = useState(false);
   const [createBusy, setCreateBusy] = useState(false);
@@ -235,10 +237,16 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
     let current = true;
     setLoading(true);
     setError('');
+    const effectiveStatus = activeSection === 'missions'
+      ? (statusFilter || undefined)
+      : (historyClientStatus || 'COMPLETED,FAILED,CANCELLED');
+    const trimmedQuery = query.trim();
+    const isNumericIdSearch = /^\d+$/.test(trimmedQuery.replace(/^#/, ''));
     missionApi.list(houseId, {
       page,
       size: PAGE_SIZE,
-      status: activeSection === 'missions' ? statusFilter || undefined : undefined,
+      status: effectiveStatus,
+      search: !isNumericIdSearch && trimmedQuery ? trimmedQuery : undefined,
     }).then((result) => {
       if (current) setMissionPage(result);
     }).catch((cause: unknown) => {
@@ -247,19 +255,19 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
       if (current) setLoading(false);
     });
     return () => { current = false; };
-  }, [houseId, activeSection, page, statusFilter, reloadToken, copy.loadError]);
+  }, [houseId, activeSection, page, statusFilter, historyClientStatus, query, reloadToken, copy.loadError]);
 
   useEffect(() => {
     if (!houseId || activeSection !== 'events') return;
     let current = true;
     setLoading(true);
     setError('');
-    missionApi.listEvents(houseId, eventListPage, 30, eventTypeFilter.trim() || undefined)
+    missionApi.listEvents(houseId, eventListPage, 30, eventTypeFilter.trim() || undefined, eventSeverityFilter || undefined)
       .then((result) => { if (current) setEventPage(result); })
       .catch((cause: unknown) => { if (current) setError(cause instanceof Error ? cause.message : copy.loadError); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [houseId, activeSection, eventListPage, eventTypeFilter, reloadToken, copy.loadError]);
+  }, [houseId, activeSection, eventListPage, eventTypeFilter, eventSeverityFilter, reloadToken, copy.loadError]);
 
   useEffect(() => {
     if (!showCreate || !houseId) return;
@@ -268,14 +276,21 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
     Promise.all([
       missionApi.listBindings(houseId),
       workflowApi.list(houseId, 0, 100).catch(() => null),
+      missionApi.listRobots(houseId).catch(() => [] as HouseRobotSummary[]),
     ])
-      .then(([result, wfPage]) => {
+      .then(([result, wfPage, robotsList]) => {
         if (!current) return;
         const runnable = result.content.filter((binding) => binding.enabled && (isOwner || binding.memberExecutionEnabled));
         const wfRows = wfPage?.items || wfPage?.content || [];
         setWorkflowNames(Object.fromEntries(wfRows.map((w) => [w.workflowId, w.name])));
         setBindings(runnable);
-        setForm((previous) => ({ ...previous, bindingId: previous.bindingId || String(runnable[0]?.bindingId || '') }));
+        setHouseRobots(robotsList);
+        const preferredRobot = robotsList.find((r) => (r.status || '').toUpperCase() === 'IDLE') || robotsList[0];
+        setForm((previous) => ({
+          ...previous,
+          robotId: preferredRobot ? String(preferredRobot.robotId) : (previous.robotId || '1'),
+          bindingId: previous.bindingId || String(runnable[0]?.bindingId || ''),
+        }));
       })
       .catch((cause: unknown) => { if (current) setCreateError(cause instanceof Error ? cause.message : copy.loadError); })
       .finally(() => { if (current) setBindingsLoading(false); });
@@ -488,6 +503,8 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
             error={error}
             eventTypeFilter={eventTypeFilter}
             setEventTypeFilter={(value) => { setEventTypeFilter(value); setEventListPage(0); }}
+            eventSeverityFilter={eventSeverityFilter}
+            setEventSeverityFilter={(value) => { setEventSeverityFilter(value); setEventListPage(0); }}
             setPage={setEventListPage}
             vi={vi}
             copy={copy}
@@ -703,6 +720,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
           form={form}
           setForm={setForm}
           bindings={bindings}
+          houseRobots={houseRobots}
           workflowNames={workflowNames}
           bindingsLoading={bindingsLoading}
           busy={createBusy}
@@ -801,12 +819,14 @@ const severityBadgeStyle: Record<string, string> = {
   INFO: 'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-200',
 };
 
-function EventsPanel({ page, loading, error, eventTypeFilter, setEventTypeFilter, setPage, vi, copy, onRetry }: {
+function EventsPanel({ page, loading, error, eventTypeFilter, setEventTypeFilter, eventSeverityFilter, setEventSeverityFilter, setPage, vi, copy, onRetry }: {
   page: MissionPage<MissionEventView> | null;
   loading: boolean;
   error: string;
   eventTypeFilter: string;
   setEventTypeFilter: (value: string) => void;
+  eventSeverityFilter: string;
+  setEventSeverityFilter: (value: string) => void;
   setPage: (page: number) => void;
   vi: boolean;
   copy: Record<string, string>;
@@ -847,25 +867,48 @@ function EventsPanel({ page, loading, error, eventTypeFilter, setEventTypeFilter
           </label>
         </div>
 
-        {/* QUICK EVENT TYPE FILTER PILLS */}
-        <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
-          {eventFilterPresets.map((preset) => {
-            const active = eventTypeFilter === preset.key;
-            return (
+        {/* QUICK EVENT TYPE & SEVERITY FILTER PILLS */}
+        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {eventFilterPresets.map((preset) => {
+              const active = eventTypeFilter === preset.key;
+              return (
+                <button
+                  key={preset.key || 'ALL'}
+                  type="button"
+                  onClick={() => setEventTypeFilter(preset.key)}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                    active
+                      ? 'bg-violet-600 text-white shadow-2xs'
+                      : 'bg-slate-100/80 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900'
+                  }`}
+                >
+                  {vi ? preset.vi : preset.en}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex flex-wrap items-center gap-1">
+            {[
+              { key: '', vi: 'Mọi mức độ', en: 'All severities' },
+              { key: 'CRITICAL', vi: 'Nghiêm trọng', en: 'Critical' },
+              { key: 'WARNING', vi: 'Cảnh báo', en: 'Warning' },
+              { key: 'INFO', vi: 'Thông tin', en: 'Info' },
+            ].map((sev) => (
               <button
-                key={preset.key || 'ALL'}
+                key={sev.key || 'ALL_SEV'}
                 type="button"
-                onClick={() => setEventTypeFilter(preset.key)}
-                className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-                  active
-                    ? 'bg-violet-600 text-white shadow-2xs'
-                    : 'bg-slate-100/80 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900'
+                onClick={() => setEventSeverityFilter(sev.key)}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                  eventSeverityFilter === sev.key
+                    ? 'bg-slate-800 text-white'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
                 }`}
               >
-                {vi ? preset.vi : preset.en}
+                {vi ? sev.vi : sev.en}
               </button>
-            );
-          })}
+            ))}
+          </div>
         </div>
       </div>
 
@@ -1303,10 +1346,11 @@ function Timeline({ title, empty, vi, items }: { title: string; empty: string; v
   );
 }
 
-function CreateMissionModal({ form, setForm, bindings, workflowNames, bindingsLoading, busy, error, vi, copy, onClose, onSubmit }: {
+function CreateMissionModal({ form, setForm, bindings, houseRobots, workflowNames, bindingsLoading, busy, error, vi, copy, onClose, onSubmit }: {
   form: { name: string; robotId: string; type: string; priority: string; bindingId: string };
   setForm: React.Dispatch<React.SetStateAction<typeof form>>;
   bindings: MissionBindingView[];
+  houseRobots: HouseRobotSummary[];
   workflowNames: Record<number, string>;
   bindingsLoading: boolean;
   busy: boolean;
@@ -1361,17 +1405,26 @@ function CreateMissionModal({ form, setForm, bindings, workflowNames, bindingsLo
                 <span className="text-xs font-semibold text-slate-700">
                   {copy.robotId} <span className="text-rose-500">*</span>
                 </span>
-                <div className="flex gap-1">
-                  {['1', '2'].map((preset) => (
+                <div className="flex flex-wrap gap-1">
+                  {(houseRobots.length > 0
+                    ? houseRobots.map((r) => ({
+                        id: String(r.robotId),
+                        label: `${r.robotName || `Robot #${r.robotId}`}${r.status ? ` (${r.status})` : ''}`,
+                      }))
+                    : [
+                        { id: '1', label: '#1' },
+                        { id: '2', label: '#2' },
+                      ]
+                  ).map((preset) => (
                     <button
-                      key={preset}
+                      key={preset.id}
                       type="button"
-                      onClick={() => setForm((prev) => ({ ...prev, robotId: preset }))}
+                      onClick={() => setForm((prev) => ({ ...prev, robotId: preset.id }))}
                       className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                        form.robotId === preset ? 'bg-sky-100 text-sky-700' : 'bg-slate-100 text-slate-500'
+                        form.robotId === preset.id ? 'bg-sky-100 text-sky-700' : 'bg-slate-100 text-slate-500'
                       }`}
                     >
-                      #{preset}
+                      {preset.label}
                     </button>
                   ))}
                 </div>
@@ -1401,10 +1454,11 @@ function CreateMissionModal({ form, setForm, bindings, workflowNames, bindingsLo
               >
                 <option value="">{bindingsLoading ? (vi ? 'Đang tải kịch bản…' : 'Loading workflows…') : copy.chooseBinding}</option>
                 {bindings.map((binding) => {
-                  const wfName = workflowNames[binding.workflowId];
+                  const wfName = binding.workflowName || workflowNames[binding.workflowId];
+                  const verLabel = binding.versionNo ?? binding.versionId;
                   return (
                     <option key={binding.bindingId} value={binding.bindingId}>
-                      {wfName ? `${wfName} (#${binding.workflowId})` : (vi ? `Kịch bản #${binding.workflowId}` : `Workflow #${binding.workflowId}`)} · v{binding.versionId}
+                      {wfName ? `${wfName} (#${binding.workflowId})` : (vi ? `Kịch bản #${binding.workflowId}` : `Workflow #${binding.workflowId}`)} · v{verLabel}
                     </option>
                   );
                 })}
