@@ -65,11 +65,27 @@ export interface MissionPage<T> {
   empty?: boolean;
 }
 
+export interface HouseRobotSummary {
+  robotId: number;
+  houseId: number;
+  robotName?: string | null;
+  serialNumber?: string | null;
+  model?: string | null;
+  status?: string | null;
+  batteryLevel?: number | null;
+  currentMapId?: number | null;
+  currentZoneId?: number | null;
+  lastSeenAt?: string | null;
+}
+
 export interface MissionBindingView {
   bindingId: number;
   houseId: number;
   versionId: number;
   workflowId: number;
+  workflowName?: string | null;
+  workflowType?: string | null;
+  versionNo?: number | null;
   parameters: Record<string, unknown>;
   enabled: boolean;
   memberExecutionEnabled: boolean;
@@ -152,14 +168,23 @@ const pageQuery = (page: number, size: number, sort = 'createdAt,desc') => {
 };
 
 export const missionApi = {
-  async list(houseId: number, options: { page?: number; size?: number; status?: string } = {}): Promise<MissionPage<MissionView>> {
+  async list(houseId: number, options: { page?: number; size?: number; status?: string; search?: string; robotId?: number } = {}): Promise<MissionPage<MissionView>> {
     const page = options.page ?? 0;
     const size = options.size ?? 20;
     const query = new URLSearchParams(pageQuery(page, size));
     if (options.status) query.set('status', options.status);
+    if (options.search?.trim()) query.set('search', options.search.trim());
+    if (options.robotId !== undefined) query.set('robotId', String(options.robotId));
     const response = await authApi.authFetch(`/api/houses/${houseId}/missions?${query.toString()}`);
     if (!response.ok) throw new Error(await errorMessage(response, 'Không thể tải danh sách nhiệm vụ.'));
     return response.json() as Promise<MissionPage<MissionView>>;
+  },
+
+  async listRobots(houseId: number): Promise<HouseRobotSummary[]> {
+    const response = await authApi.authFetch(`/api/houses/${houseId}/robots`);
+    if (!response.ok) throw new Error(await errorMessage(response, 'Không thể tải danh sách robot của nhà.'));
+    const body = await response.json();
+    return (body?.data ?? []) as HouseRobotSummary[];
   },
 
   async get(missionId: number): Promise<MissionView> {
@@ -215,9 +240,11 @@ export const missionApi = {
     const body = await response.json(); return body.data as MissionEventView;
   },
 
-  async listEvents(houseId: number, page = 0, size = 30, eventType?: string): Promise<MissionPage<MissionEventView>> {
+  async listEvents(houseId: number, page = 0, size = 30, eventType?: string, severity?: string, missionId?: number): Promise<MissionPage<MissionEventView>> {
     const query = new URLSearchParams(pageQuery(page, size, 'occurredAt,desc'));
-    if (eventType) query.set('eventType', eventType);
+    if (eventType?.trim()) query.set('eventType', eventType.trim());
+    if (severity?.trim()) query.set('severity', severity.trim());
+    if (missionId !== undefined) query.set('missionId', String(missionId));
     const response = await authApi.authFetch(`/api/houses/${houseId}/mission-events?${query.toString()}`);
     if (!response.ok) throw new Error(await errorMessage(response, 'Không thể tải sự kiện nhiệm vụ.'));
     return response.json() as Promise<MissionPage<MissionEventView>>;
