@@ -24,8 +24,10 @@ interface SlamCanvasProps {
   zoomLevel: number;
   mapRotation: number;
   isDragging: boolean;
-  // Robot Pose in metric coordinates [map frame]
-  robotPose?: { x: number; y: number; heading: number; speed?: number };
+  // Robot Pose in metric coordinates [map frame]; heading is the map-frame yaw (rad, 0 = +x). null hides the marker.
+  robotPose?: { x: number; y: number; heading: number; speed?: number } | null;
+  // Pose comes from robot telemetry: the marker cannot be dragged.
+  isRobotLive?: boolean;
   navGoal?: { x: number; y: number; heading: number } | null;
   setNavGoal?: (goal: { x: number; y: number; heading: number } | null) => void;
   activeFloatingTool?: 'none' | 'ruler' | 'target';
@@ -71,6 +73,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
   mapRotation,
   isDragging,
   robotPose = { x: 1.61, y: 0.55, heading: 0.0, speed: 0.0 },
+  isRobotLive = false,
   navGoal = null,
   setNavGoal,
   activeFloatingTool = 'none',
@@ -210,7 +213,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
       y: Math.max(originY, Math.min(originY + totalHeightM, pointerPosition.y))
     };
     if (drag.marker === 'robot') {
-      onRobotPoseChange?.({ ...robotPose, x: position.x, y: position.y });
+      if (robotPose) onRobotPoseChange?.({ ...robotPose, x: position.x, y: position.y });
     } else {
       onDraftEndpointPositionChange?.(position);
     }
@@ -257,8 +260,9 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
 
   // Robot marker position in %
   const robotPct = useMemo(() => {
-    return metricToPct(robotPose.x, robotPose.y);
-  }, [robotPose.x, robotPose.y, metricToPct]);
+    return robotPose ? metricToPct(robotPose.x, robotPose.y) : null;
+  }, [robotPose?.x, robotPose?.y, metricToPct]);
+  const isRobotLocked = isReadOnly || isRobotLive;
 
   // Metric Origin (0, 0) position in %
   const originCrossPct = useMemo(() => {
@@ -471,18 +475,18 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
       {/* =========================================================================
           LAYER 4: REAL-TIME ROBOT POSE & HEADING (LIDAR CARRIER)
           ========================================================================= */}
-      <div
-        className={`absolute z-30 -translate-x-1/2 -translate-y-1/2 ${isReadOnly ? 'pointer-events-none' : 'cursor-grab active:cursor-grabbing touch-none'}`}
+      {robotPose && robotPct && <div
+        className={`absolute z-30 -translate-x-1/2 -translate-y-1/2 ${isRobotLocked ? 'pointer-events-none' : 'cursor-grab active:cursor-grabbing touch-none'}`}
         style={{
           left: `${robotPct.x}%`,
           top: `${robotPct.y}%`,
         }}
-        onPointerDown={isReadOnly ? undefined : (event) => startMarkerDrag(event, 'robot')}
-        onPointerMove={isReadOnly ? undefined : handleMarkerPointerMove}
-        onPointerUp={isReadOnly ? undefined : finishMarkerDrag}
-        onPointerCancel={isReadOnly ? undefined : finishMarkerDrag}
+        onPointerDown={isRobotLocked ? undefined : (event) => startMarkerDrag(event, 'robot')}
+        onPointerMove={isRobotLocked ? undefined : handleMarkerPointerMove}
+        onPointerUp={isRobotLocked ? undefined : finishMarkerDrag}
+        onPointerCancel={isRobotLocked ? undefined : finishMarkerDrag}
         onClick={(event) => event.stopPropagation()}
-        title={isReadOnly ? 'Vị trí robot' : 'Kéo để di chuyển robot'}
+        title={isRobotLive ? 'Vị trí robot thực (telemetry)' : isReadOnly ? 'Vị trí robot' : 'Kéo để di chuyển robot'}
       >
         <div className="relative flex items-center justify-center">
           {/* Pulsing Lidar Aura */}
@@ -491,7 +495,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
           {/* Heading Compass Indicator */}
           <div 
             className="w-8 h-8 rounded-full bg-gradient-to-tr from-sky-600 to-blue-500 p-0.5 shadow-lg shadow-sky-500/30 flex items-center justify-center transition-transform"
-            style={{ transform: `rotate(${-robotPose.heading * (180 / Math.PI)}deg)` }}
+            style={{ transform: `rotate(${90 - robotPose.heading * (180 / Math.PI)}deg)` }}
           >
             <div className="w-full h-full bg-white rounded-full flex items-center justify-center relative shadow-inner">
               <Bot className="w-4 h-4 text-sky-600" />
@@ -505,7 +509,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
             HSMIBot [{robotPose.x.toFixed(1)}m, {robotPose.y.toFixed(1)}m]
           </div>
         </div>
-      </div>
+      </div>}
 
       {/* =========================================================================
           LAYER 5: 2D NAV GOAL TARGET POSE
