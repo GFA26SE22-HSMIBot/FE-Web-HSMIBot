@@ -40,6 +40,7 @@ import { RealisticMappingSidebar } from '../components/RealisticMappingSidebar';
 import { MAPS_CATALOG, MapCatalogItem, DEFAULT_MAP_KEY } from '../data/mapsCatalog';
 import { NoMapEmptyState } from '../components/NoMapEmptyState';
 import { ImportMapModal } from '../components/ImportMapModal';
+import { useLiveRobotStatus } from '../hooks/useLiveRobotStatus';
 
 export interface SlamStudioViewProps {
   lang: Language;
@@ -228,6 +229,23 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   const [robotPose, setRobotPose] = useState<{ x: number; y: number; heading: number; speed: number }>(
     activeCatalog.defaultRobotPose
   );
+
+  // On the House map the marker is the robot's real pose from telemetry (null until localized).
+  const isLiveMap = !isDemoSelected && !!backendMap && activeMapKey !== 'no_map';
+  const liveRobot = useLiveRobotStatus(effectiveHouse?.house.houseId ?? null, isLiveMap);
+  const livePose = liveRobot.status?.pose;
+  const displayedPose = isLiveMap
+    ? (livePose ? { x: livePose.x, y: livePose.y, heading: livePose.yaw, speed: 0 } : null)
+    : robotPose;
+  const liveRobotLabel = (() => {
+    const status = liveRobot.status;
+    if (liveRobot.error) return isVI ? 'Lỗi tải trạng thái robot' : 'Robot status unavailable';
+    if (!status) return isVI ? 'Nhà chưa có robot' : 'No robot in this house';
+    if (!status.online) return isVI ? 'Robot offline' : 'Robot offline';
+    if (!status.pose) return isVI ? 'Robot chưa định vị' : 'Robot not localized';
+    return `LIVE${status.batteryVoltage != null ? ` · ${Number(status.batteryVoltage).toFixed(2)}V` : ''}`;
+  })();
+  const isLiveRobotHealthy = !!liveRobot.status?.online && !!livePose && !liveRobot.error;
 
   useEffect(() => {
     setActiveFloatingTool('none');
@@ -1075,8 +1093,9 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                 zoomLevel={zoomLevel}
                 mapRotation={mapRotation}
                 isDragging={isDragging}
-                robotPose={robotPose}
-                onRobotPoseChange={(pose) => setRobotPose({ ...pose, speed: pose.speed ?? robotPose.speed })}
+                robotPose={displayedPose}
+                isRobotLive={isLiveMap}
+                onRobotPoseChange={isLiveMap ? undefined : (pose) => setRobotPose({ ...pose, speed: pose.speed ?? robotPose.speed })}
                 navGoal={navGoal}
                 setNavGoal={setNavGoal}
                 activeFloatingTool={activeFloatingTool}
@@ -1266,8 +1285,20 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                   <div className="flex items-center gap-1.5 text-sky-700">
                     <Bot className="w-3.5 h-3.5" />
                     <span className="font-bold">Robot Pose:</span>
-                    <span className="font-semibold">[{robotPose.x.toFixed(2)}m, {robotPose.y.toFixed(2)}m, {(robotPose.heading * 57.3).toFixed(1)}°]</span>
+                    <span className="font-semibold">
+                      {displayedPose
+                        ? `[${displayedPose.x.toFixed(2)}m, ${displayedPose.y.toFixed(2)}m, ${(displayedPose.heading * 57.3).toFixed(1)}°]`
+                        : '—'}
+                    </span>
                   </div>
+                  {isLiveMap && (
+                    <>
+                      <span className="text-slate-300">|</span>
+                      <span className={`text-[11px] font-bold ${isLiveRobotHealthy ? 'text-emerald-700' : 'text-rose-600'}`}>
+                        {liveRobotLabel}
+                      </span>
+                    </>
+                  )}
                   <span className="text-slate-300">|</span>
                   <div className="text-slate-500 text-[11px]">
                     <span>Gốc: </span>
@@ -1342,7 +1373,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
               isSaving={isSaving}
               activeViewMode={activeViewMode}
               onViewModeChange={setActiveViewMode}
-              robotPose={robotPose}
+              robotPose={displayedPose}
               navGoal={navGoal}
               onSetNavGoal={setNavGoal}
               onActivateTargetTool={() => {
