@@ -1758,7 +1758,7 @@ export const WorkflowBindingsPanel: React.FC<Props> = ({ lang, houseId, isOwner 
         isOwner ? workflowApi.library(houseId, 0, 100).catch(() => null) : Promise.resolve(null)
       ]);
       const rows = pageItems(bindingPage);
-      const wfRows = pageItems(wfPage);
+      const wfRows = pageItems<WorkflowDefinition>(wfPage);
       const libraryRows = pageItems(libPage);
       if (refreshVersionRef.current !== requestVersion) return;
       setBindings(rows);
