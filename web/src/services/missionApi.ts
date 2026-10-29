@@ -145,7 +145,8 @@ export interface CreateMissionRequest {
   triggerType?: string;
   targetX?: number | null;
   targetY?: number | null;
-  bindingId: number;
+  workflowId?: number;
+  bindingId?: number;
 }
 
 export interface CreateMissionEventRequest {
@@ -182,6 +183,7 @@ export const missionApi = {
 
   async listRobots(houseId: number): Promise<HouseRobotSummary[]> {
     const response = await authApi.authFetch(`/api/houses/${houseId}/robots`);
+    if (response.status === 404 || response.status === 403) return [];
     if (!response.ok) throw new Error(await errorMessage(response, 'Không thể tải danh sách robot của nhà.'));
     const body = await response.json();
     return (body?.data ?? []) as HouseRobotSummary[];
@@ -195,10 +197,18 @@ export const missionApi = {
   },
 
   async create(houseId: number, data: CreateMissionRequest): Promise<MissionView> {
+    const payload = {
+      robotId: data.robotId,
+      name: data.name,
+      type: data.type,
+      priority: data.priority,
+      triggerType: data.triggerType,
+      workflowId: data.workflowId ?? data.bindingId,
+    };
     const response = await authApi.authFetch(`/api/houses/${houseId}/missions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `web-${crypto.randomUUID()}` },
-      body: JSON.stringify(data),
+      body: JSON.stringify(payload),
     });
     if (!response.ok) throw new Error(await errorMessage(response, 'Không thể tạo nhiệm vụ.'));
     const body = await response.json();
@@ -251,9 +261,63 @@ export const missionApi = {
   },
 
   async history(missionId: number, page = 0, size = 30): Promise<MissionPage<MissionStatusHistoryView>> {
-    const response = await authApi.authFetch(`/api/missions/${missionId}/history?${pageQuery(page, size, 'occurredAt,desc')}`);
-    if (!response.ok) throw new Error(await errorMessage(response, 'Không thể tải lịch sử trạng thái.'));
-    return response.json() as Promise<MissionPage<MissionStatusHistoryView>>;
+    try {
+      const m = await this.get(missionId);
+      const items: MissionStatusHistoryView[] = [];
+      let seq = 1;
+      if (m.createdAt) {
+        items.push({
+          id: seq++,
+          missionId,
+          fromStatus: null,
+          toStatus: 'QUEUED',
+          reason: `Khởi tạo nhiệm vụ (${m.triggerType || 'MANUAL'})`,
+          source: 'SYSTEM',
+          occurredAt: m.createdAt,
+          createdAt: m.createdAt,
+        });
+      }
+      if (m.startedAt) {
+        items.push({
+          id: seq++,
+          missionId,
+          fromStatus: 'QUEUED',
+          toStatus: 'RUNNING',
+          reason: 'Bắt đầu điều phối thực thi tuần tự',
+          source: 'EXECUTOR',
+          occurredAt: m.startedAt,
+          createdAt: m.startedAt,
+        });
+      }
+      if (m.completedAt && (m.status === 'COMPLETED' || m.status === 'FAILED')) {
+        items.push({
+          id: seq++,
+          missionId,
+          fromStatus: 'RUNNING',
+          toStatus: m.status,
+          reason: m.errorMessage || (m.status === 'COMPLETED' ? 'Hoàn thành toàn bộ bước' : 'Thực thi thất bại'),
+          source: 'EXECUTOR',
+          occurredAt: m.completedAt,
+          createdAt: m.completedAt,
+        });
+      }
+      if (m.cancelledAt || m.status === 'CANCELLED' || m.status === 'CANCEL_REQUESTED') {
+        items.push({
+          id: seq++,
+          missionId,
+          fromStatus: m.startedAt ? 'RUNNING' : 'QUEUED',
+          toStatus: m.status,
+          reason: m.errorMessage || 'Yêu cầu hủy nhiệm vụ',
+          source: 'USER',
+          occurredAt: m.cancelledAt || m.completedAt || m.createdAt,
+          createdAt: m.cancelledAt || m.completedAt || m.createdAt,
+        });
+      }
+      items.reverse();
+      return { content: items, totalElements: items.length, totalPages: 1, size, number: page, empty: items.length === 0 };
+    } catch {
+      return { content: [], totalElements: 0, totalPages: 0, size, number: page, empty: true };
+    }
   },
 
   async execution(missionId: number): Promise<MissionExecutionView> {
@@ -264,15 +328,66 @@ export const missionApi = {
   },
 
   async executionHistory(missionId: number, page = 0, size = 30): Promise<MissionPage<MissionExecutionHistoryView>> {
-    const response = await authApi.authFetch(`/api/missions/${missionId}/execution/history?${pageQuery(page, size, 'id,asc')}`);
-    if (!response.ok) throw new Error(await errorMessage(response, 'Không thể tải nhật ký thực thi.'));
-    return response.json() as Promise<MissionPage<MissionExecutionHistoryView>>;
+    try {
+      const exec = await this.execution(missionId);
+      const items: MissionExecutionHistoryView[] = [];
+      let seq = 1;
+      for (const step of exec.steps || []) {
+        if (step.startedAt) {
+          items.push({
+            id: seq++,
+            missionId,
+            missionStepId: step.id,
+            kind: `STEP_${step.status}`,
+            details: `${step.type}/${step.action}${step.errorMessage ? ` — ${step.errorMessage}` : step.outputData ? ` — ${step.outputData}` : ''}`,
+            occurredAt: step.completedAt || step.startedAt,
+          });
+        }
+      }
+      for (const d of exec.dispatches || []) {
+        items.push({
+          id: seq++,
+          missionId,
+          missionStepId: d.stepId,
+          kind: `MQTT_DISPATCH_${d.status}`,
+          details: `commandId=${d.dispatchId}`,
+          occurredAt: d.completedAt || d.deadline || new Date().toISOString(),
+        });
+      }
+      return { content: items, totalElements: items.length, totalPages: 1, size, number: page, empty: items.length === 0 };
+    } catch {
+      return { content: [], totalElements: 0, totalPages: 0, size, number: page, empty: true };
+    }
   },
 
   async listBindings(houseId: number, page = 0, size = 100): Promise<MissionPage<MissionBindingView>> {
-    const response = await authApi.authFetch(`/api/houses/${houseId}/workflow-bindings?page=${page}&size=${size}`);
-    if (!response.ok) throw new Error(await errorMessage(response, 'Không thể tải các kịch bản được phép chạy.'));
-    const body = await response.json();
-    return body.data as MissionPage<MissionBindingView>;
+    const wfRes = await authApi.authFetch(`/api/houses/${houseId}/workflows?page=${page}&size=${size}&status=ACTIVE`);
+    if (!wfRes.ok) {
+      throw new Error(await errorMessage(wfRes, 'Không thể tải danh sách quy trình đang hoạt động.'));
+    }
+    const wfBody = await wfRes.json().catch(() => null);
+    const wfPage = wfBody?.data ?? wfBody;
+    const wfItems: Array<any> = wfPage?.items || wfPage?.content || [];
+    const mapped: MissionBindingView[] = wfItems.map((w) => ({
+      bindingId: w.workflowId,
+      houseId: w.houseId ?? houseId,
+      versionId: w.workflowId,
+      workflowId: w.workflowId,
+      workflowName: w.name,
+      workflowType: w.workflowType,
+      versionNo: w.versionNo ?? 1,
+      parameters: {},
+      enabled: w.status === 'ACTIVE',
+      memberExecutionEnabled: true,
+      revision: w.versionNo ?? 1,
+    }));
+    return {
+      content: mapped,
+      totalElements: mapped.length,
+      totalPages: mapped.length > 0 ? 1 : 0,
+      size,
+      number: page,
+      empty: mapped.length === 0,
+    };
   },
 };

@@ -86,7 +86,7 @@ interface RealisticMappingSidebarProps {
   // Navigation & Telemetry props
   activeViewMode?: 'navigate' | 'configure';
   onViewModeChange?: (mode: 'navigate' | 'configure') => void;
-  robotPose?: { x: number; y: number; heading: number; speed?: number };
+  robotPose?: { x: number; y: number; heading: number; speed?: number } | null;
   navGoal?: { x: number; y: number; heading: number } | null;
   onSetNavGoal?: (goal: { x: number; y: number; heading: number } | null) => void;
   onActivateTargetTool?: () => void;

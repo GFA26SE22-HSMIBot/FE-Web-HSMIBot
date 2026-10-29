@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Play, 
   RotateCcw, 
@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useAppTranslation } from '../../../i18n';
 import { Language, RobotTelemetry, SecurityIncident } from '../../../types';
+import { HouseDetail, robotApi, RobotStatusResponse, RobotView } from '../../../services';
 import {
   DashboardEnvironmentData,
   DashboardCameraPreviewData,
@@ -40,6 +41,7 @@ import {
 
 interface DashboardViewProps {
   lang: Language;
+  selectedHouse?: HouseDetail | null;
   telemetry: RobotTelemetry;
   setTelemetry: React.Dispatch<React.SetStateAction<RobotTelemetry>>;
   onOpenIncident: (incident: SecurityIncident) => void;
@@ -54,6 +56,7 @@ interface DashboardViewProps {
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   lang,
+  selectedHouse,
   telemetry,
   setTelemetry,
   onOpenIncident,
@@ -81,6 +84,61 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [overviewTab, setOverviewTab] = useState<'alerts' | 'sensors' | 'schedule'>('alerts');
   const [eStopActive, setEStopActive] = useState<boolean>(false);
   const [feedbackToast, setFeedbackToast] = useState<string | null>(null);
+  const [liveRobotStatus, setLiveRobotStatus] = useState<RobotStatusResponse | null>(null);
+  const [houseRobotView, setHouseRobotView] = useState<RobotView | null>(null);
+
+  useEffect(() => {
+    const houseId = selectedHouse?.house?.houseId;
+    if (!houseId) {
+      setLiveRobotStatus(null);
+      setHouseRobotView(null);
+      return;
+    }
+    let active = true;
+    const pollRobot = async () => {
+      try {
+        const [statuses, robots] = await Promise.all([
+          robotApi.listHouseRobotStatus(houseId).catch(() => [] as RobotStatusResponse[]),
+          robotApi.listHouseRobots(houseId).catch(() => [] as RobotView[]),
+        ]);
+        if (!active) return;
+        const primaryStatus = statuses.find((r) => r.online) ?? statuses[0] ?? null;
+        const primaryRobot = robots.find((r) => r.robotId === primaryStatus?.robotId) ?? robots[0] ?? null;
+        setLiveRobotStatus(primaryStatus);
+        setHouseRobotView(primaryRobot);
+        if (primaryStatus) {
+          const voltage = primaryStatus.batteryVoltage;
+          // Estimate 3S LiPo (9.6V..12.6V) or 2S (6.6V..8.4V) percentage if voltage is reported
+          let batteryPct: number | undefined;
+          if (typeof voltage === 'number' && Number.isFinite(voltage)) {
+            if (voltage > 9.0) {
+              batteryPct = Math.max(5, Math.min(100, Math.round(((voltage - 9.6) / (12.6 - 9.6)) * 100)));
+            } else if (voltage > 5.5) {
+              batteryPct = Math.max(5, Math.min(100, Math.round(((voltage - 6.4) / (8.4 - 6.4)) * 100)));
+            }
+          }
+          const poseStr = primaryStatus.pose && typeof primaryStatus.pose.x === 'number' && typeof primaryStatus.pose.y === 'number'
+            ? `(${primaryStatus.pose.x.toFixed(2)}, ${primaryStatus.pose.y.toFixed(2)})`
+            : undefined;
+          setTelemetry((prev) => ({
+            ...prev,
+            ros2Connected: Boolean(primaryStatus.online),
+            cloudSync: true,
+            ...(batteryPct !== undefined ? { battery: batteryPct } : {}),
+            ...(poseStr ? { currentZone: `Pose ${poseStr}` } : {}),
+          }));
+        }
+      } catch {
+        // ignore
+      }
+    };
+    void pollRobot();
+    const id = window.setInterval(pollRobot, 3000);
+    return () => {
+      active = false;
+      window.clearInterval(id);
+    };
+  }, [selectedHouse?.house?.houseId, setTelemetry]);
 
   /**
    * Safety-Critical Control: Emergency Stop
@@ -176,16 +234,32 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 border border-sky-100 flex items-center justify-center shrink-0">
               <Bot className="w-4.5 h-4.5" />
             </div>
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70 flex items-center space-x-1 shrink-0">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              <span>{t('common:onlineStatus')}</span>
-            </span>
+            {liveRobotStatus ? (
+              <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border flex items-center space-x-1 shrink-0 ${
+                liveRobotStatus.online
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70'
+                  : 'bg-slate-100 text-slate-600 border-slate-200'
+              }`}>
+                <span className={`w-1.5 h-1.5 rounded-full ${liveRobotStatus.online ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
+                <span>{liveRobotStatus.online ? t('common:onlineStatus') : (liveRobotStatus.status || 'OFFLINE')}</span>
+              </span>
+            ) : (
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70 flex items-center space-x-1 shrink-0">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span>{t('common:onlineStatus')}</span>
+              </span>
+            )}
           </div>
 
           {/* Row 2: Title & Big Value */}
           <div className="mt-3">
-            <div className="text-xs font-semibold text-slate-500">
-              {t('common:robotStatus')}
+            <div className="text-xs font-semibold text-slate-500 flex items-center justify-between">
+              <span>{houseRobotView ? houseRobotView.robotName : t('common:robotStatus')}</span>
+              {liveRobotStatus?.batteryVoltage != null && (
+                <span className="font-mono text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+                  {Number(liveRobotStatus.batteryVoltage).toFixed(2)}V
+                </span>
+              )}
             </div>
             <div className="mt-1 text-xl font-black text-slate-900 tracking-tight flex items-center space-x-2">
               <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${

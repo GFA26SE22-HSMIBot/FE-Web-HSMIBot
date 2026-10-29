@@ -1,4 +1,4 @@
-import { authApi } from './authApi';
+import { authApi, getApiBaseUrl } from './authApi';
 
 export interface Point {
   x: number;
@@ -108,9 +108,7 @@ export interface MapStatusRequest {
   detachInactiveRobots: boolean;
 }
 
-const getApiBaseUrl = () => {
-  return '';
-};
+
 
 export const mappingApi = {
   async getMap(houseId: number): Promise<MapView> {

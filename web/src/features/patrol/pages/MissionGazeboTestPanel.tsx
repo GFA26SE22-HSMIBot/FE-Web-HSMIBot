@@ -23,7 +23,7 @@ interface RouteStep {
   rawAction: string;
 }
 
-const WS_DEFAULT = 'ws://localhost:9090';
+const WS_DEFAULT = import.meta.env.VITE_ROSBRIDGE_URL || 'ws://localhost:9090';
 const DISTANCE_TOLERANCE = 0.25;
 
 function parseObject(value?: string | null): Record<string, any> {

@@ -1,12 +1,13 @@
 import React, { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Activity, AlertCircle, Bot, Check, CheckCircle2,
+  Activity, AlertCircle, Bot, Camera, Check, CheckCircle2,
   ChevronLeft, ChevronRight, CircleDashed, ClipboardList, Clock3, Compass,
-  FileText, History, Layers, LoaderCircle, MapPin, Play, Plus, Radio,
+  Eye, FileText, History, Layers, LoaderCircle, MapPin, Play, Plus, Radio,
   RefreshCw, Search, ShieldAlert, Sparkles, X,
 } from 'lucide-react';
 import { Language } from '../../../types';
 import { HouseDetail } from '../../../services/houseApi';
+import { alertApi, MediaResponse } from '../../../services/alertApi';
 import { MissionGazeboTestPanel } from './MissionGazeboTestPanel';
 import {
   HouseRobotSummary, MissionBindingView, MissionEventView, MissionExecutionHistoryView, MissionExecutionView,
@@ -239,7 +240,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
     setError('');
     const effectiveStatus = activeSection === 'missions'
       ? (statusFilter || undefined)
-      : (historyClientStatus || 'COMPLETED,FAILED,CANCELLED');
+      : (historyClientStatus || undefined);
     const trimmedQuery = query.trim();
     const isNumericIdSearch = /^\d+$/.test(trimmedQuery.replace(/^#/, ''));
     missionApi.list(houseId, {
@@ -319,10 +320,27 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
     return () => { current = false; };
   }, [selectedMissionId, reloadToken, copy.loadError]);
 
+  useEffect(() => {
+    if (!selectedMissionId || !selectedMission || terminalStatuses.has(selectedMission.status)) return;
+    const interval = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      Promise.allSettled([
+        missionApi.get(selectedMissionId),
+        missionApi.execution(selectedMissionId),
+      ]).then(([mRes, exRes]) => {
+        if (mRes.status === 'fulfilled') setSelectedMission(mRes.value);
+        if (exRes.status === 'fulfilled') setExecution(exRes.value);
+      });
+    }, 2000);
+    return () => window.clearInterval(interval);
+  }, [selectedMissionId, selectedMission?.status]);
+
   const filteredMissions = useMemo(() => {
     let records = missionPage?.content || [];
-    if (activeSection === 'history' && historyClientStatus) {
-      records = records.filter((item) => item.status === historyClientStatus);
+    if (activeSection === 'history') {
+      records = historyClientStatus
+        ? records.filter((item) => item.status === historyClientStatus)
+        : records.filter((item) => terminalStatuses.has(item.status));
     }
     const needle = query.trim().toLowerCase();
     if (!needle) return records;
@@ -365,8 +383,10 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
     setCreateBusy(true);
     setCreateError('');
     try {
+      const selectedBinding = bindings.find((b) => b.bindingId === bindingId);
       const created = await missionApi.create(houseId, {
         robotId,
+        workflowId: selectedBinding?.workflowId || bindingId,
         bindingId,
         name: form.name.trim(),
         type: form.type.trim() || 'PATROL',
@@ -806,6 +826,7 @@ function Pagination({ page, totalPages, setPage, vi, copy }: { page: number; tot
 
 const eventFilterPresets = [
   { key: '', vi: 'Tất cả sự kiện', en: 'All events' },
+  { key: 'MEDIA_CAPTURED', vi: 'Ảnh / Video ghi hình', en: 'Captured Media' },
   { key: 'OPERATOR_NOTE', vi: 'Ghi chú vận hành', en: 'Operator Note' },
   { key: 'ALL_ZONES_COMPLETE', vi: 'Hoàn tất tuần tra', en: 'Zones Complete' },
   { key: 'FIRE_OR_INTRUDER', vi: 'Cảnh báo cháy / đột nhập', en: 'Fire / Intruder' },
@@ -832,6 +853,35 @@ function EventsPanel({ page, loading, error, eventTypeFilter, setEventTypeFilter
   copy: Record<string, string>;
   onRetry: () => void;
 }) {
+  const [eventMediaMap, setEventMediaMap] = useState<Record<number, { loading: boolean; items: MediaResponse[]; error?: string }>>({});
+
+  const loadEventMedia = async (eventId: number) => {
+    setEventMediaMap(prev => ({ ...prev, [eventId]: { loading: true, items: [] } }));
+    try {
+      const items = await alertApi.listMediaByEvent(eventId);
+      const enriched = await Promise.all(
+        items.map(async (m) => {
+          if (m.filePath && /^https?:\/\/|^data:/i.test(m.filePath)) return m;
+          if (!m.uploadStatus || m.uploadStatus === 'AVAILABLE') {
+            try {
+              const url = await alertApi.resolveMediaPlayableUrl(m);
+              return { ...m, filePath: url };
+            } catch {
+              return m;
+            }
+          }
+          return m;
+        })
+      );
+      setEventMediaMap(prev => ({ ...prev, [eventId]: { loading: false, items: enriched } }));
+    } catch (e) {
+      setEventMediaMap(prev => ({
+        ...prev,
+        [eventId]: { loading: false, items: [], error: e instanceof Error ? e.message : 'Không tải được media.' }
+      }));
+    }
+  };
+
   return (
     <section className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xs">
       <div className="border-b border-slate-100 px-4 py-4 sm:px-5">
@@ -924,13 +974,14 @@ function EventsPanel({ page, loading, error, eventTypeFilter, setEventTypeFilter
         <div className="divide-y divide-slate-100">
           {page.content.map((event) => {
             const sevStyle = severityBadgeStyle[(event.severity || '').toUpperCase()] || 'bg-slate-100 text-slate-600';
+            const mediaState = eventMediaMap[event.id];
             return (
               <article key={event.id} className="grid gap-3 px-4 py-4 transition hover:bg-slate-50/60 sm:grid-cols-[minmax(0,1fr)_210px] sm:px-5">
                 <div className="flex min-w-0 gap-3.5">
                   <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-200/70">
-                    <Activity className="h-4 w-4" />
+                    {event.eventType === 'MEDIA_CAPTURED' ? <Camera className="h-4 w-4" /> : <Activity className="h-4 w-4" />}
                   </div>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="truncate text-sm font-bold text-slate-800">{event.title || event.eventType}</h3>
                       <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
@@ -945,7 +996,7 @@ function EventsPanel({ page, loading, error, eventTypeFilter, setEventTypeFilter
                     <p className="mt-1 line-clamp-2 text-xs leading-5 text-slate-600">
                       {event.description || (vi ? `Sự kiện phát sinh từ nhiệm vụ #${event.missionId}` : `Recorded for mission #${event.missionId}`)}
                     </p>
-                    <div className="mt-2 flex flex-wrap gap-2 text-[11px] font-medium text-slate-500">
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] font-medium text-slate-500">
                       <span className="rounded bg-slate-100 px-2 py-0.5">
                         {vi ? 'Nhiệm vụ' : 'Mission'} #{event.missionId}
                       </span>
@@ -959,7 +1010,53 @@ function EventsPanel({ page, loading, error, eventTypeFilter, setEventTypeFilter
                           {vi ? 'Nguồn' : 'Source'}: {event.source}
                         </span>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => void loadEventMedia(event.id)}
+                        className="inline-flex items-center gap-1 rounded-md bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700 ring-1 ring-inset ring-sky-200 hover:bg-sky-100"
+                      >
+                        <Camera className="h-3 w-3" />
+                        {mediaState?.loading ? (vi ? 'Đang tải…' : 'Loading…') : (vi ? 'Xem Media' : 'View Media')}
+                      </button>
                     </div>
+
+                    {mediaState && !mediaState.loading && (
+                      <div className="mt-3 space-y-2">
+                        {mediaState.error ? (
+                          <p className="text-xs text-rose-600">{mediaState.error}</p>
+                        ) : mediaState.items.length === 0 ? (
+                          <p className="text-[11px] text-slate-400">{vi ? 'Sự kiện này không có tệp media đính kèm.' : 'No media attached to this event.'}</p>
+                        ) : (
+                          <div className="grid gap-2.5 sm:grid-cols-2">
+                            {mediaState.items.map((m) => (
+                              <div key={m.id} className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs">
+                                <div className="mb-1.5 flex items-center justify-between gap-2">
+                                  <span className="truncate font-semibold text-slate-700">{m.fileName}</span>
+                                  <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-500 ring-1 ring-slate-200">
+                                    {m.uploadStatus || m.mediaType}
+                                  </span>
+                                </div>
+                                {m.filePath && /^https?:\/\/|^blob:|^data:/i.test(m.filePath) ? (
+                                  m.mediaType === 'VIDEO' ? (
+                                    <video src={m.filePath} controls className="aspect-video w-full rounded-lg bg-black object-cover" />
+                                  ) : (
+                                    <a href={m.filePath} target="_blank" rel="noreferrer">
+                                      <img src={m.filePath} alt={m.fileName} className="aspect-video w-full rounded-lg object-cover" />
+                                    </a>
+                                  )
+                                ) : (
+                                  <p className="py-3 text-center text-[11px] text-slate-400">
+                                    {m.uploadStatus === 'PENDING'
+                                      ? (vi ? 'Đang chờ robot tải file lên…' : 'Waiting for robot upload…')
+                                      : (vi ? 'Tệp media chưa sẵn sàng.' : 'Media not available.')}
+                                  </p>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-col sm:items-end sm:justify-start">
@@ -983,6 +1080,124 @@ function EventsPanel({ page, loading, error, eventTypeFilter, setEventTypeFilter
       )}
       <Pagination page={page?.number ?? 0} totalPages={page?.totalPages ?? 0} setPage={setPage} vi={vi} copy={copy} />
     </section>
+  );
+}
+
+function StepOutputPreview({ action, outputData, vi }: { action: string; outputData?: string | null; vi: boolean }) {
+  const [mediaUrl, setMediaUrl] = useState<string | null>(null);
+  const [mediaLoading, setMediaLoading] = useState(false);
+  const [mediaError, setMediaError] = useState('');
+
+  const parsed = useMemo(() => {
+    if (!outputData) return null;
+    try {
+      const obj = JSON.parse(outputData);
+      return obj && typeof obj === 'object' ? (obj as Record<string, any>) : null;
+    } catch {
+      return null;
+    }
+  }, [outputData]);
+
+  if (!outputData) return null;
+  if (!parsed) {
+    return (
+      <p className="mt-1.5 rounded-lg bg-white px-2.5 py-1.5 font-mono text-[10px] text-slate-600 ring-1 ring-slate-200/80">
+        {outputData}
+      </p>
+    );
+  }
+
+  const handleLoadCaptureMedia = async (mediaId: number) => {
+    setMediaLoading(true);
+    setMediaError('');
+    try {
+      const url = await alertApi.resolveMediaPlayableUrl(mediaId);
+      setMediaUrl(url);
+    } catch (e) {
+      setMediaError(e instanceof Error ? e.message : (vi ? 'Không tải được media.' : 'Could not load media.'));
+    } finally {
+      setMediaLoading(false);
+    }
+  };
+
+  if (action === 'READ_ENVIRONMENT') {
+    return (
+      <div className="mt-2 grid grid-cols-2 gap-1.5 rounded-lg bg-white p-2 text-[11px] ring-1 ring-slate-200/80">
+        {parsed.temperature != null && (
+          <div><span className="text-slate-400">{vi ? 'Nhiệt độ:' : 'Temp:'}</span> <strong className="text-slate-800">{parsed.temperature}°C</strong></div>
+        )}
+        {parsed.humidity != null && (
+          <div><span className="text-slate-400">{vi ? 'Độ ẩm:' : 'Humidity:'}</span> <strong className="text-slate-800">{parsed.humidity}%</strong></div>
+        )}
+        {parsed.smoke != null && (
+          <div><span className="text-slate-400">{vi ? 'Khói:' : 'Smoke:'}</span> <strong className="text-slate-800">{parsed.smoke}</strong></div>
+        )}
+        {parsed.air_quality_raw != null && (
+          <div><span className="text-slate-400">{vi ? 'Không khí:' : 'Air:'}</span> <strong className="text-slate-800">{parsed.air_quality_raw}</strong></div>
+        )}
+      </div>
+    );
+  }
+
+  if (action === 'ANALYZE_VISION') {
+    return (
+      <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-lg bg-white p-2 text-[11px] ring-1 ring-slate-200/80">
+        <span className={`rounded px-1.5 py-0.5 font-semibold ${parsed.detected ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-700'}`}>
+          {parsed.detected ? (vi ? `Phát hiện (${parsed.count ?? 1})` : `Detected (${parsed.count ?? 1})`) : (vi ? 'Không phát hiện' : 'None detected')}
+        </span>
+        {parsed.max_confidence != null && (
+          <span className="text-slate-600">Conf: <strong>{(Number(parsed.max_confidence) * 100).toFixed(0)}%</strong></span>
+        )}
+        {parsed.recognition_status && (
+          <span className="font-mono text-[10px] text-slate-500">{String(parsed.recognition_status)}</span>
+        )}
+      </div>
+    );
+  }
+
+  if (action === 'CAPTURE_MEDIA') {
+    const mediaId = Number(parsed.media_id);
+    const isVideo = parsed.mode === 'VIDEO' || String(parsed.mime_type || '').startsWith('video/');
+    return (
+      <div className="mt-2 space-y-2 rounded-lg bg-white p-2.5 text-[11px] ring-1 ring-slate-200/80">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-semibold text-slate-700">
+            {isVideo ? '🎬 Video' : '📷 Snapshot'} {mediaId ? `#${mediaId}` : ''} · {parsed.upload_status || 'AVAILABLE'}
+          </span>
+          {mediaId > 0 && (
+            <button
+              type="button"
+              onClick={() => void handleLoadCaptureMedia(mediaId)}
+              disabled={mediaLoading}
+              className="inline-flex items-center gap-1 rounded-md bg-sky-600 px-2 py-1 text-[10px] font-semibold text-white hover:bg-sky-700 disabled:opacity-50"
+            >
+              <Eye className="h-3 w-3" />
+              {mediaLoading ? (vi ? 'Đang tải…' : 'Loading…') : (vi ? 'Xem Media' : 'Preview')}
+            </button>
+          )}
+        </div>
+        {mediaError && <p className="text-[10px] text-rose-600">{mediaError}</p>}
+        {mediaUrl && (
+          isVideo ? (
+            <video src={mediaUrl} controls className="aspect-video w-full rounded-lg bg-black object-cover" />
+          ) : (
+            <a href={mediaUrl} target="_blank" rel="noreferrer">
+              <img src={mediaUrl} alt={`Media #${mediaId}`} className="aspect-video w-full rounded-lg object-cover" />
+            </a>
+          )
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-1.5 flex flex-wrap gap-1.5 rounded-lg bg-white px-2.5 py-1.5 font-mono text-[10px] text-slate-600 ring-1 ring-slate-200/80">
+      {Object.entries(parsed).map(([k, v]) => (
+        <span key={k} className="mr-2">
+          <span className="text-slate-400">{k}:</span> <strong className="text-slate-800">{String(v)}</strong>
+        </span>
+      ))}
+    </div>
   );
 }
 
@@ -1010,7 +1225,7 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
   const canResume = mission?.status === 'PAUSED';
   const canCancel = !!mission && !terminalStatuses.has(mission.status);
   const totalSteps = execution?.steps.length ?? 0;
-  const completedSteps = execution?.steps.filter((step) => step.status === 'SUCCEEDED' || step.status === 'COMPLETED').length ?? 0;
+  const completedSteps = execution?.steps.filter((step) => ['SUCCESS', 'SUCCEEDED', 'COMPLETED', 'SKIPPED'].includes(step.status)).length ?? 0;
   const progressPercent = totalSteps ? Math.round((completedSteps / totalSteps) * 100) : 0;
 
   return (
@@ -1163,45 +1378,49 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
                   </p>
                 ) : (
                   <div className="space-y-2">
-                    {execution.steps.map((step) => (
-                      <div key={step.id} className="flex items-start gap-2.5 rounded-xl border border-slate-100 bg-slate-50/40 px-3 py-2.5">
-                        <span
-                          className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ${
-                            step.status === 'SUCCEEDED' || step.status === 'COMPLETED'
-                              ? 'bg-emerald-100 text-emerald-700'
-                              : step.status === 'FAILED'
-                                ? 'bg-rose-100 text-rose-700'
-                                : step.status === 'RUNNING' || step.status.startsWith('DISPATCH')
-                                  ? 'bg-sky-100 text-sky-700'
-                                  : 'bg-slate-100 text-slate-500'
-                          }`}
-                        >
-                          {step.status === 'SUCCEEDED' || step.status === 'COMPLETED' ? (
-                            <Check className="h-3.5 w-3.5" />
-                          ) : step.status === 'FAILED' ? (
-                            <AlertCircle className="h-3.5 w-3.5" />
-                          ) : (
-                            <CircleDashed className="h-3.5 w-3.5" />
-                          )}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-slate-800">
-                              {step.sequenceNo}. {actionFriendlyLabels[step.action] || step.action}
-                            </span>
-                            <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600 ring-1 ring-slate-200">
-                              {step.status}
-                            </span>
+                    {execution.steps.map((step) => {
+                      const isDone = ['SUCCESS', 'SUCCEEDED', 'COMPLETED'].includes(step.status);
+                      return (
+                        <div key={step.id} className="flex items-start gap-2.5 rounded-xl border border-slate-100 bg-slate-50/40 px-3 py-2.5">
+                          <span
+                            className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ${
+                              isDone
+                                ? 'bg-emerald-100 text-emerald-700'
+                                : step.status === 'FAILED'
+                                  ? 'bg-rose-100 text-rose-700'
+                                  : step.status === 'RUNNING' || step.status.startsWith('DISPATCH')
+                                    ? 'bg-sky-100 text-sky-700'
+                                    : 'bg-slate-100 text-slate-500'
+                            }`}
+                          >
+                            {isDone ? (
+                              <Check className="h-3.5 w-3.5" />
+                            ) : step.status === 'FAILED' ? (
+                              <AlertCircle className="h-3.5 w-3.5" />
+                            ) : (
+                              <CircleDashed className="h-3.5 w-3.5" />
+                            )}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-slate-800">
+                                {step.sequenceNo}. {actionFriendlyLabels[step.action] || step.action}
+                              </span>
+                              <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600 ring-1 ring-slate-200">
+                                {step.status}
+                              </span>
+                            </div>
+                            <div className="mt-0.5 flex flex-wrap gap-2 font-mono text-[10px] text-slate-400">
+                              <span>{step.type}</span>
+                              <span>·</span>
+                              <span>{step.action}</span>
+                            </div>
+                            <StepOutputPreview action={step.action} outputData={step.outputData} vi={vi} />
+                            {step.errorMessage && <p className="mt-1 text-[10px] text-rose-600">{step.errorMessage}</p>}
                           </div>
-                          <div className="mt-0.5 flex flex-wrap gap-2 font-mono text-[10px] text-slate-400">
-                            <span>{step.type}</span>
-                            <span>·</span>
-                            <span>{step.action}</span>
-                          </div>
-                          {step.errorMessage && <p className="mt-1 text-[10px] text-rose-600">{step.errorMessage}</p>}
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </section>
