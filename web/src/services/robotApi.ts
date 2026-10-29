@@ -14,6 +14,12 @@ export interface RobotNavigationState {
   graphReady: boolean;
 }
 
+export interface RobotPlan {
+  frameId: string;
+  ageMs: number;
+  points: { x: number; y: number }[];
+}
+
 export interface RobotStatus {
   robotId: number;
   online: boolean;
@@ -25,6 +31,8 @@ export interface RobotStatus {
   batteryVoltage: number | null;
   batteryLevel: number | null;
   navigation: RobotNavigationState | null;
+  // Absent on Backends that predate the Nav2 plan in telemetry.
+  plan?: RobotPlan | null;
 }
 
 export const robotApi = {
