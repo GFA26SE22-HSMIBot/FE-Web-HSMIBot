@@ -464,6 +464,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         return (
           <DashboardView
             lang={lang}
+            selectedHouse={selectedHouse}
             telemetry={telemetry}
             setTelemetry={setTelemetry}
             onOpenIncident={handleDispatchRobot}

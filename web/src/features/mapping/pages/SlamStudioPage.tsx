@@ -246,6 +246,10 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     return `LIVE${status.batteryVoltage != null ? ` · ${Number(status.batteryVoltage).toFixed(2)}V` : ''}`;
   })();
   const isLiveRobotHealthy = !!liveRobot.status?.online && !!livePose && !liveRobot.error;
+  const livePlan = isLiveMap ? liveRobot.status?.plan?.points ?? null : null;
+  const planRemainingM = livePlan && livePlan.length >= 2
+    ? livePlan.slice(1).reduce((sum, point, i) => sum + Math.hypot(point.x - livePlan[i].x, point.y - livePlan[i].y), 0)
+    : null;
 
   useEffect(() => {
     setActiveFloatingTool('none');
@@ -1095,6 +1099,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                 isDragging={isDragging}
                 robotPose={displayedPose}
                 isRobotLive={isLiveMap}
+                robotPlan={livePlan}
                 onRobotPoseChange={isLiveMap ? undefined : (pose) => setRobotPose({ ...pose, speed: pose.speed ?? robotPose.speed })}
                 navGoal={navGoal}
                 setNavGoal={setNavGoal}
@@ -1297,6 +1302,14 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                       <span className={`text-[11px] font-bold ${isLiveRobotHealthy ? 'text-emerald-700' : 'text-rose-600'}`}>
                         {liveRobotLabel}
                       </span>
+                      {planRemainingM !== null && (
+                        <>
+                          <span className="text-slate-300">|</span>
+                          <span className="text-[11px] font-bold text-sky-700">
+                            {isVI ? `Đang đi · còn ~${planRemainingM.toFixed(1)} m` : `Navigating · ~${planRemainingM.toFixed(1)} m left`}
+                          </span>
+                        </>
+                      )}
                     </>
                   )}
                   <span className="text-slate-300">|</span>

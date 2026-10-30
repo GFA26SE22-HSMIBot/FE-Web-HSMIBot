@@ -28,6 +28,8 @@ interface SlamCanvasProps {
   robotPose?: { x: number; y: number; heading: number; speed?: number } | null;
   // Pose comes from robot telemetry: the marker cannot be dragged.
   isRobotLive?: boolean;
+  // Nav2 global plan the robot is following [map frame], robot side first; null hides it.
+  robotPlan?: { x: number; y: number }[] | null;
   navGoal?: { x: number; y: number; heading: number } | null;
   setNavGoal?: (goal: { x: number; y: number; heading: number } | null) => void;
   activeFloatingTool?: 'none' | 'ruler' | 'target';
@@ -74,6 +76,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
   isDragging,
   robotPose = { x: 1.61, y: 0.55, heading: 0.0, speed: 0.0 },
   isRobotLive = false,
+  robotPlan = null,
   navGoal = null,
   setNavGoal,
   activeFloatingTool = 'none',
@@ -263,6 +266,11 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
     return robotPose ? metricToPct(robotPose.x, robotPose.y) : null;
   }, [robotPose?.x, robotPose?.y, metricToPct]);
   const isRobotLocked = isReadOnly || isRobotLive;
+
+  const planPct = useMemo(() => {
+    if (!robotPlan || robotPlan.length < 2) return null;
+    return robotPlan.map(point => metricToPct(point.x, point.y));
+  }, [robotPlan, metricToPct]);
 
   // Metric Origin (0, 0) position in %
   const originCrossPct = useMemo(() => {
@@ -470,6 +478,33 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
             <text x="1.5" y="2.5" fill="#0369A1" fontSize="0.8" fontWeight="bold" fontFamily="monospace">(0, 0)m [map]</text>
           </g>
         </svg>
+      )}
+
+      {/* =========================================================================
+          LAYER 3B: NAV2 GLOBAL PLAN THE ROBOT IS FOLLOWING (TELEMETRY)
+          ========================================================================= */}
+      {planPct && (
+        <>
+          <svg className="absolute inset-0 w-full h-full pointer-events-none select-none z-[25] overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <polyline
+              points={planPct.map(point => `${point.x},${point.y}`).join(' ')}
+              fill="none"
+              stroke="#0EA5E9"
+              strokeWidth="3"
+              strokeDasharray="6 4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              vectorEffect="non-scaling-stroke"
+            />
+          </svg>
+          <div
+            className="absolute z-[26] -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+            style={{ left: `${planPct[planPct.length - 1].x}%`, top: `${planPct[planPct.length - 1].y}%` }}
+            title="Đích Nav2"
+          >
+            <span className="block w-3 h-3 rounded-full bg-sky-500 ring-4 ring-sky-200 shadow" />
+          </div>
+        </>
       )}
 
       {/* =========================================================================
