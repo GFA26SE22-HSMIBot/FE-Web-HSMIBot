@@ -46,10 +46,10 @@ export function normalizeBackendOrigin(rawUrl: string): string {
 }
 
 export function getApiBaseUrl(): string {
-  if (import.meta.env.DEV) {
+  if (typeof import.meta !== 'undefined' && import.meta.env?.DEV) {
     return '';
   }
-  const envUrl = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || '';
+  const envUrl = (typeof import.meta !== 'undefined' && (import.meta.env?.VITE_API_BASE_URL || import.meta.env?.VITE_API_URL)) || '';
   return normalizeBackendOrigin(envUrl);
 }
 
