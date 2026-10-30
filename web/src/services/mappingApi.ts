@@ -1,4 +1,4 @@
-import { authApi, getApiBaseUrl } from './authApi';
+﻿import { authApi, getApiBaseUrl } from './authApi';
 
 export interface Point {
   x: number;
@@ -303,11 +303,14 @@ export const mappingApi = {
     return json.data;
   },
 
-  async getMapDependencies(mapId: number): Promise<MapDependencies> {
+  async getMapDependencies(mapId: number): Promise<MapDependencies | null> {
     const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}/dependencies`);
+    if (res.status === 403 || res.status === 404) {
+      return null;
+    }
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(`${err.message || 'Lỗi tải ràng buộc bản đồ.'} (HTTP ${res.status})`);
+      throw new Error(err.message || `Lỗi tải ràng buộc bản đồ (HTTP ${res.status})`);
     }
     const json = await res.json();
     return json.data;
