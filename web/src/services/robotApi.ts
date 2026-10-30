@@ -34,6 +34,7 @@ export interface RobotStatus {
   batteryVoltage: number | null;
   batteryLevel: number | null;
   navigation: RobotNavigationState | null;
+  // Absent on Backends that predate the Nav2 plan in telemetry.
   plan?: RobotPlan | null;
 }
 

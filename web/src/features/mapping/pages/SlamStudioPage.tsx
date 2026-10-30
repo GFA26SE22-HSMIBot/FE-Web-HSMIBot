@@ -1,4 +1,5 @@
-﻿import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { ConfigurationSyncPanel } from '../components/ConfigurationSyncPanel';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { 
   Layers, 
   Ruler, 
@@ -976,6 +977,12 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
           )}
         </div>
       </header>
+      {isLiveMap && effectiveHouse && liveRobot.status && (
+        <ConfigurationSyncPanel
+          houseId={effectiveHouse.house.houseId} robotId={liveRobot.status.robotId} owner={isHouseOwner}
+          revision={JSON.stringify([backendMap, backendZones, backendEndpoints])} />
+      )}
+
 
       {/* =========================================================================
           2. MAIN BODY (CANVAS VIEWPORT + RIGHT SIDEBAR)
