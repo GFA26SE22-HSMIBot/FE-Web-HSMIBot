@@ -1,0 +1,23 @@
+{
+  "branch": "feat/manual-config-sync",
+  "files": [
+    "README.md",
+    "docs/contracts/config-sync-v1/README.md",
+    "docs/contracts/config-sync-v1/ack.json",
+    "docs/contracts/config-sync-v1/notification.json",
+    "docs/contracts/config-sync-v1/request.json",
+    "docs/contracts/config-sync-v1/snapshot.json",
+    "docs/contracts/config-sync-v1/status.json",
+    "docs/manual-config-sync-baseline.json",
+    "docs/manual-config-sync-files.json",
+    "docs/manual-config-sync-report.md",
+    "docs/manual-configuration-sync.md",
+    "web/package.json",
+    "web/src/features/mapping/components/ConfigurationSyncPanel.tsx",
+    "web/src/features/mapping/configurationTracker.ts",
+    "web/src/features/mapping/pages/SlamStudioPage.tsx",
+    "web/src/features/patrol/pages/WorkflowPanels.tsx",
+    "web/src/services/configurationSyncApi.ts",
+    "web/test/configurationSync.test.tsx"
+  ]
+}

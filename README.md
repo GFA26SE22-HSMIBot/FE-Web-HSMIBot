@@ -1,3 +1,5 @@
+Manual configuration sync (2026-10-30): [implementation and later live runbook](docs/manual-configuration-sync.md). SAVE never sends Robot configuration; Sync Now requires an actual Robot ACK.
+
 # HSMIBot Frontend Monorepo
 
 Dự án giao diện điều khiển Robot thông minh HSMIBot (Smart Butler Robot) bao gồm 2 phân hệ chạy độc lập:
