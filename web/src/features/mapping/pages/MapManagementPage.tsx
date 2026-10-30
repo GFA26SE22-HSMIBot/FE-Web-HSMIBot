@@ -12,26 +12,22 @@ import {
   Save,
   Download,
   ExternalLink,
-  ShieldAlert,
   AlertTriangle,
   Trash2,
   RefreshCw,
-  CheckCircle2,
-  Calendar,
-  FileCode,
   ArrowRight,
   ShieldOff,
   X
 } from 'lucide-react';
-import { HouseView } from '../../../services/houseApi';
+import { HouseDetail } from '../../../services/houseApi';
 import { mappingApi, MapView, MapDependencies } from '../../../services/mappingApi';
 import { NavTabId } from '../../../layouts/MainLayout/Sidebar';
 
 interface MapManagementPageProps {
   lang: 'vi' | 'en';
-  selectedHouse: HouseView | null;
-  houses?: HouseView[];
-  onSelectHouse?: (house: HouseView) => void;
+  selectedHouse: HouseDetail | null;
+  houses?: HouseDetail[];
+  onSelectHouse?: (house: HouseDetail) => void;
   telemetry?: any;
   onOpenNotifications?: () => void;
   pendingInvitationsCount?: number;
@@ -45,13 +41,16 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
   onNavigateTab
 }) => {
   const isVI = lang === 'vi';
-  const isOwner = selectedHouse?.userRole === 'OWNER';
+
+  // Extract house information safely whether selectedHouse is HouseDetail or HouseView
+  const houseId = selectedHouse?.house?.houseId ?? (selectedHouse as any)?.houseId ?? (selectedHouse as any)?.id ?? null;
+  const houseName = selectedHouse?.house?.houseName ?? (selectedHouse as any)?.houseName ?? '';
+  const isOwner = selectedHouse?.membership?.role === 'OWNER' || (selectedHouse as any)?.userRole === 'OWNER';
 
   const [map, setMap] = useState<MapView | null>(null);
   const [mapImageBlobUrl, setMapImageBlobUrl] = useState<string | null>(null);
   const [dependencies, setDependencies] = useState<MapDependencies | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   // Form states
@@ -75,9 +74,9 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
     }, 4000);
   }, []);
 
-  // Load Map & Dependencies
+  // Load Map & Dependencies - only triggered when houseId changes
   const loadData = useCallback(async () => {
-    if (!selectedHouse) {
+    if (!houseId) {
       setMap(null);
       setMapImageBlobUrl(null);
       setDependencies(null);
@@ -86,10 +85,9 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
     }
 
     setIsLoading(true);
-    setErrorMsg(null);
 
     try {
-      const mapData = await mappingApi.getMap(selectedHouse.id);
+      const mapData = await mappingApi.getMap(houseId);
       setMap(mapData);
       setEditName(mapData.mapName);
 
@@ -110,16 +108,15 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
           setDependencies(null);
         }
       }
-    } catch (err: any) {
-      if (err.message && err.message.includes('404')) {
-        setMap(null);
-      } else {
-        setErrorMsg(err.message || 'Không thể tải thông tin bản đồ');
-      }
+    } catch {
+      // 404: House has no map yet
+      setMap(null);
+      setMapImageBlobUrl(null);
+      setDependencies(null);
     } finally {
       setIsLoading(false);
     }
-  }, [selectedHouse]);
+  }, [houseId]);
 
   useEffect(() => {
     void loadData();
@@ -225,11 +222,12 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
         </div>
       )}
 
-      {/* 1. Header & Navigation Banner */}
-      <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 px-6 py-4 shadow-xs">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
+      {/* Main Content Area */}
+      <main className="max-w-7xl mx-auto px-6 py-6 space-y-6">
+        {/* 1. Page Header & Actions Banner (Là một phần bình thường của trang, không làm header cố định để tránh che dropdown đổi nhà) */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center space-x-3.5">
-            <div className="w-10 h-10 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-center text-sky-600 shadow-2xs">
+            <div className="w-10 h-10 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-center text-sky-600 shadow-2xs shrink-0">
               <Settings2 className="w-5 h-5" />
             </div>
             <div>
@@ -250,7 +248,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                 )}
               </div>
               <p className="text-xs text-slate-500 mt-0.5">
-                {selectedHouse?.houseName || (isVI ? 'Ngôi nhà hiện tại' : 'Current House')} •{' '}
+                {houseName ? `${houseName} • ` : ''}
                 {isVI
                   ? 'Kiểm tra thông số, ràng buộc và điều khiển vòng đời bản đồ robot'
                   : 'Check specifications, dependencies and control robot map lifecycle'}
@@ -293,10 +291,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
             </button>
           </div>
         </div>
-      </header>
 
-      {/* 2. Main Body Content */}
-      <main className="max-w-7xl mx-auto px-6 py-6 space-y-6">
         {/* Loading State */}
         {isLoading && !map && (
           <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center shadow-xs flex flex-col items-center justify-center space-y-3">

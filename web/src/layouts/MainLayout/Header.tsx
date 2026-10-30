@@ -54,7 +54,7 @@ export const Header: React.FC<HeaderProps> = ({
   const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
 
   return (
-    <header className="h-16 min-h-[64px] max-h-[64px] bg-white border-b border-slate-200 px-6 flex items-center justify-between sticky top-0 z-20 select-none">
+    <header className="h-16 min-h-[64px] max-h-[64px] bg-white border-b border-slate-200 px-6 flex items-center justify-between sticky top-0 z-30 select-none">
       {/* 1. House Selector Dropdown / First House Button */}
       {systemAdmin ? <div className="flex items-center gap-2 text-sm font-semibold text-slate-700"><span className="rounded-lg bg-violet-50 p-2 text-violet-700"><ShieldCheck size={16}/></span>{lang === 'vi' ? 'Quản trị hệ thống' : 'System administration'}</div> : <div className="flex items-center space-x-3 text-xs">
         <HouseSelector
