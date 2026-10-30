@@ -505,6 +505,20 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             onNavigateTab={handleSelectTab}
           />
         );
+      case 'map_management':
+        return (
+          <MapManagementPage
+            lang={lang}
+            selectedHouse={selectedHouse}
+            houses={houses}
+            onSelectHouse={handleSelectHouse}
+            telemetry={telemetry}
+            onOpenNotifications={() => setIsDrawerOpen(true)}
+            pendingInvitationsCount={pendingInvitationsCount}
+            onLanguageChange={onLanguageChange}
+            onNavigateTab={handleSelectTab}
+          />
+        );
       case 'mission_list':
         return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="missions" />;
       case 'mission_events':
