@@ -38,6 +38,18 @@ export interface RobotStatus {
   plan?: RobotPlan | null;
 }
 
+export class RobotCameraError extends Error {
+  constructor(message: string, public status: number, public code?: string) {
+    super(message);
+    this.name = 'RobotCameraError';
+  }
+
+  /** Camera offline/timeout and server errors may recover; auth, policy, config and busy do not. */
+  get retryable(): boolean {
+    return this.status >= 500 && this.code !== 'CAMERA_BUSY';
+  }
+}
+
 export type RobotStatusResponse = RobotStatus;
 
 export interface RobotView {
@@ -58,6 +70,22 @@ export interface RobotCreateRequest {
 }
 
 export const robotApi = {
+  /**
+   * Opens the Backend MJPEG relay with the Bearer header (an <img src> cannot send it).
+   * The browser never contacts the robot; abort the signal to close the stream.
+   */
+  async openCameraStream(robotId: number, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+    const res = await authApi.authFetch(`/api/robots/${robotId}/camera/stream`, {
+      signal,
+      headers: { Accept: 'multipart/x-mixed-replace' },
+    });
+    if (!res.ok || !res.body) {
+      const err = await res.json().catch(() => ({}));
+      throw new RobotCameraError(err.message || `Lỗi mở camera robot (${res.status})`, res.status, err.code);
+    }
+    return res.body;
+  },
+
   async listHouseRobots(houseId: number, signal?: AbortSignal): Promise<RobotView[]> {
     const res = await authApi.authFetch(`/api/houses/${houseId}/robots`, { signal });
     if (!res.ok) {

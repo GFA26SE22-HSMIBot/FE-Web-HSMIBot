@@ -474,7 +474,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           />
         );
       case 'camera':
-        return <LiveTeleopVoiceView lang={lang} />;
+        return <LiveTeleopVoiceView lang={lang} selectedHouse={selectedHouse} />;
       case 'navigation':
         return (
           <SlamStudioView

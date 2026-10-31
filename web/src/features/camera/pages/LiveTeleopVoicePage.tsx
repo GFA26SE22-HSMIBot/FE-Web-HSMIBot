@@ -45,6 +45,8 @@ import {
 } from 'lucide-react';
 import { Language, CommandChatMessage, PTZCameraState } from '../../../types';
 import { translations } from '../../../i18n/translations';
+import { HouseDetail } from '../../../services';
+import { RobotCameraFeed } from '../components/RobotCameraFeed';
 
 export interface ChatSession {
   id: string;
@@ -56,6 +58,7 @@ export interface ChatSession {
 
 interface LiveTeleopVoiceViewProps {
   lang: Language;
+  selectedHouse?: HouseDetail | null;
 }
 
 const INITIAL_PTZ_STATE: PTZCameraState = {
@@ -211,7 +214,7 @@ const DEFAULT_SESSIONS: ChatSession[] = [
   }
 ];
 
-export const LiveTeleopVoiceView: React.FC<LiveTeleopVoiceViewProps> = ({ lang }) => {
+export const LiveTeleopVoiceView: React.FC<LiveTeleopVoiceViewProps> = ({ lang, selectedHouse = null }) => {
   const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
 
   // Camera & PTZ State
@@ -713,16 +716,11 @@ export const LiveTeleopVoiceView: React.FC<LiveTeleopVoiceViewProps> = ({ lang }
             {/* Video Container (16:9 ratio) */}
             <div className="relative aspect-video w-full overflow-hidden bg-slate-900 flex items-center justify-center">
               
-              {/* Background Video Frame Mockup */}
-              <img 
-                src={
-                  ptz.nightVisionIR 
-                    ? "https://images.unsplash.com/photo-1513694203232-719a280e022f?w=1200&auto=format&fit=crop&q=80" 
-                    : "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=1200&auto=format&fit=crop&q=80"
-                } 
-                alt="Live Teleop Camera Stream"
-                className={`w-full h-full object-cover transition duration-300 ${ptz.nightVisionIR ? 'brightness-125 contrast-125 hue-rotate-90 saturate-50 filter' : ''}`}
-                style={{ transform: `scale(${ptz.zoomLevel}) translate(${-ptz.panDeg * 0.2}px, ${-ptz.tiltDeg * 0.2}px)` }}
+              {/* Live robot camera via the Backend MJPEG relay */}
+              <RobotCameraFeed
+                houseId={selectedHouse?.house.houseId ?? null}
+                imgClassName={`w-full h-full object-cover transition duration-300 ${ptz.nightVisionIR ? 'brightness-125 contrast-125 hue-rotate-90 saturate-50 filter' : ''}`}
+                imgStyle={{ transform: `scale(${ptz.zoomLevel}) translate(${-ptz.panDeg * 0.2}px, ${-ptz.tiltDeg * 0.2}px)` }}
               />
 
               {/* Night Vision Green Overlay Tone if IR active */}
@@ -741,18 +739,8 @@ export const LiveTeleopVoiceView: React.FC<LiveTeleopVoiceViewProps> = ({ lang }
 
               {/* TOP OVERLAYS: LIVE Indicator, Latency, Battery, Wi-Fi */}
               <div className="absolute top-3 inset-x-4 flex items-center justify-between text-xs font-mono select-none z-20">
-                <div className="flex items-center space-x-2">
-                  <span className="px-2.5 py-1 rounded-lg bg-red-600/90 text-white font-black text-[10px] flex items-center space-x-1.5 shadow-md">
-                    <span className="w-2 h-2 rounded-full bg-white animate-ping" />
-                    <span>{t.streamBadgeLive}</span>
-                  </span>
-                  <span className="px-2 py-1 rounded-lg bg-black/60 backdrop-blur-md text-emerald-400 border border-white/10 text-[11px] font-bold">
-                    32ms latency
-                  </span>
-                  <span className="px-2 py-1 rounded-lg bg-black/60 backdrop-blur-md text-slate-300 border border-white/10 text-[11px]">
-                    1080p@30fps
-                  </span>
-                </div>
+                {/* LIVE/OFFLINE and real fps badges are drawn by RobotCameraFeed */}
+                <div />
 
                 <div className="flex items-center space-x-2">
                   {ptz.isRecording && (

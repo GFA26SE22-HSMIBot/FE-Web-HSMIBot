@@ -222,7 +222,7 @@
   "teleopHubTitle": "Live Teleoperation, PTZ Stream & Multi-Modal Voice/Text Command Hub",
   "teleopHubSubtitle": "Ultra-low latency 32ms WebRTC 1080p stream, interactive D-Pad/Joystick teleop and AI Whisper NLU intent parsing engine.",
   "liveStreamTitle": "Live WebRTC HD Video Stream & PTZ Controls",
-  "streamBadgeLive": "LIVE WebRTC",
+  "streamBadgeLive": "LIVE",
   "streamResolution": "1080p@30fps",
   "streamLatency": "32ms",
   "streamBitrate": "4.8 Mbps",
@@ -521,5 +521,13 @@
   "domesticPet": "Domestic Pet",
   "emergencyStopActive": "⚠️ EMERGENCY STOP ACTIVE",
   "resumeOperation": "Resume Operation",
-  "speedMps": "Speed:"
+  "speedMps": "Speed:",
+  "cameraConnecting": "Connecting to robot camera…",
+  "cameraReconnecting": "Camera signal lost, reconnecting…",
+  "cameraUnavailable": "Robot camera is unavailable. Check that the robot and its camera are on.",
+  "cameraDenied": "You do not have permission to view this House's live camera.",
+  "cameraNotConfigured": "This robot has no live camera configured.",
+  "cameraBusy": "Too many people are watching this camera. Try again later.",
+  "cameraNoRobot": "No robot in this House yet.",
+  "cameraRetry": "Retry"
 }

@@ -222,7 +222,7 @@
   "teleopHubTitle": "Trung Tâm Điều Khiển Trực Tuyến, PTZ Stream & Lệnh Giọng Nói Đa Phương Thức",
   "teleopHubSubtitle": "Luồng WebRTC 1080p độ trễ cực thấp 32ms, phím điều hướng D-Pad/Joystick và bộ phân giải ý định giọng nói AI Whisper.",
   "liveStreamTitle": "Luồng Video Trực Tiếp WebRTC HD & Điều Khiển PTZ",
-  "streamBadgeLive": "TRỰC TIẾP WebRTC",
+  "streamBadgeLive": "TRỰC TIẾP",
   "streamResolution": "1080p@30fps",
   "streamLatency": "32ms",
   "streamBitrate": "4.8 Mbps",
@@ -521,5 +521,13 @@
   "domesticPet": "Thú cưng",
   "emergencyStopActive": "⚠️ ĐÃ KÍCH HOẠT DỪNG KHẨN CẤP (E-STOP)",
   "resumeOperation": "Khôi phục hoạt động",
-  "speedMps": "Tốc độ:"
+  "speedMps": "Tốc độ:",
+  "cameraConnecting": "Đang kết nối camera robot…",
+  "cameraReconnecting": "Mất tín hiệu camera, đang kết nối lại…",
+  "cameraUnavailable": "Camera robot không khả dụng. Kiểm tra robot và camera đã bật.",
+  "cameraDenied": "Bạn không có quyền xem camera trực tiếp của nhà này.",
+  "cameraNotConfigured": "Robot này chưa được cấu hình camera trực tiếp.",
+  "cameraBusy": "Đã đủ số người xem camera. Vui lòng thử lại sau.",
+  "cameraNoRobot": "Nhà này chưa có robot.",
+  "cameraRetry": "Thử lại"
 }
