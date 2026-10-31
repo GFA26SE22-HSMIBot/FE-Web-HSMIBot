@@ -503,7 +503,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                 </div>
                 <div className="text-right">
                   <div className="text-xs font-mono font-black text-slate-800">
-                    {telemetry?.battery ?? 88}%
+                    {telemetry?.battery != null ? `${Math.round(telemetry.battery)}%` : '—'}
                   </div>
                   <div className="text-[10px] text-slate-400 font-medium">Pin Li-Ion</div>
                 </div>

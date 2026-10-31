@@ -7,12 +7,13 @@ import {
 } from 'lucide-react';
 import { Language } from '../../../types';
 import { HouseDetail } from '../../../services/houseApi';
-import { MissionGazeboTestPanel } from './MissionGazeboTestPanel';
+import { SimulationWorkspacePanel } from './SimulationWorkspacePanel';
 import {
   HouseRobotSummary, MissionBindingView, MissionEventView, MissionExecutionHistoryView, MissionExecutionView,
   MissionPage, MissionStatusHistoryView, MissionView, missionApi,
 } from '../../../services/missionApi';
 import { workflowApi } from '../../../services/workflowApi';
+import { REALTIME_EVENT, REALTIME_RESYNC } from '../../../services/realtimeClient';
 import {
   ToastViewport, useNotice,
   WorkflowBindingsPanel, WorkflowDefinitionsPanel, WorkflowEventsPanel, WorkflowRunsPanel,
@@ -223,6 +224,19 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
   const [form, setForm] = useState({ name: '', robotId: '1', type: 'PATROL', priority: '50', bindingId: '' });
 
   const refresh = useCallback(() => setReloadToken((token) => token + 1), []);
+
+  useEffect(() => {
+    const onRealtime = (event: Event) => {
+      const type = (event as CustomEvent< { eventType?: string } >).detail?.eventType;
+      if (type?.startsWith('mission.') || type === 'alert.created') refresh();
+    };
+    window.addEventListener(REALTIME_EVENT, onRealtime as EventListener);
+    window.addEventListener(REALTIME_RESYNC, refresh);
+    return () => {
+      window.removeEventListener(REALTIME_EVENT, onRealtime as EventListener);
+      window.removeEventListener(REALTIME_RESYNC, refresh);
+    };
+  }, [refresh]);
 
   useEffect(() => {
     setPage(0);
@@ -439,7 +453,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
         ? copy.events
         : activeSection === 'history'
           ? copy.history
-          : (vi ? 'Chạy thử Gazebo' : 'Gazebo Test Run');
+          : (vi ? 'Không gian mô phỏng' : 'Simulation workspace');
 
   const quickStatusTabs = [
     { key: '', vi: 'Tất cả', en: 'All' },
@@ -495,7 +509,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
             {copy.noHouse}
           </div>
         ) : activeSection === 'test' ? (
-          <MissionGazeboTestPanel houseId={houseId} lang={lang} />
+          <SimulationWorkspacePanel houseId={houseId} lang={lang} isOwner={isOwner} />
         ) : activeSection === 'events' ? (
           <EventsPanel
             page={eventPage}
@@ -1006,8 +1020,6 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
   const [eventDescription, setEventDescription] = useState('');
 
   const canStart = mission?.status === 'QUEUED';
-  const canPause = mission?.status === 'RUNNING';
-  const canResume = mission?.status === 'PAUSED';
   const canCancel = !!mission && !terminalStatuses.has(mission.status);
   const totalSteps = execution?.steps.length ?? 0;
   const completedSteps = execution?.steps.filter((step) => step.status === 'SUCCEEDED' || step.status === 'COMPLETED').length ?? 0;
@@ -1070,7 +1082,7 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
           )}
 
           {/* CONTROL BUTTONS */}
-          {(canStart || canPause || canResume || canCancel) && (
+          {(canStart || canCancel) && (
             <div className="mt-3.5 flex flex-wrap gap-2">
               {canStart && (
                 <button
@@ -1081,16 +1093,6 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
                 >
                   <Play className="h-3.5 w-3.5" />
                   {busyAction === 'start' ? (vi ? 'Đang gửi…' : 'Starting…') : (vi ? 'Bắt đầu nhiệm vụ' : 'Start mission')}
-                </button>
-              )}
-              {(canPause || canResume) && (
-                <button
-                  type="button"
-                  disabled
-                  title={vi ? 'Backend hiện trả về MISSION_PAUSE_UNSUPPORTED.' : 'The backend currently returns MISSION_PAUSE_UNSUPPORTED.'}
-                  className="flex-1 cursor-not-allowed rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-400"
-                >
-                  {canPause ? (vi ? 'Tạm dừng (chưa hỗ trợ)' : 'Pause unavailable') : (vi ? 'Tiếp tục (chưa hỗ trợ)' : 'Resume unavailable')}
                 </button>
               )}
               {canCancel && (

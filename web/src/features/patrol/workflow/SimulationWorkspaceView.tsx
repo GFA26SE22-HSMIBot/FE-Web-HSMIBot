@@ -386,24 +386,8 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
     };
   }, [simEngineMode, rosWsUrl]);
 
-  // Publish /goal_pose to Nav2
-  const sendRosGoalPose = (targetX: number, targetY: number) => {
-    if (!rosSocketRef.current || rosSocketRef.current.readyState !== WebSocket.OPEN) return;
-    const goalMsg = {
-      op: 'publish',
-      topic: '/goal_pose',
-      msg: {
-        header: {
-          stamp: { sec: Math.floor(Date.now() / 1000), nanosec: 0 },
-          frame_id: 'map'
-        },
-        pose: {
-          position: { x: targetX, y: targetY, z: 0.0 },
-          orientation: { x: 0, y: 0, z: 0, w: 1.0 }
-        }
-      }
-    };
-    rosSocketRef.current.send(JSON.stringify(goalMsg));
+  const sendRosGoalPose = (_targetX: number, _targetY: number) => {
+    /* Nav2 goals must go Backend Mission → MQTT v2, not a browser ROS socket. */
   };
 
   // Interactive Floorplan Click to Navigate

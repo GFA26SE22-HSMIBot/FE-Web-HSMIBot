@@ -26,6 +26,12 @@ export default defineConfig(() => {
           changeOrigin: true,
           secure: false,
         },
+        '/ws': {
+          target: 'http://localhost:8080',
+          ws: true,
+          changeOrigin: true,
+          secure: false,
+        },
       },
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.

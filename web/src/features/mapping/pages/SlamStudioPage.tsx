@@ -42,6 +42,7 @@ import { MAPS_CATALOG, MapCatalogItem, DEFAULT_MAP_KEY } from '../data/mapsCatal
 import { NoMapEmptyState } from '../components/NoMapEmptyState';
 import { ImportMapModal } from '../components/ImportMapModal';
 import { useLiveRobotStatus } from '../hooks/useLiveRobotStatus';
+import { formatBatteryPercent } from '../../patrol/simulationWorkspace';
 
 export interface SlamStudioViewProps {
   lang: Language;
@@ -953,7 +954,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                 {telemetry?.ros2Connected ? (isVI ? 'ROS2 Sẵn sàng' : 'ROS2 Ready') : (isVI ? 'ROS2 Kết nối' : 'ROS2 Link')}
               </span>
               <span className="text-slate-300">|</span>
-              <span className="font-mono text-emerald-700 font-bold">🔋 {telemetry?.battery ?? 88}%</span>
+              <span className="font-mono text-emerald-700 font-bold">🔋 {isLiveMap ? formatBatteryPercent(liveRobot.status?.batteryLevel) : (telemetry?.battery != null ? `${Math.round(telemetry.battery)}%` : '—')}</span>
             </div>
           )}
 

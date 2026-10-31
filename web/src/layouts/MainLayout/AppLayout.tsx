@@ -7,6 +7,7 @@ import { NotificationsDrawer } from './NotificationsDrawer';
 import { DashboardView } from '../../features/dashboard';
 import { SlamStudioView } from '../../features/mapping';
 import { MissionCoordinationView } from '../../features/patrol';
+import { useHouseRealtime } from '../../features/patrol/useHouseRealtime';
 import { FamilyMembersPage } from '../../features/family';
 import { FireMatrixView } from '../../features/fire';
 import { LiveTeleopVoiceView } from '../../features/camera';
@@ -188,6 +189,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       return null;
     }
   });
+  useHouseRealtime(currentUser.systemRole === 'ADMIN' ? null : selectedHouse?.house.houseId ?? null);
 
   const [isLoadingHouses, setIsLoadingHouses] = useState<boolean>(() => {
     if (currentUser.systemRole === 'ADMIN') return false;

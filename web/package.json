@@ -9,10 +9,12 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test:config-sync": "node --import tsx --test test/configurationSync.test.tsx"
+    "test:config-sync": "node --import tsx --test test/configurationSync.test.tsx",
+    "test:simulation-workspace": "node --import tsx --test test/simulationWorkspace.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
+    "@stomp/stompjs": "^7.2.1",
     "@tailwindcss/vite": "^4.1.14",
     "@vitejs/plugin-react": "^5.0.4",
     "canvas-confetti": "^1.9.4",
