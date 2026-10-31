@@ -485,6 +485,11 @@ export const LoginForm: React.FC<LoginFormProps> = ({
                   <p className="text-[11px] text-slate-400">
                     {t('auth:googleIdTokenHelp', 'Nhập Google ID Token hợp lệ từ Google Sign-In SDK hoặc môi trường phát triển.')}
                   </p>
+                  {import.meta.env.VITE_GOOGLE_CLIENT_ID && (
+                    <p className="text-[10px] text-slate-400 font-mono truncate" title={import.meta.env.VITE_GOOGLE_CLIENT_ID}>
+                      Client ID: {import.meta.env.VITE_GOOGLE_CLIENT_ID}
+                    </p>
+                  )}
                 </div>
 
                 <div className="p-3 bg-blue-50/70 border border-blue-100 rounded-xl text-[11px] text-blue-700 leading-relaxed">

@@ -664,7 +664,23 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
     try {
       const media = await alertApi.listMediaByAlert(alertId);
       if (media && Array.isArray(media) && media.length > 0) {
-        setAlertMediaList(media);
+        const enriched = await Promise.all(
+          media.map(async (m) => {
+            if (m.filePath && /^https?:\/\/|^data:/i.test(m.filePath)) {
+              return m;
+            }
+            if (!m.uploadStatus || m.uploadStatus === 'AVAILABLE') {
+              try {
+                const resolvedUrl = await alertApi.resolveMediaPlayableUrl(m);
+                return { ...m, filePath: resolvedUrl };
+              } catch {
+                return m;
+              }
+            }
+            return m;
+          })
+        );
+        setAlertMediaList(enriched);
       } else {
         setAlertMediaList(SAMPLE_MEDIA_MAP[alertId] || []);
       }
@@ -1640,8 +1656,19 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
                             )}
                             <div>
                               <div className="text-xs font-bold text-slate-800 line-clamp-1">{media.fileName}</div>
-                              <div className="text-[10px] text-slate-400 font-mono">
-                                {media.mediaType} • {(media.fileSize / 1024).toFixed(1)} KB
+                              <div className="text-[10px] text-slate-400 font-mono flex items-center gap-1.5">
+                                <span>{media.mediaType} • {((media.fileSize || 0) / 1024).toFixed(1)} KB</span>
+                                {media.uploadStatus && (
+                                  <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                                    media.uploadStatus === 'AVAILABLE'
+                                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                      : media.uploadStatus === 'FAILED'
+                                      ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                      : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                  }`}>
+                                    {media.uploadStatus}
+                                  </span>
+                                )}
                               </div>
                             </div>
                           </div>

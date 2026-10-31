@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import { 
   AlertTriangle, 
   Trash2, 
@@ -50,7 +50,7 @@ export const DeleteZoneModal: React.FC<DeleteZoneModalProps> = ({
       onClose();
     } catch (err: any) {
       console.error('Delete zone failed:', err);
-      setErrorMsg(err.message || 'Không thể xóa khu vực khỏi cơ sở dữ liệu. Vui lòng kiểm tra lại kết nối Backend.');
+      setErrorMsg(err.message || 'Không thể xóa khu vực khỏi cơ sở dữ liệu. Vui lòng kiểm tra lại kết nối mạng.');
     } finally {
       setIsDeleting(false);
     }
@@ -139,7 +139,7 @@ export const DeleteZoneModal: React.FC<DeleteZoneModalProps> = ({
             <div className="space-y-0.5">
               <span className="font-bold block text-amber-900">Cảnh báo hệ thống:</span>
               <p className="text-[11px] leading-relaxed text-amber-800">
-                Khu vực này sẽ bị xóa khỏi cơ sở dữ liệu Backend. Nếu có lịch tuần tra hoặc nhiệm vụ robot đang gán cho vùng này, robot sẽ không thể tuần tra khu vực này nữa.
+                Khu vực này sẽ bị xóa khỏi hệ thống. Nếu có lịch tuần tra hoặc nhiệm vụ robot đang gán cho vùng này, robot sẽ không thể tuần tra khu vực này nữa.
               </p>
             </div>
           </div>
@@ -175,7 +175,7 @@ export const DeleteZoneModal: React.FC<DeleteZoneModalProps> = ({
             {isDeleting ? (
               <>
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>Đang xóa khỏi Backend...</span>
+                <span>Đang xóa...</span>
               </>
             ) : (
               <>

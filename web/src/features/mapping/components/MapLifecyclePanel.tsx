@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+﻿import { useEffect, useState, type FormEvent } from 'react';
 import { AlertTriangle, Database, RefreshCw, Save, ShieldOff, Trash2 } from 'lucide-react';
 import { MapDependencies, MapView, mappingApi } from '../../../services/mappingApi';
 
@@ -66,11 +66,11 @@ export function MapLifecyclePanel({ map, isOwner, isDemoSelected, onMapUpdated, 
     finally { setSaving(false); }
   };
 
-  if (isDemoSelected || !map) return <div className="rounded-xl border border-dashed border-slate-300 bg-white p-4 text-xs text-slate-500">Thông tin vòng đời chỉ có trên bản đồ được lưu ở backend.</div>;
+  if (isDemoSelected || !map) return <div className="rounded-xl border border-dashed border-slate-300 bg-white p-4 text-xs text-slate-500">Thông tin quản lý chỉ áp dụng cho bản đồ ngôi nhà.</div>;
   const canDelete = dependencies && dependencies.zoneCount === 0 && dependencies.endpointCount === 0 && dependencies.groupCount === 0 && dependencies.robotCount === 0 && dependencies.activeMissionCount === 0 && dependencies.historyReferenceCount === 0;
 
   return <section className="space-y-4">
-    <header className="flex items-center justify-between"><div><h3 className="text-xs font-bold uppercase tracking-wide text-slate-800">Quản lý bản đồ</h3><p className="text-[11px] text-slate-500">Đổi tên, kiểm tra liên kết và quản lý trạng thái.</p></div><button type="button" onClick={() => void refresh()} disabled={loading} className="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50" title="Tải ràng buộc mới nhất"><RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /></button></header>
+    <header className="flex items-center justify-between"><div><h3 className="text-xs font-bold uppercase tracking-wide text-slate-800">Quản lý bản đồ</h3></div><button type="button" onClick={() => void refresh()} disabled={loading} className="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50" title="Tải ràng buộc mới nhất"><RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /></button></header>
     {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700">{error}</p>}
     <form onSubmit={saveName} className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
       <label className="block text-[11px] font-medium text-slate-600">Tên bản đồ<input value={name} onChange={e => setName(e.target.value)} maxLength={255} required disabled={!isOwner} className="mt-1 w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs text-slate-800 outline-none focus:border-sky-400 disabled:bg-slate-50" /></label>

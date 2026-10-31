@@ -35,6 +35,33 @@ const USER_KEY = 'hsmibot_user';
 
 let activeRefreshPromise: Promise<string> | null = null;
 
+export function normalizeBackendOrigin(rawUrl: string): string {
+  return rawUrl
+    .trim()
+    .replace(/\/swagger-ui\/index\.html.*$/i, '')
+    .replace(/\/swagger-ui\.html.*$/i, '')
+    .replace(/\/v3\/api-docs.*$/i, '')
+    .replace(/\/api\/?$/i, '')
+    .replace(/\/+$/, '');
+}
+
+export function getApiBaseUrl(): string {
+  if (typeof import.meta !== 'undefined' && import.meta.env?.DEV) {
+    return '';
+  }
+  const envUrl = (typeof import.meta !== 'undefined' && (import.meta.env?.VITE_API_BASE_URL || import.meta.env?.VITE_API_URL)) || '';
+  return normalizeBackendOrigin(envUrl);
+}
+
+export function resolveApiUrl(path: string | RequestInfo | URL): string | RequestInfo | URL {
+  if (typeof path !== 'string') return path;
+  if (path.startsWith('http://') || path.startsWith('https://')) return path;
+  const baseUrl = getApiBaseUrl();
+  if (!baseUrl) return path;
+  const cleanPath = path.startsWith('/') ? path : `/${path}`;
+  return `${baseUrl}${cleanPath}`;
+}
+
 export const authApi = {
   getAccessToken(): string | null {
     return localStorage.getItem(ACCESS_TOKEN_KEY);
@@ -79,7 +106,7 @@ export const authApi = {
    * Tạo tài khoản ở trạng thái PENDING_VERIFICATION và tự động gửi mã OTP xác minh qua email.
    */
   async register(data: RegisterRequest): Promise<BackendAccount> {
-    const res = await fetch('/api/auth/register', {
+    const res = await fetch(resolveApiUrl('/api/auth/register') as string, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -116,7 +143,7 @@ export const authApi = {
    * Body: { email }
    */
   async requestOtp(email: string): Promise<string> {
-    const res = await fetch('/api/auth/email/otp/request', {
+    const res = await fetch(resolveApiUrl('/api/auth/email/otp/request') as string, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -143,7 +170,7 @@ export const authApi = {
    * Body: { email, otp }
    */
   async verifyEmail(email: string, otp: string): Promise<string> {
-    const res = await fetch('/api/auth/email/verify', {
+    const res = await fetch(resolveApiUrl('/api/auth/email/verify') as string, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -181,7 +208,7 @@ export const authApi = {
    * Trả về Access Token (JWT 15 phút), Refresh Token (7 ngày - qua cookie HttpOnly trên Web).
    */
   async login(email: string, password: string): Promise<{ user: UserProfile; accessToken: string; account: BackendAccount }> {
-    const res = await fetch('/api/auth/login', {
+    const res = await fetch(resolveApiUrl('/api/auth/login') as string, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -235,7 +262,7 @@ export const authApi = {
    * Body: { idToken }
    */
   async loginWithGoogle(idToken: string): Promise<{ user: UserProfile; accessToken: string; account: BackendAccount }> {
-    const res = await fetch('/api/auth/google', {
+    const res = await fetch(resolveApiUrl('/api/auth/google') as string, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -296,7 +323,7 @@ export const authApi = {
 
     activeRefreshPromise = (async () => {
       try {
-        const res = await fetch('/api/auth/refresh', {
+        const res = await fetch(resolveApiUrl('/api/auth/refresh') as string, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -354,7 +381,7 @@ export const authApi = {
    */
   async logout(): Promise<void> {
     try {
-      await fetch('/api/auth/logout', {
+      await fetch(resolveApiUrl('/api/auth/logout') as string, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -390,6 +417,7 @@ export const authApi = {
    * Fetch helper tự động kèm Access Token và tự động refresh nếu token hết hạn (401)
    */
   async authFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+    const resolvedInput = resolveApiUrl(input);
     // 1. Proactive Refresh: nếu access token sắp hết hạn trong 30s hoặc đã hết hạn, tự động refresh trước
     if (this.isTokenExpiringSoon(30)) {
       try {
@@ -408,7 +436,7 @@ export const authApi = {
       headers.set('Content-Type', 'application/json');
     }
 
-    let response = await fetch(input, {
+    let response = await fetch(resolvedInput, {
       ...init,
       headers,
       credentials: 'include',
@@ -433,7 +461,7 @@ export const authApi = {
           retryHeaders.set('Content-Type', 'application/json');
         }
 
-        response = await fetch(input, {
+        response = await fetch(resolvedInput, {
           ...init,
           headers: retryHeaders,
           credentials: 'include',

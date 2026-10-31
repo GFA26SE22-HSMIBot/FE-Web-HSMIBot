@@ -150,14 +150,14 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
   onMapDeleted
 }) => {
   const { isVI } = useAppTranslation();
-  const [activeTab, setActiveTab] = useState<'navigate' | 'zones' | 'endpoints' | 'layers' | 'info' | 'groups' | 'management'>(
-    activeViewMode === 'configure' ? 'zones' : 'navigate'
+  const [activeTab, setActiveTab] = useState<'navigate' | 'zones' | 'endpoints' | 'layers' | 'groups'>(
+    activeViewMode === 'configure' ? 'layers' : 'navigate'
   );
   const lastAutoOpenedEndpointId = useRef<number | null>(null);
 
   useEffect(() => {
     if (activeViewMode === 'configure' && activeTab === 'navigate') {
-      setActiveTab('zones');
+      setActiveTab('layers');
     } else if (activeViewMode === 'navigate' && activeTab !== 'navigate') {
       setActiveTab('navigate');
     }
@@ -391,7 +391,20 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
           </button>}
 
           {activeViewMode === 'configure' && <>
-          {/* Tab 2: Zones */}
+          {/* 1. Chế độ & Lớp bản đồ (Layers) */}
+          <button
+            onClick={() => setActiveTab('layers')}
+            className={`relative flex-1 py-2 px-1 rounded-xl transition flex items-center justify-center cursor-pointer ${
+              activeTab === 'layers'
+                ? 'text-sky-600 bg-white shadow-xs font-bold ring-1 ring-slate-200'
+                : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200/50'
+            }`}
+            title="Chế độ & Lớp bản đồ"
+          >
+            <Layers className="w-4 h-4" />
+          </button>
+
+          {/* 2. Khu vực & Phân vùng (Compass) */}
           <button
             onClick={() => {
               setActiveTab('zones');
@@ -402,12 +415,12 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                 ? 'text-sky-600 bg-white shadow-xs font-bold ring-1 ring-slate-200'
                 : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200/50'
             }`}
-            title={`Quản lý Khu vực & Phòng (${backendZones.length})`}
+            title={`Khu vực & Phân vùng (${backendZones.length})`}
           >
             <Compass className="w-4 h-4" />
           </button>
 
-          {/* Tab 3: Endpoints */}
+          {/* 3. Điểm đích / Waypoints (Target) */}
           <button
             onClick={() => {
               setActiveTab('endpoints');
@@ -418,48 +431,23 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                 ? 'text-sky-600 bg-white shadow-xs font-bold ring-1 ring-slate-200'
                 : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200/50'
             }`}
-            title={`Quản lý Điểm đến & Trạm sạc (${backendEndpoints.length})`}
+            title={`Điểm đích & Trạm sạc (${backendEndpoints.length})`}
           >
             <Target className="w-4 h-4" />
           </button>
 
-          {/* Tab 4: Layers */}
-          <button
-            onClick={() => setActiveTab('layers')}
-            className={`relative flex-1 py-2 px-1 rounded-xl transition flex items-center justify-center cursor-pointer ${
-              activeTab === 'layers'
-                ? 'text-sky-600 bg-white shadow-xs font-bold ring-1 ring-slate-200'
-                : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200/50'
-            }`}
-            title="Tùy chọn hiển thị & Lớp bản đồ"
-          >
-            <Layers className="w-4 h-4" />
-          </button>
-
-          {/* Tab 5: Info */}
-          <button
-            onClick={() => setActiveTab('info')}
-            className={`relative flex-1 py-2 px-1 rounded-xl transition flex items-center justify-center cursor-pointer ${
-              activeTab === 'info'
-                ? 'text-sky-600 bg-white shadow-xs font-bold ring-1 ring-slate-200'
-                : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200/50'
-            }`}
-            title="Thông tin chi tiết bản đồ robot"
-          >
-            <Info className="w-4 h-4" />
-          </button>
-
+          {/* 4. Nhóm điểm (FolderKanban) */}
           <button
             onClick={() => setActiveTab('groups')}
-            className={`relative flex-1 py-2 px-1 rounded-xl transition flex items-center justify-center cursor-pointer ${activeTab === 'groups' ? 'text-sky-600 bg-white shadow-xs font-bold ring-1 ring-slate-200' : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200/50'}`}
-            title="Nhóm endpoint"
-          ><FolderKanban className="w-4 h-4" /></button>
-
-          <button
-            onClick={() => setActiveTab('management')}
-            className={`relative flex-1 py-2 px-1 rounded-xl transition flex items-center justify-center cursor-pointer ${activeTab === 'management' ? 'text-sky-600 bg-white shadow-xs font-bold ring-1 ring-slate-200' : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200/50'}`}
-            title="Quản lý vòng đời bản đồ"
-          ><Settings2 className="w-4 h-4" /></button>
+            className={`relative flex-1 py-2 px-1 rounded-xl transition flex items-center justify-center cursor-pointer ${
+              activeTab === 'groups'
+                ? 'text-sky-600 bg-white shadow-xs font-bold ring-1 ring-slate-200'
+                : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200/50'
+            }`}
+            title="Nhóm điểm"
+          >
+            <FolderKanban className="w-4 h-4" />
+          </button>
           </>}
         </div>
 
@@ -772,7 +760,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 font-mono">
                   Danh Sách Khu Vực
                 </h3>
-                <p className="text-[11px] text-slate-500">Đồng bộ trực tiếp với Database Backend</p>
+                
               </div>
               <button
                 onClick={handleToggleZoneDraft}
@@ -933,7 +921,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 font-mono">
                   Điểm Đích / Waypoints
                 </h3>
-                <p className="text-[11px] text-slate-500">Vị trí điều hướng robot ROS 2 Navigation</p>
+                
               </div>
               <button
                 onClick={() => {
@@ -1032,7 +1020,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                     disabled={isSaving || !draftEndpointPosition}
                     className="w-full py-2 bg-sky-600 hover:bg-sky-500 text-white rounded text-xs font-bold flex items-center justify-center gap-1.5 transition mt-2 cursor-pointer shadow-sm"
                   >
-                    {isSaving ? 'Đang lưu...' : editingEndpoint ? 'Lưu thay đổi' : 'Lưu Điểm Xuống Backend'}
+                    {isSaving ? 'Đang lưu...' : editingEndpoint ? 'Lưu thay đổi' : 'Lưu điểm'}
                   </button>
                 </div>
               </form>
@@ -1099,7 +1087,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 font-mono">
                 Chế Độ & Lớp Bản Đồ
               </h3>
-              <p className="text-[11px] text-slate-500">Bật hoặc tắt lớp bản đồ SLAM của robot</p>
+              
             </div>
 
             {/* Layer Toggles */}
@@ -1168,145 +1156,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
           </div>
         )}
 
-        {/* =========================================================================
-            TAB 4: THÔNG SỐ BẢN ĐỒ (INFO & EXPORT)
-            ========================================================================= */}
-        {activeTab === 'info' && (
-          <div className="space-y-4">
-            <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 font-mono">
-                Thông Số Bản Đồ Robot
-              </h3>
-              <p className="text-[11px] text-slate-500">Metadata hệ thống ROS 2 Navigation & SLAM</p>
-            </div>
 
-            {/* Switch Map Section in Sidebar */}
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] uppercase font-bold text-slate-600 font-mono">Bản Đồ Trong Ngôi Nhà</span>
-                <span className="text-[10px] text-sky-600 font-bold">
-                  {(backendMap && backendMap.mapId ? 1 : 0) + Object.keys(MAPS_CATALOG).length} Bản đồ
-                </span>
-              </div>
-              <div className="space-y-1.5">
-                {/* 1. Live Backend Map (nếu đã nạp/tải lên) */}
-                {backendMap && backendMap.mapId && (
-                  <button
-                    key="backend_map_btn"
-                    type="button"
-                    onClick={() => onSwitchMap && onSwitchMap('backend')}
-                    className={`w-full p-2.5 rounded-lg text-left text-xs transition flex items-center justify-between border cursor-pointer ${
-                      !isDemoSelected
-                        ? 'bg-white border-emerald-500 shadow-sm ring-1 ring-emerald-400/50 text-emerald-800 font-bold'
-                        : 'bg-white border-slate-200 hover:bg-slate-100/70 text-slate-700'
-                    }`}
-                  >
-                    <div className="truncate pr-2">
-                      <div className="font-bold truncate flex items-center gap-1.5 text-slate-900">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-                        <span>{backendMap.mapName}</span>
-                        <span className="px-1 py-0.2 rounded text-[9px] font-bold bg-emerald-100 text-emerald-700 font-mono">LIVE</span>
-                      </div>
-                      <div className="text-[10px] text-slate-500 font-mono mt-0.5">
-                        {(backendMap.width * backendMap.resolution).toFixed(1)}m × {(backendMap.height * backendMap.resolution).toFixed(1)}m • {backendMap.robotMapKey}
-                      </div>
-                    </div>
-                    {!isDemoSelected && (
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-bold shrink-0">
-                        Đang chọn
-                      </span>
-                    )}
-                  </button>
-                )}
-
-                {/* 2. Sample Demo Map */}
-                {Object.values(MAPS_CATALOG).map(cat => {
-                  const isCur = isDemoSelected && (catalogItem?.key || DEFAULT_MAP_KEY) === cat.key;
-                  return (
-                    <button
-                      key={cat.key}
-                      type="button"
-                      onClick={() => onSwitchMap && onSwitchMap(cat.key)}
-                      className={`w-full p-2.5 rounded-lg text-left text-xs transition flex items-center justify-between border cursor-pointer ${
-                        isCur
-                          ? 'bg-white border-sky-500 shadow-sm ring-1 ring-sky-400/50 text-sky-700 font-bold'
-                          : 'bg-white border-slate-200 hover:bg-slate-100/70 text-slate-700'
-                      }`}
-                    >
-                      <div className="truncate pr-2">
-                        <div className="font-bold truncate text-slate-900">{cat.name} (Mẫu)</div>
-                        <div className="text-[10px] text-slate-500 font-mono">{cat.dimensionsText} • {cat.walkableAreaM2} m²</div>
-                      </div>
-                      {isCur && (
-                        <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 text-[9px] font-bold shrink-0">
-                          Đang chọn
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-2.5 font-mono text-xs shadow-sm">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
-                <span className="text-slate-500">Tên Map:</span>
-                <span className="text-slate-900 font-bold truncate max-w-[150px]">
-                  {!isDemoSelected && backendMap?.mapName ? backendMap.mapName : (catalogItem?.name || 'Classroom 2')}
-                </span>
-              </div>
-              <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
-                <span className="text-slate-500">Robot Map Key:</span>
-                <span className="text-sky-700 font-bold">{catalogItem?.robotMapKey || backendMap?.robotMapKey || 'map_classroom_2'}</span>
-              </div>
-              <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
-                <span className="text-slate-500">Khung toạ độ:</span>
-                <span className="text-slate-800">{catalogItem?.frameId || backendMap?.frameId || 'map'}</span>
-              </div>
-              <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
-                <span className="text-slate-500">Độ phân giải:</span>
-                <span className="text-emerald-700 font-bold">{catalogItem?.resolution || backendMap?.resolution || 0.05} m/px (5cm)</span>
-              </div>
-              <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
-                <span className="text-slate-500">Kích thước grid:</span>
-                <span className="text-slate-800">{catalogItem?.width || backendMap?.width || 373} × {catalogItem?.height || backendMap?.height || 459} px</span>
-              </div>
-              <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
-                <span className="text-slate-500">Kích thước thực:</span>
-                <span className="text-slate-800">{catalogItem?.dimensionsText || '18.65m × 22.95m'}</span>
-              </div>
-              <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
-                <span className="text-slate-500">Diện tích sàn:</span>
-                <span className="text-emerald-700 font-bold">{catalogItem?.walkableAreaM2 || 157.3} m²</span>
-              </div>
-              <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
-                <span className="text-slate-500">Toạ độ gốc (Origin):</span>
-                <span className="text-slate-800">[{catalogItem?.originX ?? -7.89}, {catalogItem?.originY ?? -11.90}, 0]</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500">Trạng thái:</span>
-                <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold border border-emerald-300">
-                  {backendMap?.status || 'READY'}
-                </span>
-              </div>
-            </div>
-
-            {/* Export Robot Configuration Button */}
-            <div className="pt-2">
-              <button
-                type="button"
-                onClick={onExportConfiguration}
-                className="w-full py-2.5 bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-md transition cursor-pointer"
-              >
-                <Download className="w-4 h-4" />
-                <span>Xuất Cấu Hình Robot (ZIP)</span>
-              </button>
-              <p className="text-[10px] text-slate-500 text-center mt-1.5">
-                Bao gồm endpoints.yaml và zones.yaml đồng bộ cho ROS 2 Nav2
-              </p>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Delete Confirmation Modals */}

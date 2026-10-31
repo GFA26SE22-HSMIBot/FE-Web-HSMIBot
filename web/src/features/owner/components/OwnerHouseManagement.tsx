@@ -24,7 +24,11 @@ import {
   RefreshCw,
   UserMinus,
   AlertTriangle,
-  X
+  X,
+  Bot,
+  Cpu,
+  Battery,
+  Activity
 } from 'lucide-react';
 import { 
   HouseDetail, 
@@ -32,7 +36,10 @@ import {
   HouseInvitationView, 
   AwayModeView, 
   UpdateAwayModeRequest, 
-  houseApi 
+  houseApi,
+  robotApi,
+  RobotView,
+  RobotStatusResponse
 } from '../../../services';
 
 interface OwnerHouseManagementProps {
@@ -110,6 +117,33 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
   const [isSavingAway, setIsSavingAway] = useState(false);
   const [awayMsg, setAwayMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  // 4. House Robots State
+  const [robots, setRobots] = useState<RobotView[]>([]);
+  const [robotStatuses, setRobotStatuses] = useState<RobotStatusResponse[]>([]);
+  const [isLoadingRobots, setIsLoadingRobots] = useState(false);
+  const [newRobotName, setNewRobotName] = useState('');
+  const [newRobotSerial, setNewRobotSerial] = useState('');
+  const [newRobotModel, setNewRobotModel] = useState('HSMIBot-ROS2');
+  const [isCreatingRobot, setIsCreatingRobot] = useState(false);
+  const [robotMsg, setRobotMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // Load House Robots and Live Status
+  const loadHouseRobots = useCallback(async (silent = false) => {
+    if (!silent) setIsLoadingRobots(true);
+    try {
+      const [listRes, statusRes] = await Promise.allSettled([
+        robotApi.listHouseRobots(selectedHouse.house.houseId),
+        robotApi.listHouseRobotStatus(selectedHouse.house.houseId),
+      ]);
+      if (listRes.status === 'fulfilled') setRobots(listRes.value || []);
+      if (statusRes.status === 'fulfilled') setRobotStatuses(statusRes.value || []);
+    } catch {
+      // ignore
+    } finally {
+      if (!silent) setIsLoadingRobots(false);
+    }
+  }, [selectedHouse.house.houseId]);
+
   // Load Members and Invitations (hỗ trợ silent update để không nháy giao diện khi poll)
   const loadMembersAndInvitations = useCallback(async (silent = false) => {
     if (!silent) setIsLoadingMembers(true);
@@ -137,20 +171,24 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
     setProfileMsg(null);
     loadMembersAndInvitations(false);
     loadAwayMode();
+    loadHouseRobots(false);
 
     // 1. Tự động kiểm tra cập nhật real-time mỗi 3 giây
     const pollInterval = setInterval(() => {
       loadMembersAndInvitations(true);
+      loadHouseRobots(true);
     }, 3000);
 
     // 2. Cập nhật ngay lập tức khi người dùng chuyển tab/cửa sổ quay lại
     const handleFocus = () => {
       loadMembersAndInvitations(true);
+      loadHouseRobots(true);
     };
 
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
         loadMembersAndInvitations(true);
+        loadHouseRobots(true);
       }
     };
 
@@ -162,7 +200,34 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
       window.removeEventListener('focus', handleFocus);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [selectedHouse.house.houseId, loadMembersAndInvitations]);
+  }, [selectedHouse.house.houseId, loadMembersAndInvitations, loadHouseRobots]);
+
+  // Register New Robot (OWNER only)
+  const handleCreateRobot = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newRobotName.trim() || !newRobotSerial.trim()) {
+      setRobotMsg({ type: 'error', text: 'Vui lòng nhập đầy đủ Tên Robot và Mã Serial.' });
+      return;
+    }
+    setIsCreatingRobot(true);
+    setRobotMsg(null);
+    try {
+      const created = await robotApi.createHouseRobot(selectedHouse.house.houseId, {
+        robotName: newRobotName.trim(),
+        serialNumber: newRobotSerial.trim(),
+        model: newRobotModel.trim() || undefined,
+      });
+      setNewRobotName('');
+      setNewRobotSerial('');
+      setRobotMsg({ type: 'success', text: `Đã đăng ký robot "${created.robotName}" (ID #${created.robotId}) thành công!` });
+      setTimeout(() => setRobotMsg(null), 4000);
+      loadHouseRobots(true);
+    } catch (err: any) {
+      setRobotMsg({ type: 'error', text: err?.message || 'Không thể đăng ký robot mới.' });
+    } finally {
+      setIsCreatingRobot(false);
+    }
+  };
 
   // Load Away Mode
   const loadAwayMode = async () => {
@@ -858,6 +923,167 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
             )}
           </form>
         ) : null}
+      </div>
+
+      {/* 4. Section: Quản lý Thiết bị Robot trong Nhà (House Robots) */}
+      <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-2xs">
+        <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+          <div>
+            <h3 className="text-base font-extrabold text-slate-900 flex items-center space-x-2">
+              <Bot className="w-5 h-5 text-sky-600" />
+              <span>Thiết bị Robot trong Nhà ({robots.length})</span>
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Danh sách robot được đăng ký và trạng thái kết nối MQTT v2 trực tiếp từ phần cứng.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => loadHouseRobots(false)}
+            className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 transition cursor-pointer"
+            title="Làm mới trạng thái robot"
+          >
+            <RefreshCw className={`w-4 h-4 ${isLoadingRobots ? 'animate-spin text-sky-600' : ''}`} />
+          </button>
+        </div>
+
+        {robotMsg && (
+          <div className={`p-3 rounded-2xl my-4 text-xs font-bold flex items-center space-x-2 ${
+            robotMsg.type === 'success' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-700 border border-red-200'
+          }`}>
+            {robotMsg.type === 'success' ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <AlertCircle className="w-4 h-4 text-red-600" />}
+            <span>{robotMsg.text}</span>
+          </div>
+        )}
+
+        {/* Form Đăng ký Robot mới (Chỉ OWNER) */}
+        {isOwner && (
+          <form onSubmit={handleCreateRobot} className="mt-4 p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
+            <div className="text-xs font-extrabold text-slate-800 flex items-center space-x-1.5">
+              <Plus className="w-3.5 h-3.5 text-sky-600" />
+              <span>Đăng ký Robot mới cho ngôi nhà</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">Tên Robot *</label>
+                <input
+                  type="text"
+                  value={newRobotName}
+                  onChange={(e) => setNewRobotName(e.target.value)}
+                  placeholder="VD: HSMIBot Phòng Khách"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-900 outline-none focus:border-sky-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">Mã Serial (Serial Number) *</label>
+                <input
+                  type="text"
+                  value={newRobotSerial}
+                  onChange={(e) => setNewRobotSerial(e.target.value)}
+                  placeholder="VD: HSMI-ROS2-001"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-mono font-semibold text-slate-900 outline-none focus:border-sky-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">Model</label>
+                <div className="flex items-center space-x-2">
+                  <input
+                    type="text"
+                    value={newRobotModel}
+                    onChange={(e) => setNewRobotModel(e.target.value)}
+                    placeholder="HSMIBot-ROS2"
+                    className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-900 outline-none focus:border-sky-500"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isCreatingRobot}
+                    className="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shrink-0 cursor-pointer disabled:opacity-50"
+                  >
+                    {isCreatingRobot ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+                    <span>Thêm Robot</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </form>
+        )}
+
+        {/* Danh sách Robot */}
+        <div className="mt-4 space-y-3">
+          {isLoadingRobots && robots.length === 0 ? (
+            <div className="py-6 text-center text-xs text-slate-400 flex items-center justify-center space-x-2">
+              <Loader2 className="w-4 h-4 animate-spin text-sky-600" />
+              <span>Đang tải danh sách robot...</span>
+            </div>
+          ) : robots.length === 0 ? (
+            <div className="py-6 text-center text-xs text-slate-400 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+              Chưa có thiết bị robot nào được đăng ký cho ngôi nhà này.
+            </div>
+          ) : (
+            robots.map((robot) => {
+              const live = robotStatuses.find((s) => s.robotId === robot.robotId);
+              const isOnline = live?.online ?? (robot.status === 'ONLINE');
+              const pose = live?.pose;
+              return (
+                <div
+                  key={robot.robotId}
+                  className="p-4 rounded-2xl border border-slate-200/90 bg-white hover:border-sky-200 transition flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                >
+                  <div className="flex items-start space-x-3.5">
+                    <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 border ${
+                      isOnline ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'
+                    }`}>
+                      <Bot className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-extrabold text-slate-900">{robot.robotName}</span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-100 text-slate-700">
+                          #{robot.robotId} • {robot.serialNumber}
+                        </span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold flex items-center space-x-1 ${
+                          isOnline ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
+                        }`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
+                          <span>{isOnline ? 'ONLINE' : (live?.status || robot.status || 'OFFLINE')}</span>
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 mt-1">
+                        <span className="flex items-center space-x-1">
+                          <Cpu className="w-3.5 h-3.5 text-slate-400" />
+                          <span>Model: <strong className="text-slate-700">{robot.model || 'HSMIBot'}</strong></span>
+                        </span>
+                        {live?.batteryVoltage != null && (
+                          <span className="flex items-center space-x-1">
+                            <Battery className="w-3.5 h-3.5 text-emerald-600" />
+                            <span>Điện áp pin: <strong className="font-mono text-slate-800">{Number(live.batteryVoltage).toFixed(2)}V</strong></span>
+                          </span>
+                        )}
+                        {pose && typeof pose.x === 'number' && typeof pose.y === 'number' && (
+                          <span className="flex items-center space-x-1">
+                            <Activity className="w-3.5 h-3.5 text-sky-600" />
+                            <span>Pose: <strong className="font-mono text-slate-800">({pose.x.toFixed(2)}, {pose.y.toFixed(2)}, yaw={(pose.yaw ?? pose.theta ?? 0).toFixed(2)})</strong></span>
+                          </span>
+                        )}
+                        {(live?.currentMapId ?? robot.currentMapId) != null && (
+                          <span>Map ID: <strong className="font-mono text-slate-700">#{live?.currentMapId ?? robot.currentMapId}</strong></span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="text-[11px] text-slate-400 sm:text-right shrink-0">
+                    <div>Cập nhật cuối:</div>
+                    <div className="font-semibold text-slate-600">
+                      {(live?.lastSeenAt || robot.lastSeenAt)
+                        ? new Date(live?.lastSeenAt || robot.lastSeenAt || '').toLocaleString('vi-VN')
+                        : 'Chưa ghi nhận'}
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
       </div>
 
       {/* Modal Xác nhận Xóa Thành viên */}

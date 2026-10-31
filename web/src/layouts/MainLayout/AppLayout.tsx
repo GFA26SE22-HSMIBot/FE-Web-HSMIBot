@@ -6,6 +6,7 @@ import { Header } from './Header';
 import { NotificationsDrawer } from './NotificationsDrawer';
 import { DashboardView } from '../../features/dashboard';
 import { SlamStudioView } from '../../features/mapping';
+import { MapManagementPage } from '../../features/mapping/pages/MapManagementPage';
 import { MissionCoordinationView } from '../../features/patrol';
 import { FamilyMembersPage } from '../../features/family';
 import { FireMatrixView } from '../../features/fire';
@@ -26,7 +27,7 @@ interface AppLayoutProps {
 }
 
 const VALID_TABS: NavTabId[] = [
-  'dashboard', 'camera', 'navigation', 'slam_studio', 
+  'dashboard', 'camera', 'navigation', 'slam_studio', 'map_management', 
   'mission_list', 'mission_events', 'mission_history', 'mission_test', 'mission_workflows', 'mission_bindings', 'mission_runs', 'mission_live', 'family_members', 'fire_matrix', 'incidents',
   'settings', 'profile', 'system_admin'
 ];
@@ -464,6 +465,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         return (
           <DashboardView
             lang={lang}
+            selectedHouse={selectedHouse}
             telemetry={telemetry}
             setTelemetry={setTelemetry}
             onOpenIncident={handleDispatchRobot}
@@ -493,6 +495,20 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           <SlamStudioView
             lang={lang}
             viewMode="configure"
+            selectedHouse={selectedHouse}
+            houses={houses}
+            onSelectHouse={handleSelectHouse}
+            telemetry={telemetry}
+            onOpenNotifications={() => setIsDrawerOpen(true)}
+            pendingInvitationsCount={pendingInvitationsCount}
+            onLanguageChange={onLanguageChange}
+            onNavigateTab={handleSelectTab}
+          />
+        );
+      case 'map_management':
+        return (
+          <MapManagementPage
+            lang={lang}
             selectedHouse={selectedHouse}
             houses={houses}
             onSelectHouse={handleSelectHouse}
