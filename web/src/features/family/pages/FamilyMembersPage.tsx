@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   UserRound, UsersRound, UserPlus, Mail, Search, RefreshCw, Pencil, Check, X,
-  Trash2, Clock3, ShieldCheck, House, LoaderCircle, LogOut, Send, RotateCw,
+  Trash2, Clock3, ShieldCheck, House, LoaderCircle, LogOut, Send, RotateCw, ScanFace,
 } from 'lucide-react';
 import { HouseDetail, HouseInvitationView, MemberView, houseApi } from '../../../services';
 import { Language } from '../../../types';
+import { FaceProfileModal } from '../components/FaceProfileModal';
 
 interface FamilyMembersPageProps {
   lang: Language;
@@ -35,6 +36,7 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
   const [confirmRevoke, setConfirmRevoke] = useState<HouseInvitationView | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [selectedFaceMember, setSelectedFaceMember] = useState<MemberView | null>(null);
 
   const copy = {
     eyebrow: vi ? 'KHÔNG GIAN GIA ĐÌNH' : 'FAMILY SPACE',
@@ -240,7 +242,19 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
                 const isEditing = editingId === member.houseMemberId;
                 return <article key={member.houseMemberId} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between hover:bg-slate-50/70">
                   <div className="flex min-w-0 items-center gap-3"><div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${member.role === 'OWNER' ? 'bg-amber-50 text-amber-600' : 'bg-slate-100 text-slate-600'}`}><UserRound className="h-5 w-5"/></div><div className="min-w-0">{isEditing ? <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); void handleRename(member); }}><input autoFocus required value={editingName} onChange={(e) => setEditingName(e.target.value)} className="w-48 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm outline-none focus:border-blue-500"/><button disabled={busy === `rename-${member.houseMemberId}`} aria-label={copy.save} className="rounded-lg bg-blue-600 p-2 text-white"><Check className="h-4 w-4"/></button><button type="button" aria-label={copy.cancel} onClick={() => setEditingId(null)} className="rounded-lg border border-slate-200 p-2 text-slate-500"><X className="h-4 w-4"/></button></form> : <><div className="flex flex-wrap items-center gap-2"><p className="truncate text-sm font-semibold text-slate-900">{member.displayName}</p>{isSelf && <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">{vi ? 'Bạn' : 'You'}</span>}</div><div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500"><span className={`inline-flex items-center gap-1 ${member.role === 'OWNER' ? 'text-amber-700' : ''}`}>{member.role === 'OWNER' ? <ShieldCheck className="h-3.5 w-3.5"/> : <UserRound className="h-3.5 w-3.5"/>}{member.role === 'OWNER' ? copy.owner : copy.member}</span>{member.joinedAt && <span className="inline-flex items-center gap-1"><Clock3 className="h-3.5 w-3.5"/>{copy.joined} {formatDate(member.joinedAt)}</span>}</div></>}</div></div>
-                  {!isEditing && <div className="flex items-center gap-1 self-end sm:self-auto">{canEdit && <button title={copy.edit} onClick={() => { setEditingId(member.houseMemberId); setEditingName(member.displayName); }} className="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600"><Pencil className="h-4 w-4"/></button>}{canRemove && <button title={copy.remove} onClick={() => setConfirmRemove(member)} className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"><Trash2 className="h-4 w-4"/></button>}</div>}
+                  {!isEditing && <div className="flex items-center gap-1.5 self-end sm:self-auto">
+                    <button
+                      type="button"
+                      title={vi ? 'Quản lý hồ sơ khuôn mặt' : 'Manage face profile'}
+                      onClick={() => setSelectedFaceMember(member)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-indigo-300 hover:bg-indigo-50/70 hover:text-indigo-600"
+                    >
+                      <ScanFace className="h-3.5 w-3.5 text-indigo-500" />
+                      <span>{vi ? 'Khuôn mặt' : 'Face'}</span>
+                    </button>
+                    {canEdit && <button title={copy.edit} onClick={() => { setEditingId(member.houseMemberId); setEditingName(member.displayName); }} className="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600"><Pencil className="h-4 w-4"/></button>}
+                    {canRemove && <button title={copy.remove} onClick={() => setConfirmRemove(member)} className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"><Trash2 className="h-4 w-4"/></button>}
+                  </div>}
                 </article>;
               })}
             </div>}
@@ -254,8 +268,20 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
         </div>
 
         {confirmRemove && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/35 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirmRemove(null); }}><div role="dialog" aria-modal="true" aria-labelledby="remove-member-title" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl"><div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-rose-50 text-rose-600"><Trash2 className="h-5 w-5"/></div><h2 id="remove-member-title" className="font-semibold text-slate-900">{copy.removeQuestion}</h2><p className="mt-2 text-sm text-slate-500">{confirmRemove.displayName}</p><div className="mt-6 flex justify-end gap-2"><button onClick={() => setConfirmRemove(null)} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600">{copy.cancel}</button><button onClick={() => void handleRemove()} disabled={busy === `remove-${confirmRemove.houseMemberId}`} className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy === `remove-${confirmRemove.houseMemberId}` ? '…' : copy.confirm}</button></div></div></div>}
-        {confirmRemove && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/35 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirmRemove(null); }}><div role="dialog" aria-modal="true" aria-labelledby="remove-member-title" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl"><div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-rose-50 text-rose-600"><Trash2 className="h-5 w-5"/></div><h2 id="remove-member-title" className="font-semibold text-slate-900">{copy.removeQuestion}</h2><p className="mt-2 text-sm text-slate-500">{confirmRemove.displayName}</p><div className="mt-6 flex justify-end gap-2"><button onClick={() => setConfirmRemove(null)} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600">{copy.cancel}</button><button onClick={() => void handleRemove()} disabled={busy === `remove-${confirmRemove.houseMemberId}`} className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy === `remove-${confirmRemove.houseMemberId}` ? '…' : copy.confirm}</button></div></div></div>}
         {confirmRevoke && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/35 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirmRevoke(null); }}><div role="dialog" aria-modal="true" aria-labelledby="revoke-invitation-title" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl"><div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-amber-50 text-amber-600"><Mail className="h-5 w-5"/></div><h2 id="revoke-invitation-title" className="font-semibold text-slate-900">{copy.cancelInvite}</h2><p className="mt-2 text-sm text-slate-500">{confirmRevoke.invitedEmail}</p><div className="mt-6 flex justify-end gap-2"><button onClick={() => setConfirmRevoke(null)} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600">{copy.cancel}</button><button onClick={() => void handleInvitation(confirmRevoke, 'revoke')} disabled={busy === `revoke-${confirmRevoke.invitationId}`} className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy === `revoke-${confirmRevoke.invitationId}` ? '…' : copy.confirm}</button></div></div></div>}
+
+        {/* Face Profile Management Modal */}
+        {houseId && (
+          <FaceProfileModal
+            isOpen={!!selectedFaceMember}
+            onClose={() => setSelectedFaceMember(null)}
+            houseId={houseId}
+            member={selectedFaceMember}
+            isOwner={isOwner}
+            isSelf={selectedFaceMember?.houseMemberId === selfMemberId}
+            lang={lang}
+          />
+        )}
       </div>
     </div>
   );

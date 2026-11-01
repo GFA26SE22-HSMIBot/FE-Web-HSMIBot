@@ -443,7 +443,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
       const created = await mappingApi.createZone(backendMap.mapId, req);
       const updatedZones = await mappingApi.listZones(backendMap.mapId);
       setBackendZones(updatedZones);
-      showToast(isVI ? `✨ Đã lưu vùng "${created.name}" vào Backend!` : `✨ Saved zone "${created.name}" to Backend!`);
+      showToast(isVI ? `✨ Đã lưu vùng "${created.name}" thành công!` : `✨ Saved zone "${created.name}" successfully!`);
     } catch (err: any) {
       console.error('handleCreateZone failed:', err);
       showToast(`❌ Lỗi tạo vùng: ${err.message || 'Không thể tạo vùng'}`);
@@ -624,7 +624,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
       const created = await mappingApi.createEndpoint(backendMap.mapId, req);
       const updatedEps = await mappingApi.listEndpoints(backendMap.mapId);
       setBackendEndpoints(updatedEps);
-      showToast(isVI ? `📍 Đã lưu điểm "${created.name}" vào Backend!` : `📍 Saved point "${created.name}" to Backend!`);
+      showToast(isVI ? `📍 Đã lưu điểm "${created.name}" thành công!` : `📍 Saved point "${created.name}" successfully!`);
     } catch (err: any) {
       console.error('handleCreateEndpoint failed:', err);
       showToast(`❌ Lỗi tạo điểm: ${err.message || 'Không thể tạo điểm'}`);
@@ -661,10 +661,10 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
       setBackendEndpoints(prev => prev.filter(e => e.endpointId !== endpointId));
       const updatedEps = await mappingApi.listEndpoints(backendMap.mapId);
       setBackendEndpoints(updatedEps);
-      showToast(isVI ? `🗑️ Đã xóa điểm thành công khỏi Backend!` : `🗑️ Deleted point from Backend!`);
+      showToast(isVI ? `🗑️ Đã xóa điểm thành công!` : `🗑️ Deleted point successfully!`);
     } catch (err: any) {
       console.error('handleDeleteEndpoint failed:', err);
-      showToast(`❌ Lỗi xóa điểm: ${err.message || 'Không thể xóa điểm khỏi Backend'}`);
+      showToast(`❌ Lỗi xóa điểm: ${err.message || 'Không thể xóa điểm'}`);
       throw err;
     } finally {
       setIsSaving(false);
@@ -882,51 +882,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                   </div>
                 )}
 
-                {/* 2. Bản Đồ Mẫu (Demo) - Chỉ có 1 bản đồ mẫu duy nhất là Phòng Học Classroom 2 */}
-                <div className="my-1 border-t border-slate-100" />
-                <div className="px-3 py-1 text-[10px] uppercase font-bold text-slate-400 font-mono border-b border-slate-100 mb-1 flex items-center justify-between">
-                  <span>{isVI ? 'Bản Đồ Mẫu' : 'Sample Map'}</span>
-                  <span className="text-sky-600 font-normal">1 bản đồ mẫu</span>
-                </div>
-
-                {Object.values(MAPS_CATALOG).map(cat => (
-                  <button
-                    key={cat.key}
-                    onClick={() => handleSwitchMap(cat.key)}
-                    className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between hover:bg-slate-50 transition cursor-pointer ${
-                      isDemoSelected && activeMapKey === cat.key ? 'text-sky-700 font-bold bg-sky-50/60' : 'text-slate-700'
-                    }`}
-                  >
-                    <div className="truncate pr-2">
-                      <div className="font-bold truncate text-slate-900">{cat.name} (Mẫu)</div>
-                      <div className="text-[10px] text-slate-500 font-mono mt-0.5">
-                        {cat.dimensionsText} • {cat.walkableAreaM2} m² • {cat.robotMapKey}
-                      </div>
-                    </div>
-                    {isDemoSelected && activeMapKey === cat.key && <CheckCircle2 className="w-4 h-4 text-sky-600 shrink-0" />}
-                  </button>
-                ))}
-
-                {/* 3. Empty State Testing Option */}
-                <div className="my-1 border-t border-slate-100" />
-                <button
-                  onClick={() => handleSwitchMap('no_map')}
-                  className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between hover:bg-amber-50/60 transition cursor-pointer ${
-                    activeMapKey === 'no_map' ? 'text-amber-800 font-bold bg-amber-50' : 'text-slate-600'
-                  }`}
-                >
-                  <div className="truncate pr-2">
-                    <div className="font-semibold truncate flex items-center gap-1.5 text-amber-800">
-                      <Compass className="w-3.5 h-3.5 text-amber-600" />
-                      <span>{isVI ? '🚫 [Thử nghiệm] Chưa có bản đồ (Empty State)' : '🚫 [Test] No Map Empty State'}</span>
-                    </div>
-                    <div className="text-[10px] text-slate-400 mt-0.5 pl-5">
-                      {isVI ? 'Mô phỏng nhà mới tạo: Hiện nút Quét SLAM & Tải file' : 'Simulate empty house: SLAM scan & Upload buttons'}
-                    </div>
-                  </div>
-                  {activeMapKey === 'no_map' && <CheckCircle2 className="w-4 h-4 text-amber-600 shrink-0" />}
-                </button>
-              </div>
+                              </div>
             )}
           </div>
         </div>
@@ -1033,25 +989,27 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
           2. MAIN BODY (CANVAS VIEWPORT + RIGHT SIDEBAR)
           ========================================================================= */}
       <div className="flex-1 flex overflow-hidden relative">
-        {/* Toast Alert */}
-        {toastMsg && (
-          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-50 bg-white border border-sky-500 text-slate-900 text-xs font-bold px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 backdrop-blur-md animate-in fade-in slide-in-from-top-2 duration-150">
-            <span>{toastMsg}</span>
-            <button onClick={() => setToastMsg(null)} className="text-slate-400 hover:text-slate-700">
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
-
         {/* Canvas Interactive Viewport (Light Canvas Background) */}
         <div
           ref={viewportRef}
           className="flex-1 h-full overflow-hidden relative flex items-center justify-center bg-[#F1F5F9]"
-          onWheel={handleWheel}
           onMouseDown={handleMouseDown}
           onMouseMove={handleMouseMove}
           onMouseUp={handleMouseUp}
         >
+          {/* Toast Alert: nằm ở góc phải bên dưới TRONG BẢN ĐỒ (map canvas) */}
+          {toastMsg && (
+            <div className="absolute bottom-6 right-6 z-40 max-w-sm bg-white/95 border border-sky-500 text-slate-900 text-xs font-bold px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 backdrop-blur-md animate-in fade-in slide-in-from-bottom-3 duration-200 pointer-events-auto">
+              <span className="flex-1 leading-snug">{toastMsg}</span>
+              <button
+                type="button"
+                onClick={() => setToastMsg(null)}
+                className="text-slate-400 hover:text-slate-700 cursor-pointer p-0.5 transition"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
           {isLoadingBackendMap ? (
             <div className="flex flex-col items-center justify-center space-y-3 z-10 text-slate-500 animate-in fade-in duration-150">
               <div className="w-9 h-9 border-3 border-sky-600 border-t-transparent rounded-full animate-spin" />

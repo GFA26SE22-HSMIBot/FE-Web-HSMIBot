@@ -36,6 +36,18 @@ export interface MediaResponse {
   missionEventId?: number | null;
   capturedAt?: string | null;
   createdAt: string;
+  uploadStatus?: 'PENDING' | 'AVAILABLE' | 'FAILED' | string | null;
+  uploadError?: string | null;
+  uploadedAt?: string | null;
+  objectKey?: string | null;
+  storageUrl?: string | null;
+  uploadAttempt?: number | null;
+  lastUploadAttemptAt?: string | null;
+}
+
+export interface MediaDownloadUrlResponse {
+  url: string;
+  expiresAt: string;
 }
 
 export interface MediaRequest {
@@ -237,6 +249,60 @@ export const alertApi = {
 
     const data = resJson?.data !== undefined ? resJson.data : resJson;
     return Array.isArray(data) ? data : [];
+  },
+
+  /**
+   * Tạo URL tải xuống có chữ ký ngắn hạn cho media riêng tư
+   * Method: GET /api/media/{id}/download-url?expiresIn=...
+   */
+  async getMediaDownloadUrl(id: number, expiresIn: number = 900): Promise<MediaDownloadUrlResponse> {
+    const res = await authApi.authFetch(`/api/media/${id}/download-url?expiresIn=${expiresIn}`, {
+      method: 'GET',
+    });
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      throw new Error(resJson?.message || 'Không thể tạo liên kết tải media.');
+    }
+
+    const data = resJson?.data !== undefined ? resJson.data : resJson;
+    return data as MediaDownloadUrlResponse;
+  },
+
+  /**
+   * Tải nội dung nhị phân của media riêng tư (blob URL)
+   * Method: GET /api/media/{id}/content
+   */
+  async fetchMediaContentBlobUrl(id: number): Promise<string> {
+    const res = await authApi.authFetch(`/api/media/${id}/content`, { method: 'GET' });
+    if (!res.ok) {
+      const resJson = await res.json().catch(() => null);
+      throw new Error(resJson?.message || 'Không thể tải nội dung media.');
+    }
+    const blob = await res.blob();
+    return URL.createObjectURL(blob);
+  },
+
+  /**
+   * Giải quyết URL xem/tải cho MediaResponse hoặc mediaId:
+   * Ưu tiên Signed URL -> fallback Blob URL -> fallback filePath công khai
+   */
+  async resolveMediaPlayableUrl(mediaOrId: MediaResponse | number): Promise<string> {
+    const id = typeof mediaOrId === 'number' ? mediaOrId : mediaOrId.id;
+    try {
+      const signed = await this.getMediaDownloadUrl(id, 900);
+      if (signed?.url) return signed.url;
+    } catch {
+      // Fallback sang /api/media/{id}/content hoặc filePath
+    }
+    try {
+      return await this.fetchMediaContentBlobUrl(id);
+    } catch (err) {
+      if (typeof mediaOrId === 'object' && mediaOrId.filePath && /^https?:\/\/|^data:/i.test(mediaOrId.filePath)) {
+        return mediaOrId.filePath;
+      }
+      throw err;
+    }
   },
 
   /**

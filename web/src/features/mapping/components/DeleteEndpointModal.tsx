@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import { 
   AlertTriangle, 
   Trash2, 
@@ -37,7 +37,7 @@ export const DeleteEndpointModal: React.FC<DeleteEndpointModalProps> = ({
       onClose();
     } catch (err: any) {
       console.error('Delete endpoint failed:', err);
-      setErrorMsg(err.message || 'Không thể xóa điểm khỏi cơ sở dữ liệu. Vui lòng kiểm tra lại kết nối Backend.');
+      setErrorMsg(err.message || 'Không thể xóa điểm khỏi cơ sở dữ liệu. Vui lòng kiểm tra lại kết nối mạng.');
     } finally {
       setIsDeleting(false);
     }
@@ -60,7 +60,7 @@ export const DeleteEndpointModal: React.FC<DeleteEndpointModalProps> = ({
             </div>
             <div>
               <h3 className="text-base font-bold text-slate-900">Xác Nhận Xóa Điểm Đến</h3>
-              <p className="text-xs text-slate-500">Xóa vĩnh viễn tọa độ điểm khỏi Backend</p>
+              <p className="text-xs text-slate-500">Xóa vĩnh viễn tọa độ điểm khỏi hệ thống</p>
             </div>
           </div>
           <button 
@@ -122,7 +122,7 @@ export const DeleteEndpointModal: React.FC<DeleteEndpointModalProps> = ({
             <div className="space-y-0.5">
               <span className="font-bold block text-amber-900">Cảnh báo hệ thống:</span>
               <p className="text-[11px] leading-relaxed text-amber-800">
-                Điểm đến này sẽ bị xóa khỏi cơ sở dữ liệu Backend. Nếu điểm này nằm trong danh sách nhóm trạm tuần tra (Endpoint Group), nó cũng sẽ bị loại khỏi lộ trình của robot.
+                Điểm đến này sẽ bị xóa khỏi hệ thống. Nếu điểm này nằm trong danh sách nhóm trạm tuần tra (Endpoint Group), nó cũng sẽ bị loại khỏi lộ trình của robot.
               </p>
             </div>
           </div>
@@ -158,7 +158,7 @@ export const DeleteEndpointModal: React.FC<DeleteEndpointModalProps> = ({
             {isDeleting ? (
               <>
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>Đang xóa khỏi Backend...</span>
+                <span>Đang xóa...</span>
               </>
             ) : (
               <>

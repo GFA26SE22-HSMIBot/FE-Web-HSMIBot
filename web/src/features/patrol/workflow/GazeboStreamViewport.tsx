@@ -50,7 +50,7 @@ export const GazeboStreamViewport: React.FC<GazeboStreamViewportProps> = ({
   
   // Custom Stream URL Settings State
   const [streamUrl, setStreamUrl] = useState<string>(() => {
-    return localStorage.getItem('hsmibot_gazebo_stream_url') || 'http://localhost:8080/stream?topic=/camera/image_raw';
+    return localStorage.getItem('hsmibot_gazebo_stream_url') || import.meta.env.VITE_GAZEBO_STREAM_URL || 'http://localhost:8080/stream?topic=/camera/image_raw';
   });
   const [isLiveConnected, setIsLiveConnected] = useState<boolean>(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);

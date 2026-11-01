@@ -33,12 +33,13 @@ import {
   Users,
   FileClock,
   Wrench,
-  LockKeyhole
+  LockKeyhole,
+  Settings2
 } from 'lucide-react';
 import { Language, UserProfile } from '../../types';
 import { translations } from '../../i18n/translations';
 
-export type NavTabId = 'dashboard' | 'camera' | 'navigation' | 'slam_studio' | 'mission_list' | 'mission_events' | 'mission_history' | 'mission_test' | 'mission_workflows' | 'mission_bindings' | 'mission_runs' | 'mission_live' | 'family_members' | 'fire_matrix' | 'incidents' | 'settings' | 'profile' | 'system_admin';
+export type NavTabId = 'dashboard' | 'camera' | 'navigation' | 'slam_studio' | 'map_management' | 'mission_list' | 'mission_events' | 'mission_history' | 'mission_test' | 'mission_workflows' | 'mission_schedules' | 'mission_bindings' | 'mission_runs' | 'mission_live' | 'family_members' | 'fire_matrix' | 'incidents' | 'settings' | 'profile' | 'system_admin';
 export type AdminSection = 'accounts' | 'audit' | 'maintenance' | 'ownership';
 
 interface SidebarProps {
@@ -76,9 +77,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const isCollapsed = controlledIsCollapsed !== undefined ? controlledIsCollapsed : internalIsCollapsed;
 
-  const isMapActive = currentTab === 'navigation' || currentTab === 'slam_studio';
+  const isMapActive = currentTab === 'navigation' || currentTab === 'slam_studio' || currentTab === 'map_management';
   const [isMapExpanded, setIsMapExpanded] = useState<boolean>(true);
-  const isMissionActive = currentTab === 'mission_list' || currentTab === 'mission_events' || currentTab === 'mission_history' || currentTab === 'mission_test' || currentTab === 'mission_workflows' || currentTab === 'mission_bindings' || currentTab === 'mission_runs' || currentTab === 'mission_live';
+  const isMissionActive = currentTab === 'mission_list' || currentTab === 'mission_events' || currentTab === 'mission_history' || currentTab === 'mission_test' || currentTab === 'mission_workflows' || currentTab === 'mission_schedules' || currentTab === 'mission_bindings' || currentTab === 'mission_runs' || currentTab === 'mission_live';
   const [isMissionExpanded, setIsMissionExpanded] = useState<boolean>(true);
 
   useEffect(() => {
@@ -129,6 +130,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: Layers,
       badge: null,
       desc: isVI ? 'Quản lý phân vùng & điểm đến' : 'Zoning & endpoints'
+    },
+    {
+      id: 'map_management' as NavTabId,
+      label: isVI ? 'Quản lý bản đồ' : 'Map Management',
+      icon: Settings2,
+      badge: null,
+      desc: isVI ? 'Thông tin & quản lý vòng đời bản đồ' : 'Map info & lifecycle'
     }
   ];
 
@@ -481,6 +489,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
                   )}
                 </button>
+
+                {/* Sub-tab 3: Quản lý bản đồ (Thông tin & Vòng đời) */}
+                <button
+                  onClick={() => {
+                    if (!hasHouses) onPromptCreateHouse?.();
+                    else onSelectTab('map_management');
+                  }}
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                    !hasHouses
+                      ? 'text-slate-400 opacity-60'
+                      : currentTab === 'map_management'
+                      ? 'bg-[#0284C7] text-white shadow-xs font-bold'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                  }`}
+                  title={isVI ? 'Thông tin chi tiết, ràng buộc & quản lý bản đồ' : 'Map details, dependencies & lifecycle'}
+                >
+                  <div className="flex items-center space-x-2 truncate">
+                    <Settings2 className={`w-3.5 h-3.5 shrink-0 ${currentTab === 'map_management' ? 'text-white' : 'text-slate-400'}`} />
+                    <span className="truncate">{isVI ? 'Quản lý bản đồ' : 'Map Management'}</span>
+                  </div>
+                  {currentTab === 'map_management' && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
+                  )}
+                </button>
               </div>
             )}
           </div>
@@ -527,6 +559,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <div className="mt-1 ml-3.5 space-y-1 border-l-2 border-slate-200 pl-2.5">
                 {([
                   ['mission_workflows', isVI ? 'Quy trình' : 'Workflows', Workflow],
+                  ['mission_schedules', isVI ? 'Lịch trình' : 'Schedules', CalendarClock],
                   ['mission_bindings', isVI ? 'Thư viện & liên kết' : 'Library & bindings', Link2],
                   ['mission_list', isVI ? 'Nhiệm vụ' : 'Missions', ClipboardList],
                   ['mission_runs', isVI ? 'Chạy quy trình' : 'Workflow runs', Play],

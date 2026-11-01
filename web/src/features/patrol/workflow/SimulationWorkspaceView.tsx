@@ -159,7 +159,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
 
   // ROSBridge WebSocket state
   const [rosStatus, setRosStatus] = useState<'connected' | 'connecting' | 'disconnected'>('disconnected');
-  const [rosWsUrl, setRosWsUrl] = useState<string>('ws://localhost:9090');
+  const [rosWsUrl, setRosWsUrl] = useState<string>(() => import.meta.env.VITE_ROSBRIDGE_URL || 'ws://localhost:9090');
   const rosSocketRef = useRef<WebSocket | null>(null);
 
   // Guaranteed safe steps within mini villa floorplan (5.0m x 6.0m)

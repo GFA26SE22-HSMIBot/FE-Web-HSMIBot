@@ -152,26 +152,98 @@ type StepEditorDraft = {
   stepId?: number;
   name: string;
   description: string;
-  action: 'MOVE_TO_POINT' | 'PATROL_ZONE' | 'DOCK';
+  stepType: 'NAVIGATE' | 'CONDITION' | 'SENSE_AND_DETECT' | 'EXECUTE_ACTION' | 'NOTIFY';
+  action:
+    | 'MOVE_TO_POINT'
+    | 'PATROL_ZONE'
+    | 'DOCK'
+    | 'WAIT'
+    | 'CHECK_IF'
+    | 'READ_ENVIRONMENT'
+    | 'ANALYZE_VISION'
+    | 'PLAY_AUDIO'
+    | 'CAPTURE_MEDIA'
+    | 'RECEIVE_COMMAND'
+    | 'LOG_EVENT'
+    | 'PUSH_ALERT';
   endpointKey: string;
   zoneKey: string;
   pathPattern: 'ZIGZAG' | 'WALL_FOLLOWING';
   coverageRequired: number;
   maxSpeed: number;
   timeoutSeconds: number;
+  retryCount: number;
+  retryDelaySeconds: number;
+  // CONDITION / WAIT
+  waitDurationSeconds: number;
+  // CONDITION / CHECK_IF
+  leftOperand: string;
+  operator: 'EQ' | 'NE' | 'GT' | 'GTE' | 'LT' | 'LTE' | 'IN' | 'NOT_IN';
+  rightOperand: string;
+  onTrue: string;
+  onFalse: string;
+  // SENSE_AND_DETECT / READ_ENVIRONMENT
+  sensors: string[];
+  envDurationSeconds: number;
+  sampleIntervalMs: number;
+  // SENSE_AND_DETECT / ANALYZE_VISION
+  visionMode: 'PERSON_DETECTION' | 'FACE_DETECTION' | 'FACE_RECOGNITION' | 'MOTION';
+  minConfidence: number;
+  maxAgeSeconds: number;
+  // EXECUTE_ACTION / PLAY_AUDIO
+  audioMode: 'TTS' | 'SIREN';
+  audioContent: string;
+  // EXECUTE_ACTION / CAPTURE_MEDIA
+  captureMode: 'SNAPSHOT' | 'VIDEO';
+  captureDurationSeconds: number;
+  // NOTIFY / LOG_EVENT
+  eventType: string;
+  eventTitle: string;
+  eventDescription: string;
+  // NOTIFY / PUSH_ALERT
+  alertType: string;
+  alertTitle: string;
+  alertMessage: string;
+  severity: 'INFO' | 'LOW' | 'MEDIUM' | 'HIGH' | 'WARNING' | 'CRITICAL';
 };
 
 const newStepDraft = (taskId: number, endpointKey = ''): StepEditorDraft => ({
   taskId,
   name: '',
   description: '',
+  stepType: 'NAVIGATE',
   action: 'MOVE_TO_POINT',
   endpointKey,
   zoneKey: '',
   pathPattern: 'ZIGZAG',
   coverageRequired: 80,
   maxSpeed: 0.15,
-  timeoutSeconds: 120
+  timeoutSeconds: 90,
+  retryCount: 0,
+  retryDelaySeconds: 0,
+  waitDurationSeconds: 1,
+  leftOperand: 'detected',
+  operator: 'EQ',
+  rightOperand: 'true',
+  onTrue: 'CONTINUE',
+  onFalse: 'CONTINUE',
+  sensors: ['SMOKE', 'TEMPERATURE', 'HUMIDITY', 'AIR_QUALITY'],
+  envDurationSeconds: 5,
+  sampleIntervalMs: 500,
+  visionMode: 'PERSON_DETECTION',
+  minConfidence: 0.6,
+  maxAgeSeconds: 3,
+  audioMode: 'TTS',
+  audioContent: 'Robot đã đến điểm kiểm tra.',
+  captureMode: 'SNAPSHOT',
+  captureDurationSeconds: 5,
+  eventType: 'PATROL_CHECKPOINT',
+  eventTitle: 'Hoàn tất kiểm tra điểm tuần tra',
+  eventDescription: 'Robot đã hoàn tất kiểm tra tại điểm tuần tra.',
+  alertType: 'SECURITY_INTRUSION',
+  alertTitle: 'Cảnh báo an ninh từ Robot',
+  alertMessage: 'Phát hiện dấu hiệu bất thường tại khu vực tuần tra.',
+  severity: 'WARNING'
 });
 
 const actionNames: Record<string, string> = {
@@ -183,7 +255,8 @@ const actionNames: Record<string, string> = {
   CHECK_IF: 'Kiểm tra điều kiện',
   WAIT: 'Chờ theo thời gian',
   CAPTURE_MEDIA: 'Chụp ảnh / Ghi hình',
-  PLAY_AUDIO: 'Phát âm thanh / Còi báo',
+  PLAY_AUDIO: 'Phát âm thanh / Giọng nói TTS',
+  RECEIVE_COMMAND: 'Nhận lệnh điều khiển',
   PUSH_ALERT: 'Gửi cảnh báo sự cố',
   LOG_EVENT: 'Ghi nhận sự kiện'
 };
@@ -478,10 +551,13 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
     setStepCatalogError('');
     try {
       const catalog = await workflowApi.stepTypes();
-      setStepTypes(catalog);
-      const navigation = catalog.find(item => item.stepType === 'NAVIGATE');
+      const detailed = await Promise.all(
+        catalog.map(item => workflowApi.stepType(item.stepType).catch(() => item))
+      );
+      setStepTypes(detailed);
+      const navigation = detailed.find(item => item.stepType === 'NAVIGATE');
       if (!navigation) throw new Error(vi ? 'BE chưa khai báo loại bước NAVIGATE.' : 'The backend does not provide the NAVIGATE step type.');
-      setNavigateStepType(await workflowApi.stepType(navigation.stepType));
+      setNavigateStepType(navigation);
     } catch (error) {
       setStepCatalogError(error instanceof Error ? error.message : (vi ? 'Không tải được danh mục loại bước từ BE.' : 'Could not load step types from the backend.'));
     } finally {
@@ -675,16 +751,16 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
               stepType: 'EXECUTE_ACTION',
               action: 'CAPTURE_MEDIA',
               description: '',
-              timeoutSeconds: 60,
+              timeoutSeconds: 45,
               retryCount: 1,
               retryDelaySeconds: 3,
               status: 'ENABLED' as const,
-              staticConfig: { schemaVersion: 1, mode: 'SNAPSHOT', storageRequired: true },
+              staticConfig: { schemaVersion: 1, mode: 'SNAPSHOT' },
               inputContract: {},
               outputMapping: {}
             },
             {
-              name: vi ? 'Phát còi cảnh báo' : 'Sound alarm',
+              name: vi ? 'Phát thông báo TTS' : 'Speak alert',
               stepType: 'EXECUTE_ACTION',
               action: 'PLAY_AUDIO',
               description: '',
@@ -692,7 +768,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
               retryCount: 0,
               retryDelaySeconds: 0,
               status: 'ENABLED' as const,
-              staticConfig: { schemaVersion: 1, mode: 'SIREN' },
+              staticConfig: { schemaVersion: 1, mode: 'TTS', content: vi ? 'Phát hiện dấu hiệu bất thường, vui lòng kiểm tra.' : 'Incident detected, please inspect.' },
               inputContract: {},
               outputMapping: {}
             },
@@ -775,6 +851,221 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
     }
   };
 
+  const createRunnableSample = async () => {
+    if (!houseId || !isOwner || createSampleInFlightRef.current) return;
+    createSampleInFlightRef.current = true;
+    const selectionAtStart = selectionVersionRef.current;
+    setLoading(true);
+    let workflowId: number | null = null;
+    const createdTaskIds: number[] = [];
+    try {
+      let targetEndpointKey = endpoints[0]?.endpointKey || '';
+      if (!targetEndpointKey) {
+        try {
+          const map = await mappingApi.getMap(houseId);
+          const eps = await mappingApi.listEndpoints(map.mapId);
+          targetEndpointKey = eps.find(e => e.endpointKey)?.endpointKey || '';
+        } catch {
+          /* ignore */
+        }
+      }
+      if (!targetEndpointKey) {
+        setNotice({
+          ok: false,
+          text: vi
+            ? 'Bản đồ nhà chưa có điểm đến (Endpoint). Hãy tạo ít nhất 1 Endpoint ở mục Bản đồ trước khi tạo mẫu chạy thật.'
+            : 'This house map has no endpoints yet. Add at least one endpoint on the map first.'
+        });
+        return;
+      }
+      const workflow = await workflowApi.create(houseId, {
+        name: vi ? `Tuần tra Đa bước v2 (${targetEndpointKey})` : `Multi-Step v2 Patrol (${targetEndpointKey})`,
+        description: vi
+          ? `Quy trình đa bước chuẩn MQTT v2 chạy thật trên Robot: Di chuyển tới ${targetEndpointKey} -> Chờ ổn định -> Đọc cảm biến môi trường -> Phân tích AI Camera -> Chụp ảnh Snapshot -> Phát giọng nói TTS -> Kiểm tra điều kiện -> Ghi nhận sự kiện.`
+          : `Executable multi-step v2 workflow: Move to ${targetEndpointKey} -> Wait -> Read sensors -> AI Vision -> Capture snapshot -> Speak TTS -> Check condition -> Log event.`,
+        workflowType: 'PATROL',
+        template: false,
+        variableContract: {}
+      });
+      workflowId = workflow.workflowId;
+      const runnableTasks = [
+        {
+          name: vi ? '1. Điều hướng tới điểm kiểm tra' : '1. Navigate to checkpoint',
+          taskType: 'SEQUENCE',
+          description: vi ? `Di chuyển robot tới điểm ${targetEndpointKey} và dừng ổn định.` : `Move robot to ${targetEndpointKey} and stabilize.`,
+          steps: [
+            {
+              name: vi ? `Đi tới ${targetEndpointKey}` : `Move to ${targetEndpointKey}`,
+              stepType: 'NAVIGATE',
+              action: 'MOVE_TO_POINT',
+              description: '',
+              timeoutSeconds: 90,
+              retryCount: 0,
+              retryDelaySeconds: 0,
+              status: 'ENABLED' as const,
+              staticConfig: { schemaVersion: 1, endpointKey: targetEndpointKey, maxSpeed: 0.15 },
+              inputContract: {},
+              outputMapping: {}
+            },
+            {
+              name: vi ? 'Chờ ổn định tại điểm' : 'Stabilize at checkpoint',
+              stepType: 'CONDITION',
+              action: 'WAIT',
+              description: '',
+              timeoutSeconds: 10,
+              retryCount: 0,
+              retryDelaySeconds: 0,
+              status: 'ENABLED' as const,
+              staticConfig: { schemaVersion: 1, durationSeconds: 1 },
+              inputContract: {},
+              outputMapping: {}
+            }
+          ]
+        },
+        {
+          name: vi ? '2. Thu thập cảm biến & AI Vision' : '2. Sense environment & AI Vision',
+          taskType: 'SENSE_AND_DETECT',
+          description: vi ? 'Đọc cảm biến nhiệt/khói và nhận diện người qua camera.' : 'Read sensors and analyze camera vision.',
+          steps: [
+            {
+              name: vi ? 'Đọc cảm biến môi trường' : 'Read environment sensors',
+              stepType: 'SENSE_AND_DETECT',
+              action: 'READ_ENVIRONMENT',
+              description: '',
+              timeoutSeconds: 20,
+              retryCount: 0,
+              retryDelaySeconds: 0,
+              status: 'ENABLED' as const,
+              staticConfig: { schemaVersion: 1, sensors: ['SMOKE', 'TEMPERATURE', 'HUMIDITY', 'AIR_QUALITY'], durationSeconds: 3, sampleIntervalMs: 500 },
+              inputContract: {},
+              outputMapping: {}
+            },
+            {
+              name: vi ? 'Phân tích AI phát hiện người' : 'Analyze vision for person',
+              stepType: 'SENSE_AND_DETECT',
+              action: 'ANALYZE_VISION',
+              description: '',
+              timeoutSeconds: 15,
+              retryCount: 0,
+              retryDelaySeconds: 0,
+              status: 'ENABLED' as const,
+              staticConfig: { schemaVersion: 1, mode: 'PERSON_DETECTION', minConfidence: 0.6, maxAgeSeconds: 3 },
+              inputContract: {},
+              outputMapping: {}
+            }
+          ]
+        },
+        {
+          name: vi ? '3. Chụp bằng chứng, Phát loa & Ghi nhật ký' : '3. Capture media, TTS & Log event',
+          taskType: 'INCIDENT_RESPONSE',
+          description: vi ? 'Chụp ảnh thực tế từ camera robot, phát thông báo giọng nói và lưu sự kiện.' : 'Capture snapshot, play TTS audio, and record mission event.',
+          steps: [
+            {
+              name: vi ? 'Chụp ảnh tại điểm tuần tra' : 'Capture checkpoint snapshot',
+              stepType: 'EXECUTE_ACTION',
+              action: 'CAPTURE_MEDIA',
+              description: '',
+              timeoutSeconds: 45,
+              retryCount: 0,
+              retryDelaySeconds: 0,
+              status: 'ENABLED' as const,
+              staticConfig: { schemaVersion: 1, mode: 'SNAPSHOT' },
+              inputContract: {},
+              outputMapping: {}
+            },
+            {
+              name: vi ? 'Phát thông báo giọng nói TTS' : 'Announce via TTS',
+              stepType: 'EXECUTE_ACTION',
+              action: 'PLAY_AUDIO',
+              description: '',
+              timeoutSeconds: 20,
+              retryCount: 0,
+              retryDelaySeconds: 0,
+              status: 'ENABLED' as const,
+              staticConfig: { schemaVersion: 1, mode: 'TTS', content: vi ? 'Robot đã hoàn tất kiểm tra khu vực an toàn.' : 'Robot completed checkpoint inspection.' },
+              inputContract: {},
+              outputMapping: {}
+            },
+            {
+              name: vi ? 'Kiểm tra kết quả phát hiện' : 'Check detection result',
+              stepType: 'CONDITION',
+              action: 'CHECK_IF',
+              description: '',
+              timeoutSeconds: 10,
+              retryCount: 0,
+              retryDelaySeconds: 0,
+              status: 'ENABLED' as const,
+              staticConfig: { schemaVersion: 1, leftOperand: 'detected', operator: 'EQ', rightOperand: true, onTrue: 'CONTINUE', onFalse: 'CONTINUE' },
+              inputContract: {},
+              outputMapping: {}
+            },
+            {
+              name: vi ? 'Ghi nhận hoàn tất kiểm tra' : 'Log checkpoint completion',
+              stepType: 'NOTIFY',
+              action: 'LOG_EVENT',
+              description: '',
+              timeoutSeconds: 15,
+              retryCount: 0,
+              retryDelaySeconds: 0,
+              status: 'ENABLED' as const,
+              staticConfig: {
+                schemaVersion: 1,
+                eventType: 'PATROL_CHECKPOINT_DONE',
+                severity: 'INFO',
+                title: vi ? 'Hoàn tất kiểm tra điểm tuần tra' : 'Checkpoint inspection completed',
+                description: vi ? `Đã kiểm tra cảm biến, AI, chụp ảnh và phát TTS tại ${targetEndpointKey}.` : `Completed sensor, AI, snapshot, and TTS check at ${targetEndpointKey}.`
+              },
+              inputContract: {},
+              outputMapping: {}
+            }
+          ]
+        }
+      ];
+      for (const t of runnableTasks) {
+        const task = await workflowApi.addTask(houseId, workflowId, {
+          name: t.name,
+          taskType: t.taskType,
+          description: t.description,
+          required: true,
+          status: 'ENABLED'
+        });
+        createdTaskIds.push(task.taskId);
+        for (const step of t.steps) {
+          await workflowApi.addStep(houseId, workflowId, task.taskId, step);
+        }
+      }
+      setNotice({
+        ok: true,
+        text: vi
+          ? 'Đã tạo quy trình Đa bước v2 (8 bước chuẩn) sẵn sàng kích hoạt và chạy thật!'
+          : 'Created runnable 8-step Multi-Step v2 workflow!'
+      });
+      if (selectionVersionRef.current === selectionAtStart) {
+        selectedIdRef.current = workflowId;
+        await refresh(workflowId);
+      } else {
+        await refresh();
+      }
+    } catch (e) {
+      if (workflowId !== null) {
+        try {
+          for (const taskId of createdTaskIds.reverse()) await workflowApi.deleteTask(houseId, workflowId, taskId);
+          await workflowApi.remove(houseId, workflowId);
+        } catch {
+          /* ignore */
+        }
+      }
+      setNotice({
+        ok: false,
+        text: e instanceof Error ? e.message : (vi ? 'Không thể tạo mẫu Đa bước v2.' : 'Could not create runnable v2 sample.')
+      });
+      await refresh();
+    } finally {
+      createSampleInFlightRef.current = false;
+      setLoading(false);
+    }
+  };
+
   const addTask = async () => {
     if (!selected || !houseId) return;
     const raw = await prompt({
@@ -823,49 +1114,194 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
   const editStep = (taskId: number, step: WorkflowDefinition['tasks'][number]['steps'][number]) => {
     const config = step.staticConfig || {};
+    const validStepTypes: StepEditorDraft['stepType'][] = ['NAVIGATE', 'CONDITION', 'SENSE_AND_DETECT', 'EXECUTE_ACTION', 'NOTIFY'];
+    const resolvedStepType = validStepTypes.includes(step.stepType as StepEditorDraft['stepType'])
+      ? (step.stepType as StepEditorDraft['stepType'])
+      : 'NAVIGATE';
+    const rawSensors = Array.isArray(config.sensors) ? config.sensors.map(String) : ['SMOKE', 'TEMPERATURE'];
+
     setStepDraft({
-      ...newStepDraft(taskId),
+      ...newStepDraft(taskId, endpoints[0]?.endpointKey || ''),
       stepId: step.stepId,
       name: step.name,
       description: step.description || '',
-      action: (['MOVE_TO_POINT', 'PATROL_ZONE', 'DOCK'].includes(step.action) ? step.action : 'MOVE_TO_POINT') as StepEditorDraft['action'],
-      endpointKey: String(config.endpointKey || config.dockEndpointKey || endpoints[0]?.endpointKey || ''),
-      zoneKey: String(config.zoneKey || zones[0]?.zoneKey || ''),
-      pathPattern: config.pathPattern === 'WALL_FOLLOWING' ? 'WALL_FOLLOWING' : 'ZIGZAG',
-      coverageRequired: Number(config.coverageRequired ?? 80),
-      maxSpeed: Number(config.maxSpeed ?? 0.15),
-      timeoutSeconds: step.timeoutSeconds ?? 120
+      stepType: resolvedStepType,
+      action: (step.action || 'MOVE_TO_POINT') as StepEditorDraft['action'],
+      endpointKey: String(config.endpointKey || config.endpoint_id || config.dockEndpointKey || config.dock_endpoint_id || endpoints[0]?.endpointKey || ''),
+      zoneKey: String(config.zoneKey || config.zone_id || zones[0]?.zoneKey || ''),
+      pathPattern: (config.pathPattern || config.path_pattern) === 'WALL_FOLLOWING' ? 'WALL_FOLLOWING' : 'ZIGZAG',
+      coverageRequired: Number(config.coverageRequired ?? config.coverage_required ?? 80),
+      maxSpeed: Number(config.maxSpeed ?? config.max_speed ?? 0.15),
+      timeoutSeconds: step.timeoutSeconds ?? (step.action === 'ANALYZE_VISION' ? 15 : 60),
+      retryCount: step.retryCount ?? 0,
+      retryDelaySeconds: step.retryDelaySeconds ?? 0,
+      waitDurationSeconds: Number(config.durationSeconds ?? config.duration_seconds ?? 1),
+      leftOperand: String(config.leftOperand ?? config.left_operand ?? 'detected'),
+      operator: (config.operator as StepEditorDraft['operator']) || 'EQ',
+      rightOperand: typeof config.rightOperand === 'object' ? JSON.stringify(config.rightOperand) : String(config.rightOperand ?? config.right_operand ?? 'true'),
+      onTrue: String(config.onTrue ?? config.on_true ?? 'CONTINUE'),
+      onFalse: String(config.onFalse ?? config.on_false ?? 'CONTINUE'),
+      sensors: rawSensors.length ? rawSensors : ['SMOKE', 'TEMPERATURE'],
+      envDurationSeconds: Number(config.durationSeconds ?? config.duration_seconds ?? 5),
+      sampleIntervalMs: Number(config.sampleIntervalMs ?? config.sample_interval_ms ?? 500),
+      visionMode: (config.mode as StepEditorDraft['visionMode']) || 'PERSON_DETECTION',
+      minConfidence: Number(config.minConfidence ?? config.min_confidence ?? 0.6),
+      maxAgeSeconds: Number(config.maxAgeSeconds ?? config.max_age_seconds ?? 3),
+      audioMode: config.mode === 'SIREN' ? 'SIREN' : 'TTS',
+      audioContent: String(config.content ?? 'Robot đã đến điểm kiểm tra.'),
+      captureMode: config.mode === 'VIDEO' ? 'VIDEO' : 'SNAPSHOT',
+      captureDurationSeconds: Number(config.durationSeconds ?? config.duration_seconds ?? 5),
+      eventType: String(config.eventType ?? config.event_type ?? 'PATROL_CHECKPOINT'),
+      eventTitle: String(config.title ?? ''),
+      eventDescription: String(config.description ?? 'Đã hoàn tất bước kiểm tra.'),
+      alertType: String(config.alertType ?? config.alert_type ?? 'SECURITY_INTRUSION'),
+      alertTitle: String(config.title ?? ''),
+      alertMessage: String(config.message ?? 'Phát hiện dấu hiệu cần kiểm tra.'),
+      severity: (config.severity as StepEditorDraft['severity']) || 'WARNING'
     });
   };
 
   const saveStep = async () => {
     if (!selected || !houseId || !stepDraft) return;
     const { taskId, stepId, ...draft } = stepDraft;
-    const resourceKey = draft.action === 'PATROL_ZONE' ? draft.zoneKey : draft.endpointKey;
-    if (!draft.name.trim() || !resourceKey || draft.maxSpeed <= 0 || draft.maxSpeed > maxSpeedLimit || draft.timeoutSeconds < 1) {
-      setNotice({
-        ok: false,
-        text: vi
-          ? `Kiểm tra tên bước, điểm/vùng, tốc độ (0–${maxSpeedLimit.toFixed(2)} m/s) và thời gian chờ.`
-          : `Check the step name, destination, speed (0–${maxSpeedLimit.toFixed(2)} m/s), and timeout.`
-      });
+    if (!draft.name.trim()) {
+      setNotice({ ok: false, text: vi ? 'Vui lòng nhập tên bước.' : 'Please enter a step name.' });
       return;
     }
-    const staticConfig: Record<string, unknown> =
-      draft.action === 'MOVE_TO_POINT'
-        ? { schemaVersion: 1, endpointKey: draft.endpointKey, maxSpeed: draft.maxSpeed }
-        : draft.action === 'DOCK'
-          ? { schemaVersion: 1, dockEndpointKey: draft.endpointKey, maxSpeed: draft.maxSpeed }
-          : { schemaVersion: 1, zoneKey: draft.zoneKey, pathPattern: draft.pathPattern, coverageRequired: draft.coverageRequired, maxSpeed: draft.maxSpeed };
+
+    let staticConfig: Record<string, unknown> = { schemaVersion: 1 };
+    let timeoutSeconds = Math.max(1, Number(draft.timeoutSeconds) || 60);
+    let retryCount = Math.max(0, Number(draft.retryCount) || 0);
+    let retryDelaySeconds = Math.max(0, Number(draft.retryDelaySeconds) || 0);
+
+    if (draft.action === 'MOVE_TO_POINT' || draft.action === 'DOCK' || draft.action === 'PATROL_ZONE') {
+      const resourceKey = draft.action === 'PATROL_ZONE' ? draft.zoneKey : draft.endpointKey;
+      if (!resourceKey || draft.maxSpeed <= 0 || draft.maxSpeed > maxSpeedLimit || timeoutSeconds < 1) {
+        setNotice({
+          ok: false,
+          text: vi
+            ? `Kiểm tra điểm/vùng, tốc độ (0–${maxSpeedLimit.toFixed(2)} m/s) và thời gian chờ.`
+            : `Check destination, speed (0–${maxSpeedLimit.toFixed(2)} m/s), and timeout.`
+        });
+        return;
+      }
+      if (draft.action === 'MOVE_TO_POINT') {
+        timeoutSeconds = Math.min(timeoutSeconds, 120);
+        staticConfig = { schemaVersion: 1, endpointKey: draft.endpointKey, maxSpeed: draft.maxSpeed };
+      } else if (draft.action === 'DOCK') {
+        staticConfig = { schemaVersion: 1, dockEndpointKey: draft.endpointKey, maxSpeed: draft.maxSpeed };
+      } else {
+        staticConfig = { schemaVersion: 1, zoneKey: draft.zoneKey, pathPattern: draft.pathPattern, coverageRequired: draft.coverageRequired, maxSpeed: draft.maxSpeed };
+      }
+    } else if (draft.action === 'WAIT') {
+      retryCount = 0;
+      retryDelaySeconds = 0;
+      staticConfig = { schemaVersion: 1, durationSeconds: 1 };
+    } else if (draft.action === 'CHECK_IF') {
+      if (!draft.leftOperand.trim() || !draft.onTrue.trim() || !draft.onFalse.trim()) {
+        setNotice({ ok: false, text: vi ? 'Vui lòng nhập đủ biến điều kiện và nhánh đúng/sai.' : 'Enter operand and true/false targets.' });
+        return;
+      }
+      let parsedRight: unknown = draft.rightOperand.trim();
+      if (parsedRight === 'true') parsedRight = true;
+      else if (parsedRight === 'false') parsedRight = false;
+      else if (parsedRight !== '' && !Number.isNaN(Number(parsedRight))) parsedRight = Number(parsedRight);
+      else if (draft.operator === 'IN' || draft.operator === 'NOT_IN') {
+        try {
+          const arr = JSON.parse(String(parsedRight));
+          parsedRight = Array.isArray(arr) ? arr : String(parsedRight).split(',').map(s => s.trim()).filter(Boolean);
+        } catch {
+          parsedRight = String(parsedRight).split(',').map(s => s.trim()).filter(Boolean);
+        }
+      }
+      staticConfig = {
+        schemaVersion: 1,
+        leftOperand: draft.leftOperand.trim(),
+        operator: draft.operator,
+        rightOperand: parsedRight,
+        onTrue: draft.onTrue.trim(),
+        onFalse: draft.onFalse.trim()
+      };
+    } else if (draft.action === 'READ_ENVIRONMENT') {
+      if (!draft.sensors.length) {
+        setNotice({ ok: false, text: vi ? 'Hãy chọn ít nhất 1 cảm biến môi trường.' : 'Select at least one environment sensor.' });
+        return;
+      }
+      const dur = Math.max(1, Math.min(60, Number(draft.envDurationSeconds) || 5));
+      const interval = Math.max(100, Math.min(10000, Number(draft.sampleIntervalMs) || 500));
+      staticConfig = {
+        schemaVersion: 1,
+        sensors: draft.sensors,
+        durationSeconds: dur,
+        sampleIntervalMs: interval
+      };
+    } else if (draft.action === 'ANALYZE_VISION') {
+      timeoutSeconds = Math.max(1, Math.min(30, timeoutSeconds));
+      const maxAge = Math.max(1, Math.min(10, Number(draft.maxAgeSeconds) || 3));
+      const conf = Math.max(0, Math.min(1, Number(draft.minConfidence) || 0.6));
+      staticConfig = {
+        schemaVersion: 1,
+        mode: draft.visionMode,
+        ...(draft.visionMode !== 'MOTION' ? { minConfidence: conf } : {}),
+        maxAgeSeconds: maxAge
+      };
+    } else if (draft.action === 'PLAY_AUDIO') {
+      if (draft.audioMode === 'TTS') {
+        const text = draft.audioContent.trim();
+        if (!text || text.length > 200) {
+          setNotice({ ok: false, text: vi ? 'Nội dung phát giọng nói TTS phải từ 1–200 ký tự.' : 'TTS content must be 1–200 characters.' });
+          return;
+        }
+        staticConfig = { schemaVersion: 1, mode: 'TTS', content: text };
+      } else {
+        staticConfig = { schemaVersion: 1, mode: 'SIREN' };
+      }
+    } else if (draft.action === 'CAPTURE_MEDIA') {
+      if (draft.captureMode === 'VIDEO') {
+        const dur = Math.max(1, Math.min(15, Number(draft.captureDurationSeconds) || 5));
+        staticConfig = { schemaVersion: 1, mode: 'VIDEO', durationSeconds: dur };
+      } else {
+        staticConfig = { schemaVersion: 1, mode: 'SNAPSHOT' };
+      }
+    } else if (draft.action === 'LOG_EVENT') {
+      const evType = draft.eventType.trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_');
+      const desc = draft.eventDescription.trim();
+      if (!evType || !desc) {
+        setNotice({ ok: false, text: vi ? 'Vui lòng nhập mã sự kiện và nội dung mô tả.' : 'Enter event type and description.' });
+        return;
+      }
+      staticConfig = {
+        schemaVersion: 1,
+        eventType: evType,
+        severity: draft.severity,
+        ...(draft.eventTitle.trim() ? { title: draft.eventTitle.trim() } : {}),
+        description: desc
+      };
+    } else if (draft.action === 'PUSH_ALERT') {
+      const alType = draft.alertType.trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_');
+      const msg = draft.alertMessage.trim();
+      if (!alType || !msg) {
+        setNotice({ ok: false, text: vi ? 'Vui lòng nhập mã cảnh báo và nội dung thông báo.' : 'Enter alert type and message.' });
+        return;
+      }
+      staticConfig = {
+        schemaVersion: 1,
+        alertType: alType,
+        severity: draft.severity,
+        ...(draft.alertTitle.trim() ? { title: draft.alertTitle.trim() } : {}),
+        message: msg,
+        recipientScope: 'HOUSE_MEMBERS'
+      };
+    }
 
     const body: WorkflowStepWrite = {
       name: draft.name.trim(),
-      stepType: 'NAVIGATE',
+      stepType: draft.stepType,
       action: draft.action,
       description: draft.description.trim(),
-      timeoutSeconds: draft.timeoutSeconds,
-      retryCount: 0,
-      retryDelaySeconds: 0,
+      timeoutSeconds,
+      retryCount,
+      retryDelaySeconds,
       status: 'ENABLED',
       staticConfig,
       inputContract: {},
@@ -1028,6 +1464,10 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
         action={
           isOwner ? (
             <>
+              <button className={secondary} disabled={loading} onClick={() => void createRunnableSample()}>
+                <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
+                {vi ? 'Tạo mẫu Đa bước v2 (Chạy thật)' : 'Create Runnable v2 Sample'}
+              </button>
               <button className={secondary} disabled={loading} onClick={() => void createSample()}>
                 <Sparkles className="h-3.5 w-3.5 text-amber-500" />
                 {vi ? 'Tạo mẫu Flow 1 (BE)' : 'Create BE Flow 1 sample'}
@@ -2455,7 +2895,7 @@ export const WorkflowRunsPanel: React.FC<Props> = ({ lang, houseId }) => {
     if (!workflowId || !robotId) return;
     setBusy(true);
     try {
-      const value = await workflowApi.createRun(Number(workflowId), Number(robotId));
+      const value = await workflowApi.createRun(Number(workflowId), Number(robotId), houseId);
       setRun(value);
       setRunId(String(value.runId));
       setHistory([]);
@@ -3225,7 +3665,7 @@ function StepEditorDialog({
   endpoints,
   zones,
   stepTypes,
-  actions,
+  actions: fallbackNavigateActions,
   pathPatterns,
   maxSpeedLimit,
   vi,
@@ -3247,15 +3687,94 @@ function StepEditorDialog({
   onClose: () => void;
   onSave: () => void;
 }) {
+  const defaultActionsByStepType: Record<StepEditorDraft['stepType'], StepEditorDraft['action'][]> = {
+    NAVIGATE: ['MOVE_TO_POINT', 'PATROL_ZONE', 'DOCK'],
+    CONDITION: ['WAIT', 'CHECK_IF'],
+    SENSE_AND_DETECT: ['READ_ENVIRONMENT', 'ANALYZE_VISION'],
+    EXECUTE_ACTION: ['CAPTURE_MEDIA', 'PLAY_AUDIO', 'RECEIVE_COMMAND'],
+    NOTIFY: ['LOG_EVENT', 'PUSH_ALERT']
+  };
+  const executableActionsSet = new Set([
+    'MOVE_TO_POINT',
+    'WAIT',
+    'CHECK_IF',
+    'READ_ENVIRONMENT',
+    'ANALYZE_VISION',
+    'PLAY_AUDIO',
+    'CAPTURE_MEDIA',
+    'LOG_EVENT',
+    'PUSH_ALERT'
+  ]);
+
+  const currentTypeItem = stepTypes.find(item => item.stepType === draft.stepType);
+  const catalogActions = currentTypeItem?.actions?.length
+    ? currentTypeItem.actions
+    : (draft.stepType === 'NAVIGATE' ? fallbackNavigateActions : []);
+  const availableActionCodes = catalogActions.length
+    ? catalogActions.map(a => a.action as StepEditorDraft['action'])
+    : defaultActionsByStepType[draft.stepType] || ['MOVE_TO_POINT'];
+
   const isZone = draft.action === 'PATROL_ZONE';
+  const isNavEndpoint = draft.action === 'MOVE_TO_POINT' || draft.action === 'DOCK';
   const selectedZone = zones.find(zone => zone.zoneKey === draft.zoneKey);
-  const selectedAction = actions.find(action => action.action === draft.action);
-  const fieldDefinition = (name: string) => selectedAction?.fields.find(item => item.name === name);
+  const selectedAction = catalogActions.find(action => action.action === draft.action);
+  const isExecutable = selectedAction ? selectedAction.executable : executableActionsSet.has(draft.action);
+  const fieldDefinition = (name: string) => selectedAction?.fields?.find(item => item.name === name);
   const speedDefinition = fieldDefinition('max_speed');
   const patternDefinition = fieldDefinition('path_pattern');
   const coverageDefinition = fieldDefinition('coverage_required');
   const availablePatterns = patternDefinition?.allowedValues?.length ? patternDefinition.allowedValues : pathPatterns;
   const set = <K extends keyof StepEditorDraft>(key: K, value: StepEditorDraft[K]) => onChange({ ...draft, [key]: value });
+
+  const handleStepTypeChange = (nextStepType: StepEditorDraft['stepType']) => {
+    const typeItem = stepTypes.find(item => item.stepType === nextStepType);
+    const nextActions = typeItem?.actions?.map(a => a.action as StepEditorDraft['action']) || defaultActionsByStepType[nextStepType];
+    const preferredAction = nextActions.find(a => executableActionsSet.has(a)) || nextActions[0] || 'MOVE_TO_POINT';
+    const defaultTimeout =
+      preferredAction === 'ANALYZE_VISION' ? 15
+      : preferredAction === 'WAIT' || preferredAction === 'CHECK_IF' ? 10
+      : preferredAction === 'CAPTURE_MEDIA' ? 45
+      : preferredAction === 'MOVE_TO_POINT' ? 90
+      : 30;
+    onChange({
+      ...draft,
+      stepType: nextStepType,
+      action: preferredAction,
+      timeoutSeconds: defaultTimeout,
+      name: draft.stepId ? draft.name : (actionNames[preferredAction] || draft.name)
+    });
+  };
+
+  const handleActionChange = (nextAction: StepEditorDraft['action']) => {
+    const defaultTimeout =
+      nextAction === 'ANALYZE_VISION' ? 15
+      : nextAction === 'WAIT' || nextAction === 'CHECK_IF' ? 10
+      : nextAction === 'CAPTURE_MEDIA' ? 45
+      : nextAction === 'MOVE_TO_POINT' ? 90
+      : 30;
+    onChange({
+      ...draft,
+      action: nextAction,
+      timeoutSeconds: defaultTimeout,
+      name: draft.stepId ? draft.name : (actionNames[nextAction] || draft.name)
+    });
+  };
+
+  const toggleSensor = (sensor: string) => {
+    const exists = draft.sensors.includes(sensor);
+    const next = exists ? draft.sensors.filter(s => s !== sensor) : [...draft.sensors, sensor];
+    set('sensors', next);
+  };
+
+  const isSaveDisabled =
+    saving ||
+    !draft.name.trim() ||
+    (isZone && !draft.zoneKey) ||
+    (isNavEndpoint && !draft.endpointKey) ||
+    (draft.action === 'READ_ENVIRONMENT' && draft.sensors.length === 0) ||
+    (draft.action === 'PLAY_AUDIO' && draft.audioMode === 'TTS' && !draft.audioContent.trim()) ||
+    (draft.action === 'LOG_EVENT' && (!draft.eventType.trim() || !draft.eventDescription.trim())) ||
+    (draft.action === 'PUSH_ALERT' && (!draft.alertType.trim() || !draft.alertMessage.trim()));
 
   return (
     <div
@@ -3277,7 +3796,7 @@ function StepEditorDialog({
               {draft.stepId ? (vi ? 'Chỉnh sửa bước thực hiện' : 'Edit step') : (vi ? 'Thêm bước vào công việc' : 'Add workflow step')}
             </h2>
             <p className="mt-1 text-xs text-slate-500">
-              {vi ? 'Loại bước và thông số được đồng bộ từ danh mục Backend.' : 'Step types and parameters are loaded from the backend catalog.'}
+              {vi ? 'Hỗ trợ đầy đủ 9 thao tác thực thi đa bước MQTT v2 trên Robot & Backend.' : 'Supports all 9 executable Multi-Step MQTT v2 Robot & Backend actions.'}
             </p>
           </div>
           <button
@@ -3290,7 +3809,7 @@ function StepEditorDialog({
           </button>
         </header>
 
-        <div className="space-y-4 px-5 py-5">
+        <div className="max-h-[75vh] space-y-4 overflow-y-auto px-5 py-5">
           <label className="block text-xs font-semibold text-slate-700">
             {vi ? 'Tên bước' : 'Step name'}
             <input
@@ -3298,67 +3817,73 @@ function StepEditorDialog({
               maxLength={255}
               value={draft.name}
               onChange={event => set('name', event.target.value)}
-              placeholder={vi ? 'Ví dụ: Đi tới phòng khách' : 'Example: Go to living room'}
+              placeholder={vi ? 'Ví dụ: Đi tới phòng khách / Chụp ảnh bằng chứng' : 'Example: Go to living room / Capture snapshot'}
             />
           </label>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-xs font-semibold text-slate-700">
-              {vi ? 'Loại bước' : 'Step type'}
-              <select className={`${field} mt-1.5`} value="NAVIGATE" disabled>
-                <option value="NAVIGATE">
-                  {stepTypes.find(item => item.stepType === 'NAVIGATE')?.displayName || 'NAVIGATE'} · NAVIGATE
-                </option>
-                {stepTypes
-                  .filter(item => item.stepType !== 'NAVIGATE')
-                  .map(item => (
-                    <option key={item.stepType} value={item.stepType} disabled>
-                      {item.displayName} · {item.stepType}
+              {vi ? 'Nhóm bước (Step Type)' : 'Step type'}
+              <select
+                className={`${field} mt-1.5`}
+                value={draft.stepType}
+                disabled={saving}
+                onChange={event => handleStepTypeChange(event.target.value as StepEditorDraft['stepType'])}
+              >
+                {(['NAVIGATE', 'CONDITION', 'SENSE_AND_DETECT', 'EXECUTE_ACTION', 'NOTIFY'] as const).map(st => {
+                  const item = stepTypes.find(x => x.stepType === st);
+                  const fallbackLabel: Record<string, string> = {
+                    NAVIGATE: vi ? 'Điều hướng' : 'Navigation',
+                    CONDITION: vi ? 'Điều kiện & Chờ' : 'Condition & Wait',
+                    SENSE_AND_DETECT: vi ? 'Cảm biến & AI Vision' : 'Sense & AI Vision',
+                    EXECUTE_ACTION: vi ? 'Hành động Robot (Media/TTS)' : 'Execute Action (Media/TTS)',
+                    NOTIFY: vi ? 'Sự kiện & Cảnh báo' : 'Notify & Alert'
+                  };
+                  return (
+                    <option key={st} value={st}>
+                      {item?.displayName || fallbackLabel[st]} · {st}
                     </option>
-                  ))}
+                  );
+                })}
               </select>
-              <span className="mt-1 block text-[10px] leading-4 text-slate-500">
-                {vi ? 'Workflow v1 hiện hỗ trợ tạo bước điều hướng (NAVIGATE).' : 'Workflow v1 currently supports NAVIGATE steps only.'}
-              </span>
             </label>
 
             <label className="block text-xs font-semibold text-slate-700">
-              {vi ? 'Thao tác hành động' : 'Action'}
+              {vi ? 'Thao tác hành động (Action)' : 'Action'}
               <select
                 className={`${field} mt-1.5`}
                 value={draft.action}
-                disabled={saving || !actions.length}
-                onChange={event => set('action', event.target.value as StepEditorDraft['action'])}
+                disabled={saving}
+                onChange={event => handleActionChange(event.target.value as StepEditorDraft['action'])}
               >
-                {actions.map(action => (
-                  <option key={action.action} value={action.action}>
-                    {actionNames[action.action] || action.action} · {action.action}
+                {availableActionCodes.map(actCode => (
+                  <option key={actCode} value={actCode}>
+                    {actionNames[actCode] || actCode} · {actCode}
+                    {!executableActionsSet.has(actCode) ? (vi ? ' (Bản nháp)' : ' (Draft)') : ''}
                   </option>
                 ))}
               </select>
               <span className="mt-1 block text-[10px] leading-4 text-slate-500">
-                {selectedAction?.description || (vi ? 'Tác vụ lấy từ danh mục BE.' : 'Action provided by the BE catalog.')}
+                {selectedAction?.description || (vi ? 'Tác vụ đồng bộ từ danh mục Backend v2.' : 'Action synced from Backend v2 catalog.')}
               </span>
             </label>
           </div>
 
-          {selectedAction && (
-            <div className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-[11px]">
-              <span className="font-mono font-semibold text-slate-600">{selectedAction.owner}</span>
-              <span
-                className={`rounded-md px-2 py-0.5 font-semibold ${
-                  selectedAction.executable ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'
-                }`}
-              >
-                {selectedAction.executable ? (vi ? 'Có handler BE' : 'BE handler available') : (vi ? 'Chưa có handler BE' : 'No BE handler')}
-              </span>
-              <span className="text-slate-400">
-                {vi ? 'Trạng thái handler không xác nhận robot đã kết nối.' : 'A handler does not confirm the robot is connected.'}
-              </span>
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-[11px]">
+            <span className="font-mono font-semibold text-slate-600">
+              {selectedAction?.owner || (['CHECK_IF', 'LOG_EVENT', 'PUSH_ALERT'].includes(draft.action) ? 'BACKEND' : 'ROBOT')}
+            </span>
+            <span
+              className={`rounded-md px-2 py-0.5 font-semibold ${
+                isExecutable ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'
+              }`}
+            >
+              {isExecutable ? (vi ? 'Thực thi được (Handler v2)' : 'Executable (Handler v2)') : (vi ? 'Chỉ lưu nháp (Chưa có handler)' : 'Draft only (No handler)')}
+            </span>
+          </div>
 
-          {isZone ? (
+          {/* 1. NAVIGATE: PATROL_ZONE */}
+          {isZone && (
             <>
               <label className="block text-xs font-semibold text-slate-700">
                 {vi ? 'Khu vực tuần tra' : 'Patrol zone'}
@@ -3382,11 +3907,6 @@ function StepEditorDialog({
                     {availablePatterns.map(pattern => (
                       <option key={pattern} value={pattern} disabled={pattern === 'WALL_FOLLOWING' && !selectedZone?.wallFollowingEnabled}>
                         {pattern}
-                        {pattern === 'WALL_FOLLOWING' && !selectedZone?.wallFollowingEnabled
-                          ? vi
-                            ? ' (không hỗ trợ trong vùng)'
-                            : ' (not enabled for this zone)'
-                          : ''}
                       </option>
                     ))}
                   </select>
@@ -3405,9 +3925,12 @@ function StepEditorDialog({
                 </label>
               </div>
             </>
-          ) : (
+          )}
+
+          {/* 2. NAVIGATE: MOVE_TO_POINT / DOCK */}
+          {isNavEndpoint && (
             <label className="block text-xs font-semibold text-slate-700">
-              {vi ? (draft.action === 'DOCK' ? 'Điểm đỗ' : 'Điểm đến') : draft.action === 'DOCK' ? 'Dock destination' : 'Destination'}
+              {vi ? (draft.action === 'DOCK' ? 'Điểm đỗ (Endpoint)' : 'Điểm đến trên bản đồ (Endpoint)') : draft.action === 'DOCK' ? 'Dock destination' : 'Map destination'}
               <select className={`${field} mt-1.5`} value={draft.endpointKey} onChange={event => set('endpointKey', event.target.value)}>
                 <option value="">{vi ? 'Chọn điểm trên bản đồ' : 'Choose a map endpoint'}</option>
                 {endpoints.map(endpoint => (
@@ -3419,23 +3942,22 @@ function StepEditorDialog({
             </label>
           )}
 
-          {speedDefinition && (
+          {/* Speed & Timeout for NAVIGATE */}
+          {draft.stepType === 'NAVIGATE' && (
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="text-xs font-semibold text-slate-700">
                 {vi ? 'Tốc độ tối đa (m/s)' : 'Maximum speed (m/s)'}
                 <input
                   className={`${field} mt-1.5`}
                   type="number"
-                  min={speedDefinition.minimum ?? 0.01}
-                  max={Math.min(speedDefinition.maximum ?? maxSpeedLimit, maxSpeedLimit)}
+                  min={speedDefinition?.minimum ?? 0.01}
+                  max={Math.min(speedDefinition?.maximum ?? maxSpeedLimit, maxSpeedLimit)}
                   step="0.01"
                   value={draft.maxSpeed}
                   onChange={event => set('maxSpeed', Number(event.target.value))}
                 />
                 <span className="mt-1 block text-[10px] text-slate-500">
-                  {vi
-                    ? `Giới hạn từ BE: ${Math.min(speedDefinition.maximum ?? maxSpeedLimit, maxSpeedLimit).toFixed(2)} m/s.`
-                    : `Backend limit: ${Math.min(speedDefinition.maximum ?? maxSpeedLimit, maxSpeedLimit).toFixed(2)} m/s.`}
+                  {vi ? `Giới hạn BE: <= ${maxSpeedLimit.toFixed(2)} m/s.` : `Backend limit: <= ${maxSpeedLimit.toFixed(2)} m/s.`}
                 </span>
               </label>
               <label className="text-xs font-semibold text-slate-700">
@@ -3444,10 +3966,387 @@ function StepEditorDialog({
                   className={`${field} mt-1.5`}
                   type="number"
                   min="1"
-                  max="86400"
+                  max={draft.action === 'MOVE_TO_POINT' ? 120 : 86400}
                   step="1"
                   value={draft.timeoutSeconds}
                   onChange={event => set('timeoutSeconds', Number(event.target.value))}
+                />
+                {draft.action === 'MOVE_TO_POINT' && (
+                  <span className="mt-1 block text-[10px] text-slate-500">
+                    {vi ? 'MOVE_TO_POINT hỗ trợ tối đa 120 giây.' : 'MOVE_TO_POINT max 120 seconds.'}
+                  </span>
+                )}
+              </label>
+            </div>
+          )}
+
+          {/* 3. CONDITION: WAIT */}
+          {draft.action === 'WAIT' && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs text-slate-700">
+              <p className="font-semibold text-slate-800">
+                {vi ? 'Chờ ổn định tại chỗ (WAIT — 1 giây)' : 'Hold position (WAIT — 1 second)'}
+              </p>
+              <p className="mt-1 text-[11px] text-slate-500">
+                {vi
+                  ? 'Theo hợp đồng WaitHandler v2, bước WAIT dừng chờ đúng 1 giây trên Robot với retryCount = 0.'
+                  : 'Per WaitHandler v2 contract, WAIT pauses for 1 second on the robot with retryCount = 0.'}
+              </p>
+            </div>
+          )}
+
+          {/* 4. CONDITION: CHECK_IF */}
+          {draft.action === 'CHECK_IF' && (
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3.5">
+              <div className="grid gap-3 sm:grid-cols-3">
+                <label className="text-xs font-semibold text-slate-700">
+                  {vi ? 'Biến kiểm tra (leftOperand)' : 'Left operand'}
+                  <input
+                    className={`${field} mt-1`}
+                    value={draft.leftOperand}
+                    onChange={e => set('leftOperand', e.target.value)}
+                    placeholder="detected, smoke, temperature..."
+                  />
+                </label>
+                <label className="text-xs font-semibold text-slate-700">
+                  {vi ? 'Toán tử (operator)' : 'Operator'}
+                  <select
+                    className={`${field} mt-1`}
+                    value={draft.operator}
+                    onChange={e => set('operator', e.target.value as StepEditorDraft['operator'])}
+                  >
+                    {(['EQ', 'NE', 'GT', 'GTE', 'LT', 'LTE', 'IN', 'NOT_IN'] as const).map(op => (
+                      <option key={op} value={op}>{op}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-xs font-semibold text-slate-700">
+                  {vi ? 'Giá trị so sánh (rightOperand)' : 'Right operand'}
+                  <input
+                    className={`${field} mt-1`}
+                    value={draft.rightOperand}
+                    onChange={e => set('rightOperand', e.target.value)}
+                    placeholder="true, false, 50..."
+                  />
+                </label>
+              </div>
+              <div className="flex flex-wrap gap-1.5 text-[10px]">
+                <span className="text-slate-400">{vi ? 'Gợi ý biến từ bước trước:' : 'Suggested fields:'}</span>
+                {['detected', 'unknown_person', 'count', 'smoke', 'temperature', 'humidity', 'air_quality_raw'].map(key => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => set('leftOperand', key)}
+                    className="rounded bg-white px-2 py-0.5 font-mono text-sky-700 ring-1 ring-slate-200 hover:bg-sky-50"
+                  >
+                    {key}
+                  </button>
+                ))}
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-xs font-semibold text-slate-700">
+                  {vi ? 'Khi ĐÚNG (onTrue)' : 'When TRUE (onTrue)'}
+                  <input
+                    className={`${field} mt-1`}
+                    value={draft.onTrue}
+                    onChange={e => set('onTrue', e.target.value)}
+                    placeholder="CONTINUE, END, FAIL hoặc tên bước sau"
+                  />
+                </label>
+                <label className="text-xs font-semibold text-slate-700">
+                  {vi ? 'Khi SAI (onFalse)' : 'When FALSE (onFalse)'}
+                  <input
+                    className={`${field} mt-1`}
+                    value={draft.onFalse}
+                    onChange={e => set('onFalse', e.target.value)}
+                    placeholder="CONTINUE, END, FAIL hoặc tên bước sau"
+                  />
+                </label>
+              </div>
+            </div>
+          )}
+
+          {/* 5. SENSE_AND_DETECT: READ_ENVIRONMENT */}
+          {draft.action === 'READ_ENVIRONMENT' && (
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3.5">
+              <div>
+                <p className="text-xs font-semibold text-slate-700">
+                  {vi ? 'Cảm biến cần đọc (sensors)' : 'Sensors to read'}
+                </p>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  {(['SMOKE', 'TEMPERATURE', 'HUMIDITY', 'AIR_QUALITY'] as const).map(sensor => {
+                    const checked = draft.sensors.includes(sensor);
+                    return (
+                      <label
+                        key={sensor}
+                        className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                          checked ? 'border-sky-300 bg-sky-50 text-sky-900' : 'border-slate-200 bg-white text-slate-600'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleSensor(sensor)}
+                          className="rounded text-sky-600"
+                        />
+                        <span>{sensor}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <label className="text-xs font-semibold text-slate-700">
+                  {vi ? 'Thời lượng đọc (1–60s)' : 'Duration (1–60s)'}
+                  <input
+                    className={`${field} mt-1`}
+                    type="number"
+                    min="1"
+                    max="60"
+                    value={draft.envDurationSeconds}
+                    onChange={e => set('envDurationSeconds', Number(e.target.value))}
+                  />
+                </label>
+                <label className="text-xs font-semibold text-slate-700">
+                  {vi ? 'Chu kỳ lấy mẫu (ms)' : 'Sample interval (ms)'}
+                  <input
+                    className={`${field} mt-1`}
+                    type="number"
+                    min="100"
+                    max="10000"
+                    step="100"
+                    value={draft.sampleIntervalMs}
+                    onChange={e => set('sampleIntervalMs', Number(e.target.value))}
+                  />
+                </label>
+                <label className="text-xs font-semibold text-slate-700">
+                  {vi ? 'Timeout bước (giây)' : 'Step timeout (s)'}
+                  <input
+                    className={`${field} mt-1`}
+                    type="number"
+                    min="5"
+                    max="120"
+                    value={draft.timeoutSeconds}
+                    onChange={e => set('timeoutSeconds', Number(e.target.value))}
+                  />
+                </label>
+              </div>
+            </div>
+          )}
+
+          {/* 6. SENSE_AND_DETECT: ANALYZE_VISION */}
+          {draft.action === 'ANALYZE_VISION' && (
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3.5">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-xs font-semibold text-slate-700">
+                  {vi ? 'Chế độ phân tích AI (mode)' : 'Vision mode'}
+                  <select
+                    className={`${field} mt-1`}
+                    value={draft.visionMode}
+                    onChange={e => set('visionMode', e.target.value as StepEditorDraft['visionMode'])}
+                  >
+                    <option value="PERSON_DETECTION">{vi ? 'Phát hiện người (PERSON_DETECTION)' : 'PERSON_DETECTION'}</option>
+                    <option value="FACE_DETECTION">{vi ? 'Phát hiện khuôn mặt (FACE_DETECTION)' : 'FACE_DETECTION'}</option>
+                    <option value="FACE_RECOGNITION">{vi ? 'Nhận diện thành viên (FACE_RECOGNITION)' : 'FACE_RECOGNITION'}</option>
+                    <option value="MOTION">{vi ? 'Phát hiện chuyển động (MOTION)' : 'MOTION'}</option>
+                  </select>
+                </label>
+                {draft.visionMode !== 'MOTION' && (
+                  <label className="text-xs font-semibold text-slate-700">
+                    {vi ? 'Độ tin cậy tối thiểu (0.0–1.0)' : 'Min confidence (0.0–1.0)'}
+                    <input
+                      className={`${field} mt-1`}
+                      type="number"
+                      min="0"
+                      max="1"
+                      step="0.05"
+                      value={draft.minConfidence}
+                      onChange={e => set('minConfidence', Number(e.target.value))}
+                    />
+                  </label>
+                )}
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-xs font-semibold text-slate-700">
+                  {vi ? 'Tuổi mẫu tối đa (1–10s)' : 'Max sample age (1–10s)'}
+                  <input
+                    className={`${field} mt-1`}
+                    type="number"
+                    min="1"
+                    max="10"
+                    value={draft.maxAgeSeconds}
+                    onChange={e => set('maxAgeSeconds', Number(e.target.value))}
+                  />
+                </label>
+                <label className="text-xs font-semibold text-slate-700">
+                  {vi ? 'Timeout bước (1–30s)' : 'Step timeout (1–30s)'}
+                  <input
+                    className={`${field} mt-1`}
+                    type="number"
+                    min="1"
+                    max="30"
+                    value={Math.min(30, draft.timeoutSeconds)}
+                    onChange={e => set('timeoutSeconds', Number(e.target.value))}
+                  />
+                </label>
+              </div>
+            </div>
+          )}
+
+          {/* 7. EXECUTE_ACTION: CAPTURE_MEDIA */}
+          {draft.action === 'CAPTURE_MEDIA' && (
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3.5">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-xs font-semibold text-slate-700">
+                  {vi ? 'Chế độ ghi hình (mode)' : 'Capture mode'}
+                  <select
+                    className={`${field} mt-1`}
+                    value={draft.captureMode}
+                    onChange={e => set('captureMode', e.target.value as StepEditorDraft['captureMode'])}
+                  >
+                    <option value="SNAPSHOT">{vi ? 'Chụp ảnh JPEG (SNAPSHOT)' : 'Photo (SNAPSHOT)'}</option>
+                    <option value="VIDEO">{vi ? 'Quay video MP4/WebM (VIDEO)' : 'Video clip (VIDEO)'}</option>
+                  </select>
+                </label>
+                {draft.captureMode === 'VIDEO' && (
+                  <label className="text-xs font-semibold text-slate-700">
+                    {vi ? 'Thời lượng video (1–15 giây)' : 'Video duration (1–15s)'}
+                    <input
+                      className={`${field} mt-1`}
+                      type="number"
+                      min="1"
+                      max="15"
+                      value={draft.captureDurationSeconds}
+                      onChange={e => set('captureDurationSeconds', Number(e.target.value))}
+                    />
+                  </label>
+                )}
+              </div>
+              <p className="text-[11px] text-slate-500">
+                {vi
+                  ? 'Robot sẽ chụp/quay từ camera `/aurora/rgb/image_raw` và tự động tải lên kho lưu trữ riêng tư của Nhà.'
+                  : 'Robot captures from `/aurora/rgb/image_raw` and uploads to private House storage.'}
+              </p>
+            </div>
+          )}
+
+          {/* 8. EXECUTE_ACTION: PLAY_AUDIO */}
+          {draft.action === 'PLAY_AUDIO' && (
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3.5">
+              <label className="block text-xs font-semibold text-slate-700">
+                {vi ? 'Chế độ âm thanh (mode)' : 'Audio mode'}
+                <select
+                  className={`${field} mt-1`}
+                  value={draft.audioMode}
+                  onChange={e => set('audioMode', e.target.value as StepEditorDraft['audioMode'])}
+                >
+                  <option value="TTS">{vi ? 'Phát giọng nói (TTS — Hỗ trợ chạy thật)' : 'Text-to-Speech (TTS — Executable)'}</option>
+                  <option value="SIREN">{vi ? 'Còi báo động (SIREN — Chỉ lưu nháp)' : 'Siren (SIREN — Draft only)'}</option>
+                </select>
+              </label>
+              {draft.audioMode === 'TTS' && (
+                <label className="block text-xs font-semibold text-slate-700">
+                  {vi ? 'Nội dung phát loa (1–200 ký tự)' : 'Speech content (1–200 chars)'}
+                  <input
+                    className={`${field} mt-1`}
+                    maxLength={200}
+                    value={draft.audioContent}
+                    onChange={e => set('audioContent', e.target.value)}
+                    placeholder={vi ? 'Nhập câu thông báo robot sẽ đọc...' : 'Enter text for the robot to speak...'}
+                  />
+                </label>
+              )}
+            </div>
+          )}
+
+          {/* 9. NOTIFY: LOG_EVENT */}
+          {draft.action === 'LOG_EVENT' && (
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3.5">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-xs font-semibold text-slate-700">
+                  {vi ? 'Mã loại sự kiện (eventType)' : 'Event type'}
+                  <input
+                    className={`${field} mt-1 font-mono`}
+                    value={draft.eventType}
+                    onChange={e => set('eventType', e.target.value.toUpperCase())}
+                    placeholder="PATROL_CHECKPOINT"
+                  />
+                </label>
+                <label className="text-xs font-semibold text-slate-700">
+                  {vi ? 'Mức độ (severity)' : 'Severity'}
+                  <select
+                    className={`${field} mt-1`}
+                    value={draft.severity}
+                    onChange={e => set('severity', e.target.value as StepEditorDraft['severity'])}
+                  >
+                    {(['INFO', 'LOW', 'MEDIUM', 'HIGH', 'WARNING', 'CRITICAL'] as const).map(sev => (
+                      <option key={sev} value={sev}>{sev}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <label className="block text-xs font-semibold text-slate-700">
+                {vi ? 'Tiêu đề sự kiện (tùy chọn)' : 'Event title (optional)'}
+                <input
+                  className={`${field} mt-1`}
+                  maxLength={200}
+                  value={draft.eventTitle}
+                  onChange={e => set('eventTitle', e.target.value)}
+                />
+              </label>
+              <label className="block text-xs font-semibold text-slate-700">
+                {vi ? 'Mô tả sự kiện (bắt buộc)' : 'Event description'}
+                <input
+                  className={`${field} mt-1`}
+                  maxLength={500}
+                  value={draft.eventDescription}
+                  onChange={e => set('eventDescription', e.target.value)}
+                />
+              </label>
+            </div>
+          )}
+
+          {/* 10. NOTIFY: PUSH_ALERT */}
+          {draft.action === 'PUSH_ALERT' && (
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3.5">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-xs font-semibold text-slate-700">
+                  {vi ? 'Mã loại cảnh báo (alertType)' : 'Alert type'}
+                  <input
+                    className={`${field} mt-1 font-mono`}
+                    value={draft.alertType}
+                    onChange={e => set('alertType', e.target.value.toUpperCase())}
+                    placeholder="SECURITY_INTRUSION"
+                  />
+                </label>
+                <label className="text-xs font-semibold text-slate-700">
+                  {vi ? 'Mức độ (severity)' : 'Severity'}
+                  <select
+                    className={`${field} mt-1`}
+                    value={draft.severity}
+                    onChange={e => set('severity', e.target.value as StepEditorDraft['severity'])}
+                  >
+                    {(['INFO', 'LOW', 'MEDIUM', 'HIGH', 'WARNING', 'CRITICAL'] as const).map(sev => (
+                      <option key={sev} value={sev}>{sev}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <label className="block text-xs font-semibold text-slate-700">
+                {vi ? 'Tiêu đề cảnh báo (tùy chọn)' : 'Alert title (optional)'}
+                <input
+                  className={`${field} mt-1`}
+                  maxLength={200}
+                  value={draft.alertTitle}
+                  onChange={e => set('alertTitle', e.target.value)}
+                />
+              </label>
+              <label className="block text-xs font-semibold text-slate-700">
+                {vi ? 'Nội dung cảnh báo gửi thành viên nhà (bắt buộc)' : 'Alert message'}
+                <input
+                  className={`${field} mt-1`}
+                  maxLength={500}
+                  value={draft.alertMessage}
+                  onChange={e => set('alertMessage', e.target.value)}
                 />
               </label>
             </div>
@@ -3463,11 +4362,11 @@ function StepEditorDialog({
             />
           </label>
 
-          {draft.action !== 'MOVE_TO_POINT' && (
+          {(!isExecutable || (draft.action === 'PLAY_AUDIO' && draft.audioMode === 'SIREN')) && (
             <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[11px] leading-4 text-amber-900">
               {vi
-                ? 'BE có thể lưu và kiểm tra cấu hình này, nhưng executor hiện chưa có handler để chạy action này.'
-                : 'The backend can save and validate this definition, but its current executor has no handler for this action.'}
+                ? 'BE có thể lưu bản nháp với thao tác này, nhưng bộ thực thi Mission v2 hiện chưa hỗ trợ chạy action/mode này.'
+                : 'The backend can save this in a draft, but the Mission v2 executor does not execute this action/mode yet.'}
             </p>
           )}
         </div>
@@ -3479,7 +4378,7 @@ function StepEditorDialog({
           <button
             type="button"
             className={primary}
-            disabled={saving || !selectedAction || !draft.name.trim() || (isZone ? !draft.zoneKey : !draft.endpointKey)}
+            disabled={isSaveDisabled}
             onClick={onSave}
           >
             {saving ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}

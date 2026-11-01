@@ -26,7 +26,7 @@ export const FloatingGazeboSimWindow: React.FC<FloatingGazeboSimWindowProps> = (
   speedMps: _speedMps,
   status,
   isRosConnected = false,
-  rosUrl = 'ws://localhost:9090'
+  rosUrl = import.meta.env.VITE_ROSBRIDGE_URL || 'ws://localhost:9090'
 }) => {
   // Window position & state
   const [windowPos, setWindowPos] = useState<{ x: number; y: number }>({ x: 30, y: 110 });

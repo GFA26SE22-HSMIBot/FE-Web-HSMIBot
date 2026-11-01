@@ -6,6 +6,7 @@ import { Header } from './Header';
 import { NotificationsDrawer } from './NotificationsDrawer';
 import { DashboardView } from '../../features/dashboard';
 import { SlamStudioView } from '../../features/mapping';
+import { MapManagementPage } from '../../features/mapping/pages/MapManagementPage';
 import { MissionCoordinationView } from '../../features/patrol';
 import { useHouseRealtime } from '../../features/patrol/useHouseRealtime';
 import { FamilyMembersPage } from '../../features/family';
@@ -15,6 +16,7 @@ import { IncidentsView } from '../../features/incidents';
 import { SettingsView } from '../../features/settings';
 import { UserProfileView } from '../../features/profile';
 import { houseApi, HouseDetail, alertApi } from '../../services';
+import { robotApi } from '../../services/robotApi';
 import { CreateHouseModal, InvitationsModal, HouseOnboardingView, HouseSettingsModal } from '../../features/house';
 
 const SystemAdminPage = React.lazy(() => import('../../features/admin').then((module) => ({ default: module.SystemAdminPage })));
@@ -27,8 +29,8 @@ interface AppLayoutProps {
 }
 
 const VALID_TABS: NavTabId[] = [
-  'dashboard', 'camera', 'navigation', 'slam_studio', 
-  'mission_list', 'mission_events', 'mission_history', 'mission_test', 'mission_workflows', 'mission_bindings', 'mission_runs', 'mission_live', 'family_members', 'fire_matrix', 'incidents',
+  'dashboard', 'camera', 'navigation', 'slam_studio', 'map_management', 
+  'mission_list', 'mission_events', 'mission_history', 'mission_test', 'mission_workflows', 'mission_schedules', 'mission_bindings', 'mission_runs', 'mission_live', 'family_members', 'fire_matrix', 'incidents',
   'settings', 'profile', 'system_admin'
 ];
 
@@ -39,6 +41,7 @@ const missionRouteTab = (value: string): NavTabId | null => {
     if (section === 'history') return 'mission_history';
     if (section === 'test') return 'mission_test';
     if (section === 'workflows') return 'mission_workflows';
+    if (section === 'schedules') return 'mission_schedules';
     if (section === 'bindings') return 'mission_bindings';
     if (section === 'runs') return 'mission_runs';
     if (section === 'live') return 'mission_live';
@@ -46,7 +49,8 @@ const missionRouteTab = (value: string): NavTabId | null => {
   }
   if (value === 'history' || value.startsWith('history/')) return 'mission_history';
   if (value === 'events' || value.startsWith('events/')) return 'mission_events';
-  if (value === 'scheduler' || value === 'schedules' || value.startsWith('schedules/') || value === 'operator' || value.startsWith('operator/') || value === 'workflows' || value.startsWith('workflows/')) return 'mission_list';
+  if (value === 'scheduler' || value === 'schedules' || value.startsWith('schedules/')) return 'mission_schedules';
+  if (value === 'operator' || value.startsWith('operator/') || value === 'workflows' || value.startsWith('workflows/')) return 'mission_list';
   return null;
 };
 
@@ -71,6 +75,7 @@ function hashForTab(tab: NavTabId): string {
   if (tab === 'mission_history') return '#mission-coordination/history';
   if (tab === 'mission_test') return '#mission-coordination/test';
   if (tab === 'mission_workflows') return '#mission-coordination/workflows';
+  if (tab === 'mission_schedules') return '#mission-coordination/schedules';
   if (tab === 'mission_bindings') return '#mission-coordination/bindings';
   if (tab === 'mission_runs') return '#mission-coordination/runs';
   if (tab === 'mission_live') return '#mission-coordination/live';
@@ -329,7 +334,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     battery: 88,
     isCharging: false,
     isDocked: false,
-    ros2Connected: true,
+    ros2Connected: false,
     cloudSync: true,
     mode: 'patrol',
     currentZone: t('common:livingRoomZoneA'),
@@ -466,6 +471,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         return (
           <DashboardView
             lang={lang}
+            selectedHouse={selectedHouse}
             telemetry={telemetry}
             setTelemetry={setTelemetry}
             onOpenIncident={handleDispatchRobot}
@@ -474,7 +480,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           />
         );
       case 'camera':
-        return <LiveTeleopVoiceView lang={lang} />;
+        return <LiveTeleopVoiceView lang={lang} selectedHouse={selectedHouse} />;
       case 'navigation':
         return (
           <SlamStudioView
@@ -505,6 +511,20 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             onNavigateTab={handleSelectTab}
           />
         );
+      case 'map_management':
+        return (
+          <MapManagementPage
+            lang={lang}
+            selectedHouse={selectedHouse}
+            houses={houses}
+            onSelectHouse={handleSelectHouse}
+            telemetry={telemetry}
+            onOpenNotifications={() => setIsDrawerOpen(true)}
+            pendingInvitationsCount={pendingInvitationsCount}
+            onLanguageChange={onLanguageChange}
+            onNavigateTab={handleSelectTab}
+          />
+        );
       case 'mission_list':
         return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="missions" />;
       case 'mission_events':
@@ -515,6 +535,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="test" />;
       case 'mission_workflows':
         return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="workflows" />;
+      case 'mission_schedules':
+        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="schedules" />;
       case 'mission_bindings':
         return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="bindings" />;
       case 'mission_runs':

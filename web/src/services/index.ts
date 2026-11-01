@@ -6,3 +6,7 @@ export * from './mappingApi';
 export * from './missionApi';
 export * from './robotApi';
 export * from './adminApi';
+export * from './workflowApi';
+export * from './scheduleApi';
+export * from './faceProfileApi';
+export * from './configurationSyncApi';

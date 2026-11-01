@@ -1,9 +1,18 @@
-import tailwindcss from '@tailwindcss/vite';
+﻿import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, loadEnv} from 'vite';
 
-export default defineConfig(() => {
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '');
+  const rawApiUrl = (env.VITE_API_URL || 'http://103.162.30.161:8080').trim();
+  const apiTarget = rawApiUrl
+    .replace(/\/swagger-ui\/index\.html.*$/i, '')
+    .replace(/\/swagger-ui\.html.*$/i, '')
+    .replace(/\/v3\/api-docs.*$/i, '')
+    .replace(/\/api\/?$/i, '')
+    .replace(/\/+$/, '');
+
   return {
     plugins: [react(), tailwindcss()],
     resolve: {
@@ -22,7 +31,7 @@ export default defineConfig(() => {
       },
       proxy: {
         '/api': {
-          target: 'http://localhost:8080',
+          target: apiTarget,
           changeOrigin: true,
           secure: false,
         },
@@ -38,6 +47,17 @@ export default defineConfig(() => {
       hmr: process.env.DISABLE_HMR !== 'true',
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
+    },
+    preview: {
+      port: 3000,
+      host: '0.0.0.0',
+      proxy: {
+        '/api': {
+          target: apiTarget,
+          changeOrigin: true,
+          secure: false,
+        },
+      },
     },
   };
 });
