@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+DEPLOY_PATH="${DEPLOY_PATH:-/opt/hsmibot/FE-Web-HSMIBot}"
+BRANCH="main"
+WEB_DIR="$DEPLOY_PATH/web"
+ENV_FILE="/opt/hsmibot/frontend.env"
+
+if [[ "$(id -u)" -ne 0 ]]; then
+  echo "Run this script as root (the GitHub workflow invokes it through sudo)." >&2
+  exit 1
+fi
+
+for command in git docker curl; do
+  command -v "$command" >/dev/null || {
+    echo "Required command '$command' is missing. Install Git, Docker Engine, and Docker Compose plugin." >&2
+    exit 1
+  }
+done
+
+if [[ ! -d "$DEPLOY_PATH/.git" ]]; then
+  echo "FE repository not found at $DEPLOY_PATH. Clone the FE repository there first." >&2
+  exit 1
+fi
+if [[ ! -f "$ENV_FILE" ]]; then
+  echo "Missing $ENV_FILE. Create it with the VITE_* build configuration before deploying." >&2
+  exit 1
+fi
+if [[ "$(stat -c '%U' "$ENV_FILE")" != root ]]; then
+  echo "$ENV_FILE must be owned by root." >&2
+  exit 1
+fi
+if [[ "$(stat -c '%a' "$ENV_FILE")" != 600 ]]; then
+  echo "$ENV_FILE must have mode 600 (chmod 600)." >&2
+  exit 1
+fi
+
+git -C "$DEPLOY_PATH" diff --quiet
+git -C "$DEPLOY_PATH" diff --cached --quiet
+if [[ -n "$(git -C "$DEPLOY_PATH" ls-files --others --exclude-standard)" ]]; then
+  echo "FE checkout has untracked files; clean or move them before deploy." >&2
+  exit 1
+fi
+
+echo "Pulling origin/$BRANCH in $DEPLOY_PATH"
+GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -i /root/.ssh/github_hsmibot_fe_deploy -o IdentitiesOnly=yes}"
+export GIT_SSH_COMMAND
+git -C "$DEPLOY_PATH" fetch --prune origin "$BRANCH"
+git -C "$DEPLOY_PATH" pull --ff-only origin "$BRANCH"
+
+if find "$WEB_DIR" -maxdepth 2 -type f \( -name '.env*' -o -name '*.pem' -o -name '*.key' \) -not -name '.env.example' -print -quit | grep -q .; then
+  echo "Refusing to build: unexpected environment or key file found in the FE source tree." >&2
+  exit 1
+fi
+
+COMPOSE_FILE="$DEPLOY_PATH/deploy/frontend.compose.yml"
+COMPOSE=(docker compose --project-name hsmibot-frontend --file "$COMPOSE_FILE" --env-file "$ENV_FILE")
+
+echo "Building FE container from $WEB_DIR"
+"${COMPOSE[@]}" build --pull frontend
+
+# Retire the previous host service immediately before binding port 3000.
+if systemctl is-active --quiet hsmibot-frontend.service; then
+  systemctl stop hsmibot-frontend.service
+  LEGACY_SERVICE_STOPPED=1
+else
+  LEGACY_SERVICE_STOPPED=0
+fi
+
+rollback_legacy_service() {
+  if [[ "${LEGACY_SERVICE_STOPPED:-0}" -eq 1 ]] && ! docker ps --format '{{.Names}}' | grep -qx 'hsmibot-frontend'; then
+    systemctl start hsmibot-frontend.service || true
+  fi
+}
+trap rollback_legacy_service ERR
+
+"${COMPOSE[@]}" up -d --force-recreate frontend
+for attempt in {1..20}; do
+  if [[ "$(docker inspect --format '{{.State.Health.Status}}' hsmibot-frontend 2>/dev/null || true)" == healthy ]]; then
+    break
+  fi
+  sleep 2
+done
+if [[ "$(docker inspect --format '{{.State.Health.Status}}' hsmibot-frontend 2>/dev/null || true)" != healthy ]]; then
+  docker logs --tail 80 hsmibot-frontend >&2 || true
+  echo "Frontend container did not become healthy." >&2
+  false
+fi
+
+systemctl disable hsmibot-frontend.service >/dev/null 2>&1 || true
+trap - ERR
+curl --fail --silent --show-error --output /dev/null http://127.0.0.1:3000/healthz
+echo "Frontend container deployed from $(git -C "$DEPLOY_PATH" rev-parse --short HEAD) and healthy on port 3000."
