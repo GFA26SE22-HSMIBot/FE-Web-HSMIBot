@@ -145,7 +145,8 @@ export interface CreateMissionRequest {
   triggerType?: string;
   targetX?: number | null;
   targetY?: number | null;
-  workflowId?: number;
+  /** Active house workflow. Backend copies this definition into the mission snapshot. */
+  workflowId: number;
   bindingId?: number;
 }
 

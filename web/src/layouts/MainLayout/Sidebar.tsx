@@ -563,7 +563,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   ['mission_bindings', isVI ? 'Thư viện & liên kết' : 'Library & bindings', Link2],
                   ['mission_list', isVI ? 'Nhiệm vụ' : 'Missions', ClipboardList],
                   ['mission_runs', isVI ? 'Chạy quy trình' : 'Workflow runs', Play],
-                  ['mission_test', isVI ? 'Chạy thử' : 'Test run', FlaskConical],
+                  ['mission_test', isVI ? 'Mô phỏng' : 'Simulation', FlaskConical],
                   ['mission_live', isVI ? 'Realtime' : 'Live events', RadioTower],
                   ['mission_events', isVI ? 'Sự kiện' : 'Events', Radio],
                   ['mission_history', isVI ? 'Lịch sử' : 'History', History],
