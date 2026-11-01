@@ -39,8 +39,8 @@ import {
 import { Language, UserProfile } from '../../types';
 import { translations } from '../../i18n/translations';
 
-export type NavTabId = 'dashboard' | 'camera' | 'navigation' | 'slam_studio' | 'map_management' | 'mission_list' | 'mission_events' | 'mission_history' | 'mission_test' | 'mission_workflows' | 'mission_schedules' | 'mission_bindings' | 'mission_runs' | 'mission_live' | 'family_members' | 'fire_matrix' | 'incidents' | 'settings' | 'profile' | 'system_admin';
-export type AdminSection = 'accounts' | 'audit' | 'maintenance' | 'ownership';
+export type NavTabId = 'dashboard' | 'camera' | 'navigation' | 'slam_studio' | 'map_management' | 'mission_list' | 'mission_events' | 'mission_history' | 'mission_test' | 'mission_workflows' | 'mission_schedules' | 'mission_live' | 'family_members' | 'fire_matrix' | 'incidents' | 'settings' | 'profile' | 'system_admin';
+export type AdminSection = 'accounts' | 'audit' | 'maintenance';
 
 interface SidebarProps {
   currentTab: NavTabId;
@@ -79,7 +79,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const isMapActive = currentTab === 'navigation' || currentTab === 'slam_studio' || currentTab === 'map_management';
   const [isMapExpanded, setIsMapExpanded] = useState<boolean>(true);
-  const isMissionActive = currentTab === 'mission_list' || currentTab === 'mission_events' || currentTab === 'mission_history' || currentTab === 'mission_test' || currentTab === 'mission_workflows' || currentTab === 'mission_schedules' || currentTab === 'mission_bindings' || currentTab === 'mission_runs' || currentTab === 'mission_live';
+  const isMissionActive = currentTab === 'mission_list' || currentTab === 'mission_events' || currentTab === 'mission_history' || currentTab === 'mission_test' || currentTab === 'mission_workflows' || currentTab === 'mission_schedules' || currentTab === 'mission_live';
   const [isMissionExpanded, setIsMissionExpanded] = useState<boolean>(true);
 
   useEffect(() => {
@@ -173,7 +173,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'accounts', label: isVI ? 'Tài khoản' : 'Accounts', description: isVI ? 'Trạng thái và quyền hệ thống' : 'Account status and system roles', icon: Users },
     { id: 'audit', label: isVI ? 'Nhật ký bảo mật' : 'Security audit', description: isVI ? 'Theo dõi thao tác quản trị' : 'Review administration activity', icon: FileClock },
     { id: 'maintenance', label: isVI ? 'Thông báo bảo trì' : 'Maintenance message', description: isVI ? 'Nội dung hiển thị khi bảo trì' : 'Message shown during maintenance', icon: Wrench },
-    { id: 'ownership', label: isVI ? 'Khôi phục chủ sở hữu' : 'Ownership recovery', description: isVI ? 'Quy trình phê duyệt hai người' : 'Two-person approval process', icon: LockKeyhole },
+
   ];
 
   const renderSingleNavItem = (item: {
@@ -560,9 +560,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 {([
                   ['mission_workflows', isVI ? 'Quy trình' : 'Workflows', Workflow],
                   ['mission_schedules', isVI ? 'Lịch trình' : 'Schedules', CalendarClock],
-                  ['mission_bindings', isVI ? 'Thư viện & liên kết' : 'Library & bindings', Link2],
+
                   ['mission_list', isVI ? 'Nhiệm vụ' : 'Missions', ClipboardList],
-                  ['mission_runs', isVI ? 'Chạy quy trình' : 'Workflow runs', Play],
+
                   ['mission_test', isVI ? 'Mô phỏng' : 'Simulation', FlaskConical],
                   ['mission_live', isVI ? 'Realtime' : 'Live events', RadioTower],
                   ['mission_events', isVI ? 'Sự kiện' : 'Events', Radio],

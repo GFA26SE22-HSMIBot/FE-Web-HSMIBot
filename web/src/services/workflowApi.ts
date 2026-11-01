@@ -34,20 +34,6 @@ export interface StepTypeAction {
 export interface StepTypeCatalogItem {
   stepType: string; displayName: string; actions: StepTypeAction[];
 }
-export interface WorkflowLibraryVersion {
-  definitionId: number; versionId: number; versionNo: number; status: string; createdAt: string;
-  definitionDocument: { workflow?: { name?: string; workflowType?: string }; parameters?: Record<string, string>; tasks?: unknown[] };
-}
-export interface WorkflowBinding {
-  bindingId: number; houseId: number; versionId: number; workflowId: number;
-  workflowName?: string | null; workflowType?: string | null; versionNo?: number | null;
-  parameters: Record<string, unknown>;
-  enabled: boolean; memberExecutionEnabled: boolean; revision: number; [key: string]: unknown;
-}
-export interface WorkflowRun {
-  runId: number; workflowId: number; robotId: number; status: string; createdAt?: string; startedAt?: string | null;
-  completedAt?: string | null; errorMessage?: string | null; tasks: Array<{ taskRunId: number; workflowTaskId: number; sequenceNo: number; status: string; errorMessage?: string | null; steps: Array<{ stepRunId: number; taskStepId: number; attempt: number; stepType: string; action: string; status: string; startedAt?: string | null; completedAt?: string | null; outputData?: string | null; errorMessage?: string | null }> }>;
-}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await authApi.authFetch(path, init);
@@ -60,67 +46,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 const json = (method: string, body?: unknown): RequestInit => ({ method, ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) });
 const q = (values: Record<string, string | number | undefined>) => { const p = new URLSearchParams(); Object.entries(values).forEach(([k,v]) => { if (v !== undefined) p.set(k, String(v)); }); return p.toString(); };
-
-function mapWorkflowToBinding(w: WorkflowDefinition): WorkflowBinding {
-  return {
-    bindingId: w.workflowId,
-    houseId: w.houseId,
-    versionId: w.workflowId,
-    workflowId: w.workflowId,
-    workflowName: w.name,
-    workflowType: w.workflowType,
-    versionNo: w.versionNo,
-    parameters: w.variableContract || {},
-    enabled: w.status === 'ACTIVE',
-    memberExecutionEnabled: true,
-    revision: w.versionNo || 1,
-  };
-}
-
-async function mapMissionToRun(missionId: number): Promise<WorkflowRun> {
-  const [mission, exec] = await Promise.all([
-    missionApi.get(missionId),
-    missionApi.execution(missionId).catch(() => null),
-  ]);
-  const snapshotWf = (exec?.snapshot as any)?.workflow;
-  const workflowId = Number(snapshotWf?.workflowId || (exec?.snapshot as any)?.workflowId || 0);
-  const stepsByTask = new Map<number, typeof exec extends null ? never : NonNullable<typeof exec>['steps']>();
-  for (const s of exec?.steps || []) {
-    const list = stepsByTask.get(s.taskId) || [];
-    list.push(s);
-    stepsByTask.set(s.taskId, list);
-  }
-  const tasks: WorkflowRun['tasks'] = (exec?.tasks || []).map(t => ({
-    taskRunId: t.id,
-    workflowTaskId: t.id,
-    sequenceNo: t.sequenceNo,
-    status: t.status,
-    errorMessage: t.errorMessage,
-    steps: (stepsByTask.get(t.id) || []).map(s => ({
-      stepRunId: s.id,
-      taskStepId: s.id,
-      attempt: 1,
-      stepType: s.type,
-      action: s.action,
-      status: s.status === 'SUCCESS' ? 'COMPLETED' : s.status,
-      startedAt: s.startedAt,
-      completedAt: s.completedAt,
-      outputData: s.outputData,
-      errorMessage: s.errorMessage,
-    })),
-  }));
-  return {
-    runId: mission.id,
-    workflowId,
-    robotId: mission.robotId,
-    status: mission.status,
-    createdAt: mission.createdAt,
-    startedAt: mission.startedAt,
-    completedAt: mission.completedAt,
-    errorMessage: mission.errorMessage,
-    tasks,
-  };
-}
 
 export const workflowApi = {
   stepTypes: () => request<StepTypeCatalogItem[]>('/api/step-types'),
@@ -143,120 +68,6 @@ export const workflowApi = {
   reorderSteps: (houseId: number, workflowId: number, taskId: number, ids: number[]) => request<WorkflowDefinition>(`/api/houses/${houseId}/workflows/${workflowId}/tasks/${taskId}/steps/order`, json('PUT', { ids })),
   capabilities: () => request<Record<string, unknown>>('/api/workflow-capabilities'),
 
-  // Mission-only v2 adapters for Library, Bindings, Runs & Live Events
-  async library(houseId: number, page = 0, size = 100): Promise<ApiPage<WorkflowLibraryVersion>> {
-    const wfPage = await this.list(houseId, page, size);
-    const rows = wfPage.items || wfPage.content || [];
-    const items: WorkflowLibraryVersion[] = rows
-      .filter(w => w.status === 'ACTIVE' || w.status === 'DRAFT' || w.status === 'INACTIVE')
-      .map(w => ({
-        definitionId: w.workflowId,
-        versionId: w.workflowId,
-        versionNo: w.versionNo,
-        status: w.status,
-        createdAt: w.createdAt,
-        definitionDocument: {
-          workflow: { name: w.name, workflowType: w.workflowType },
-          parameters: {},
-          tasks: w.tasks || [],
-        },
-      }));
-    return { items, content: items, page, number: page, size, totalElements: items.length, totalPages: 1 };
-  },
-
-  async bindings(houseId: number, page = 0, size = 100): Promise<ApiPage<WorkflowBinding>> {
-    const wfPage = await this.list(houseId, page, size);
-    const rows = wfPage.items || wfPage.content || [];
-    const items = rows
-      .filter(w => w.status === 'ACTIVE' || w.status === 'INACTIVE')
-      .map(mapWorkflowToBinding);
-    return { items, content: items, page, number: page, size, totalElements: items.length, totalPages: 1 };
-  },
-
-  async createBinding(houseId: number, body: { versionId: number; parameters: Record<string, unknown>; enabled: boolean; memberExecutionEnabled: boolean; revision: number }): Promise<WorkflowBinding> {
-    const wf = await this.get(houseId, body.versionId);
-    const updated = wf.status === 'ACTIVE'
-      ? wf
-      : await this.lifecycle(houseId, body.versionId, 'activate');
-    return mapWorkflowToBinding(updated);
-  },
-
-  async updateBinding(houseId: number, id: number, body: { versionId: number; parameters: Record<string, unknown>; enabled: boolean; memberExecutionEnabled: boolean; revision: number }): Promise<WorkflowBinding> {
-    const updated = await this.lifecycle(houseId, id, body.enabled ? 'activate' : 'deactivate');
-    return mapWorkflowToBinding(updated);
-  },
-
-  async disableBinding(houseId: number, id: number): Promise<{ disabled: boolean }> {
-    await this.lifecycle(houseId, id, 'deactivate');
-    return { disabled: true };
-  },
-
-  async createRun(workflowId: number, robotId: number, houseId?: number): Promise<WorkflowRun> {
-    let resolvedHouseId = houseId;
-    let wfName = `Workflow #${workflowId}`;
-    let wfType = 'PATROL';
-    if (resolvedHouseId) {
-      try {
-        const wf = await this.get(resolvedHouseId, workflowId);
-        wfName = wf.name || wfName;
-        wfType = wf.workflowType || wfType;
-      } catch {
-        /* ignore */
-      }
-    }
-    if (!resolvedHouseId) {
-      throw new Error('Vui lòng chọn ngôi nhà trước khi tạo phiên chạy.');
-    }
-    const created = await missionApi.create(resolvedHouseId, {
-      robotId,
-      workflowId,
-      name: `${wfName} — Run`,
-      type: wfType,
-      priority: 50,
-      triggerType: 'MANUAL',
-    });
-    return mapMissionToRun(created.id);
-  },
-
-  async getRun(runId: number): Promise<WorkflowRun> {
-    return mapMissionToRun(runId);
-  },
-
-  async runAction(runId: number, action: 'start' | 'cancel' | 'reconcile'): Promise<WorkflowRun> {
-    if (action === 'start') {
-      await missionApi.start(runId);
-    } else {
-      await missionApi.cancel(runId, action === 'reconcile' ? 'Reconcile requested from Web' : undefined);
-    }
-    return mapMissionToRun(runId);
-  },
-
-  async runHistory(runId: number, page = 0, size = 20): Promise<ApiPage<Record<string, unknown>>> {
-    const [statusHist, execHist] = await Promise.all([
-      missionApi.history(runId, page, size),
-      missionApi.executionHistory(runId, page, size),
-    ]);
-    const items: Record<string, unknown>[] = [
-      ...statusHist.content.map(h => ({
-        historyId: `status-${h.id}`,
-        eventType: 'MISSION_STATUS',
-        fromStatus: h.fromStatus,
-        toStatus: h.toStatus,
-        reason: h.reason,
-        occurredAt: h.occurredAt,
-      })),
-      ...execHist.content.map(e => ({
-        historyId: `exec-${e.id}`,
-        eventType: e.kind,
-        toStatus: e.details,
-        occurredAt: e.occurredAt,
-      })),
-    ];
-    return { items, content: items, page, number: page, size, totalElements: items.length, totalPages: 1 };
-  },
-
-  robotCapabilities: (robotId: number) => request<{ robotId: number; catalogVersion: string; capabilities: Record<string, string[]>; owners: Record<string, string> }>(`/api/robots/${robotId}/capabilities`),
-
   async streamEvents(
     houseId: number,
     signal: AbortSignal,
@@ -273,57 +84,50 @@ export const workflowApi = {
           missionApi.list(houseId, { page: 0, size: 10 }).catch(() => null),
         ]);
         if (signal.aborted) break;
-        const events = (evPage?.content || []).slice().reverse();
-        for (const ev of events) {
-          const key = `ev-${ev.id}`;
-          if (!seenIds.has(key)) {
-            seenIds.add(key);
+
+        const rawEvents = evPage?.content || [];
+        for (const ev of rawEvents.slice().reverse()) {
+          const eventId = String(ev.eventId || `${ev.occurredAt}-${ev.kind}`);
+          if (!seenIds.has(eventId)) {
+            seenIds.add(eventId);
             onEvent({
-              id: String(ev.id),
-              event: ev.eventType || 'MISSION_EVENT',
+              id: eventId,
+              event: ev.kind,
               data: JSON.stringify({
-                eventId: ev.id,
+                eventId: ev.eventId,
+                kind: ev.kind,
+                severity: ev.severity,
                 missionId: ev.missionId,
                 stepId: ev.stepId,
-                eventType: ev.eventType,
-                severity: ev.severity,
-                title: ev.title,
-                description: ev.description,
+                details: ev.details,
                 occurredAt: ev.occurredAt,
               }),
             });
           }
         }
-        const missions = (mPage?.content || []).slice().reverse();
-        for (const m of missions) {
-          const key = `m-${m.id}-${m.status}-${m.completedAt || m.startedAt || m.createdAt}`;
-          if (!seenIds.has(key)) {
-            seenIds.add(key);
+
+        const rawMissions = mPage?.content || [];
+        for (const m of rawMissions) {
+          const mKey = `mission-${m.id}-${m.status}`;
+          if (!seenIds.has(mKey)) {
+            seenIds.add(mKey);
             onEvent({
-              id: String(m.id),
-              event: `MISSION_${m.status}`,
+              id: mKey,
+              event: 'MISSION_STATE_UPDATE',
               data: JSON.stringify({
-                runId: m.id,
                 missionId: m.id,
-                robotId: m.robotId,
                 name: m.name,
                 status: m.status,
-                errorMessage: m.errorMessage,
-                updatedAt: m.completedAt || m.startedAt || m.createdAt,
+                startedAt: m.startedAt,
+                completedAt: m.completedAt,
               }),
             });
           }
         }
       } catch {
-        if (signal.aborted) break;
+        /* poll interval handles failures */
       }
-      await new Promise<void>(resolve => {
-        const timer = setTimeout(resolve, 3000);
-        signal.addEventListener('abort', () => {
-          clearTimeout(timer);
-          resolve();
-        }, { once: true });
-      });
+      await new Promise((r) => setTimeout(r, 2000));
     }
   },
 };

@@ -29,16 +29,6 @@ export interface AdminPage<T> {
   totalPages: number;
 }
 
-export interface OwnershipRecovery {
-  requestId: string;
-  houseId: number;
-  targetMemberId: number;
-  kind: 'TRANSFER' | 'RECOVERY';
-  status: 'PENDING' | 'ACCEPTED' | 'CANCELLED' | 'EXPIRED';
-  expiresAt: string;
-  resolvedAt?: string | null;
-}
-
 export interface SystemSetting {
   value: string;
   revision: number;
@@ -84,17 +74,7 @@ export const adminApi = {
       method: 'PUT', body: JSON.stringify(setting),
     });
   },
-  createOwnershipRecovery(input: { houseId: number; targetMemberId: number; reason: string; evidenceReference: string; proof: string }) {
-    return request<OwnershipRecovery>('/api/admin/ownership-recoveries', post(input));
-  },
-  approveOwnershipRecovery(requestId: string, proof: string) {
-    return request<OwnershipRecovery>(`/api/admin/ownership-recoveries/${encodeURIComponent(requestId)}/approve`, post({ proof }));
-  },
-  cancelOwnershipRecovery(requestId: string) {
-    return request<OwnershipRecovery>(`/api/admin/ownership-recoveries/${encodeURIComponent(requestId)}/cancel`, post());
-  },
   reauthenticate(credentials: { password: string } | { googleIdToken: string }) {
     return request<{ proof: string; expiresAt: string }>('/api/auth/reauthenticate', post(credentials));
   },
 };
-

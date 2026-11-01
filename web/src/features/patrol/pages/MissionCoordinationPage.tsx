@@ -18,10 +18,10 @@ import { REALTIME_EVENT, REALTIME_RESYNC } from '../../../services/realtimeClien
 import { WorkflowSchedulesPanel } from './WorkflowSchedulesPanel';
 import {
   ToastViewport, useNotice,
-  WorkflowBindingsPanel, WorkflowDefinitionsPanel, WorkflowEventsPanel, WorkflowRunsPanel,
+  WorkflowDefinitionsPanel, WorkflowEventsPanel,
 } from './WorkflowPanels';
 
-export type MissionSection = 'missions' | 'events' | 'history' | 'test' | 'workflows' | 'schedules' | 'bindings' | 'runs' | 'live';
+export type MissionSection = 'missions' | 'events' | 'history' | 'test' | 'workflows' | 'schedules' | 'live';
 
 interface MissionCoordinationViewProps {
   lang: Language;
@@ -767,8 +767,8 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 export const MissionCoordinationView: React.FC<MissionCoordinationViewProps> = (props) => {
   if (props.activeSection === 'workflows') return <WorkflowDefinitionsPanel lang={props.lang} houseId={props.selectedHouse?.house.houseId} isOwner={props.selectedHouse?.membership.role === 'OWNER'} />;
   if (props.activeSection === 'schedules') return <WorkflowSchedulesPanel lang={props.lang} houseId={props.selectedHouse?.house.houseId} isOwner={props.selectedHouse?.membership.role === 'OWNER'} />;
-  if (props.activeSection === 'bindings') return <WorkflowBindingsPanel lang={props.lang} houseId={props.selectedHouse?.house.houseId} isOwner={props.selectedHouse?.membership.role === 'OWNER'} />;
-  if (props.activeSection === 'runs') return <WorkflowRunsPanel lang={props.lang} houseId={props.selectedHouse?.house.houseId} />;
+
+
   if (props.activeSection === 'live') return <WorkflowEventsPanel lang={props.lang} houseId={props.selectedHouse?.house.houseId} />;
   return <MissionMissionsView {...props} />;
 };

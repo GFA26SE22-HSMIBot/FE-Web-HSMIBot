@@ -30,7 +30,7 @@ interface AppLayoutProps {
 
 const VALID_TABS: NavTabId[] = [
   'dashboard', 'camera', 'navigation', 'slam_studio', 'map_management', 
-  'mission_list', 'mission_events', 'mission_history', 'mission_test', 'mission_workflows', 'mission_schedules', 'mission_bindings', 'mission_runs', 'mission_live', 'family_members', 'fire_matrix', 'incidents',
+  'mission_list', 'mission_events', 'mission_history', 'mission_test', 'mission_workflows', 'mission_schedules', 'mission_live', 'family_members', 'fire_matrix', 'incidents',
   'settings', 'profile', 'system_admin'
 ];
 
@@ -42,8 +42,8 @@ const missionRouteTab = (value: string): NavTabId | null => {
     if (section === 'test') return 'mission_test';
     if (section === 'workflows') return 'mission_workflows';
     if (section === 'schedules') return 'mission_schedules';
-    if (section === 'bindings') return 'mission_bindings';
-    if (section === 'runs') return 'mission_runs';
+    if (section === 'bindings') return 'mission_workflows';
+    if (section === 'runs') return 'mission_list';
     if (section === 'live') return 'mission_live';
     return 'mission_list';
   }
@@ -76,8 +76,8 @@ function hashForTab(tab: NavTabId): string {
   if (tab === 'mission_test') return '#mission-coordination/test';
   if (tab === 'mission_workflows') return '#mission-coordination/workflows';
   if (tab === 'mission_schedules') return '#mission-coordination/schedules';
-  if (tab === 'mission_bindings') return '#mission-coordination/bindings';
-  if (tab === 'mission_runs') return '#mission-coordination/runs';
+
+
   if (tab === 'mission_live') return '#mission-coordination/live';
   return `#${tab}`;
 }
@@ -537,10 +537,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="workflows" />;
       case 'mission_schedules':
         return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="schedules" />;
-      case 'mission_bindings':
-        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="bindings" />;
-      case 'mission_runs':
-        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="runs" />;
+
+
+
+
       case 'mission_live':
         return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="live" />;
       case 'family_members':
