@@ -15,6 +15,7 @@ import { IncidentsView } from '../../features/incidents';
 import { SettingsView } from '../../features/settings';
 import { UserProfileView } from '../../features/profile';
 import { houseApi, HouseDetail, alertApi } from '../../services';
+import { robotApi } from '../../services/robotApi';
 import { CreateHouseModal, InvitationsModal, HouseOnboardingView, HouseSettingsModal } from '../../features/house';
 
 const SystemAdminPage = React.lazy(() => import('../../features/admin').then((module) => ({ default: module.SystemAdminPage })));
@@ -331,7 +332,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     battery: 88,
     isCharging: false,
     isDocked: false,
-    ros2Connected: true,
+    ros2Connected: false,
     cloudSync: true,
     mode: 'patrol',
     currentZone: t('common:livingRoomZoneA'),

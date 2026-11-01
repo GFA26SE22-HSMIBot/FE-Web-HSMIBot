@@ -3,7 +3,8 @@ import React from 'react';
 import { 
   Zap, 
   Anchor, 
-  Radio, 
+  Radio,
+  WifiOff, 
   Cloud, 
   Bell, 
   Globe2, 
@@ -68,20 +69,34 @@ export const Header: React.FC<HeaderProps> = ({
         />
       </div>}
 
-      {/* 2. Active Robot Status Pill ("ROS2 Active") - Chỉ hiện khi ĐÃ CÓ NHÀ */}
+      {/* 2. Active Robot Status Pill ("ROS2 Active" / "ROS2 Offline") - Chỉ hiện khi ĐÃ CÓ NHÀ */}
       {!systemAdmin && houses.length > 0 && (
         <div className="hidden md:flex items-center space-x-3">
           <div
-            className="flex items-center space-x-2 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 shadow-2xs"
+            className={`flex items-center space-x-2 px-3 py-1.5 rounded-full text-xs font-bold transition-all shadow-2xs ${
+              telemetry.ros2Connected
+                ? 'bg-emerald-50 border border-emerald-300 text-emerald-800'
+                : 'bg-rose-50 border border-rose-200 text-rose-700'
+            }`}
             title={telemetry.ros2Connected ? t.ros2Active : t.ros2Offline}
           >
             <div className="flex items-center space-x-1.5">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span>
-              </span>
-              <Radio className="w-3.5 h-3.5 text-emerald-600" />
-              <span>{telemetry.ros2Connected ? 'ROS2 Active' : 'ROS2 Offline'}</span>
+              {telemetry.ros2Connected ? (
+                <>
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span>
+                  </span>
+                  <Radio className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>{telemetry.ros2Connected ? 'ROS2 Active' : 'ROS2 Offline'}</span>
+                </>
+              ) : (
+                <>
+                  <span className="h-2 w-2 rounded-full bg-rose-500 inline-block"></span>
+                  <WifiOff className="w-3.5 h-3.5 text-rose-500" />
+                  <span>{telemetry.ros2Connected ? 'ROS2 Active' : 'ROS2 Offline'}</span>
+                </>
+              )}
             </div>
           </div>
         </div>
