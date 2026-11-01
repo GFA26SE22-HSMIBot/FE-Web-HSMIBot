@@ -1,4 +1,4 @@
-﻿import tailwindcss from '@tailwindcss/vite';
+import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import {defineConfig, loadEnv} from 'vite';
@@ -22,8 +22,12 @@ export default defineConfig(({ mode }) => {
         'react-dom': path.resolve(__dirname, 'node_modules/react-dom'),
         'react/jsx-runtime': path.resolve(__dirname, 'node_modules/react/jsx-runtime'),
         'lucide-react': path.resolve(__dirname, 'node_modules/lucide-react'),
+        '@stomp/stompjs': path.resolve(__dirname, 'node_modules/@stomp/stompjs/esm6/index.js'),
       },
       dedupe: ['react', 'react-dom', 'lucide-react'],
+    },
+    optimizeDeps: {
+      include: ['@stomp/stompjs', 'three', '@react-three/fiber'],
     },
     server: {
       fs: {
