@@ -1,5 +1,5 @@
 import { useAppTranslation } from '../../../i18n';
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   Mail, 
@@ -49,6 +49,63 @@ export const LoginForm: React.FC<LoginFormProps> = ({
   const [googleLoading, setGoogleLoading] = useState(false);
   const [googleError, setGoogleError] = useState<string | null>(null);
   const [googleLinkWarning, setGoogleLinkWarning] = useState<string | null>(null);
+  const [gisLoaded, setGisLoaded] = useState(false);
+  const googleBtnRef = useRef<HTMLDivElement>(null);
+
+  // Initialize Google Identity Services (GIS)
+  useEffect(() => {
+    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || '455548771884-06o15dmvpdcl6jb3s5e8gj16vlq84r6e.apps.googleusercontent.com';
+
+    const renderGsiButton = () => {
+      if (!window.google?.accounts?.id || !googleBtnRef.current) return;
+      try {
+        window.google.accounts.id.initialize({
+          client_id: clientId,
+          callback: async (response: { credential: string }) => {
+            if (response?.credential) {
+              await handleGoogleLogin(response.credential);
+            }
+          },
+          auto_select: false,
+          cancel_on_tap_outside: true,
+        });
+
+        googleBtnRef.current.innerHTML = '';
+        const containerWidth = googleBtnRef.current.clientWidth || 360;
+        const btnWidth = Math.min(Math.max(containerWidth, 200), 400);
+
+        window.google.accounts.id.renderButton(googleBtnRef.current, {
+          type: 'standard',
+          theme: 'outline',
+          size: 'large',
+          text: 'signin_with',
+          shape: 'rectangular',
+          logo_alignment: 'left',
+          width: btnWidth,
+          locale: lang === 'vi' ? 'vi' : 'en',
+        });
+        setGisLoaded(true);
+      } catch (err) {
+        console.warn('GIS init error:', err);
+      }
+    };
+
+    if (window.google?.accounts?.id) {
+      renderGsiButton();
+    } else {
+      const timer = setInterval(() => {
+        if (window.google?.accounts?.id) {
+          clearInterval(timer);
+          renderGsiButton();
+        }
+      }, 200);
+      const timeout = setTimeout(() => clearInterval(timer), 6000);
+      return () => {
+        clearInterval(timer);
+        clearTimeout(timeout);
+      };
+    }
+  }, [lang]);
 
   // Submit Login with Email & Password
   const handleLogin = async (e: React.FormEvent) => {
@@ -197,6 +254,30 @@ export const LoginForm: React.FC<LoginFormProps> = ({
           </button>
         </div>
 
+        {/* Google Link Warning Alert */}
+        <AnimatePresence>
+          {googleLinkWarning && (
+            <motion.div
+              initial={{ opacity: 0, height: 0, marginBottom: 0 }}
+              animate={{ opacity: 1, height: 'auto', marginBottom: 16 }}
+              exit={{ opacity: 0, height: 0, marginBottom: 0 }}
+              className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 flex items-start space-x-3 text-amber-800"
+            >
+              <AlertCircle className="w-5 h-5 shrink-0 text-amber-600 mt-0.5" />
+              <div className="flex-1 text-xs">
+                <p className="font-bold mb-0.5">{t('auth:googleLinkRequiredTitle', 'Tài khoản cần liên kết mật khẩu')}</p>
+                <p>{googleLinkWarning}</p>
+              </div>
+              <button 
+                onClick={() => setGoogleLinkWarning(null)} 
+                className="text-amber-400 hover:text-amber-700 transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {/* Error Alert Box */}
         <AnimatePresence>
           {errorMessage && (
@@ -321,36 +402,72 @@ export const LoginForm: React.FC<LoginFormProps> = ({
               </span>
             </div>
 
-            {/* SSO Google Sign-In Button (Single Provider) */}
-            <button
-              type="button"
-              onClick={() => {
-                setGoogleError(null);
-                setGoogleLinkWarning(null);
-                setShowGoogleModal(true);
-              }}
-              className="w-full flex items-center justify-center space-x-3 py-3 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs shadow-2xs transition hover:border-slate-400 cursor-pointer"
-            >
-              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
-                <path
-                  fill="#4285F4"
-                  d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-                />
-                <path
-                  fill="#34A853"
-                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24Z"
-                />
-                <path
-                  fill="#FBBC05"
-                  d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.98 0 12s.45 3.82 1.25 5.42l4.03-3.15Z"
-                />
-                <path
-                  fill="#EA4335"
-                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98Z"
-                />
-              </svg>
-              <span>{t('auth:signInWithGoogle', 'Đăng nhập bằng tài khoản Google')}</span>
-            </button>
+            {/* SSO Google Sign-In Area */}
+            <div className="space-y-2 pt-1">
+              {googleLoading && (
+                <div className="w-full py-3 px-4 rounded-xl border border-blue-200 bg-blue-50/80 text-blue-700 text-xs font-semibold flex items-center justify-center space-x-2">
+                  <span className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+                  <span>{t('auth:verifyingGoogle', 'Đang xác thực tài khoản Google...')}</span>
+                </div>
+              )}
+
+              {/* Native Google Identity Services Button */}
+              <div
+                ref={googleBtnRef}
+                className={`w-full flex justify-center ${googleLoading ? 'hidden' : ''} ${!gisLoaded ? 'hidden' : ''}`}
+                style={{ minHeight: '44px' }}
+              />
+
+              {/* Fallback button shown if GIS script is still loading or blocked */}
+              {!gisLoaded && !googleLoading && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (window.google?.accounts?.id) {
+                      window.google.accounts.id.prompt();
+                    } else {
+                      setShowGoogleModal(true);
+                    }
+                  }}
+                  className="w-full flex items-center justify-center space-x-3 py-3 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs shadow-2xs transition hover:border-slate-400 cursor-pointer"
+                >
+                  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                    <path
+                      fill="#4285F4"
+                      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24Z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.98 0 12s.45 3.82 1.25 5.42l4.03-3.15Z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98Z"
+                    />
+                  </svg>
+                  <span>{t('auth:signInWithGoogle', 'Đăng nhập bằng tài khoản Google')}</span>
+                </button>
+              )}
+
+              {/* Developer / Manual token fallback */}
+              <div className="text-center pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGoogleError(null);
+                    setGoogleLinkWarning(null);
+                    setShowGoogleModal(true);
+                  }}
+                  className="text-[11px] text-slate-400 hover:text-slate-600 hover:underline transition"
+                >
+                  {t('auth:manualTokenLogin', 'Đăng nhập bằng Token thủ công / Nhà phát triển')}
+                </button>
+              </div>
+            </div>
           </form>
       </motion.div>
 
