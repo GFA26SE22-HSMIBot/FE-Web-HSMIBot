@@ -133,10 +133,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
     {
       id: 'map_management' as NavTabId,
-      label: isVI ? 'Quản lý bản đồ' : 'Map Management',
+      label: isVI ? 'Quản lý ngôi nhà' : 'House Management',
       icon: Settings2,
       badge: null,
-      desc: isVI ? 'Thông tin & quản lý vòng đời bản đồ' : 'Map info & lifecycle'
+      desc: isVI ? 'Quản lý bản đồ & robot trong nhà' : 'House maps & robot fleet'
     }
   ];
 
