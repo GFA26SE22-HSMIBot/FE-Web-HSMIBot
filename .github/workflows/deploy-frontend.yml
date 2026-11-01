@@ -23,7 +23,12 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
     name: Pull, build, and deploy FE
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
+      # Start with the current main script even when the VPS still has the old deploy script.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
       - name: Validate deployment secrets
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
@@ -56,6 +61,7 @@ jobs:
         run: |
           PORT="${VPS_PORT:-6266}"
           DEPLOY_PATH="${DEPLOY_PATH:-/opt/hsmibot/FE-Web-HSMIBot}"
-          ssh -i "$HOME/.ssh/hsmibot_vps" -p "$PORT" \
+          [[ "$DEPLOY_PATH" =~ ^/[a-zA-Z0-9_./-]+$ ]] || { echo 'Invalid DEPLOY_PATH'; exit 1; }
+          ssh -i "$HOME/.ssh/hsmibot_vps" -p "$PORT" -o BatchMode=yes \
             "$VPS_USER@$VPS_HOST" \
-            "sudo DEPLOY_PATH='$DEPLOY_PATH' bash '$DEPLOY_PATH/deploy/deploy-hsmibot-frontend'"
+            "sudo -n DEPLOY_PATH='$DEPLOY_PATH' bash -s" < deploy/deploy-hsmibot-frontend
