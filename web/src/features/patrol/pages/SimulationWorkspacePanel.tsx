@@ -5,9 +5,11 @@ import {
 import { Language } from '../../../types';
 import { EndpointView, MapView, ZoneView, mappingApi } from '../../../services/mappingApi';
 import {
-  MissionBindingView, MissionEventView, MissionExecutionView, MissionView, missionApi,
+  MissionEventView, MissionExecutionView, MissionView, missionApi,
 } from '../../../services/missionApi';
+import { WorkflowDefinition, workflowApi } from '../../../services/workflowApi';
 import { SlamCanvas } from '../../mapping/components/SlamCanvas';
+import { GazeboClassroomView } from './GazeboClassroomView';
 import { useLiveRobotStatus } from '../../mapping/hooks/useLiveRobotStatus';
 import { ToastViewport, useNotice } from './WorkflowPanels';
 import { REALTIME_EVENT, REALTIME_RESYNC, REALTIME_STATE } from '../../../services/realtimeClient';
@@ -17,6 +19,8 @@ import {
   canvasPlan,
   canvasPose,
   formatBatteryPercent,
+  GAZEBO_SIM_MAP,
+  GAZEBO_SPAWN_POSE,
   gatewayReady,
   readWorkstationMode,
   robotStateLabel,
@@ -35,7 +39,6 @@ export const SimulationWorkspacePanel: React.FC<{
   const { toasts, dismiss, setNotice } = useNotice();
   const live = useLiveRobotStatus(houseId, true);
   const status = live.status;
-  const pose = canvasPose(status);
   const plan = canvasPlan(status);
   const ready = gatewayReady(status);
 
@@ -45,8 +48,8 @@ export const SimulationWorkspacePanel: React.FC<{
   const [endpoints, setEndpoints] = useState<EndpointView[]>([]);
   const [rasterUrl, setRasterUrl] = useState<string | null>(null);
   const [mapError, setMapError] = useState('');
-  const [bindings, setBindings] = useState<MissionBindingView[]>([]);
-  const [bindingId, setBindingId] = useState('');
+  const [workflows, setWorkflows] = useState<WorkflowDefinition[]>([]);
+  const [workflowId, setWorkflowId] = useState('');
   const [missionName, setMissionName] = useState(vi ? 'Tuần tra mô phỏng' : 'Simulation patrol');
   const [missions, setMissions] = useState<MissionView[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -59,8 +62,8 @@ export const SimulationWorkspacePanel: React.FC<{
 
   const selected = missions.find((item) => item.id === selectedId) || null;
   const robotId = status?.robotId;
-  const selectedBinding = bindings.find((item) => String(item.bindingId) === bindingId);
-  const canOperate = isOwner || !!selectedBinding?.memberExecutionEnabled;
+  const selectedWorkflow = workflows.find((item) => String(item.workflowId) === workflowId);
+  const canOperate = true;
   const battery = formatBatteryPercent(status?.batteryLevel);
   const state = robotStateLabel(status, selected?.status);
 
@@ -89,12 +92,12 @@ export const SimulationWorkspacePanel: React.FC<{
     }).catch((cause: unknown) => {
       if (current) setMapError(cause instanceof Error ? cause.message : (vi ? 'Không tải được bản đồ.' : 'Could not load the map.'));
     });
-    missionApi.listBindings(houseId).then((page) => {
+    workflowApi.list(houseId, 0, 100, 'ACTIVE').then((page) => {
       if (!current) return;
-      const enabled = (page.content || []).filter((item) => item.enabled);
-      setBindings(enabled);
-      setBindingId((previous) => previous || (enabled[0] ? String(enabled[0].bindingId) : ''));
-    }).catch(() => { if (current) setBindings([]); });
+      const active = page.items || page.content || [];
+      setWorkflows(active);
+      setWorkflowId((previous) => previous || (active[0] ? String(active[0].workflowId) : ''));
+    }).catch(() => { if (current) setWorkflows([]); });
     return () => {
       current = false;
       if (blob) URL.revokeObjectURL(blob);
@@ -184,16 +187,16 @@ export const SimulationWorkspacePanel: React.FC<{
   }, [houseId, selectedId]);
 
   const startMission = async () => {
-    if (!canOperate || !robotId || !bindingId) return;
+    if (!canOperate || !robotId || !selectedWorkflow) return;
     setBusy('start');
     try {
       const created = await missionApi.create(houseId, {
         robotId,
         name: missionName.trim() || (vi ? 'Tuần tra mô phỏng' : 'Simulation patrol'),
-        type: 'PATROL',
+        type: selectedWorkflow.workflowType || 'PATROL',
         priority: 50,
         triggerType: 'MANUAL',
-        bindingId: Number(bindingId),
+        workflowId: selectedWorkflow.workflowId,
       });
       const started = await missionApi.start(created.id);
       setSelectedId(started.id);
@@ -224,11 +227,19 @@ export const SimulationWorkspacePanel: React.FC<{
   const currentStep = steps.find((step) => !terminal.has(step.status) && step.status !== 'PENDING' && step.status !== 'SKIPPED')
     || steps.find((step) => step.status === 'PENDING');
 
+  const gazeboMode = mode === 'SIMULATION';
+  const livePose = canvasPose(status);
+  const shownPose = gazeboMode ? (livePose ?? GAZEBO_SPAWN_POSE) : livePose;
+  const displayMap = gazeboMode ? GAZEBO_SIM_MAP : map;
+  const displayRaster = gazeboMode ? GAZEBO_SIM_MAP.imageUrl : rasterUrl;
+  const displayZones = gazeboMode ? [] : zones;
+  const displayEndpoints = gazeboMode ? [] : endpoints;
+
   const hint = useMemo(() => {
     if (mode === 'SIMULATION') {
       return vi
-        ? 'Web không khởi động Gazebo. Chạy ops/sim/hsmibot-sim.sh trên máy mô phỏng và tắt FULL Gateway trên Pi (cùng MQTT client hsmibot-robot).'
-        : 'The web app does not start Gazebo. Run ops/sim/hsmibot-sim.sh on the sim workstation and stop the Pi FULL Gateway (same MQTT client hsmibot-robot).';
+        ? 'Khung 3D là classroom của Gazebo: tường đùn từ lưới chiếm chỗ, robot đặt theo pose. Nút Bắt đầu chỉ bật khi gateway gửi telemetry MQTT (online và graphReady).'
+        : 'The 3D frame is the Gazebo classroom: walls extruded from the occupancy grid, robot placed from its pose. Start enables only after the gateway publishes MQTT telemetry (online and graphReady).';
     }
     return vi
       ? 'Chế độ robot thật: tắt SIM Gateway. Chỉ Pi được giữ phiên MQTT hsmibot-robot.'
@@ -278,17 +289,19 @@ export const SimulationWorkspacePanel: React.FC<{
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
             <div>
               <h2 className="text-sm font-bold text-slate-900">{vi ? 'Bản đồ & vị trí robot' : 'Map and robot pose'}</h2>
-              <p className="text-[11px] text-slate-500">{map?.mapName || (mapError || (vi ? 'Chưa có bản đồ nhà.' : 'No house map.'))}</p>
+              <p className="text-[11px] text-slate-500">{displayMap?.mapName || (mapError || (vi ? 'Chưa có bản đồ.' : 'No map.'))}</p>
             </div>
-            <div className="flex items-center gap-2">
-              <button type="button" onClick={() => setZoomLevel((value) => Math.min(2.4, value + 0.15))} className="rounded-lg border border-slate-200 px-2 py-1 text-xs">+</button>
-              <button type="button" onClick={() => setZoomLevel((value) => Math.max(0.4, value - 0.15))} className="rounded-lg border border-slate-200 px-2 py-1 text-xs">−</button>
-              <button type="button" onClick={() => { setZoomLevel(0.95); setPanOffset({ x: 0, y: 0 }); }} className="rounded-lg border border-slate-200 px-2 py-1 text-xs">{vi ? 'Reset' : 'Reset'}</button>
-            </div>
+            {!gazeboMode && (
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={() => setZoomLevel((value) => Math.min(2.4, value + 0.15))} className="rounded-lg border border-slate-200 px-2 py-1 text-xs">+</button>
+                <button type="button" onClick={() => setZoomLevel((value) => Math.max(0.4, value - 0.15))} className="rounded-lg border border-slate-200 px-2 py-1 text-xs">−</button>
+                <button type="button" onClick={() => { setZoomLevel(0.95); setPanOffset({ x: 0, y: 0 }); }} className="rounded-lg border border-slate-200 px-2 py-1 text-xs">{vi ? 'Reset' : 'Reset'}</button>
+              </div>
+            )}
           </div>
           <div
             className="relative h-[520px] bg-slate-100"
-            onPointerDown={(event) => {
+            onPointerDown={gazeboMode ? undefined : (event) => {
               const origin = { x: event.clientX - panOffset.x, y: event.clientY - panOffset.y };
               const move = (next: PointerEvent) => setPanOffset({ x: next.clientX - origin.x, y: next.clientY - origin.y });
               const up = () => {
@@ -299,18 +312,20 @@ export const SimulationWorkspacePanel: React.FC<{
               window.addEventListener('pointerup', up);
             }}
           >
-            {map ? (
+            {gazeboMode && shownPose ? (
+              <GazeboClassroomView pose={shownPose} live={!!livePose} plan={plan} vi={vi} />
+            ) : displayMap ? (
               <SlamCanvas
-                mapRasterUrl={rasterUrl}
-                backendMap={map}
-                backendZones={zones}
-                backendEndpoints={endpoints}
+                mapRasterUrl={displayRaster}
+                backendMap={displayMap}
+                backendZones={displayZones}
+                backendEndpoints={displayEndpoints}
                 panOffset={panOffset}
                 zoomLevel={zoomLevel}
                 mapRotation={0}
                 isDragging={false}
-                robotPose={pose}
-                isRobotLive={!!pose}
+                robotPose={shownPose}
+                isRobotLive={!!livePose}
                 robotPlan={plan}
                 isReadOnly
                 showFurniture={false}
@@ -319,18 +334,18 @@ export const SimulationWorkspacePanel: React.FC<{
             ) : (
               <div className="flex h-full items-center justify-center text-sm text-slate-500">{mapError || (vi ? 'Đang tải bản đồ…' : 'Loading map…')}</div>
             )}
-            {!pose && map && (
+            {gazeboMode && !livePose && displayMap && (
               <div className="pointer-events-none absolute inset-x-4 bottom-4 rounded-xl bg-white/95 px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm ring-1 ring-slate-200">
                 {vi
-                  ? 'Chưa có dữ liệu mô phỏng. Marker robot chỉ hiện khi Backend nhận pose frame map từ telemetry MQTT.'
-                  : 'No simulation data yet. The robot marker appears only after Backend receives a map-frame pose from MQTT telemetry.'}
+                  ? 'Robot đang ở điểm spawn của Gazebo. Marker đổi theo telemetry khi Backend nhận pose frame map.'
+                  : 'The robot is at the Gazebo spawn point. The marker follows telemetry after Backend receives a map-frame pose.'}
               </div>
             )}
           </div>
           <div className="grid grid-cols-3 gap-2 border-t border-slate-100 px-4 py-3 text-[11px] text-slate-600">
             <div>
               <div className="font-semibold text-slate-500">{vi ? 'Vị trí' : 'Pose'}</div>
-              <div className="font-mono">{pose ? `${pose.x.toFixed(2)}, ${pose.y.toFixed(2)}, ${pose.heading.toFixed(2)}` : '—'}</div>
+              <div className="font-mono">{shownPose ? `${shownPose.x.toFixed(2)}, ${shownPose.y.toFixed(2)}, ${shownPose.heading.toFixed(2)}` : '—'}</div>
             </div>
             <div>
               <div className="font-semibold text-slate-500">{vi ? 'Robot' : 'Robot'}</div>
@@ -346,19 +361,26 @@ export const SimulationWorkspacePanel: React.FC<{
         <aside className="space-y-4">
           <section className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
             <h2 className="text-sm font-bold text-slate-900">{vi ? 'Chạy nhiệm vụ' : 'Run mission'}</h2>
-            <label className="mt-3 block text-[11px] font-semibold text-slate-500">{vi ? 'Liên kết quy trình' : 'Workflow binding'}</label>
+            <label className="mt-3 block text-[11px] font-semibold text-slate-500">{vi ? 'Quy trình' : 'Workflow'}</label>
             <select
-              value={bindingId}
-              onChange={(event) => setBindingId(event.target.value)}
+              value={workflowId}
+              onChange={(event) => setWorkflowId(event.target.value)}
               className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
             >
-              <option value="">{vi ? '— Chọn binding ACTIVE —' : '— Select an enabled binding —'}</option>
-              {bindings.map((item) => (
-                <option key={item.bindingId} value={item.bindingId}>
-                  {item.workflowName || `#${item.workflowId}`} · v{item.versionNo ?? '—'}
+              <option value="">{vi ? '— Chọn quy trình ACTIVE —' : '— Select an ACTIVE workflow —'}</option>
+              {workflows.map((item) => (
+                <option key={item.workflowId} value={item.workflowId}>
+                  {item.name} · v{item.versionNo}
                 </option>
               ))}
             </select>
+            {workflows.length === 0 && (
+              <p className="mt-1 text-[11px] text-slate-500">
+                {isOwner
+                  ? (vi ? 'House này chưa có quy trình ACTIVE. Hãy kích hoạt một quy trình trước khi chạy.' : 'This house has no ACTIVE workflow. Activate one before running.')
+                  : (vi ? 'House này chưa có quy trình ACTIVE để chạy.' : 'This house has no ACTIVE workflow to run.')}
+              </p>
+            )}
             <input
               value={missionName}
               onChange={(event) => setMissionName(event.target.value)}
@@ -367,7 +389,7 @@ export const SimulationWorkspacePanel: React.FC<{
             <div className="mt-3 flex gap-2">
               <button
                 type="button"
-                disabled={!canOperate || !ready || !robotId || !bindingId || busy !== null}
+                disabled={!canOperate || !ready || !robotId || !selectedWorkflow || busy !== null}
                 onClick={startMission}
                 className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2.5 text-xs font-semibold text-white disabled:opacity-50"
               >

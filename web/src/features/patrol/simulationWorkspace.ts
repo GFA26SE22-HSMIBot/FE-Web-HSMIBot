@@ -1,9 +1,30 @@
+import { MapView } from '../../services/mappingApi';
 import { RobotStatus } from '../../services/robotApi';
 
 export type WorkstationMode = 'SIMULATION' | 'REAL_ROBOT';
 
 export const WORKSTATION_MODE_KEY = 'hsmibot_workstation_mode';
 export const ACTIVE_MISSION_STATUSES = 'QUEUED,RUNNING,CANCEL_REQUESTED,RECONCILING';
+
+/** Occupancy grid extruded into worlds/classroom.sdf. Same origin as Nav2. */
+export const GAZEBO_SIM_MAP: MapView = {
+  mapId: 0,
+  houseId: 0,
+  mapName: 'Gazebo · Classroom',
+  robotMapKey: 'map_classroom_3_20261023',
+  frameId: 'map',
+  status: 'READY',
+  resolution: 0.05,
+  originX: -1.27,
+  originY: -1.32,
+  originYaw: 0,
+  width: 109,
+  height: 76,
+  imageUrl: '/maps/map_classroom_3_20261023.png',
+};
+
+/** sim-start-pose.json. Shown until MQTT sends a map-frame pose. */
+export const GAZEBO_SPAWN_POSE = { x: 0.005, y: 0.005, heading: 0, speed: 0 };
 
 export function readWorkstationMode(): WorkstationMode {
   return localStorage.getItem(WORKSTATION_MODE_KEY) === 'REAL_ROBOT' ? 'REAL_ROBOT' : 'SIMULATION';

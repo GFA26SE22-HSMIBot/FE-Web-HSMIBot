@@ -9,10 +9,10 @@ import { Language } from '../../../types';
 import { HouseDetail } from '../../../services/houseApi';
 import { SimulationWorkspacePanel } from './SimulationWorkspacePanel';
 import {
-  HouseRobotSummary, MissionBindingView, MissionEventView, MissionExecutionHistoryView, MissionExecutionView,
+  HouseRobotSummary, MissionEventView, MissionExecutionHistoryView, MissionExecutionView,
   MissionPage, MissionStatusHistoryView, MissionView, missionApi,
 } from '../../../services/missionApi';
-import { workflowApi } from '../../../services/workflowApi';
+import { WorkflowDefinition, workflowApi } from '../../../services/workflowApi';
 import { REALTIME_EVENT, REALTIME_RESYNC } from '../../../services/realtimeClient';
 import {
   ToastViewport, useNotice,
@@ -181,12 +181,12 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
     name: vi ? 'Tên nhiệm vụ' : 'Mission name',
     robotId: vi ? 'Mã Robot (Robot ID)' : 'Robot ID',
     robotIdHint: vi ? 'Nhập ID của robot đang hoạt động trong ngôi nhà này.' : 'Enter a robot ID assigned to this home.',
-    binding: vi ? 'Quy trình liên kết (Binding)' : 'Linked workflow binding',
-    chooseBinding: vi ? '— Chọn quy trình liên kết —' : '— Select a workflow binding —',
-    bindingHint: vi ? 'Nhiệm vụ sử dụng cấu hình từ Liên kết (Binding) đã bật của ngôi nhà.' : 'A binding provides the execution snapshot for the robot.',
-    noBindings: vi ? 'Nhà này chưa có liên kết quy trình nào đang bật. Hãy tạo ở mục Thư viện & liên kết trước.' : 'This home has no enabled workflow bindings.',
+    binding: vi ? 'Quy trình' : 'Workflow',
+    chooseBinding: vi ? '— Chọn quy trình ACTIVE —' : '— Select an ACTIVE workflow —',
+    bindingHint: vi ? 'Nhiệm vụ chép snapshot của quy trình ACTIVE này lúc tạo.' : 'The mission copies this ACTIVE workflow when it is created.',
+    noBindings: vi ? 'Nhà này chưa có quy trình ACTIVE. Hãy kích hoạt một quy trình trước.' : 'This home has no ACTIVE workflow. Activate one first.',
     priorityHint: vi ? 'Từ 0 (thấp) đến 100 (khẩn cấp)' : 'Priority (0–100)',
-    required: vi ? 'Vui lòng nhập tên nhiệm vụ, ID robot hợp lệ và chọn kịch bản liên kết.' : 'Enter a name, a valid robot ID, and select a workflow.',
+    required: vi ? 'Vui lòng nhập tên nhiệm vụ, ID robot hợp lệ và chọn quy trình ACTIVE.' : 'Enter a name, a valid robot ID, and select an ACTIVE workflow.',
     save: vi ? 'Tạo nhiệm vụ' : 'Create mission',
     cancel: vi ? 'Hủy' : 'Cancel',
     saving: vi ? 'Đang tạo…' : 'Creating…',
@@ -215,13 +215,12 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
   const [detailError, setDetailError] = useState('');
   const [busyAction, setBusyAction] = useState<'start' | 'pause' | 'resume' | 'cancel' | 'event' | null>(null);
   const [showCreate, setShowCreate] = useState(false);
-  const [bindings, setBindings] = useState<MissionBindingView[]>([]);
+  const [workflows, setWorkflows] = useState<WorkflowDefinition[]>([]);
   const [houseRobots, setHouseRobots] = useState<HouseRobotSummary[]>([]);
-  const [workflowNames, setWorkflowNames] = useState<Record<number, string>>({});
   const [bindingsLoading, setBindingsLoading] = useState(false);
   const [createBusy, setCreateBusy] = useState(false);
   const [createError, setCreateError] = useState('');
-  const [form, setForm] = useState({ name: '', robotId: '1', type: 'PATROL', priority: '50', bindingId: '' });
+  const [form, setForm] = useState({ name: '', robotId: '1', type: 'PATROL', priority: '50', workflowId: '' });
 
   const refresh = useCallback(() => setReloadToken((token) => token + 1), []);
 
@@ -288,28 +287,26 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
     let current = true;
     setBindingsLoading(true);
     Promise.all([
-      missionApi.listBindings(houseId),
-      workflowApi.list(houseId, 0, 100).catch(() => null),
+      workflowApi.list(houseId, 0, 100, 'ACTIVE').catch(() => null),
       missionApi.listRobots(houseId).catch(() => [] as HouseRobotSummary[]),
     ])
-      .then(([result, wfPage, robotsList]) => {
+      .then(([wfPage, robotsList]) => {
         if (!current) return;
-        const runnable = result.content.filter((binding) => binding.enabled && (isOwner || binding.memberExecutionEnabled));
-        const wfRows = wfPage?.items || wfPage?.content || [];
-        setWorkflowNames(Object.fromEntries(wfRows.map((w) => [w.workflowId, w.name])));
-        setBindings(runnable);
+        const active = wfPage?.items || wfPage?.content || [];
+        setWorkflows(active);
         setHouseRobots(robotsList);
         const preferredRobot = robotsList.find((r) => (r.status || '').toUpperCase() === 'IDLE') || robotsList[0];
         setForm((previous) => ({
           ...previous,
           robotId: preferredRobot ? String(preferredRobot.robotId) : (previous.robotId || '1'),
-          bindingId: previous.bindingId || String(runnable[0]?.bindingId || ''),
+          workflowId: previous.workflowId || String(active[0]?.workflowId || ''),
+          type: previous.workflowId ? previous.type : (active[0]?.workflowType || previous.type),
         }));
       })
       .catch((cause: unknown) => { if (current) setCreateError(cause instanceof Error ? cause.message : copy.loadError); })
       .finally(() => { if (current) setBindingsLoading(false); });
     return () => { current = false; };
-  }, [showCreate, houseId, isOwner, copy.loadError]);
+  }, [showCreate, houseId, copy.loadError]);
 
   useEffect(() => {
     if (!selectedMissionId) return;
@@ -358,7 +355,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
   const openCreate = () => {
     setCreateError('');
-    setForm({ name: '', robotId: '1', type: 'PATROL', priority: '50', bindingId: '' });
+    setForm({ name: '', robotId: '1', type: 'PATROL', priority: '50', workflowId: '' });
     setShowCreate(true);
   };
 
@@ -366,9 +363,9 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
     event.preventDefault();
     if (!houseId) return;
     const robotId = Number(form.robotId);
-    const bindingId = Number(form.bindingId);
+    const workflowId = Number(form.workflowId);
     const priority = Number(form.priority);
-    if (!form.name.trim() || !Number.isSafeInteger(robotId) || robotId <= 0 || !Number.isSafeInteger(bindingId) || bindingId <= 0) {
+    if (!form.name.trim() || !Number.isSafeInteger(robotId) || robotId <= 0 || !Number.isSafeInteger(workflowId) || workflowId <= 0) {
       setCreateError(copy.required);
       return;
     }
@@ -381,7 +378,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
     try {
       const created = await missionApi.create(houseId, {
         robotId,
-        bindingId,
+        workflowId,
         name: form.name.trim(),
         type: form.type.trim() || 'PATROL',
         priority,
@@ -733,9 +730,8 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
         <CreateMissionModal
           form={form}
           setForm={setForm}
-          bindings={bindings}
+          workflows={workflows}
           houseRobots={houseRobots}
-          workflowNames={workflowNames}
           bindingsLoading={bindingsLoading}
           busy={createBusy}
           error={createError}
@@ -1348,12 +1344,11 @@ function Timeline({ title, empty, vi, items }: { title: string; empty: string; v
   );
 }
 
-function CreateMissionModal({ form, setForm, bindings, houseRobots, workflowNames, bindingsLoading, busy, error, vi, copy, onClose, onSubmit }: {
-  form: { name: string; robotId: string; type: string; priority: string; bindingId: string };
+function CreateMissionModal({ form, setForm, workflows, houseRobots, bindingsLoading, busy, error, vi, copy, onClose, onSubmit }: {
+  form: { name: string; robotId: string; type: string; priority: string; workflowId: string };
   setForm: React.Dispatch<React.SetStateAction<typeof form>>;
-  bindings: MissionBindingView[];
+  workflows: WorkflowDefinition[];
   houseRobots: HouseRobotSummary[];
-  workflowNames: Record<number, string>;
   bindingsLoading: boolean;
   busy: boolean;
   error: string;
@@ -1449,24 +1444,24 @@ function CreateMissionModal({ form, setForm, bindings, houseRobots, workflowName
               </span>
               <select
                 required
-                value={form.bindingId}
-                onChange={(event) => setForm((prev) => ({ ...prev, bindingId: event.target.value }))}
-                disabled={bindingsLoading || bindings.length === 0}
+                value={form.workflowId}
+                onChange={(event) => {
+                  const workflowId = event.target.value;
+                  const selected = workflows.find((item) => String(item.workflowId) === workflowId);
+                  setForm((prev) => ({ ...prev, workflowId, type: selected?.workflowType || prev.type }));
+                }}
+                disabled={bindingsLoading || workflows.length === 0}
                 className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-sky-500 disabled:bg-slate-50 disabled:text-slate-400"
               >
-                <option value="">{bindingsLoading ? (vi ? 'Đang tải kịch bản…' : 'Loading workflows…') : copy.chooseBinding}</option>
-                {bindings.map((binding) => {
-                  const wfName = binding.workflowName || workflowNames[binding.workflowId];
-                  const verLabel = binding.versionNo ?? binding.versionId;
-                  return (
-                    <option key={binding.bindingId} value={binding.bindingId}>
-                      {wfName ? `${wfName} (#${binding.workflowId})` : (vi ? `Kịch bản #${binding.workflowId}` : `Workflow #${binding.workflowId}`)} · v{verLabel}
-                    </option>
-                  );
-                })}
+                <option value="">{bindingsLoading ? (vi ? 'Đang tải quy trình…' : 'Loading workflows…') : copy.chooseBinding}</option>
+                {workflows.map((workflow) => (
+                  <option key={workflow.workflowId} value={workflow.workflowId}>
+                    {workflow.name} · v{workflow.versionNo}
+                  </option>
+                ))}
               </select>
               <span className="mt-1.5 block text-[10px] leading-4 text-slate-500">
-                {bindings.length ? copy.bindingHint : copy.noBindings}
+                {workflows.length ? copy.bindingHint : copy.noBindings}
               </span>
             </label>
           </div>
@@ -1538,7 +1533,7 @@ function CreateMissionModal({ form, setForm, bindings, houseRobots, workflowName
             </button>
             <button
               type="submit"
-              disabled={busy || bindingsLoading || bindings.length === 0}
+              disabled={busy || bindingsLoading || workflows.length === 0}
               className="inline-flex h-10 items-center gap-2 rounded-xl bg-sky-600 px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {busy && <LoaderCircle className="h-4 w-4 animate-spin" />}
