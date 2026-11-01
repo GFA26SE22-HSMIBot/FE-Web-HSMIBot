@@ -39,7 +39,7 @@ import {
 import { Language, UserProfile } from '../../types';
 import { translations } from '../../i18n/translations';
 
-export type NavTabId = 'dashboard' | 'camera' | 'navigation' | 'slam_studio' | 'map_management' | 'mission_list' | 'mission_events' | 'mission_history' | 'mission_test' | 'mission_workflows' | 'mission_bindings' | 'mission_runs' | 'mission_live' | 'family_members' | 'fire_matrix' | 'incidents' | 'settings' | 'profile' | 'system_admin';
+export type NavTabId = 'dashboard' | 'camera' | 'navigation' | 'slam_studio' | 'map_management' | 'mission_list' | 'mission_events' | 'mission_history' | 'mission_test' | 'mission_workflows' | 'mission_schedules' | 'mission_bindings' | 'mission_runs' | 'mission_live' | 'family_members' | 'fire_matrix' | 'incidents' | 'settings' | 'profile' | 'system_admin';
 export type AdminSection = 'accounts' | 'audit' | 'maintenance' | 'ownership';
 
 interface SidebarProps {
@@ -79,7 +79,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const isMapActive = currentTab === 'navigation' || currentTab === 'slam_studio' || currentTab === 'map_management';
   const [isMapExpanded, setIsMapExpanded] = useState<boolean>(true);
-  const isMissionActive = currentTab === 'mission_list' || currentTab === 'mission_events' || currentTab === 'mission_history' || currentTab === 'mission_test' || currentTab === 'mission_workflows' || currentTab === 'mission_bindings' || currentTab === 'mission_runs' || currentTab === 'mission_live';
+  const isMissionActive = currentTab === 'mission_list' || currentTab === 'mission_events' || currentTab === 'mission_history' || currentTab === 'mission_test' || currentTab === 'mission_workflows' || currentTab === 'mission_schedules' || currentTab === 'mission_bindings' || currentTab === 'mission_runs' || currentTab === 'mission_live';
   const [isMissionExpanded, setIsMissionExpanded] = useState<boolean>(true);
 
   useEffect(() => {
@@ -559,6 +559,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <div className="mt-1 ml-3.5 space-y-1 border-l-2 border-slate-200 pl-2.5">
                 {([
                   ['mission_workflows', isVI ? 'Quy trình' : 'Workflows', Workflow],
+                  ['mission_schedules', isVI ? 'Lịch trình' : 'Schedules', CalendarClock],
                   ['mission_bindings', isVI ? 'Thư viện & liên kết' : 'Library & bindings', Link2],
                   ['mission_list', isVI ? 'Nhiệm vụ' : 'Missions', ClipboardList],
                   ['mission_runs', isVI ? 'Chạy quy trình' : 'Workflow runs', Play],

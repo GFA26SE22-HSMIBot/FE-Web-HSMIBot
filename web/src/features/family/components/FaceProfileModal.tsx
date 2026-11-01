@@ -1,0 +1,584 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ScanFace, X, UploadCloud, Trash2, ShieldCheck, CheckCircle2,
+  AlertCircle, LoaderCircle, Power, ImagePlus, User, RefreshCw, Eye
+} from 'lucide-react';
+import { MemberView } from '../../../services/houseApi';
+import {
+  faceProfileApi, FaceProfileView, FaceImageView, FaceStatus
+} from '../../../services/faceProfileApi';
+import { Language } from '../../../types';
+
+interface FaceProfileModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  houseId: number;
+  member: MemberView | null;
+  isOwner: boolean;
+  isSelf: boolean;
+  lang: Language;
+}
+
+export const FaceProfileModal: React.FC<FaceProfileModalProps> = ({
+  isOpen,
+  onClose,
+  houseId,
+  member,
+  isOwner,
+  isSelf,
+  lang,
+}) => {
+  const vi = lang === 'vi';
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [loading, setLoading] = useState(false);
+  const [profile, setProfile] = useState<FaceProfileView | null>(null);
+  const [hasProfile, setHasProfile] = useState(true);
+  const [imageUrls, setImageUrls] = useState<Record<number, string>>({});
+  const [loadingImages, setLoadingImages] = useState(false);
+
+  const [uploading, setUploading] = useState(false);
+  const [togglingStatus, setTogglingStatus] = useState(false);
+  const [deletingImageId, setDeletingImageId] = useState<number | null>(null);
+
+  const [errorMsg, setErrorMsg] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
+
+  // Can the current user modify this member's face profile?
+  const canManage = isOwner || isSelf;
+
+  const cleanupImageUrls = useCallback((urls: Record<number, string>) => {
+    Object.values(urls).forEach((url) => {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        // ignore
+      }
+    });
+  }, []);
+
+  const fetchImages = useCallback(async (memberId: number, images: FaceImageView[]) => {
+    if (!images || images.length === 0) {
+      setImageUrls({});
+      return;
+    }
+    setLoadingImages(true);
+    const newUrls: Record<number, string> = {};
+
+    await Promise.all(
+      images.map(async (img) => {
+        try {
+          const blob = await faceProfileApi.downloadFaceImage(houseId, memberId, img.imageId);
+          const objectUrl = URL.createObjectURL(blob);
+          newUrls[img.imageId] = objectUrl;
+        } catch {
+          // Keep placeholder if download fails
+        }
+      })
+    );
+
+    setImageUrls((prev) => {
+      cleanupImageUrls(prev);
+      return newUrls;
+    });
+    setLoadingImages(false);
+  }, [houseId, cleanupImageUrls]);
+
+  const loadProfile = useCallback(async () => {
+    if (!member || !houseId) return;
+    setLoading(true);
+    setErrorMsg('');
+    try {
+      const data = await faceProfileApi.getFaceProfile(houseId, member.houseMemberId);
+      setProfile(data);
+      setHasProfile(true);
+      await fetchImages(member.houseMemberId, data.images || []);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.includes('FACE_PROFILE_NOT_FOUND') || msg.includes('Chưa có hồ sơ')) {
+        setHasProfile(false);
+        setProfile(null);
+        setImageUrls((prev) => {
+          cleanupImageUrls(prev);
+          return {};
+        });
+      } else {
+        setErrorMsg(msg || (vi ? 'Không thể tải hồ sơ khuôn mặt.' : 'Could not load face profile.'));
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [houseId, member, fetchImages, cleanupImageUrls, vi]);
+
+  useEffect(() => {
+    if (isOpen && member) {
+      setErrorMsg('');
+      setSuccessMsg('');
+      void loadProfile();
+    } else {
+      setImageUrls((prev) => {
+        cleanupImageUrls(prev);
+        return {};
+      });
+      setProfile(null);
+    }
+  }, [isOpen, member, loadProfile, cleanupImageUrls]);
+
+  // Clean up object URLs on unmount
+  useEffect(() => {
+    return () => {
+      cleanupImageUrls(imageUrls);
+    };
+  }, [cleanupImageUrls, imageUrls]);
+
+  if (!isOpen || !member) return null;
+
+  const handleCreateProfile = async () => {
+    if (!canManage) return;
+    setLoading(true);
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      const created = await faceProfileApi.createFaceProfile(houseId, member.houseMemberId);
+      setProfile(created);
+      setHasProfile(true);
+      setSuccessMsg(vi ? 'Đã khởi tạo hồ sơ khuôn mặt thành công.' : 'Face profile created successfully.');
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : (vi ? 'Không thể tạo hồ sơ.' : 'Could not create profile.'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleToggleStatus = async () => {
+    if (!profile || !canManage) return;
+    setTogglingStatus(true);
+    setErrorMsg('');
+    setSuccessMsg('');
+
+    const targetStatus: FaceStatus = profile.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+    try {
+      const updated = await faceProfileApi.setFaceProfileStatus(houseId, member.houseMemberId, targetStatus);
+      setProfile(updated);
+      setSuccessMsg(
+        targetStatus === 'ACTIVE'
+          ? (vi ? 'Đã bật nhận diện khuôn mặt cho thành viên.' : 'Face recognition enabled.')
+          : (vi ? 'Đã tạm dừng nhận diện khuôn mặt.' : 'Face recognition paused.')
+      );
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : (vi ? 'Không thể cập nhật trạng thái.' : 'Failed to update status.'));
+    } finally {
+      setTogglingStatus(false);
+    }
+  };
+
+  const handleUploadFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.match(/^image\/(jpeg|png)$/)) {
+      setErrorMsg(vi ? 'Chỉ hỗ trợ tệp định dạng JPG hoặc PNG.' : 'Only JPG and PNG files are supported.');
+      return;
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      setErrorMsg(vi ? 'Kích thước ảnh không được vượt quá 10MB.' : 'File size must not exceed 10MB.');
+      return;
+    }
+
+    setUploading(true);
+    setErrorMsg('');
+    setSuccessMsg('');
+
+    try {
+      await faceProfileApi.uploadFaceImage(houseId, member.houseMemberId, file);
+      setSuccessMsg(vi ? 'Tải ảnh khuôn mặt mẫu thành công.' : 'Sample face image uploaded.');
+      // Refresh profile and images
+      await loadProfile();
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : (vi ? 'Tải ảnh thất bại.' : 'Image upload failed.'));
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
+  };
+
+  const handleDeleteImage = async (imageId: number) => {
+    if (!canManage) return;
+    setDeletingImageId(imageId);
+    setErrorMsg('');
+    setSuccessMsg('');
+
+    try {
+      await faceProfileApi.deleteFaceImage(houseId, member.houseMemberId, imageId);
+      setSuccessMsg(vi ? 'Đã xóa ảnh khuôn mặt.' : 'Face image deleted.');
+      await loadProfile();
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : (vi ? 'Không thể xóa ảnh.' : 'Could not delete image.'));
+    } finally {
+      setDeletingImageId(null);
+    }
+  };
+
+  const getStatusBadge = (status?: FaceStatus) => {
+    switch (status) {
+      case 'ACTIVE':
+        return (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            {vi ? 'Đang hoạt động' : 'Active'}
+          </span>
+        );
+      case 'INACTIVE':
+        return (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600 ring-1 ring-inset ring-slate-200">
+            <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+            {vi ? 'Đang tạm dừng' : 'Inactive'}
+          </span>
+        );
+      case 'PENDING':
+      default:
+        return (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700 ring-1 ring-inset ring-amber-600/20">
+            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+            {vi ? 'Chờ tải ảnh / Duyệt' : 'Pending Images'}
+          </span>
+        );
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-xs transition-opacity"
+      role="presentation"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="face-profile-title"
+        className="relative flex w-full max-w-2xl flex-col max-h-[90vh] overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-slate-900/10"
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4.5 bg-slate-50/70">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 ring-1 ring-indigo-500/10">
+              <ScanFace className="h-6 w-6" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 id="face-profile-title" className="text-base font-bold text-slate-900">
+                  {vi ? 'Hồ sơ nhận diện khuôn mặt' : 'Face Recognition Profile'}
+                </h2>
+                {profile && getStatusBadge(profile.status)}
+              </div>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {vi ? 'Thành viên:' : 'Member:'}{' '}
+                <span className="font-semibold text-slate-700">{member.displayName}</span>
+                {isSelf && (
+                  <span className="ml-2 rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700">
+                    {vi ? 'Bạn' : 'You'}
+                  </span>
+                )}
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            aria-label="Đóng"
+            className="rounded-xl p-2 text-slate-400 transition hover:bg-slate-200/60 hover:text-slate-600"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Feedback alerts */}
+        <div className="px-6 pt-4">
+          {errorMsg && (
+            <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50/90 p-3 text-xs text-rose-700">
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              <div className="flex-1">{errorMsg}</div>
+              <button onClick={() => setErrorMsg('')} className="p-0.5 hover:opacity-75">
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+          {successMsg && (
+            <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/90 p-3 text-xs text-emerald-700">
+              <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+              <div className="flex-1">{successMsg}</div>
+              <button onClick={() => setSuccessMsg('')} className="p-0.5 hover:opacity-75">
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto px-6 py-4 space-y-5">
+          {loading ? (
+            <div className="flex flex-col items-center justify-center py-16 text-slate-400 gap-3">
+              <LoaderCircle className="h-8 w-8 animate-spin text-blue-600" />
+              <p className="text-sm font-medium">{vi ? 'Đang kiểm tra hồ sơ khuôn mặt…' : 'Loading face profile…'}</p>
+            </div>
+          ) : !hasProfile ? (
+            /* Empty State: Profile Not Created Yet */
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-8 text-center">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white shadow-xs text-slate-400 ring-1 ring-slate-200/80 mb-3">
+                <ScanFace className="h-7 w-7 text-indigo-500" />
+              </div>
+              <h3 className="text-sm font-bold text-slate-800">
+                {vi ? 'Chưa khởi tạo hồ sơ khuôn mặt' : 'No Face Profile Created'}
+              </h3>
+              <p className="mt-1.5 max-w-sm text-xs leading-5 text-slate-500">
+                {vi
+                  ? 'Kích hoạt hồ sơ để lưu ảnh khuôn mặt mẫu giúp Robot Sentinel AI có thể nhận diện thành viên khi tuần tra nhà.'
+                  : 'Create a profile to store sample face photos for Sentinel Robot AI recognition during patrols.'}
+              </p>
+              {canManage ? (
+                <button
+                  onClick={() => void handleCreateProfile()}
+                  className="mt-5 inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-700"
+                >
+                  <ScanFace className="h-4 w-4" />
+                  {vi ? 'Khởi tạo hồ sơ khuôn mặt' : 'Initialize Face Profile'}
+                </button>
+              ) : (
+                <p className="mt-4 text-xs italic text-slate-400">
+                  {vi
+                    ? 'Chỉ Chủ nhà hoặc chính thành viên này mới có quyền khởi tạo hồ sơ.'
+                    : 'Only the Home Owner or the member themselves can initialize this profile.'}
+                </p>
+              )}
+            </div>
+          ) : (
+            /* Profile Exists */
+            <>
+              {/* Profile Status & Controls */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
+                <div>
+                  <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                    {vi ? 'Trạng thái nhận diện' : 'Recognition Status'}
+                  </h4>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {profile?.status === 'ACTIVE'
+                      ? vi
+                        ? 'Robot sẽ nhận diện thành viên này và không kích hoạt cảnh báo đột nhập.'
+                        : 'Robot recognizes this member and will not trigger intrusion alarms.'
+                      : vi
+                      ? 'Nhận diện tạm dừng hoặc cần tối thiểu 1 ảnh mẫu để kích hoạt.'
+                      : 'Recognition paused or requires at least 1 sample image to activate.'}
+                  </p>
+                </div>
+
+                {canManage && (
+                  <button
+                    onClick={() => void handleToggleStatus()}
+                    disabled={togglingStatus}
+                    className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold shadow-xs transition ${
+                      profile?.status === 'ACTIVE'
+                        ? 'bg-rose-50 text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100/70'
+                        : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                    } disabled:opacity-60`}
+                  >
+                    {togglingStatus ? (
+                      <LoaderCircle className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Power className="h-4 w-4" />
+                    )}
+                    {profile?.status === 'ACTIVE'
+                      ? vi
+                        ? 'Tạm dừng nhận diện'
+                        : 'Pause recognition'
+                      : vi
+                      ? 'Kích hoạt nhận diện'
+                      : 'Enable recognition'}
+                  </button>
+                )}
+              </div>
+
+              {/* Photos Gallery */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                      {vi ? 'Ảnh khuôn mặt mẫu' : 'Sample Face Photos'}{' '}
+                      <span className="text-blue-600 font-semibold normal-case">
+                        ({profile?.images?.length || 0}/5)
+                      </span>
+                    </h4>
+                    <p className="text-[11px] text-slate-500">
+                      {vi
+                        ? 'Tối đa 5 ảnh góc chụp rõ nét, đủ ánh sáng (JPG hoặc PNG).'
+                        : 'Up to 5 clear, well-lit photos (JPG or PNG).'}
+                    </p>
+                  </div>
+
+                  {canManage && (profile?.images?.length || 0) < 5 && (
+                    <div>
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png"
+                        className="hidden"
+                        onChange={(e) => void handleUploadFile(e)}
+                      />
+                      <button
+                        onClick={() => fileInputRef.current?.click()}
+                        disabled={uploading}
+                        className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-blue-300 hover:bg-blue-50/60 disabled:opacity-60"
+                      >
+                        {uploading ? (
+                          <LoaderCircle className="h-3.5 w-3.5 animate-spin text-blue-600" />
+                        ) : (
+                          <UploadCloud className="h-3.5 w-3.5 text-blue-600" />
+                        )}
+                        {vi ? 'Thêm ảnh mới' : 'Upload photo'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Grid */}
+                {loadingImages ? (
+                  <div className="flex items-center justify-center py-10 text-slate-400 gap-2">
+                    <LoaderCircle className="h-5 w-5 animate-spin text-blue-500" />
+                    <span className="text-xs">{vi ? 'Đang giải mã ảnh bảo mật…' : 'Decrypting face photos…'}</span>
+                  </div>
+                ) : !profile?.images || profile.images.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 p-8 text-center bg-slate-50/40">
+                    <ImagePlus className="h-8 w-8 text-slate-300 mb-2" />
+                    <p className="text-xs font-medium text-slate-600">
+                      {vi ? 'Chưa có ảnh khuôn mặt nào.' : 'No sample photos uploaded yet.'}
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      {vi
+                        ? 'Hãy tải lên ít nhất 1 ảnh để bật tính năng nhận diện an toàn.'
+                        : 'Upload at least 1 photo to activate face recognition.'}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3">
+                    {profile.images.map((img, idx) => {
+                      const url = imageUrls[img.imageId];
+                      const isDeleting = deletingImageId === img.imageId;
+                      return (
+                        <div
+                          key={img.imageId}
+                          className="group relative flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 shadow-2xs"
+                        >
+                          <div className="relative aspect-square w-full overflow-hidden bg-slate-200">
+                            {url ? (
+                              <img
+                                src={url}
+                                alt={`Face sample #${idx + 1}`}
+                                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                              />
+                            ) : (
+                              <div className="flex h-full w-full items-center justify-center text-slate-400">
+                                <ScanFace className="h-8 w-8 opacity-40" />
+                              </div>
+                            )}
+
+                            {/* Overlay actions */}
+                            <div className="absolute inset-0 flex items-center justify-center gap-2 bg-slate-900/40 opacity-0 backdrop-blur-2xs transition-opacity group-hover:opacity-100">
+                              {url && (
+                                <button
+                                  type="button"
+                                  onClick={() => setPreviewImage(url)}
+                                  className="rounded-lg bg-white/90 p-2 text-slate-700 shadow-md transition hover:bg-white"
+                                  title={vi ? 'Xem ảnh' : 'Preview'}
+                                >
+                                  <Eye className="h-4 w-4" />
+                                </button>
+                              )}
+                              {canManage && (
+                                <button
+                                  type="button"
+                                  disabled={isDeleting}
+                                  onClick={() => void handleDeleteImage(img.imageId)}
+                                  className="rounded-lg bg-rose-600/90 p-2 text-white shadow-md transition hover:bg-rose-600 disabled:opacity-60"
+                                  title={vi ? 'Xóa ảnh' : 'Delete photo'}
+                                >
+                                  {isDeleting ? (
+                                    <LoaderCircle className="h-4 w-4 animate-spin" />
+                                  ) : (
+                                    <Trash2 className="h-4 w-4" />
+                                  )}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between px-2.5 py-1.5 text-[10px] text-slate-500 bg-white border-t border-slate-100">
+                            <span>#{idx + 1}</span>
+                            <span>{img.width}×{img.height}px</span>
+                            <span>{Math.round(img.sizeBytes / 1024)} KB</span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Note / Privacy info */}
+              <div className="rounded-2xl border border-blue-100 bg-blue-50/50 p-4">
+                <div className="flex items-start gap-2.5">
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-blue-600 mt-0.5" />
+                  <p className="text-[11px] leading-relaxed text-blue-900">
+                    {vi
+                      ? 'Ảnh khuôn mặt được mã hóa và bảo mật riêng tư theo tiêu chuẩn nhà thông minh. Dữ liệu chỉ dùng để robot phân biệt thành viên gia đình và người lạ.'
+                      : 'Face photos are encrypted and stored securely according to smart home privacy standards. Used only to distinguish household members from strangers.'}
+                  </p>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="flex items-center justify-between border-t border-slate-100 px-6 py-4 bg-slate-50/50">
+          <button
+            onClick={() => void loadProfile()}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            {vi ? 'Làm mới' : 'Refresh'}
+          </button>
+          <button
+            onClick={onClose}
+            className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50"
+          >
+            {vi ? 'Đóng' : 'Close'}
+          </button>
+        </div>
+      </div>
+
+      {/* Lightbox Preview */}
+      {previewImage && (
+        <div
+          className="fixed inset-0 z-[140] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          role="presentation"
+          onClick={() => setPreviewImage(null)}
+        >
+          <div className="relative max-h-[85vh] max-w-[85vw] overflow-hidden rounded-2xl shadow-2xl">
+            <img src={previewImage} alt="Face preview" className="max-h-[85vh] max-w-[85vw] object-contain" />
+            <button
+              onClick={() => setPreviewImage(null)}
+              className="absolute right-3 top-3 rounded-full bg-black/60 p-2 text-white hover:bg-black/80"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
