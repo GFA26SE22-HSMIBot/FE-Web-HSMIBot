@@ -49,7 +49,10 @@ export function getApiBaseUrl(): string {
   if (typeof import.meta !== 'undefined' && import.meta.env?.DEV) {
     return '';
   }
-  const envUrl = (typeof import.meta !== 'undefined' && (import.meta.env?.VITE_API_BASE_URL || import.meta.env?.VITE_API_URL)) || '';
+  const envUrl =
+    (typeof import.meta !== 'undefined' &&
+      (import.meta.env?.VITE_API_BASE_URL || import.meta.env?.VITE_API_URL)) ||
+    'http://103.162.30.161:8080';
   return normalizeBackendOrigin(envUrl);
 }
 
