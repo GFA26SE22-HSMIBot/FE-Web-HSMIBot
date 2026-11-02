@@ -13,6 +13,9 @@ import {
   WorkflowTaskWrite, WorkflowWrite
 } from '../../../services/workflowApi';
 import { EndpointView, ZoneView, mappingApi } from '../../../services/mappingApi';
+import { detectionMode, EDITABLE_ACTIONS, validateStepWrite, visionConfig } from '../workflowContract';
+import { personEvidenceSample } from '../workflowSamples';
+import { ZoneEndpointOrderPanel } from '../ZoneEndpointOrderPanel';
 
 type Props = { lang: Language; houseId?: number; isOwner?: boolean };
 const viOf = (lang: Language) => lang === 'vi';
@@ -163,6 +166,10 @@ type StepEditorDraft = {
   visionMode: 'PERSON_DETECTION' | 'FACE_DETECTION' | 'FACE_RECOGNITION' | 'MOTION';
   minConfidence: number;
   maxAgeSeconds: number;
+  evidenceEnabled: boolean;
+  evidenceDurationSeconds: number;
+  evidenceMaxImages: number;
+  originalStaticConfig: Record<string, unknown>;
   // EXECUTE_ACTION / PLAY_AUDIO
   audioMode: 'TTS';
   audioContent: string;
@@ -206,6 +213,10 @@ const newStepDraft = (taskId: number, endpointKey = ''): StepEditorDraft => ({
   visionMode: 'PERSON_DETECTION',
   minConfidence: 0.6,
   maxAgeSeconds: 3,
+  evidenceEnabled: false,
+  evidenceDurationSeconds: 4,
+  evidenceMaxImages: 3,
+  originalStaticConfig: {},
   audioMode: 'TTS',
   audioContent: 'Robot đã đến điểm kiểm tra.',
   captureMode: 'SNAPSHOT',
@@ -427,6 +438,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
   const reorderInFlightRef = useRef(false);
   const [pendingReorder, setPendingReorder] = useState<string | null>(null);
 
+  const [mapId, setMapId] = useState<number | null>(null);
   const [endpoints, setEndpoints] = useState<EndpointView[]>([]);
   const [zones, setZones] = useState<ZoneView[]>([]);
   const [resourceNotice, setResourceNotice] = useState('');
@@ -437,6 +449,12 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
   const [navigateStepType, setNavigateStepType] = useState<StepTypeCatalogItem | null>(null);
   const [stepCatalogLoading, setStepCatalogLoading] = useState(true);
   const [stepCatalogError, setStepCatalogError] = useState('');
+
+  useEffect(() => {
+    setItems([]); setSelected(null); setStepDraft(null); setMapId(null);
+    setEndpoints([]); setZones([]); setResourceNotice('');
+    selectedIdRef.current = null; selectionVersionRef.current += 1;
+  }, [houseId]);
 
   const selectWorkflow = useCallback(async (workflow: WorkflowDefinition) => {
     const selectionVersion = ++selectionVersionRef.current;
@@ -553,6 +571,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
         mappingApi.listZones(map.mapId)
       ]);
       if (!current) return;
+      setMapId(map.mapId);
       setEndpoints(nextEndpoints.filter(item => item.endpointKey));
       setZones(nextZones.filter(item => item.zoneKey));
       setResourceNotice('');
@@ -569,7 +588,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
   const navigationActions = (navigateStepType?.actions || []).filter(action => action.action in actionNames);
   const actionCatalog = Array.isArray(capabilities?.actions) ? capabilities.actions as Array<{ type?: string; action?: string; executable?: boolean }> : [];
   const executableNavigation = actionCatalog.filter(item => item.type === 'NAVIGATE' && item.executable).map(item => item.action);
-  const maxSpeedLimit = navigateCapability?.maxSpeedMps || 0.2;
+  const maxSpeedLimit = Math.min(navigateCapability?.maxSpeedMps || 0.2, 0.2);
 
   const filteredItems = useMemo(() => {
     return items.filter(w => {
@@ -631,7 +650,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
     let workflowId: number | null = null;
     const createdTaskIds: number[] = [];
     try {
-      const existingSample = items.find(item => item.name.startsWith('Flow 1 —'));
+      const existingSample = items.find(item => item.name.startsWith('Flow 1 v2 —'));
       if (existingSample) {
         selectedIdRef.current = existingSample.workflowId;
         setNotice({
@@ -643,142 +662,15 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
         await refresh(existingSample.workflowId);
         return;
       }
-      let sampleEndpointKey = 'LIVING_ROOM_POINT';
-      try {
+      let sampleEndpointKey = endpoints[0]?.endpointKey || '';
+      if (!sampleEndpointKey) {
         const map = await mappingApi.getMap(houseId);
-        const availableEndpoints = await mappingApi.listEndpoints(map.mapId);
-        sampleEndpointKey = availableEndpoints[0]?.endpointKey || sampleEndpointKey;
-      } catch {
-        /* Keep placeholder when house has no map yet */
+        sampleEndpointKey = (await mappingApi.listEndpoints(map.mapId)).find(e => e.endpointKey)?.endpointKey || '';
       }
-      const endpointSetupNote = sampleEndpointKey === 'LIVING_ROOM_POINT'
-        ? (vi ? 'Chưa có điểm trên bản đồ; hãy cấu hình điểm tuần tra thật khi chạy.' : 'No map checkpoint available yet; replace with a real checkpoint.')
-        : (vi ? `Mẫu đang tham chiếu điểm kiểm tra ${sampleEndpointKey}.` : `The sample references checkpoint ${sampleEndpointKey}.`);
-      const workflow = await workflowApi.create(houseId, {
-        name: vi ? 'Flow 1 — Tuần tra an ninh & PCCC (mẫu khả thi)' : 'Flow 1 — Security & Fire Patrol (Executable sample)',
-        description: vi
-          ? `Mẫu quy trình tuần tra khả thi trên Robot: di chuyển đến điểm kiểm tra, đọc cảm biến môi trường và ghi nhận sự kiện an ninh. ${endpointSetupNote}`
-          : `Executable patrol workflow sample: move to checkpoint, read environment sensors, and log security events. ${endpointSetupNote}`,
-        workflowType: 'SECURITY_FIRE_PATROL',
-        template: false,
-        variableContract: { checkpoint: sampleEndpointKey }
-      });
+      const sample = personEvidenceSample(sampleEndpointKey, vi);
+      const workflow = await workflowApi.create(houseId, sample.definition);
       workflowId = workflow.workflowId;
-      const sampleTasks = [
-        {
-          name: vi ? 'Di chuyển đến điểm tuần tra' : 'Navigate to checkpoint',
-          taskType: 'PATROL',
-          description: vi ? 'Robot di chuyển tự hành đến vị trí kiểm tra an ninh.' : 'Autonomous navigation to security checkpoint.',
-          steps: [{
-            name: vi ? 'Đi đến điểm kiểm tra' : 'Move to checkpoint',
-            stepType: 'NAVIGATE',
-            action: 'MOVE_TO_POINT',
-            description: endpointSetupNote,
-            timeoutSeconds: 90,
-            retryCount: 0,
-            retryDelaySeconds: 0,
-            status: 'ENABLED' as const,
-            staticConfig: { schemaVersion: 1, endpointKey: sampleEndpointKey, maxSpeed: 0.15 },
-            inputContract: {},
-            outputMapping: {}
-          }]
-        },
-        {
-          name: vi ? 'Kiểm tra môi trường' : 'Inspect environment',
-          taskType: 'SENSE_AND_DETECT',
-          description: vi ? 'Đọc cảm biến khói và nhiệt độ trong khu vực.' : 'Read smoke and temperature sensors in the area.',
-          steps: [{
-            name: vi ? 'Đọc cảm biến' : 'Read environment sensors',
-            stepType: 'SENSE_AND_DETECT',
-            action: 'READ_ENVIRONMENT',
-            description: '',
-            timeoutSeconds: 60,
-            retryCount: 1,
-            retryDelaySeconds: 3,
-            status: 'ENABLED' as const,
-            staticConfig: { schemaVersion: 1, sensors: ['SMOKE', 'TEMPERATURE'], durationSeconds: 5, sampleIntervalMs: 500 },
-            inputContract: {},
-            outputMapping: {}
-          }]
-        },
-        {
-          name: vi ? 'Xử lý dấu hiệu bất thường' : 'Handle detected incidents',
-          taskType: 'INCIDENT_RESPONSE',
-          description: vi ? 'Các bước minh họa trong Flow 1; điều kiện phân nhánh cần runtime hỗ trợ.' : 'Flow 1 illustration; conditional branching requires runtime support.',
-          steps: [
-            {
-              name: vi ? 'Kiểm tra dấu hiệu cháy' : 'Check for fire',
-              stepType: 'CONDITION',
-              action: 'CHECK_IF',
-              description: '',
-              timeoutSeconds: 10,
-              retryCount: 0,
-              retryDelaySeconds: 0,
-              status: 'ENABLED' as const,
-              staticConfig: { schemaVersion: 1, leftOperand: 'fireDetected', operator: 'EQ', rightOperand: true, onTrue: 'Capture fire evidence', onFalse: 'Check unknown person' },
-              inputContract: {},
-              outputMapping: {}
-            },
-            {
-              name: vi ? 'Chụp bằng chứng' : 'Capture evidence',
-              stepType: 'EXECUTE_ACTION',
-              action: 'CAPTURE_MEDIA',
-              description: '',
-              timeoutSeconds: 45,
-              retryCount: 1,
-              retryDelaySeconds: 3,
-              status: 'ENABLED' as const,
-              staticConfig: { schemaVersion: 1, mode: 'SNAPSHOT' },
-              inputContract: {},
-              outputMapping: {}
-            },
-            {
-              name: vi ? 'Phát thông báo TTS' : 'Speak alert',
-              stepType: 'EXECUTE_ACTION',
-              action: 'PLAY_AUDIO',
-              description: '',
-              timeoutSeconds: 30,
-              retryCount: 0,
-              retryDelaySeconds: 0,
-              status: 'ENABLED' as const,
-              staticConfig: { schemaVersion: 1, mode: 'TTS', content: vi ? 'Phát hiện dấu hiệu bất thường, vui lòng kiểm tra.' : 'Incident detected, please inspect.' },
-              inputContract: {},
-              outputMapping: {}
-            },
-            {
-              name: vi ? 'Ghi cảnh báo sự cố' : 'Log incident alert',
-              stepType: 'NOTIFY',
-              action: 'PUSH_ALERT',
-              description: '',
-              timeoutSeconds: 30,
-              retryCount: 1,
-              retryDelaySeconds: 3,
-              status: 'ENABLED' as const,
-              staticConfig: { schemaVersion: 1, alertType: 'FIRE_OR_INTRUDER', severity: 'CRITICAL', message: vi ? 'Phát hiện dấu hiệu cần kiểm tra.' : 'An incident requires attention.' },
-              inputContract: {},
-              outputMapping: {}
-            }
-          ]
-        },
-        {
-          name: vi ? 'Kết thúc vòng tuần tra' : 'Complete patrol cycle',
-          taskType: 'COMPLETION',
-          description: vi ? 'Ghi nhận hoàn tất vòng kiểm tra.' : 'Record completion of the inspection cycle.',
-          steps: [{
-            name: vi ? 'Ghi sự kiện hoàn tất' : 'Log completion event',
-            stepType: 'NOTIFY',
-            action: 'LOG_EVENT',
-            description: '',
-            timeoutSeconds: 15,
-            retryCount: 0,
-            retryDelaySeconds: 0,
-            status: 'ENABLED' as const,
-            staticConfig: { schemaVersion: 1, eventType: 'ALL_ZONES_COMPLETE', severity: 'INFO', description: vi ? 'Đã hoàn tất vòng kiểm tra.' : 'Patrol inspection cycle completed.' },
-            inputContract: {},
-            outputMapping: {}
-          }]
-        }
-      ];
+      const sampleTasks = sample.tasks;
       for (const sampleTask of sampleTasks) {
         const task = await workflowApi.addTask(houseId, workflowId, {
           name: sampleTask.name,
@@ -1120,6 +1012,10 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
       visionMode: (config.mode as StepEditorDraft['visionMode']) || 'PERSON_DETECTION',
       minConfidence: Number(config.minConfidence ?? config.min_confidence ?? 0.6),
       maxAgeSeconds: Number(config.maxAgeSeconds ?? config.max_age_seconds ?? 3),
+      originalStaticConfig: config,
+      evidenceEnabled: config.onDetect != null,
+      evidenceDurationSeconds: Number((config.onDetect as Record<string, unknown> | undefined)?.durationSeconds ?? 4),
+      evidenceMaxImages: Number((config.onDetect as Record<string, unknown> | undefined)?.maxImages ?? 3),
       audioMode: 'TTS',
       audioContent: String(config.content ?? 'Robot đã đến điểm kiểm tra.'),
       captureMode: config.mode === 'VIDEO' ? 'VIDEO' : 'SNAPSHOT',
@@ -1144,8 +1040,8 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
     let staticConfig: Record<string, unknown> = { schemaVersion: 1 };
     let timeoutSeconds = Math.max(1, Number(draft.timeoutSeconds) || 60);
-    let retryCount = Math.max(0, Number(draft.retryCount) || 0);
-    let retryDelaySeconds = Math.max(0, Number(draft.retryDelaySeconds) || 0);
+    let retryCount = 0;
+    let retryDelaySeconds = 0;
 
     if (draft.action === 'MOVE_TO_POINT' || draft.action === 'DOCK' || draft.action === 'PATROL_ZONE') {
       const resourceKey = draft.action === 'PATROL_ZONE' ? draft.zoneKey : draft.endpointKey;
@@ -1164,7 +1060,8 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
       } else if (draft.action === 'DOCK') {
         staticConfig = { schemaVersion: 1, dockEndpointKey: draft.endpointKey, maxSpeed: draft.maxSpeed };
       } else {
-        staticConfig = { schemaVersion: 1, zoneKey: draft.zoneKey, pathPattern: draft.pathPattern, coverageRequired: draft.coverageRequired, maxSpeed: draft.maxSpeed };
+        timeoutSeconds = Math.min(timeoutSeconds, 120);
+        staticConfig = { schemaVersion: 1, zoneKey: draft.zoneKey, maxSpeed: draft.maxSpeed, sensors: draft.sensors };
       }
     } else if (draft.action === 'WAIT') {
       retryCount = 0;
@@ -1210,14 +1107,8 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
       };
     } else if (draft.action === 'ANALYZE_VISION') {
       timeoutSeconds = Math.max(1, Math.min(30, timeoutSeconds));
-      const maxAge = Math.max(1, Math.min(10, Number(draft.maxAgeSeconds) || 3));
-      const conf = Math.max(0, Math.min(1, Number(draft.minConfidence) || 0.6));
-      staticConfig = {
-        schemaVersion: 1,
-        mode: draft.visionMode,
-        ...(draft.visionMode !== 'MOTION' ? { minConfidence: conf } : {}),
-        maxAgeSeconds: maxAge
-      };
+      try { staticConfig = visionConfig(draft); }
+      catch (error) { setNotice({ ok: false, text: error instanceof Error ? error.message : 'Invalid vision config' }); return; }
     } else if (draft.action === 'PLAY_AUDIO') {
       const text = draft.audioContent.trim();
       if (!text || text.length > 200) {
@@ -1276,6 +1167,10 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
       inputContract: {},
       outputMapping: {}
     };
+    const action = stepTypes.find(t => t.stepType === draft.stepType)?.actions.find(a => a.action === draft.action);
+    const problems = validateStepWrite(body);
+    if (!action?.executable) problems.unshift(vi ? 'Backend chưa hỗ trợ thực thi thao tác này.' : 'Backend does not execute this action.');
+    if (problems.length) { setNotice({ ok: false, text: problems[0] }); return; }
     setSavingStep(true);
     const ok = await act(
       () => stepId
@@ -1483,6 +1378,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
       {/* Modal thêm / sửa bước */}
       {stepDraft && (
         <StepEditorDialog
+          mapId={mapId}
           draft={stepDraft}
           endpoints={endpoints}
           zones={zones}
@@ -2211,7 +2107,7 @@ export const WorkflowEventsPanel: React.FC<Props> = ({ lang, houseId }) => {
       <PageHeading
         lang={lang}
         title={vi ? 'Sự kiện quy trình realtime' : 'Live workflow events'}
-        subtitle={vi ? 'Theo dõi trực tiếp luồng sự kiện SSE từ Backend khi quy trình hoặc lần chạy thay đổi trạng thái.' : 'Monitor real-time SSE workflow state changes streamed directly from the backend.'}
+        subtitle={vi ? 'Theo dõi sự kiện và trạng thái Mission, cập nhật từ Backend mỗi 2 giây.' : 'Monitor Mission events and state changes polled from Backend every 2 seconds.'}
         onRefresh={() => setRetry(x => x + 1)}
         loading={false}
         action={
@@ -2252,7 +2148,7 @@ export const WorkflowEventsPanel: React.FC<Props> = ({ lang, houseId }) => {
             <Radio className={`h-3.5 w-3.5 ${connected ? 'animate-pulse text-emerald-600' : ''}`} />
             {connected
               ? (paused ? (vi ? 'Đã kết nối (Đang tạm dừng hiển thị)' : 'Connected (Paused)') : (vi ? 'Đang nhận sự kiện trực tiếp' : 'Receiving live events'))
-              : error || (vi ? 'Đang kết nối luồng SSE…' : 'Connecting to SSE stream…')}
+              : error || (vi ? 'Đang tải sự kiện…' : 'Loading events…')}
           </span>
 
           <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
@@ -2467,6 +2363,7 @@ function WorkflowMetadataDialog({
 }
 
 function StepEditorDialog({
+  mapId,
   draft,
   endpoints,
   zones,
@@ -2480,6 +2377,7 @@ function StepEditorDialog({
   onClose,
   onSave
 }: {
+  mapId: number | null;
   draft: StepEditorDraft;
   endpoints: EndpointView[];
   zones: ZoneView[];
@@ -2494,29 +2392,19 @@ function StepEditorDialog({
   onSave: () => void;
 }) {
   const defaultActionsByStepType: Record<StepEditorDraft['stepType'], StepEditorDraft['action'][]> = {
-    NAVIGATE: ['MOVE_TO_POINT'],
+    NAVIGATE: ['MOVE_TO_POINT', 'PATROL_ZONE'],
     CONDITION: ['WAIT', 'CHECK_IF'],
     SENSE_AND_DETECT: ['READ_ENVIRONMENT', 'ANALYZE_VISION'],
     EXECUTE_ACTION: ['CAPTURE_MEDIA', 'PLAY_AUDIO'],
     NOTIFY: ['LOG_EVENT', 'PUSH_ALERT']
   };
-  const executableActionsSet = new Set([
-    'MOVE_TO_POINT',
-    'WAIT',
-    'CHECK_IF',
-    'READ_ENVIRONMENT',
-    'ANALYZE_VISION',
-    'PLAY_AUDIO',
-    'CAPTURE_MEDIA',
-    'LOG_EVENT',
-    'PUSH_ALERT'
-  ]);
+  const executableActionsSet = EDITABLE_ACTIONS;
 
   const currentTypeItem = stepTypes.find(item => item.stepType === draft.stepType);
   const rawCatalogActions = currentTypeItem?.actions?.length
     ? currentTypeItem.actions
     : (draft.stepType === 'NAVIGATE' ? fallbackNavigateActions : []);
-  const catalogActions = rawCatalogActions.filter(a => executableActionsSet.has(a.action));
+  const catalogActions = rawCatalogActions.filter(a => executableActionsSet.has(a.action) && a.executable);
   const availableActionCodes = (catalogActions.length
     ? catalogActions.map(a => a.action as StepEditorDraft['action'])
     : defaultActionsByStepType[draft.stepType] || ['MOVE_TO_POINT']).filter(a => executableActionsSet.has(a));
@@ -2525,11 +2413,11 @@ function StepEditorDialog({
   const isNavEndpoint = draft.action === 'MOVE_TO_POINT' || draft.action === 'DOCK';
   const selectedZone = zones.find(zone => zone.zoneKey === draft.zoneKey);
   const selectedAction = catalogActions.find(action => action.action === draft.action);
-  const isExecutable = selectedAction ? selectedAction.executable : executableActionsSet.has(draft.action);
+  const isExecutable = selectedAction?.executable === true;
   const fieldDefinition = (name: string) => selectedAction?.fields?.find(item => item.name === name);
-  const speedDefinition = fieldDefinition('max_speed');
-  const patternDefinition = fieldDefinition('path_pattern');
-  const coverageDefinition = fieldDefinition('coverage_required');
+  const speedDefinition = fieldDefinition('maxSpeed');
+  const patternDefinition = fieldDefinition('pathPattern');
+  const coverageDefinition = fieldDefinition('coverageRequired');
   const availablePatterns = patternDefinition?.allowedValues?.length ? patternDefinition.allowedValues : pathPatterns;
   const set = <K extends keyof StepEditorDraft>(key: K, value: StepEditorDraft[K]) => onChange({ ...draft, [key]: value });
 
@@ -2575,6 +2463,7 @@ function StepEditorDialog({
 
   const isSaveDisabled =
     saving ||
+    !isExecutable ||
     !draft.name.trim() ||
     (isZone && !draft.zoneKey) ||
     (isNavEndpoint && !draft.endpointKey) ||
@@ -2603,7 +2492,7 @@ function StepEditorDialog({
               {draft.stepId ? (vi ? 'Chỉnh sửa bước thực hiện' : 'Edit step') : (vi ? 'Thêm bước vào công việc' : 'Add workflow step')}
             </h2>
             <p className="mt-1 text-xs text-slate-500">
-              {vi ? 'Hỗ trợ đầy đủ 9 thao tác thực thi đa bước MQTT v2 trên Robot & Backend.' : 'Supports all 9 executable Multi-Step MQTT v2 Robot & Backend actions.'}
+              {vi ? 'Chọn thao tác được Backend hỗ trợ. Tự retry và input/output mapping chưa khả dụng.' : 'Choose an action supported by Backend. Automatic retry and input/output mapping are unavailable.'}
             </p>
           </div>
           <button
@@ -2694,8 +2583,8 @@ function StepEditorDialog({
               <p className="font-semibold">{vi ? 'Lưu ý về quy trình tuần tra (Patrol MVP):' : 'Patrol MVP guidelines:'}</p>
               <p className="mt-0.5">
                 {vi
-                  ? 'Theo hợp đồng Robot FULL Gateway, tuần tra được thiết lập bằng một chuỗi các bước "Đi đến điểm (MOVE_TO_POINT)". Thao tác tuần tra tự do theo vùng (PATROL_ZONE) và tự về trạm sạc (DOCK) hiện chưa có handler thực thi trên Robot.'
-                  : 'Per the Robot FULL Gateway contract, patrol missions must be created as a sequence of MOVE_TO_POINT steps. Free-area PATROL_ZONE and DOCK are not yet executable.'}
+                  ? 'Chọn điểm đến hoặc Zone đã gán Endpoint theo thứ tự. Các thao tác chưa được hỗ trợ sẽ không xuất hiện trong danh sách.'
+                  : 'Choose a destination or a Zone with ordered endpoints. Unsupported actions are omitted from the list.'}
               </p>
             </div>
           )}
@@ -2714,34 +2603,11 @@ function StepEditorDialog({
                   ))}
                 </select>
               </label>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="text-xs font-semibold text-slate-700">
-                  {vi ? 'Kiểu đường đi' : 'Path pattern'}
-                  <select
-                    className={`${field} mt-1.5`}
-                    value={draft.pathPattern}
-                    onChange={event => set('pathPattern', event.target.value as StepEditorDraft['pathPattern'])}
-                  >
-                    {availablePatterns.map(pattern => (
-                      <option key={pattern} value={pattern} disabled={pattern === 'WALL_FOLLOWING' && !selectedZone?.wallFollowingEnabled}>
-                        {pattern}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="text-xs font-semibold text-slate-700">
-                  {vi ? 'Mức bao phủ mục tiêu (%)' : 'Target coverage (%)'}
-                  <input
-                    className={`${field} mt-1.5`}
-                    type="number"
-                    min={coverageDefinition?.minimum ?? 1}
-                    max={coverageDefinition?.maximum ?? 100}
-                    step="1"
-                    value={draft.coverageRequired}
-                    onChange={event => set('coverageRequired', Number(event.target.value))}
-                  />
-                </label>
-              </div>
+              <p className="text-xs text-slate-600">{vi ? 'Robot đi qua các Endpoint được gán cho Zone theo thứ tự rồi trở về điểm đầu. Mỗi điểm đọc cảm biến và chụp/upload khi thấy người.' : 'Robot visits the Zone endpoints in order and returns to the first. At every stop it reads sensors and captures/uploads on person detection.'}</p>
+              {mapId && selectedZone && <ZoneEndpointOrderPanel key={selectedZone.zoneId} mapId={mapId} zoneId={selectedZone.zoneId} endpoints={endpoints} vi={vi} />}
+              <fieldset className="space-y-2"><legend className="text-xs font-semibold">{vi ? 'Cảm biến tại mỗi điểm' : 'Sensors at every stop'}</legend>
+                {['SMOKE','TEMPERATURE','HUMIDITY','AIR_QUALITY'].map(sensor => <label key={sensor} className="mr-3 inline-flex items-center gap-1 text-xs"><input type="checkbox" checked={draft.sensors.includes(sensor)} onChange={event => set('sensors', event.target.checked ? [...draft.sensors, sensor] : draft.sensors.filter(s => s !== sensor))} />{sensor}</label>)}
+              </fieldset>
             </>
           )}
 
@@ -2779,12 +2645,12 @@ function StepEditorDialog({
                 </span>
               </label>
               <label className="text-xs font-semibold text-slate-700">
-                {vi ? 'Thời gian chờ tối đa (giây)' : 'Timeout (seconds)'}
+                {vi ? draft.action === 'PATROL_ZONE' ? 'Timeout mỗi chặng (giây)' : 'Thời gian chờ tối đa (giây)' : draft.action === 'PATROL_ZONE' ? 'Timeout per leg (seconds)' : 'Timeout (seconds)'}
                 <input
                   className={`${field} mt-1.5`}
                   type="number"
                   min="1"
-                  max={draft.action === 'MOVE_TO_POINT' ? 120 : 86400}
+                  max={['MOVE_TO_POINT','PATROL_ZONE'].includes(draft.action) ? 120 : 86400}
                   step="1"
                   value={draft.timeoutSeconds}
                   onChange={event => set('timeoutSeconds', Number(event.target.value))}
@@ -2968,7 +2834,7 @@ function StepEditorDialog({
                     <option value="MOTION">{vi ? 'Phát hiện chuyển động (MOTION)' : 'MOTION'}</option>
                   </select>
                 </label>
-                {draft.visionMode !== 'MOTION' && (
+                {detectionMode(draft.visionMode) && (
                   <label className="text-xs font-semibold text-slate-700">
                     {vi ? 'Độ tin cậy tối thiểu (0.0–1.0)' : 'Min confidence (0.0–1.0)'}
                     <input
@@ -3008,6 +2874,26 @@ function StepEditorDialog({
                 </label>
               </div>
             </div>
+          )}
+
+          {draft.action === 'ANALYZE_VISION' && draft.visionMode === 'PERSON_DETECTION' && (
+            <fieldset className="space-y-3 rounded-xl border border-sky-200 bg-sky-50/50 p-3.5">
+              <label className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+                <input type="checkbox" checked={draft.evidenceEnabled} onChange={e => set('evidenceEnabled', e.target.checked)} />
+                {vi ? 'Chụp và upload bằng chứng khi phát hiện người' : 'Capture and upload evidence on person detection'}
+              </label>
+              {draft.evidenceEnabled && <>
+                <p className="text-xs text-slate-600">{vi ? 'BEST_SHOT · Chỉ chụp khi có người. Backend nhận diện từ ảnh trước khi CHECK_IF tiếp tục.' : 'BEST_SHOT · Capture only on detection. Backend analyzes identity before CHECK_IF continues.'}</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="text-xs font-semibold">{vi ? 'Cửa sổ chụp (1–10 giây)' : 'Capture window (1–10 seconds)'}
+                    <input className={`${field} mt-1`} type="number" min={1} max={10} step={1} value={draft.evidenceDurationSeconds} onChange={e => set('evidenceDurationSeconds', Number(e.target.value))} />
+                  </label>
+                  <label className="text-xs font-semibold">{vi ? 'Số ảnh tối đa (1–3)' : 'Maximum images (1–3)'}
+                    <input className={`${field} mt-1`} type="number" min={1} max={3} step={1} value={draft.evidenceMaxImages} onChange={e => set('evidenceMaxImages', Number(e.target.value))} />
+                  </label>
+                </div>
+              </>}
+            </fieldset>
           )}
 
           {/* 7. EXECUTE_ACTION: CAPTURE_MEDIA */}
@@ -3102,7 +2988,7 @@ function StepEditorDialog({
                 {vi ? 'Tiêu đề sự kiện (tùy chọn)' : 'Event title (optional)'}
                 <input
                   className={`${field} mt-1`}
-                  maxLength={200}
+                  maxLength={255}
                   value={draft.eventTitle}
                   onChange={e => set('eventTitle', e.target.value)}
                 />
@@ -3149,7 +3035,7 @@ function StepEditorDialog({
                 {vi ? 'Tiêu đề cảnh báo (tùy chọn)' : 'Alert title (optional)'}
                 <input
                   className={`${field} mt-1`}
-                  maxLength={200}
+                  maxLength={255}
                   value={draft.alertTitle}
                   onChange={e => set('alertTitle', e.target.value)}
                 />
@@ -3158,7 +3044,7 @@ function StepEditorDialog({
                 {vi ? 'Nội dung cảnh báo gửi thành viên nhà (bắt buộc)' : 'Alert message'}
                 <input
                   className={`${field} mt-1`}
-                  maxLength={500}
+                  maxLength={1000}
                   value={draft.alertMessage}
                   onChange={e => set('alertMessage', e.target.value)}
                 />

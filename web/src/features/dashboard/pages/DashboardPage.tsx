@@ -1,3 +1,4 @@
+import { RobotCameraFeed } from '../../camera/components/RobotCameraFeed';
 import React, { useState, useEffect } from 'react';
 import { 
   Play, 
@@ -140,64 +141,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     };
   }, [selectedHouse?.house?.houseId, setTelemetry]);
 
-  /**
-   * Safety-Critical Control: Emergency Stop
-   * Phase 1: Local state simulation with zero velocity & idle state.
-   * Phase 2 (ROS2): Dispatches /emergency_stop service to robot hardware controllers.
-   */
-  const handleEmergencyStop = () => {
-    setTelemetry(prev => ({
-      ...prev,
-      mode: 'idle',
-      speed: 0
-    }));
-    setEStopActive(true);
-  };
-
-  const handleResumeEStop = () => {
-    setEStopActive(false);
-  };
-
-  /**
-   * Docking Command
-   * Phase 1: Local simulated state change.
-   * Phase 2 (ROS2): Calls /dock_robot action server.
-   */
-  const handleReturnDock = () => {
-    setTelemetry(prev => ({
-      ...prev,
-      mode: 'docking',
-      currentZone: t('common:dockingStation')
-    }));
-    setTimeout(() => {
-      setTelemetry(prev => ({
-        ...prev,
-        mode: 'charging',
-        isDocked: true,
-        isCharging: true
-      }));
-    }, 2000);
-  };
-
-  /**
-   * Navigation Action: Quick Route Dispatch
-   * Phase 1: Local simulated patrol destination and speed.
-   * Phase 2 (Nav2): Dispatches Nav2 goal action (/navigate_to_pose).
-   */
-  const handleDispatchPreset = (route: DashboardQuickRouteItem) => {
-    const destination = lang === 'vi' ? route.labelVI : route.labelEN;
-    setTelemetry(prev => ({
-      ...prev,
-      mode: 'patrol',
-      currentZone: destination,
-      isDocked: false,
-      isCharging: false,
-      speed: route.recommendedSpeed
-    }));
-    setActivePreset(route.id);
-    setFeedbackToast(destination);
-    setTimeout(() => setFeedbackToast(null), 2500);
-  };
+  const handleResumeEStop = () => setEStopActive(false);
 
   return (
     <div className="p-6 space-y-6 max-w-7xl mx-auto">
@@ -431,20 +375,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center space-x-2.5">
-              <div className="w-3 h-3 rounded-full bg-red-500 animate-ping" />
+              <div className="w-3 h-3 rounded-full bg-slate-300" />
               <h2 className="text-base font-bold text-slate-900">
-                {t('common:live4kAutonomousPatrolFeed')}
+                {lang === 'vi' ? 'Camera trực tiếp' : 'Live camera'}
               </h2>
               <span className="text-xs font-mono font-semibold bg-slate-100 text-slate-700 px-2 py-0.5 rounded">
-                {camera.fps} FPS • {camera.codec}
+                MJPEG
               </span>
             </div>
 
             <div className="flex items-center space-x-2">
               <button
                 type="button"
-                onClick={handleReturnDock}
-                disabled={telemetry.isDocked}
+                disabled
+                aria-label={lang === 'vi' ? 'Về trạm chưa khả dụng' : 'Return to dock unavailable'}
                 className="px-2.5 py-1 rounded-lg text-xs font-bold border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-200 hover:text-blue-600 text-slate-700 transition cursor-pointer disabled:opacity-40 flex items-center space-x-1"
                 title={t('common:returnDock')}
               >
@@ -453,7 +397,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </button>
               <button
                 type="button"
-                onClick={handleEmergencyStop}
+                disabled
+                aria-label={lang === 'vi' ? 'Dừng khẩn cấp chưa khả dụng' : 'Emergency stop unavailable'}
                 className="px-2.5 py-1 rounded-lg text-xs font-black bg-red-600 hover:bg-red-700 text-white transition shadow-xs cursor-pointer flex items-center space-x-1"
                 title={t('common:emergencyStop')}
               >
@@ -462,104 +407,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setAiOverlay(!aiOverlay)}
+                disabled
                 className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition cursor-pointer ${
                   aiOverlay 
                     ? 'bg-blue-50 border-blue-200 text-blue-700' 
                     : 'bg-slate-50 border-slate-200 text-slate-600'
                 }`}
               >
-                {t('common:aiBoundingBox')}: {aiOverlay ? t('common:on') : t('common:off')}
+                {lang === 'vi' ? 'AI overlay chưa khả dụng' : 'AI overlay unavailable'}
               </button>
             </div>
           </div>
 
-          {/* Video Stream Container Simulation */}
-          <div className="relative aspect-video w-full bg-slate-950 rounded-xl overflow-hidden shadow-inner border border-slate-800">
-            {/* Live Camera Backdrop */}
-            <img
-              src="https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?w=1200&auto=format&fit=crop&q=80"
-              alt="Live Patrol Feed"
-              className="w-full h-full object-cover opacity-90"
-            />
-
-            {/* Scanline Animation */}
-            <div className="absolute inset-0 pointer-events-none bg-gradient-to-b from-transparent via-blue-500/10 to-transparent h-16 w-full animate-scan" />
-
-            {/* AI Bounding Boxes Overlay (Mapped from camera data model) */}
-            {aiOverlay && camera.detections.map(det => {
-              const label = det.classType === 'person' 
-                ? `${t('common:person')} #${det.id}`
-                : t('common:domesticPet');
-
-              return (
-                <div 
-                  key={det.id}
-                  style={{
-                    top: det.boxStyles.top,
-                    left: det.boxStyles.left,
-                    right: det.boxStyles.right,
-                    bottom: det.boxStyles.bottom,
-                    width: det.boxStyles.width,
-                    height: det.boxStyles.height
-                  }}
-                  className={`absolute border-2 rounded-lg pointer-events-none ${det.boxStyles.borderColor} ${det.boxStyles.glowShadow}`}
-                >
-                  <div className={`${det.boxStyles.badgeBg} text-slate-950 text-[10px] font-black px-1.5 py-0.5 rounded-t-sm flex items-center justify-between`}>
-                    <span>{label}</span>
-                    <span className="font-mono">{det.confidencePct}%</span>
-                  </div>
-                  <div className="absolute bottom-1 left-1 bg-slate-950/80 backdrop-blur-xs text-white text-[9px] font-mono px-1 rounded">
-                    {det.metadataTag}
-                  </div>
-                </div>
-              );
-            })}
-
-            {/* Camera OSD Overlays */}
-            <div className="absolute top-3 left-3 flex items-center space-x-2 bg-slate-950/70 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10 text-white text-[11px] font-mono">
-              <span className="w-2 h-2 bg-red-500 rounded-full animate-pulse" />
-              <span>REC • {camera.recordingDuration}</span>
-            </div>
-
-            <div className="absolute top-3 right-3 bg-slate-950/70 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10 text-emerald-400 text-[11px] font-mono font-bold">
-              SLAM POSE: X: {camera.slamPose.x.toFixed(2)} Y: {camera.slamPose.y.toFixed(2)} θ: {camera.slamPose.thetaDeg}°
-            </div>
-
-            <div className="absolute bottom-3 left-3 bg-slate-950/70 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10 text-slate-300 text-[11px] font-mono">
-              LiDAR: {camera.lidarPointsRate.toLocaleString()} pts/s • {t('common:speedMps')} {telemetry.speed.toFixed(2)} m/s
-            </div>
+          <div className="relative aspect-video overflow-hidden rounded-xl bg-slate-950">
+            <RobotCameraFeed houseId={selectedHouse?.house.houseId ?? null} imgClassName="h-full w-full object-contain" />
           </div>
-
-          {/* Quick Patrol Route Dispatch Chips */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <div className="flex items-center space-x-2">
-              <span className="text-xs font-bold text-slate-600">
-                {t('common:quickRouteDispatch')}
-              </span>
-              {feedbackToast && (
-                <span className="text-[11px] font-medium text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md animate-fade-in">
-                  ✓ {t('common:routeDispatched', { zone: feedbackToast })}
-                </span>
-              )}
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              {routes.map(preset => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => handleDispatchPreset(preset)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
-                    activePreset === preset.id
-                      ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  📍 {lang === 'vi' ? preset.labelVI : preset.labelEN}
-                </button>
-              ))}
-            </div>
+          <div className="space-y-2 pt-2">
+            <p className="text-xs text-slate-600">{lang === 'vi' ? 'Điều khiển trực tiếp và tự về trạm chưa khả dụng. Chọn Workflow trong Điều phối nhiệm vụ để yêu cầu Robot thực thi.' : 'Direct control and docking are unavailable. Select a Workflow in Mission coordination to execute robot actions.'}</p>
+            <button type="button" disabled={!onNavigateTab} onClick={() => onNavigateTab?.('mission_list')} className="rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">{lang === 'vi' ? 'Mở điều phối nhiệm vụ' : 'Open Mission coordination'}</button>
           </div>
         </div>
 
@@ -860,17 +725,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     </span>
                     <button
                       type="button"
-                      onClick={() => handleDispatchPreset({
-                        id: 'night_sweep',
-                        labelVI: scheduleOverview.dispatchZoneVI,
-                        labelEN: scheduleOverview.dispatchZoneEN,
-                        targetZone: scheduleOverview.dispatchZoneEN,
-                        recommendedSpeed: 0.35
-                      })}
+                      onClick={() => onNavigateTab?.('mission_list')}
+                      disabled={!onNavigateTab}
                       className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition shadow-2xs cursor-pointer flex items-center space-x-1"
                     >
                       <Play className="w-3 h-3 fill-white" />
-                      <span>{t('common:btnRunNow')}</span>
+                      <span>{lang === 'vi' ? 'Chọn Workflow' : 'Choose Workflow'}</span>
                     </button>
                   </div>
                 </div>

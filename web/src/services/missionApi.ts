@@ -156,13 +156,13 @@ export interface CreateMissionEventRequest {
 }
 
 const MISSION_ERROR_MESSAGES: Record<string, string> = {
-  ROBOT_CONFIGURATION_NOT_APPLIED: 'Robot chưa áp dụng cấu hình bản đồ mới nhất. Vui lòng vào Quản lý bản đồ và nhấn "Sync Now" trước khi khởi chạy nhiệm vụ này.',
+  ROBOT_CONFIGURATION_NOT_APPLIED: 'Robot chưa áp dụng cấu hình được yêu cầu. Vui lòng kiểm tra trạng thái cấu hình của Robot.',
   WORKFLOW_ACTION_NOT_EXECUTABLE: 'Quy trình chứa thao tác chưa được hỗ trợ thực thi trên Robot (chỉ hỗ trợ: MOVE_TO_POINT, WAIT, CHECK_IF, READ_ENVIRONMENT, ANALYZE_VISION, PLAY_AUDIO TTS, CAPTURE_MEDIA, LOG_EVENT, PUSH_ALERT).',
   WORKFLOW_NOT_ACTIVE: 'Quy trình chưa được kích hoạt (ACTIVE). Vui lòng kích hoạt quy trình trước khi tạo nhiệm vụ.',
   CONFIG_SYNC_IN_PROGRESS: 'Robot đang trong tiến trình áp dụng cấu hình (Syncing). Vui lòng đợi trong giây lát và thử lại.',
   NAVIGATION_DISABLED: 'Quyền điều khiển điều hướng của Robot đang bị tắt hoặc hết hạn cấp quyền.',
   ROBOT_EXECUTION_UNAVAILABLE: 'Không thể kết nối đến Robot qua kênh điều khiển MQTT.',
-  WORKFLOW_ENDPOINT_NOT_FOUND: 'Không tìm thấy điểm đến (Endpoint) trong cấu hình đã áp dụng của Robot. Vui lòng Sync Now lại bản đồ.',
+  WORKFLOW_ENDPOINT_NOT_FOUND: 'Không tìm thấy Endpoint ACTIVE trên bản đồ của nhà. Hãy kiểm tra endpointKey trong Workflow.',
   MAP_MISMATCH: 'Bản đồ trên Robot không khớp với bản đồ nhiệm vụ. Vui lòng kiểm tra lại cấu hình.',
   MISSION_PAUSE_UNSUPPORTED: 'Tính năng tạm dừng/tiếp tục nhiệm vụ hiện chưa được hỗ trợ trên Robot runtime v2.'
 };
@@ -186,14 +186,14 @@ const pageQuery = (page: number, size: number, sort = 'createdAt,desc') => {
 };
 
 export const missionApi = {
-  async list(houseId: number, options: { page?: number; size?: number; status?: string; search?: string; robotId?: number } = {}): Promise<MissionPage<MissionView>> {
+  async list(houseId: number, options: { page?: number; size?: number; status?: string; search?: string; robotId?: number; signal?: AbortSignal } = {}): Promise<MissionPage<MissionView>> {
     const page = options.page ?? 0;
     const size = options.size ?? 20;
     const query = new URLSearchParams(pageQuery(page, size));
     if (options.status) query.set('status', options.status);
     if (options.search?.trim()) query.set('search', options.search.trim());
     if (options.robotId !== undefined) query.set('robotId', String(options.robotId));
-    const response = await authApi.authFetch(`/api/houses/${houseId}/missions?${query.toString()}`);
+    const response = await authApi.authFetch(`/api/houses/${houseId}/missions?${query.toString()}`, { signal: options.signal });
     if (!response.ok) throw new Error(await errorMessage(response, 'Không thể tải danh sách nhiệm vụ.'));
     return response.json() as Promise<MissionPage<MissionView>>;
   },
@@ -213,7 +213,7 @@ export const missionApi = {
     return body.data as MissionView;
   },
 
-  async create(houseId: number, data: CreateMissionRequest): Promise<MissionView> {
+  async create(houseId: number, data: CreateMissionRequest, idempotencyKey = `web-${crypto.randomUUID()}`): Promise<MissionView> {
     const payload = {
       robotId: data.robotId,
       name: data.name,
@@ -224,7 +224,7 @@ export const missionApi = {
     };
     const response = await authApi.authFetch(`/api/houses/${houseId}/missions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `web-${crypto.randomUUID()}` },
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
       body: JSON.stringify(payload),
     });
     if (!response.ok) throw new Error(await errorMessage(response, 'Không thể tạo nhiệm vụ.'));
@@ -267,12 +267,12 @@ export const missionApi = {
     const body = await response.json(); return body.data as MissionEventView;
   },
 
-  async listEvents(houseId: number, page = 0, size = 30, eventType?: string, severity?: string, missionId?: number): Promise<MissionPage<MissionEventView>> {
+  async listEvents(houseId: number, page = 0, size = 30, eventType?: string, severity?: string, missionId?: number, signal?: AbortSignal): Promise<MissionPage<MissionEventView>> {
     const query = new URLSearchParams(pageQuery(page, size, 'occurredAt,desc'));
     if (eventType?.trim()) query.set('eventType', eventType.trim());
     if (severity?.trim()) query.set('severity', severity.trim());
     if (missionId !== undefined) query.set('missionId', String(missionId));
-    const response = await authApi.authFetch(`/api/houses/${houseId}/mission-events?${query.toString()}`);
+    const response = await authApi.authFetch(`/api/houses/${houseId}/mission-events?${query.toString()}`, { signal });
     if (!response.ok) throw new Error(await errorMessage(response, 'Không thể tải sự kiện nhiệm vụ.'));
     return response.json() as Promise<MissionPage<MissionEventView>>;
   },

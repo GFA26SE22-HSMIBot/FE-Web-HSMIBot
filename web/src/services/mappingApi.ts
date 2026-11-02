@@ -52,6 +52,8 @@ export interface ZoneUpdateRequest {
 }
 
 export interface EndpointView {
+  zoneId?: number | null;
+  zoneSequenceNo?: number | null;
   endpointId: number;
   endpointKey: string;
   name: string;
@@ -142,6 +144,22 @@ export const mappingApi = {
     }
     const json = await res.json();
     return json.data || [];
+  },
+
+  async zoneEndpoints(mapId: number, zoneId: number, signal?: AbortSignal): Promise<EndpointView[]> {
+    const response = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}/zones/${zoneId}/endpoints`, { signal });
+    const body = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(body?.message || `Không tải được điểm tuần tra (${response.status}).`);
+    return body?.data ?? body;
+  },
+
+  async replaceZoneEndpoints(mapId: number, zoneId: number, endpointIds: number[]): Promise<EndpointView[]> {
+    const response = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}/zones/${zoneId}/endpoints`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpointIds }),
+    });
+    const body = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(body?.message || `Không lưu được điểm tuần tra (${response.status}).`);
+    return body?.data ?? body;
   },
 
   async getZone(mapId: number, zoneId: number): Promise<ZoneView> {
