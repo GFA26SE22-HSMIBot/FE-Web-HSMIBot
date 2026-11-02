@@ -155,11 +155,27 @@ export interface CreateMissionEventRequest {
   positionX?: number | null; positionY?: number | null; zoneId?: number | null; occurredAt: string; eventData?: string;
 }
 
+const MISSION_ERROR_MESSAGES: Record<string, string> = {
+  ROBOT_CONFIGURATION_NOT_APPLIED: 'Robot chưa áp dụng cấu hình bản đồ mới nhất. Vui lòng vào Quản lý bản đồ và nhấn "Sync Now" trước khi khởi chạy nhiệm vụ này.',
+  WORKFLOW_ACTION_NOT_EXECUTABLE: 'Quy trình chứa thao tác chưa được hỗ trợ thực thi trên Robot (chỉ hỗ trợ: MOVE_TO_POINT, WAIT, CHECK_IF, READ_ENVIRONMENT, ANALYZE_VISION, PLAY_AUDIO TTS, CAPTURE_MEDIA, LOG_EVENT, PUSH_ALERT).',
+  WORKFLOW_NOT_ACTIVE: 'Quy trình chưa được kích hoạt (ACTIVE). Vui lòng kích hoạt quy trình trước khi tạo nhiệm vụ.',
+  CONFIG_SYNC_IN_PROGRESS: 'Robot đang trong tiến trình áp dụng cấu hình (Syncing). Vui lòng đợi trong giây lát và thử lại.',
+  NAVIGATION_DISABLED: 'Quyền điều khiển điều hướng của Robot đang bị tắt hoặc hết hạn cấp quyền.',
+  ROBOT_EXECUTION_UNAVAILABLE: 'Không thể kết nối đến Robot qua kênh điều khiển MQTT.',
+  WORKFLOW_ENDPOINT_NOT_FOUND: 'Không tìm thấy điểm đến (Endpoint) trong cấu hình đã áp dụng của Robot. Vui lòng Sync Now lại bản đồ.',
+  MAP_MISMATCH: 'Bản đồ trên Robot không khớp với bản đồ nhiệm vụ. Vui lòng kiểm tra lại cấu hình.',
+  MISSION_PAUSE_UNSUPPORTED: 'Tính năng tạm dừng/tiếp tục nhiệm vụ hiện chưa được hỗ trợ trên Robot runtime v2.'
+};
+
 const errorMessage = async (response: Response, fallback: string): Promise<string> => {
   const body = await response.json().catch(() => null);
   if (body?.fieldErrors) {
     const fieldErrors = Object.values(body.fieldErrors).flat().filter(Boolean).join(', ');
     if (fieldErrors) return fieldErrors;
+  }
+  const code = body?.code;
+  if (code && MISSION_ERROR_MESSAGES[code]) {
+    return MISSION_ERROR_MESSAGES[code];
   }
   return body?.message || fallback;
 };

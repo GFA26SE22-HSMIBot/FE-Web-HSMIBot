@@ -108,6 +108,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
 
   const totalWidthM = mapWidth * resolution;
   const totalHeightM = mapHeight * resolution;
+  const hasNonZeroYaw = !!(backendMap?.originYaw && Math.abs(Number(backendMap.originYaw)) > 1e-4);
 
   const canvasWidth = 600;
   const canvasHeight = Math.round((mapHeight / mapWidth) * canvasWidth);
@@ -134,7 +135,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
   }, [originX, totalWidthM, originY, totalHeightM]);
 
   const startDraftDrag = (event: React.PointerEvent<SVGElement>, mode: DraftDrag['mode'], corner?: number) => {
-    if (!draftZonePolygon || draftZonePolygon.length !== 4 || !onDraftZonePolygonChange) return;
+    if (hasNonZeroYaw || !draftZonePolygon || draftZonePolygon.length !== 4 || !onDraftZonePolygonChange) return;
     event.preventDefault();
     event.stopPropagation();
     const start = pointerToMetric(event.clientX, event.clientY);
@@ -200,6 +201,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
   };
 
   const startMarkerDrag = (event: React.PointerEvent<HTMLDivElement>, marker: MarkerDrag['marker']) => {
+    if (hasNonZeroYaw) return;
     event.preventDefault();
     event.stopPropagation();
     markerDragRef.current = { pointerId: event.pointerId, marker };
@@ -230,17 +232,17 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
 
   // Click on canvas for measurement or nav goal
   const handleCanvasClick = (e: React.MouseEvent) => {
+    if (hasNonZeroYaw) {
+      if (onToast) onToast('⚠️ Bản đồ có originYaw ≠ 0 chưa được hỗ trợ thao tác trực tiếp.');
+      return;
+    }
     // Keep a new-zone draft active when the user clicks elsewhere to continue adjusting it.
     // Clicking elsewhere while editing a saved zone still closes that editor.
     if (!draftZonePolygon || selectedZoneId !== null) onSelectBackendZone?.(null);
-    if (!canvasRef.current) return;
-    const rect = canvasRef.current.getBoundingClientRect();
-    const clickPctX = ((e.clientX - rect.left) / rect.width) * 100;
-    const clickPctY = ((e.clientY - rect.top) / rect.height) * 100;
-
-    // Convert % back to metric coordinate
-    const metricX = originX + (clickPctX / 100) * totalWidthM;
-    const metricY = originY + totalHeightM - (clickPctY / 100) * totalHeightM;
+    const metric = pointerToMetric(e.clientX, e.clientY);
+    if (!metric) return;
+    const metricX = metric.x;
+    const metricY = metric.y;
 
     if (activeFloatingTool === 'target' && setNavGoal) {
       setNavGoal({ x: metricX, y: metricY, heading: 0 });
@@ -299,6 +301,14 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
         viewBox="0 0 100 100"
         preserveAspectRatio="none"
       />
+      {hasNonZeroYaw && (
+        <div className="absolute top-3 left-3 right-3 z-30 rounded-xl border border-amber-300 bg-amber-50/95 p-3 text-xs text-amber-900 shadow-md backdrop-blur-xs">
+          <p className="font-bold">⚠️ Bản đồ có góc xoay gốc (originYaw = {backendMap?.originYaw} rad):</p>
+          <p className="mt-0.5 text-[11px]">
+            Hệ thống hiện tại yêu cầu bản đồ chính thức có originYaw = 0 rad để đảm bảo độ chính xác điều hướng 2D. Các thao tác chỉnh sửa vị trí trên bản đồ xoay tạm thời bị vô hiệu hóa.
+          </p>
+        </div>
+      )}
       {/* =========================================================================
           LAYER 1: ROBOT SLAM OCCUPANCY RASTER (PGM / PNG FROM BACKEND)
           ========================================================================= */}

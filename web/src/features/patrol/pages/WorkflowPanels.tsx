@@ -164,7 +164,7 @@ type StepEditorDraft = {
   minConfidence: number;
   maxAgeSeconds: number;
   // EXECUTE_ACTION / PLAY_AUDIO
-  audioMode: 'TTS' | 'SIREN';
+  audioMode: 'TTS';
   audioContent: string;
   // EXECUTE_ACTION / CAPTURE_MEDIA
   captureMode: 'SNAPSHOT' | 'VIDEO';
@@ -643,42 +643,42 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
         await refresh(existingSample.workflowId);
         return;
       }
-      let sampleZoneKey = 'ZONE_TO_CONFIGURE';
+      let sampleEndpointKey = 'LIVING_ROOM_POINT';
       try {
         const map = await mappingApi.getMap(houseId);
-        const availableZones = await mappingApi.listZones(map.mapId);
-        sampleZoneKey = availableZones[0]?.zoneKey || sampleZoneKey;
+        const availableEndpoints = await mappingApi.listEndpoints(map.mapId);
+        sampleEndpointKey = availableEndpoints[0]?.endpointKey || sampleEndpointKey;
       } catch {
         /* Keep placeholder when house has no map yet */
       }
-      const zoneSetupNote = sampleZoneKey === 'ZONE_TO_CONFIGURE'
-        ? (vi ? 'Chưa có zone trên bản đồ; cần thay ZONE_TO_CONFIGURE bằng zone thật.' : 'No map zone is available; replace ZONE_TO_CONFIGURE with a real zone.')
-        : (vi ? `Mẫu đang tham chiếu zone ${sampleZoneKey}.` : `The sample references zone ${sampleZoneKey}.`);
+      const endpointSetupNote = sampleEndpointKey === 'LIVING_ROOM_POINT'
+        ? (vi ? 'Chưa có điểm trên bản đồ; hãy cấu hình điểm tuần tra thật khi chạy.' : 'No map checkpoint available yet; replace with a real checkpoint.')
+        : (vi ? `Mẫu đang tham chiếu điểm kiểm tra ${sampleEndpointKey}.` : `The sample references checkpoint ${sampleEndpointKey}.`);
       const workflow = await workflowApi.create(houseId, {
-        name: vi ? 'Flow 1 — Tuần tra an ninh & cháy (mẫu UI)' : 'Flow 1 — Full House Security & Fire Patrol (UI sample)',
+        name: vi ? 'Flow 1 — Tuần tra an ninh & PCCC (mẫu khả thi)' : 'Flow 1 — Security & Fire Patrol (Executable sample)',
         description: vi
-          ? `Bản nháp UI theo Flow 1 trong mẫu BE: tuần tra Zone, đọc cảm biến, kiểm tra cháy/người lạ và ghi cảnh báo. ${zoneSetupNote} Seed BE vẫn là DRAFT vì runtime chưa hỗ trợ luồng nhánh/lặp; workflow này chưa thể kích hoạt hoặc gửi lệnh robot.`
-          : `UI draft based on the BE Flow 1 sample: patrol zones, read sensors, check for fire/unknown people, and log alerts. ${zoneSetupNote} The BE seed remains DRAFT because branching/loops are not supported by the runtime; this workflow cannot be activated or command a robot.`,
+          ? `Mẫu quy trình tuần tra khả thi trên Robot: di chuyển đến điểm kiểm tra, đọc cảm biến môi trường và ghi nhận sự kiện an ninh. ${endpointSetupNote}`
+          : `Executable patrol workflow sample: move to checkpoint, read environment sensors, and log security events. ${endpointSetupNote}`,
         workflowType: 'SECURITY_FIRE_PATROL',
         template: false,
-        variableContract: { patrolZone: sampleZoneKey }
+        variableContract: { checkpoint: sampleEndpointKey }
       });
       workflowId = workflow.workflowId;
       const sampleTasks = [
         {
-          name: vi ? 'Tuần tra từng khu vực' : 'Patrol each zone',
+          name: vi ? 'Di chuyển đến điểm tuần tra' : 'Navigate to checkpoint',
           taskType: 'PATROL',
-          description: vi ? 'Di chuyển tuần tra theo mẫu zigzag trong từng Zone.' : 'Navigate a zigzag patrol path in each zone.',
+          description: vi ? 'Robot di chuyển tự hành đến vị trí kiểm tra an ninh.' : 'Autonomous navigation to security checkpoint.',
           steps: [{
-            name: vi ? 'Tuần tra Zone' : 'Patrol zone',
+            name: vi ? 'Đi đến điểm kiểm tra' : 'Move to checkpoint',
             stepType: 'NAVIGATE',
-            action: 'PATROL_ZONE',
-            description: zoneSetupNote,
-            timeoutSeconds: 900,
-            retryCount: 1,
-            retryDelaySeconds: 5,
+            action: 'MOVE_TO_POINT',
+            description: endpointSetupNote,
+            timeoutSeconds: 90,
+            retryCount: 0,
+            retryDelaySeconds: 0,
             status: 'ENABLED' as const,
-            staticConfig: { schemaVersion: 1, zoneKey: sampleZoneKey, pathPattern: 'ZIGZAG', coverageRequired: 100, maxSpeed: 0.15 },
+            staticConfig: { schemaVersion: 1, endpointKey: sampleEndpointKey, maxSpeed: 0.15 },
             inputContract: {},
             outputMapping: {}
           }]
@@ -1120,7 +1120,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
       visionMode: (config.mode as StepEditorDraft['visionMode']) || 'PERSON_DETECTION',
       minConfidence: Number(config.minConfidence ?? config.min_confidence ?? 0.6),
       maxAgeSeconds: Number(config.maxAgeSeconds ?? config.max_age_seconds ?? 3),
-      audioMode: config.mode === 'SIREN' ? 'SIREN' : 'TTS',
+      audioMode: 'TTS',
       audioContent: String(config.content ?? 'Robot đã đến điểm kiểm tra.'),
       captureMode: config.mode === 'VIDEO' ? 'VIDEO' : 'SNAPSHOT',
       captureDurationSeconds: Number(config.durationSeconds ?? config.duration_seconds ?? 5),
@@ -1219,16 +1219,12 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
         maxAgeSeconds: maxAge
       };
     } else if (draft.action === 'PLAY_AUDIO') {
-      if (draft.audioMode === 'TTS') {
-        const text = draft.audioContent.trim();
-        if (!text || text.length > 200) {
-          setNotice({ ok: false, text: vi ? 'Nội dung phát giọng nói TTS phải từ 1–200 ký tự.' : 'TTS content must be 1–200 characters.' });
-          return;
-        }
-        staticConfig = { schemaVersion: 1, mode: 'TTS', content: text };
-      } else {
-        staticConfig = { schemaVersion: 1, mode: 'SIREN' };
+      const text = draft.audioContent.trim();
+      if (!text || text.length > 200) {
+        setNotice({ ok: false, text: vi ? 'Nội dung phát giọng nói TTS phải từ 1–200 ký tự.' : 'TTS content must be 1–200 characters.' });
+        return;
       }
+      staticConfig = { schemaVersion: 1, mode: 'TTS', content: text };
     } else if (draft.action === 'CAPTURE_MEDIA') {
       if (draft.captureMode === 'VIDEO') {
         const dur = Math.max(1, Math.min(15, Number(draft.captureDurationSeconds) || 5));
@@ -2498,10 +2494,10 @@ function StepEditorDialog({
   onSave: () => void;
 }) {
   const defaultActionsByStepType: Record<StepEditorDraft['stepType'], StepEditorDraft['action'][]> = {
-    NAVIGATE: ['MOVE_TO_POINT', 'PATROL_ZONE', 'DOCK'],
+    NAVIGATE: ['MOVE_TO_POINT'],
     CONDITION: ['WAIT', 'CHECK_IF'],
     SENSE_AND_DETECT: ['READ_ENVIRONMENT', 'ANALYZE_VISION'],
-    EXECUTE_ACTION: ['CAPTURE_MEDIA', 'PLAY_AUDIO', 'RECEIVE_COMMAND'],
+    EXECUTE_ACTION: ['CAPTURE_MEDIA', 'PLAY_AUDIO'],
     NOTIFY: ['LOG_EVENT', 'PUSH_ALERT']
   };
   const executableActionsSet = new Set([
@@ -2517,12 +2513,13 @@ function StepEditorDialog({
   ]);
 
   const currentTypeItem = stepTypes.find(item => item.stepType === draft.stepType);
-  const catalogActions = currentTypeItem?.actions?.length
+  const rawCatalogActions = currentTypeItem?.actions?.length
     ? currentTypeItem.actions
     : (draft.stepType === 'NAVIGATE' ? fallbackNavigateActions : []);
-  const availableActionCodes = catalogActions.length
+  const catalogActions = rawCatalogActions.filter(a => executableActionsSet.has(a.action));
+  const availableActionCodes = (catalogActions.length
     ? catalogActions.map(a => a.action as StepEditorDraft['action'])
-    : defaultActionsByStepType[draft.stepType] || ['MOVE_TO_POINT'];
+    : defaultActionsByStepType[draft.stepType] || ['MOVE_TO_POINT']).filter(a => executableActionsSet.has(a));
 
   const isZone = draft.action === 'PATROL_ZONE';
   const isNavEndpoint = draft.action === 'MOVE_TO_POINT' || draft.action === 'DOCK';
@@ -2691,6 +2688,17 @@ function StepEditorDialog({
               {isExecutable ? (vi ? 'Thực thi được (Handler v2)' : 'Executable (Handler v2)') : (vi ? 'Chỉ lưu nháp (Chưa có handler)' : 'Draft only (No handler)')}
             </span>
           </div>
+
+          {draft.stepType === 'NAVIGATE' && (
+            <div className="rounded-xl border border-sky-100 bg-sky-50/70 p-3 text-[11px] leading-4 text-sky-800">
+              <p className="font-semibold">{vi ? 'Lưu ý về quy trình tuần tra (Patrol MVP):' : 'Patrol MVP guidelines:'}</p>
+              <p className="mt-0.5">
+                {vi
+                  ? 'Theo hợp đồng Robot FULL Gateway, tuần tra được thiết lập bằng một chuỗi các bước "Đi đến điểm (MOVE_TO_POINT)". Thao tác tuần tra tự do theo vùng (PATROL_ZONE) và tự về trạm sạc (DOCK) hiện chưa có handler thực thi trên Robot.'
+                  : 'Per the Robot FULL Gateway contract, patrol missions must be created as a sequence of MOVE_TO_POINT steps. Free-area PATROL_ZONE and DOCK are not yet executable.'}
+              </p>
+            </div>
+          )}
 
           {/* 1. NAVIGATE: PATROL_ZONE */}
           {isZone && (
@@ -3043,28 +3051,24 @@ function StepEditorDialog({
           {draft.action === 'PLAY_AUDIO' && (
             <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3.5">
               <label className="block text-xs font-semibold text-slate-700">
-                {vi ? 'Chế độ âm thanh (mode)' : 'Audio mode'}
-                <select
-                  className={`${field} mt-1`}
-                  value={draft.audioMode}
-                  onChange={e => set('audioMode', e.target.value as StepEditorDraft['audioMode'])}
-                >
-                  <option value="TTS">{vi ? 'Phát giọng nói (TTS — Hỗ trợ chạy thật)' : 'Text-to-Speech (TTS — Executable)'}</option>
-                  <option value="SIREN">{vi ? 'Còi báo động (SIREN — Chỉ lưu nháp)' : 'Siren (SIREN — Draft only)'}</option>
-                </select>
+                {vi ? 'Chế độ âm thanh (Audio mode)' : 'Audio mode'}
+                <div className="mt-1 flex items-center justify-between rounded-xl border border-slate-200 bg-slate-100 px-3 py-2 text-xs font-medium text-slate-700">
+                  <span>{vi ? 'Phát giọng nói (TTS — Text-to-Speech)' : 'Text-to-Speech (TTS)'}</span>
+                  <span className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                    {vi ? 'Khả thi trên Robot' : 'Executable'}
+                  </span>
+                </div>
               </label>
-              {draft.audioMode === 'TTS' && (
-                <label className="block text-xs font-semibold text-slate-700">
-                  {vi ? 'Nội dung phát loa (1–200 ký tự)' : 'Speech content (1–200 chars)'}
-                  <input
-                    className={`${field} mt-1`}
-                    maxLength={200}
-                    value={draft.audioContent}
-                    onChange={e => set('audioContent', e.target.value)}
-                    placeholder={vi ? 'Nhập câu thông báo robot sẽ đọc...' : 'Enter text for the robot to speak...'}
-                  />
-                </label>
-              )}
+              <label className="block text-xs font-semibold text-slate-700">
+                {vi ? 'Nội dung phát loa (1–200 ký tự)' : 'Speech content (1–200 chars)'}
+                <input
+                  className={`${field} mt-1`}
+                  maxLength={200}
+                  value={draft.audioContent}
+                  onChange={e => set('audioContent', e.target.value)}
+                  placeholder={vi ? 'Nhập câu thông báo robot sẽ đọc...' : 'Enter text for the robot to speak...'}
+                />
+              </label>
             </div>
           )}
 
@@ -3172,7 +3176,7 @@ function StepEditorDialog({
             />
           </label>
 
-          {(!isExecutable || (draft.action === 'PLAY_AUDIO' && draft.audioMode === 'SIREN')) && (
+          {!isExecutable && (
             <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[11px] leading-4 text-amber-900">
               {vi
                 ? 'BE có thể lưu bản nháp với thao tác này, nhưng bộ thực thi Mission v2 hiện chưa hỗ trợ chạy action/mode này.'
