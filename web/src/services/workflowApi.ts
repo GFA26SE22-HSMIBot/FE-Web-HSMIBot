@@ -1,5 +1,7 @@
 import { authApi } from './authApi';
 import { missionApi } from './missionApi';
+import { pollWorkflowEvents } from './missionEventStream';
+import { normalizeStepCatalog } from '../features/patrol/workflowContract';
 
 export type WorkflowStatus = 'DRAFT' | 'ACTIVE' | 'INACTIVE' | 'ARCHIVED' | string;
 export interface WorkflowStep {
@@ -48,8 +50,8 @@ const json = (method: string, body?: unknown): RequestInit => ({ method, ...(bod
 const q = (values: Record<string, string | number | undefined>) => { const p = new URLSearchParams(); Object.entries(values).forEach(([k,v]) => { if (v !== undefined) p.set(k, String(v)); }); return p.toString(); };
 
 export const workflowApi = {
-  stepTypes: () => request<StepTypeCatalogItem[]>('/api/step-types'),
-  stepType: (stepType: string) => request<StepTypeCatalogItem>(`/api/step-types/${encodeURIComponent(stepType)}`),
+  stepTypes: async () => normalizeStepCatalog(await request<StepTypeCatalogItem[]>('/api/step-types')),
+  stepType: async (stepType: string) => normalizeStepCatalog([await request<StepTypeCatalogItem>(`/api/step-types/${encodeURIComponent(stepType)}`)])[0],
   list: (houseId: number, page = 0, size = 20, status?: string, workflowType?: string, search?: string) => request<ApiPage<WorkflowDefinition>>(`/api/houses/${houseId}/workflows?${q({ page, size, status, workflowType: workflowType || undefined, search: search?.trim() || undefined })}`),
   get: (houseId: number, id: number) => request<WorkflowDefinition>(`/api/houses/${houseId}/workflows/${id}`),
   create: (houseId: number, body: WorkflowWrite) => request<WorkflowDefinition>(`/api/houses/${houseId}/workflows`, json('POST', body)),
@@ -72,62 +74,17 @@ export const workflowApi = {
     houseId: number,
     signal: AbortSignal,
     onEvent: (event: { id?: string; event?: string; data: string }) => void,
-    _lastEventId?: string,
+    lastEventId?: string,
     onOpen?: () => void
   ) {
-    const seenIds = new Set<string>();
-    onOpen?.();
-    while (!signal.aborted) {
-      try {
-        const [evPage, mPage] = await Promise.all([
-          missionApi.listEvents(houseId, 0, 15).catch(() => null),
-          missionApi.list(houseId, { page: 0, size: 10 }).catch(() => null),
+    return pollWorkflowEvents({ signal, onEvent, lastEventId, onOpen,
+      read: async () => {
+        const [events, missions] = await Promise.all([
+          missionApi.listEvents(houseId, 0, 30, undefined, undefined, undefined, signal),
+          missionApi.list(houseId, { page: 0, size: 30, signal }),
         ]);
-        if (signal.aborted) break;
-
-        const rawEvents = evPage?.content || [];
-        for (const ev of rawEvents.slice().reverse()) {
-          const eventId = String(ev.eventId || `${ev.occurredAt}-${ev.kind}`);
-          if (!seenIds.has(eventId)) {
-            seenIds.add(eventId);
-            onEvent({
-              id: eventId,
-              event: ev.kind,
-              data: JSON.stringify({
-                eventId: ev.eventId,
-                kind: ev.kind,
-                severity: ev.severity,
-                missionId: ev.missionId,
-                stepId: ev.stepId,
-                details: ev.details,
-                occurredAt: ev.occurredAt,
-              }),
-            });
-          }
-        }
-
-        const rawMissions = mPage?.content || [];
-        for (const m of rawMissions) {
-          const mKey = `mission-${m.id}-${m.status}`;
-          if (!seenIds.has(mKey)) {
-            seenIds.add(mKey);
-            onEvent({
-              id: mKey,
-              event: 'MISSION_STATE_UPDATE',
-              data: JSON.stringify({
-                missionId: m.id,
-                name: m.name,
-                status: m.status,
-                startedAt: m.startedAt,
-                completedAt: m.completedAt,
-              }),
-            });
-          }
-        }
-      } catch {
-        /* poll interval handles failures */
-      }
-      await new Promise((r) => setTimeout(r, 2000));
-    }
+        return [events.content, missions.content];
+      },
+    });
   },
 };

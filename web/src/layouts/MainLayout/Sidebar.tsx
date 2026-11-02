@@ -111,7 +111,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       id: 'camera' as NavTabId,
       label: t.navCamera,
       icon: Video,
-      badge: '4K AI',
+      badge: 'MJPEG',
       badgeColor: 'bg-emerald-100 text-emerald-800'
     }
   ];

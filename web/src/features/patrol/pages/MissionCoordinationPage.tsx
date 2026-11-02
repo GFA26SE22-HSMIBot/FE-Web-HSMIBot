@@ -1204,7 +1204,7 @@ function StepOutputPreview({ action, outputData, vi }: { action: string; outputD
     <div className="mt-1.5 flex flex-wrap gap-1.5 rounded-lg bg-white px-2.5 py-1.5 font-mono text-[10px] text-slate-600 ring-1 ring-slate-200/80">
       {Object.entries(parsed).map(([k, v]) => (
         <span key={k} className="mr-2">
-          <span className="text-slate-400">{k}:</span> <strong className="text-slate-800">{String(v)}</strong>
+          <span className="text-slate-400">{k}:</span> <strong className="text-slate-800">{typeof v === 'object' ? JSON.stringify(v) : String(v)}</strong>
         </span>
       ))}
     </div>
