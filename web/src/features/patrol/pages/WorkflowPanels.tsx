@@ -452,6 +452,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
   useEffect(() => {
     setItems([]); setSelected(null); setStepDraft(null); setMapId(null);
+    setEndpoints([]); setZones([]); setResourceNotice('');
     selectedIdRef.current = null; selectionVersionRef.current += 1;
   }, [houseId]);
 
