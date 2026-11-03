@@ -196,7 +196,16 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   const [selectedEndpointId, setSelectedEndpointId] = useState<number | null>(null);
   const selectedEndpointIdRef = useRef<number | null>(null);
 
-  // Layer Visibility
+  // Layer Visibility & Shared 2D Map Display Mode (Human Blueprint vs Robot SLAM vs Overlay)
+  const [mapDisplayMode, setMapDisplayMode] = useState<'human' | 'slam' | 'overlay'>(() => {
+    const saved = localStorage.getItem('hsmibot_2d_map_display_mode');
+    if (saved === 'human' || saved === 'slam' || saved === 'overlay') return saved;
+    return 'human';
+  });
+  const handleSelectMapDisplayMode = (mode: 'human' | 'slam' | 'overlay') => {
+    setMapDisplayMode(mode);
+    localStorage.setItem('hsmibot_2d_map_display_mode', mode);
+  };
   const [showFurniture, setShowFurniture] = useState<boolean>(true);
   const [showDimensions, setShowDimensions] = useState<boolean>(true);
   const [showMetricGrid, setShowMetricGrid] = useState<boolean>(true);
@@ -1029,6 +1038,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                 showMetricGrid={showMetricGrid}
                 showZones={showZones}
                 showEndpoints={showEndpoints}
+                mapDisplayMode={mapDisplayMode}
                 panOffset={panOffset}
                 zoomLevel={zoomLevel}
                 mapRotation={mapRotation}
@@ -1054,10 +1064,47 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
 
               {/* Floating Top-Right Canvas Control Toolbar (Modern Glassmorphic Pill) */}
               <div className="absolute top-4 right-4 z-20 flex items-center gap-1.5 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-xl p-1.5 shadow-lg text-slate-700 select-none">
+                {/* Shared Map Mode Switcher: Map 2D (Human) vs Map Robot (SLAM) vs Overlay */}
+                <div className="flex items-center rounded-lg bg-slate-100 p-0.5 border border-slate-200/80">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectMapDisplayMode('human')}
+                    className={`px-2.5 py-1 rounded-md text-xs font-bold transition cursor-pointer ${
+                      mapDisplayMode === 'human'
+                        ? 'bg-sky-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                    title={isVI ? 'Bản đồ 2D kiến trúc thẳng đẹp cho người dùng' : 'Clean 2D architectural floorplan for humans'}
+                  >
+                    {isVI ? 'Map 2D' : '2D Map'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectMapDisplayMode('slam')}
+                    className={`px-2.5 py-1 rounded-md text-xs font-bold transition cursor-pointer ${
+                      mapDisplayMode === 'slam'
+                        ? 'bg-sky-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                    title={isVI ? 'Bản đồ quét LiDAR SLAM gốc của Robot' : 'Raw Robot LiDAR SLAM occupancy grid'}
+                  >
+                    {isVI ? 'Map Robot' : 'Robot SLAM'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectMapDisplayMode('overlay')}
+                    className={`px-2.5 py-1 rounded-md text-xs font-bold transition cursor-pointer ${
+                      mapDisplayMode === 'overlay'
+                        ? 'bg-sky-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                    title={isVI ? 'Chồng lớp đối chiếu Map 2D và Map Robot' : 'Overlay 2D architectural map on Robot SLAM scan'}
+                  >
+                    {isVI ? 'Đối chiếu' : 'Overlay'}
+                  </button>
+                </div>
 
-
-                {/* Measurement controls are kept in map configuration only. */}
-
+                <div className="h-5 w-px bg-slate-200 mx-0.5" />
 
                 <button
                   type="button"

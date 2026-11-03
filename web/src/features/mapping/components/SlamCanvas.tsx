@@ -19,6 +19,7 @@ interface SlamCanvasProps {
   showMetricGrid?: boolean;
   showZones?: boolean;
   showEndpoints?: boolean;
+  mapDisplayMode?: 'slam' | 'human' | 'overlay';
   // Viewport Pan & Zoom
   panOffset: { x: number; y: number };
   zoomLevel: number;
@@ -70,6 +71,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
   showMetricGrid = true,
   showZones = true,
   showEndpoints = true,
+  mapDisplayMode = 'slam',
   panOffset,
   zoomLevel,
   mapRotation,
@@ -312,8 +314,11 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
       {/* =========================================================================
           LAYER 1: ROBOT SLAM OCCUPANCY RASTER (PGM / PNG FROM BACKEND)
           ========================================================================= */}
-      <div
-          className="absolute inset-0 w-full h-full pointer-events-none select-none z-10"
+      {mapDisplayMode !== 'human' && (
+        <div
+          className={`absolute inset-0 w-full h-full pointer-events-none select-none z-10 ${
+            mapDisplayMode === 'overlay' ? 'opacity-40' : 'opacity-100'
+          }`}
         >
           {mapRasterUrl ? (
             <img
@@ -326,7 +331,8 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
               Đang tải ảnh quét SLAM từ Backend...
             </div>
           )}
-      </div>
+        </div>
+      )}
 
       {/* =========================================================================
           LAYER 2: ARCHITECTURAL HUMAN VECTOR FLOORPLAN / ROBOT OVERLAYS
@@ -345,7 +351,8 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
         showDimensions={showDimensions && !isReadOnly}
         showZones={showZones}
         showEndpoints={showEndpoints}
-        isRobotModeOnly={true}
+        isRobotModeOnly={mapDisplayMode === 'slam'}
+        isOverlayMode={mapDisplayMode === 'overlay'}
         isInteractive
       />
 
