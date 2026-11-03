@@ -17,6 +17,7 @@ interface ClassroomHumanCanvasLayerProps {
   showZones?: boolean;
   showEndpoints?: boolean;
   isRobotModeOnly?: boolean;
+  isOverlayMode?: boolean;
   isInteractive?: boolean;
 }
 
@@ -35,10 +36,10 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
   showZones = true,
   showEndpoints = true,
   isRobotModeOnly = false,
+  isOverlayMode = false,
   isInteractive = true
 }) => {
   const activeCatalog = catalogItem || MAPS_CATALOG[DEFAULT_MAP_KEY];
-  const vectorMapData = activeCatalog.vectorData;
 
   // Metric bounds from active catalog or Backend
   const originX = backendMap ? Number(backendMap.originX) : activeCatalog.originX;
@@ -57,180 +58,240 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
     return { x: pctX, y: pctY };
   };
 
-  // Convert boundary polygon
-  const boundaryPointsStr = React.useMemo(() => {
-    if (!vectorMapData?.boundary_polygon) return '';
-    return vectorMapData.boundary_polygon
-      .map((p: { x: number; y: number }) => {
-        const pt = metricToPct(p.x, p.y);
-        return `${pt.x.toFixed(2)},${pt.y.toFixed(2)}`;
-      })
-      .join(' ');
-  }, [vectorMapData, originX, originY, totalWidthM, totalHeightM]);
-
   // Zone colors mapping (Light, elegant architectural pastels)
   const getZoneColor = (type: ZoneView['zoneType'], key: string) => {
-    // Zone type is the operational meaning understood by the backend/robot.
-    // Keep catalog colors as a fallback for older map payloads without a type.
     if (type === 'KEEP_OUT') return { fill: 'rgba(225, 29, 72, 0.12)', stroke: '#E11D48', badgeColor: '#BE123C' };
     if (type === 'SPEED') return { fill: 'rgba(217, 119, 6, 0.12)', stroke: '#D97706', badgeColor: '#B45309' };
     if (type === 'NO_STOP') return { fill: 'rgba(124, 58, 237, 0.12)', stroke: '#7C3AED', badgeColor: '#6D28D9' };
     switch (key) {
       case 'ZONE_PODIUM':
-        return { fill: 'rgba(2, 132, 199, 0.12)', stroke: '#0284C7', badgeColor: '#0284C7' }; // Sky
+        return { fill: 'rgba(2, 132, 199, 0.12)', stroke: '#0284C7', badgeColor: '#0284C7' };
       case 'ZONE_STUDY_DESKS':
-        return { fill: 'rgba(16, 185, 129, 0.12)', stroke: '#059669', badgeColor: '#059669' }; // Emerald
+        return { fill: 'rgba(16, 185, 129, 0.12)', stroke: '#059669', badgeColor: '#059669' };
       case 'ZONE_ENTRANCE':
-        return { fill: 'rgba(217, 119, 6, 0.12)', stroke: '#D97706', badgeColor: '#D97706' }; // Amber
+        return { fill: 'rgba(217, 119, 6, 0.12)', stroke: '#D97706', badgeColor: '#D97706' };
       case 'ZONE_DOCK_CHARGING':
-        return { fill: 'rgba(147, 51, 234, 0.12)', stroke: '#7C3AED', badgeColor: '#7C3AED' }; // Purple
+        return { fill: 'rgba(147, 51, 234, 0.12)', stroke: '#7C3AED', badgeColor: '#7C3AED' };
       case 'ZONE_LAB_STATION':
-        return { fill: 'rgba(225, 29, 72, 0.12)', stroke: '#E11D48', badgeColor: '#E11D48' }; // Rose
+        return { fill: 'rgba(225, 29, 72, 0.12)', stroke: '#E11D48', badgeColor: '#E11D48' };
       default:
         return { fill: 'rgba(100, 116, 139, 0.12)', stroke: '#64748B', badgeColor: '#64748B' };
     }
   };
 
+  const floorFill = isOverlayMode ? 'rgba(255, 255, 255, 0.35)' : '#FFFFFF';
+  const roomSubtleFill = isOverlayMode ? 'rgba(248, 250, 252, 0.25)' : '#F8FAFC';
+
   return (
-    <svg 
+    <svg
       className="absolute inset-0 w-full h-full pointer-events-none select-none z-15 overflow-visible"
       viewBox="0 0 100 100"
       preserveAspectRatio="none"
     >
       <defs>
-        {/* Concrete hatch for structural walls */}
-        <pattern id="clsWallHatchLight" width="2.5" height="2.5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <line x1="0" y1="0" x2="0" y2="2.5" stroke="#334155" strokeWidth="0.9" />
-          <line x1="1.25" y1="0" x2="1.25" y2="2.5" stroke="#64748B" strokeWidth="0.4" strokeDasharray="0.8 0.8" />
+        {/* Subtle Architectural Tile Grid */}
+        <pattern id="clsFloorGridLight" width="5" height="5" patternUnits="userSpaceOnUse">
+          <path d="M 5 0 L 0 0 0 5" fill="none" stroke="#E2E8F0" strokeWidth="0.18" />
         </pattern>
 
-        {/* Floor Subtle Grid */}
-        <pattern id="clsFloorGridLight" width="4" height="4" patternUnits="userSpaceOnUse">
-          <path d="M 4 0 L 0 0 0 4" fill="none" stroke="#E2E8F0" strokeWidth="0.25" />
+        {/* Patio / Yard Tile Pattern */}
+        <pattern id="clsPatioGrid" width="3.5" height="3.5" patternUnits="userSpaceOnUse">
+          <path d="M 3.5 0 L 0 0 0 3.5" fill="none" stroke="#CBD5E1" strokeWidth="0.22" strokeDasharray="0.7 0.4" />
         </pattern>
 
         {/* Crisp Shadow for Cards & Badges */}
         <filter id="clsCardShadowLight" x="-10%" y="-10%" width="120%" height="120%">
-          <feDropShadow dx="0" dy="0.4" stdDeviation="0.4" floodColor="#0F172A" floodOpacity="0.12" />
+          <feDropShadow dx="0" dy="0.35" stdDeviation="0.35" floodColor="#0F172A" floodOpacity="0.12" />
         </filter>
       </defs>
 
       {!isRobotModeOnly && (
-        <>
+        <g id="humanArchitecturalBlueprint">
           {/* =========================================================================
-              1. WALKABLE FLOOR SHADING & GRID (LIGHT ARCHITECTURAL)
+              1. BASE BLUEPRINT CANVAS & WALKABLE FLOOR
               ========================================================================= */}
+          {!isOverlayMode && (
+            <rect x="0" y="0" width="100" height="100" fill="#F1F5F9" rx="2" />
+          )}
+
+          {/* Sân Vườn (Left Wing: x 8.5..21.5, y 12.5..94.0) */}
+          <rect x="8.5" y="12.5" width="13" height="81.5" fill={roomSubtleFill} />
+          <rect x="8.5" y="12.5" width="13" height="81.5" fill="url(#clsPatioGrid)" />
+
+          {/* Main Interior Body with full rectangular bottom-right Kitchen corner (x 21.5..96.5, y 8.5..93.5) */}
           <polygon
-            points={boundaryPointsStr}
-            fill="#FFFFFF"
-            stroke="#CBD5E1"
-            strokeWidth="0.4"
+            points="21.5,10.5 51.0,10.5 51.0,8.5 96.5,8.5 96.5,93.5 21.5,93.5"
+            fill={floorFill}
           />
-          <polygon
-            points={boundaryPointsStr}
-            fill="url(#clsFloorGridLight)"
+          {!isOverlayMode && (
+            <polygon
+              points="21.5,10.5 51.0,10.5 51.0,8.5 96.5,8.5 96.5,93.5 21.5,93.5"
+              fill="url(#clsFloorGridLight)"
+            />
+          )}
+
+          {/* WC Subtle Floor Tint (Top-Right: x 83.5..96.5, y 8.5..35.5) */}
+          <rect
+            x="83.5"
+            y="8.5"
+            width="13.0"
+            height="27.0"
+            fill={isOverlayMode ? 'rgba(224, 242, 254, 0.25)' : '#F0F9FF'}
           />
 
           {/* =========================================================================
-              2. ARCHITECTURAL STRUCTURAL WALLS (DOUBLE-LINE + CONCRETE HATCH)
-              ========================================================================= */}
-          {/* Outer Wall Body (Thick Concrete Wall) */}
-          <polygon
-            points={boundaryPointsStr}
-            fill="none"
-            stroke="url(#clsWallHatchLight)"
-            strokeWidth="1.8"
-            strokeLinejoin="round"
-          />
-          {/* Wall Inner Boundary Line */}
-          <polygon
-            points={boundaryPointsStr}
-            fill="none"
-            stroke="#1E293B"
-            strokeWidth="0.5"
-            strokeLinejoin="round"
-          />
-          {/* Wall Outer Perimeter Accent Line */}
-          <polygon
-            points={boundaryPointsStr}
-            fill="none"
-            stroke="#475569"
-            strokeWidth="0.25"
-            strokeLinejoin="round"
-          />
-
-          {/* =========================================================================
-              3. DETECTED GEOMETRIC OBSTACLES FROM LIDAR (SQUARES & RECTANGLES)
+              2. 2D CAD FURNITURE & RESTROOM SYMBOLS (NO TEXT LABELS)
               ========================================================================= */}
           {showFurniture && (
-            <g id="detectedObstaclesGroup">
-              {(vectorMapData?.detected_obstacles || vectorMapData?.detected_furniture || []).map((obs: any) => {
-                const pt = metricToPct(obs.x, obs.y);
-                const wPct = (obs.w / totalWidthM) * 100;
-                const hPct = (obs.h / totalHeightM) * 100;
-                const isSquare = obs.shape === 'square' || obs.type === 'column' || obs.w === obs.h;
+            <g id="architecturalFurniture2D">
+              {/* --- PHÒNG NGỦ 1: GIƯỜNG 1 (Left-to-Right: Headboard at left x=22.3, Foot at right x=35.5) --- */}
+              <g id="bed1Cad">
+                <rect x="22.3" y="11.3" width="13.2" height="9.2" rx="0.6" fill="#FFFFFF" stroke="#1E293B" strokeWidth="0.38" />
+                {/* Headboard against left wall */}
+                <rect x="22.3" y="11.3" width="1.2" height="9.2" fill="#334155" />
+                {/* Pillow on the left */}
+                <rect x="24.1" y="12.7" width="2.8" height="6.4" rx="0.45" fill="#F8FAFC" stroke="#334155" strokeWidth="0.28" />
+                {/* Vertical blanket fold line */}
+                <line x1="28.0" y1="11.3" x2="28.0" y2="20.5" stroke="#334155" strokeWidth="0.28" />
+              </g>
 
-                if (isSquare) {
-                  return (
-                    <g key={obs.id} transform={`translate(${pt.x - wPct / 2}, ${pt.y - hPct / 2})`}>
-                      {/* Square obstacle / pillar */}
-                      <rect
-                        width={wPct}
-                        height={hPct}
-                        fill="#E2E8F0"
-                        stroke="#475569"
-                        strokeWidth="0.25"
-                        rx="0.25"
-                        filter="url(#clsCardShadowLight)"
-                      />
-                      {/* Structural cross pattern */}
-                      <line x1="0" y1="0" x2={wPct} y2={hPct} stroke="#94A3B8" strokeWidth="0.18" />
-                      <line x1={wPct} y1="0" x2="0" y2={hPct} stroke="#94A3B8" strokeWidth="0.18" />
-                      {/* Subtle inner center point */}
-                      <circle cx={wPct / 2} cy={hPct / 2} r={Math.min(wPct, hPct) * 0.15} fill="#475569" />
-                    </g>
-                  );
-                }
+              {/* --- PHÒNG NGỦ 2: GIƯỜNG 2 (Left-to-Right: Headboard at left x=51.8, Foot at right x=65.0) --- */}
+              <g id="bed2Cad">
+                <rect x="51.8" y="9.3" width="13.2" height="9.2" rx="0.6" fill="#FFFFFF" stroke="#1E293B" strokeWidth="0.38" />
+                {/* Headboard against left partition wall */}
+                <rect x="51.8" y="9.3" width="1.2" height="9.2" fill="#334155" />
+                {/* Pillow on the left */}
+                <rect x="53.6" y="10.7" width="2.8" height="6.4" rx="0.45" fill="#F8FAFC" stroke="#334155" strokeWidth="0.28" />
+                {/* Vertical blanket fold line */}
+                <line x1="57.5" y1="9.3" x2="57.5" y2="18.5" stroke="#334155" strokeWidth="0.28" />
+              </g>
 
-                // Rectangular obstacle block (clean architectural CAD representation)
-                return (
-                  <g key={obs.id} transform={`translate(${pt.x - wPct / 2}, ${pt.y - hPct / 2})`}>
-                    {/* Outer obstacle block body */}
-                    <rect
-                      width={wPct}
-                      height={hPct}
-                      fill="#F8FAFC"
-                      stroke="#64748B"
-                      strokeWidth="0.25"
-                      rx="0.3"
-                      filter="url(#clsCardShadowLight)"
-                    />
-                    {/* Inner architectural inset */}
-                    <rect
-                      x={wPct * 0.08}
-                      y={hPct * 0.08}
-                      width={wPct * 0.84}
-                      height={hPct * 0.84}
-                      fill="#F1F5F9"
-                      stroke="#CBD5E1"
-                      strokeWidth="0.15"
-                      rx="0.2"
-                    />
-                    {/* Subtle corner ticks indicating physical object boundary */}
-                    <line x1={wPct * 0.08} y1={hPct * 0.25} x2={wPct * 0.08} y2={hPct * 0.08} stroke="#94A3B8" strokeWidth="0.2" />
-                    <line x1={wPct * 0.08} y1={hPct * 0.08} x2={wPct * 0.25} y2={hPct * 0.08} stroke="#94A3B8" strokeWidth="0.2" />
-                    <line x1={wPct * 0.92} y1={hPct * 0.75} x2={wPct * 0.92} y2={hPct * 0.92} stroke="#94A3B8" strokeWidth="0.2" />
-                    <line x1={wPct * 0.92} y1={hPct * 0.92} x2={wPct * 0.75} y2={hPct * 0.92} stroke="#94A3B8" strokeWidth="0.2" />
-                  </g>
-                );
-              })}
+              {/* --- NHÀ VỆ SINH (WC: x 83.5..96.5, y 8.5..35.5) --- */}
+              <g id="wcCadSymbol" transform="translate(86.8, 14.5)">
+                {/* Male symbol */}
+                <circle cx="1.4" cy="1.2" r="0.95" fill="#1E293B" />
+                <path d="M 0.3 2.6 L 2.5 2.6 L 2.3 6.2 L 1.8 6.2 L 1.8 9.8 L 1.0 9.8 L 1.0 6.2 L 0.5 6.2 Z" fill="#1E293B" />
+                {/* Divider line */}
+                <line x1="3.3" y1="0.2" x2="3.3" y2="10.2" stroke="#64748B" strokeWidth="0.25" />
+                {/* Female symbol */}
+                <circle cx="5.2" cy="1.2" r="0.95" fill="#1E293B" />
+                <path d="M 4.1 2.6 L 6.3 2.6 L 6.9 6.8 L 5.7 6.8 L 5.7 9.8 L 4.7 9.8 L 4.7 6.8 L 3.5 6.8 Z" fill="#1E293B" />
+              </g>
+
+              {/* --- PHÒNG KHÁCH: BÀN TRUNG TÂM & 2 SOFA (x 21.5..67.5, y 59.5..93.5) --- */}
+              {/* Sofa đơn (Left wall: x 22.3..28.8, y 66.5..78.5) */}
+              <g id="sofaCompactCad">
+                <rect x="22.3" y="66.5" width="6.5" height="12.0" rx="1.2" fill="#FFFFFF" stroke="#1E293B" strokeWidth="0.38" />
+                <rect x="22.3" y="66.5" width="1.6" height="12.0" rx="0.5" fill="#E2E8F0" stroke="#1E293B" strokeWidth="0.32" />
+                <rect x="23.9" y="66.5" width="4.5" height="1.6" rx="0.4" fill="#F1F5F9" stroke="#1E293B" strokeWidth="0.28" />
+                <rect x="23.9" y="76.9" width="4.5" height="1.6" rx="0.4" fill="#F1F5F9" stroke="#1E293B" strokeWidth="0.28" />
+                <line x1="23.9" y1="72.5" x2="28.8" y2="72.5" stroke="#475569" strokeWidth="0.25" />
+              </g>
+
+              {/* Bàn trung tâm (Center of Living Room: x 37.0..51.0, y 66.2..77.2) */}
+              <g id="livingTableCad">
+                <rect x="37.0" y="66.2" width="14.0" height="11.0" rx="1.2" fill="#FFFFFF" stroke="#1E293B" strokeWidth="0.42" />
+                <rect x="38.2" y="67.2" width="11.6" height="9.0" rx="0.7" fill="#F8FAFC" stroke="#475569" strokeWidth="0.25" />
+              </g>
+
+              {/* Sofa dài (Bottom wall: x 34.5..54.5, y 84.5..92.7) */}
+              <g id="sofaLongCad">
+                <rect x="34.5" y="84.5" width="20.0" height="8.2" rx="1.2" fill="#FFFFFF" stroke="#1E293B" strokeWidth="0.38" />
+                <rect x="34.5" y="90.7" width="20.0" height="2.0" rx="0.5" fill="#E2E8F0" stroke="#1E293B" strokeWidth="0.32" />
+                <rect x="34.5" y="85.0" width="2.0" height="5.7" rx="0.4" fill="#F1F5F9" stroke="#1E293B" strokeWidth="0.28" />
+                <rect x="52.5" y="85.0" width="2.0" height="5.7" rx="0.4" fill="#F1F5F9" stroke="#1E293B" strokeWidth="0.28" />
+                <line x1="41.8" y1="84.5" x2="41.8" y2="90.7" stroke="#475569" strokeWidth="0.25" />
+                <line x1="47.2" y1="84.5" x2="47.2" y2="90.7" stroke="#475569" strokeWidth="0.25" />
+              </g>
+
+              {/* --- KHU BẾP: TỦ BẾP CHỮ L (Flush with full 90-degree bottom-right corner x=95.7, y=92.7) --- */}
+              <g id="kitchenLCounterCad">
+                <polygon
+                  points="68.3,82.5 83.5,82.5 83.5,53.8 95.7,53.8 95.7,92.7 68.3,92.7"
+                  fill="#FFFFFF"
+                  stroke="#1E293B"
+                  strokeWidth="0.38"
+                />
+                {/* Sink basin on vertical counter */}
+                <rect x="85.8" y="60.0" width="7.4" height="10.5" rx="0.6" fill="#F8FAFC" stroke="#334155" strokeWidth="0.28" />
+                <circle cx="89.5" cy="65.2" r="0.65" fill="none" stroke="#334155" strokeWidth="0.25" />
+                {/* Stovetop burners on bottom counter */}
+                <rect x="71.5" y="84.5" width="10.5" height="6.2" rx="0.5" fill="#F8FAFC" stroke="#334155" strokeWidth="0.28" />
+                <circle cx="74.3" cy="87.6" r="1.5" fill="none" stroke="#1E293B" strokeWidth="0.28" />
+                <circle cx="79.1" cy="87.6" r="1.5" fill="none" stroke="#1E293B" strokeWidth="0.28" />
+              </g>
             </g>
           )}
-        </>
+
+          {/* =========================================================================
+              3. ARCHITECTURAL DOOR SWING ARCS (CAD QUARTER-CIRCLE ARCS)
+              ========================================================================= */}
+          <g id="architecturalDoorArcs" stroke="#475569" strokeWidth="0.28" fill="none">
+            {/* Entrance doorway from Sân (Yard) into Central Corridor (x = 21.5, y: 39.5..58.5) */}
+            <line x1="21.5" y1="39.5" x2="29.5" y2="39.5" stroke="#1E293B" strokeWidth="0.35" />
+            <path d="M 29.5 39.5 A 8.0 8.0 0 0 1 21.5 47.5" strokeDasharray="0.9 0.5" />
+            <polygon points="18.2,49.0 21.2,46.8 21.2,51.2" fill="#FFFFFF" stroke="#1E293B" strokeWidth="0.3" />
+
+            {/* Bedroom 1 Doorway (x: 43.5..51.0, y = 38.5) */}
+            <line x1="51.0" y1="38.5" x2="51.0" y2="31.0" stroke="#1E293B" strokeWidth="0.35" />
+            <path d="M 43.5 38.5 A 7.5 7.5 0 0 1 51.0 31.0" strokeDasharray="0.9 0.5" />
+
+            {/* Bedroom 2 Doorway (x: 76.0..83.5, y = 36.5) */}
+            <line x1="83.5" y1="36.5" x2="83.5" y2="29.0" stroke="#1E293B" strokeWidth="0.35" />
+            <path d="M 76.0 36.5 A 7.5 7.5 0 0 1 83.5 29.0" strokeDasharray="0.9 0.5" />
+
+            {/* WC Doorway (x: 90.0..96.5, y = 35.5) */}
+            <line x1="90.0" y1="35.5" x2="90.0" y2="29.0" stroke="#1E293B" strokeWidth="0.35" />
+            <path d="M 96.5 35.5 A 6.5 6.5 0 0 0 90.0 29.0" strokeDasharray="0.9 0.5" />
+          </g>
+
+          {/* =========================================================================
+              4. STRAIGHT ORTHOGONAL ARCHITECTURAL WALLS (CRISP 90-DEGREE CORNERS)
+              ========================================================================= */}
+          <g
+            id="architecturalStraightWalls"
+            stroke="#0F172A"
+            strokeWidth="0.85"
+            strokeLinecap="square"
+            strokeLinejoin="miter"
+            fill="none"
+          >
+            {/* Outer Yard Perimeter (Sân: x 8.5..21.5, y 12.5..94.0) */}
+            <polyline points="21.5,12.5 8.5,12.5 8.5,94.0 21.5,94.0" />
+
+            {/* Wall between Sân and Interior at x = 21.5 (with open doorway y: 39.5..58.5) */}
+            <line x1="21.5" y1="10.5" x2="21.5" y2="39.5" />
+            <line x1="21.5" y1="58.5" x2="21.5" y2="94.0" />
+
+            {/* Top Outer Wall across Bedroom 1, Bedroom 2, and WC */}
+            <polyline points="21.5,10.5 51.0,10.5 51.0,8.5 96.5,8.5" />
+
+            {/* Right & Bottom Outer Walls: Full 90-degree corner at (96.5, 93.5) */}
+            <polyline points="96.5,8.5 96.5,93.5 21.5,93.5" />
+
+            {/* Interior Partition: Between Bedroom 1 & Bedroom 2 (x = 51.0, y: 8.5..38.5) */}
+            <line x1="51.0" y1="8.5" x2="51.0" y2="38.5" />
+
+            {/* Interior Partition: Bedroom 1 Bottom Wall (y = 38.5, x: 21.5..43.5; Door at 43.5..51.0) */}
+            <line x1="21.5" y1="38.5" x2="43.5" y2="38.5" />
+
+            {/* Interior Partition: Between Bedroom 2 & WC (x = 83.5, y: 8.5..36.5) */}
+            <line x1="83.5" y1="8.5" x2="83.5" y2="36.5" />
+
+            {/* Interior Partition: Bedroom 2 Bottom Wall (y = 36.5, x: 51.0..76.0; Door at 76.0..83.5) */}
+            <line x1="51.0" y1="36.5" x2="76.0" y2="36.5" />
+
+            {/* Interior Partition: WC Bottom Wall (y = 35.5, x: 83.5..90.0; Door at 90.0..96.5) */}
+            <line x1="83.5" y1="35.5" x2="90.0" y2="35.5" />
+
+            {/* Interior Partition: Between Living Room & Kitchen (x = 67.5, y: 63.0..93.5) */}
+            <line x1="67.5" y1="63.0" x2="67.5" y2="93.5" />
+          </g>
+        </g>
       )}
 
       {/* =========================================================================
-          4. BACKEND ZONES (POLYGONS + BADGES)
+          5. BACKEND ZONES (POLYGONS + BADGES)
           ========================================================================= */}
       {showZones && backendZones.map((z) => {
         const isSelected = selectedZoneId === z.zoneId || selectedZoneId === String(z.zoneId);
@@ -243,14 +304,12 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
           })
           .join(' ');
 
-        // Calculate center for badge
         let cx = 0, cy = 0;
         z.polygon.forEach(p => { cx += p.x; cy += p.y; });
         cx /= z.polygon.length;
         cy /= z.polygon.length;
         const centerPt = metricToPct(cx, cy);
 
-        // Calculate Area m2
         let area = 0;
         for (let i = 0; i < z.polygon.length; i++) {
           const j = (i + 1) % z.polygon.length;
@@ -273,7 +332,6 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
                 onSelectZone?.(z.zoneId);
               } : undefined}
             />
-            {/* Zone Center Badge (White Card Pill) */}
             <g transform={`translate(${centerPt.x}, ${centerPt.y})`} filter="url(#clsCardShadowLight)">
               <rect
                 x="-5.5"
@@ -297,7 +355,7 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
       })}
 
       {/* =========================================================================
-          5. BACKEND ENDPOINTS / WAYPOINTS
+          6. BACKEND ENDPOINTS / WAYPOINTS
           ========================================================================= */}
       {showEndpoints && backendEndpoints.filter(ep => ep.endpointId !== editingEndpointId).map((ep) => {
         const isSelected = selectedEndpointId === ep.endpointId || selectedEndpointId === String(ep.endpointId);
@@ -306,7 +364,6 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
         const markerSelectedColor = ep.endpointType === 'CHARGER' ? '#047857' : ep.endpointType === 'PARK' ? '#B45309' : '#0369A1';
         const endpointLabel = ep.endpointType === 'CHARGER' ? 'Trạm sạc' : ep.endpointType === 'PARK' ? 'Điểm đỗ' : 'Điểm đến';
 
-        // Yaw heading arrow
         const angleRad = (ep.yaw || 0);
         const arrowDx = Math.cos(angleRad) * 2.2;
         const arrowDy = -Math.sin(angleRad) * 2.2;
@@ -324,7 +381,6 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
             transform={`translate(${pt.x}, ${pt.y})`}
           >
             <title>{`${ep.name} · ${endpointLabel}`}</title>
-            {/* Heading Arrow Line */}
             <line
               x1="0"
               y1="0"
@@ -334,10 +390,8 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
               strokeWidth="0.4"
               strokeLinecap="round"
             />
-            {/* Arrow Head */}
             <circle cx={arrowDx} cy={arrowDy} r="0.3" fill={isSelected ? '#E11D48' : markerColor} />
 
-            {/* Pin Center Marker */}
             <circle
               cx="0"
               cy="0"
@@ -348,7 +402,6 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
             />
             <circle cx="0" cy="0" r="0.3" fill="#FFFFFF" />
 
-            {/* Label Badge (White Card Pill) */}
             <g filter="url(#clsCardShadowLight)">
               <rect
                 x="-4.5"
@@ -372,11 +425,10 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
       })}
 
       {/* =========================================================================
-          6. ROOM INFORMATION & ARCHITECTURAL DIMENSIONS
+          7. ROOM INFORMATION & ARCHITECTURAL DIMENSIONS
           ========================================================================= */}
       {showDimensions && (
         <>
-          {/* Top Dimension Scale Bar */}
           <g id="topDimensionScale" transform="translate(10, 3)" filter="url(#clsCardShadowLight)">
             <line x1="0" y1="0" x2="80" y2="0" stroke="#64748B" strokeWidth="0.25" strokeDasharray="1 0.5" />
             <line x1="0" y1="-1" x2="0" y2="1" stroke="#0284C7" strokeWidth="0.3" />
@@ -387,7 +439,6 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
             </text>
           </g>
 
-          {/* Left Dimension Scale Bar */}
           <g id="leftDimensionScale" transform="translate(3, 10)" filter="url(#clsCardShadowLight)">
             <line x1="0" y1="0" x2="0" y2="80" stroke="#64748B" strokeWidth="0.25" strokeDasharray="1 0.5" />
             <line x1="-1" y1="0" x2="1" y2="0" stroke="#0284C7" strokeWidth="0.3" />
