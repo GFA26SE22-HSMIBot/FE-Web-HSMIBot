@@ -4,14 +4,15 @@ services:
       context: ../web
       dockerfile: Dockerfile
       args:
-        HSMIBOT_BUILD_REVISION: ${HSMIBOT_BUILD_REVISION:-unknown}
-        VITE_API_URL: ${VITE_API_URL:-http://103.162.30.161:8080}
+        VITE_API_URL: ${VITE_API_URL:-https://hsmibot.io.vn}
         VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
         VITE_ROSBRIDGE_URL: ${VITE_ROSBRIDGE_URL:-ws://localhost:9090}
         VITE_GAZEBO_STREAM_URL: ${VITE_GAZEBO_STREAM_URL:-http://localhost:8080/stream?topic=/camera/image_raw}
     image: ${FRONTEND_IMAGE:-hsmibot-frontend:latest}
     container_name: hsmibot-frontend
     restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "3000:8080"
     security_opt:
