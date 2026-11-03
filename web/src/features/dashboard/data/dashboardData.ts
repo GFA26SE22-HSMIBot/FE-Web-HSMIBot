@@ -1,21 +1,6 @@
 import { SecurityIncident } from '../../../types';
 
 /**
- * Data Model for Environmental & Ambient Sensors Overview
- * Ready to be mapped from Backend Telemetry / ROS2 sensor topics
- */
-export interface DashboardEnvironmentData {
-  temperatureC: number;
-  temperatureStatus: 'optimal' | 'warning' | 'critical';
-  gasMq2Ppm: number;
-  gasStatus: 'safe' | 'warning' | 'critical';
-  soundNoiseDb: number;
-  soundStatus: 'quiet' | 'normal' | 'loud';
-  airQualityAqi: number;
-  airQualityStatus: 'clean' | 'moderate' | 'unhealthy';
-}
-
-/**
  * AI Bounding Box detection model from Camera Edge AI / NPU inference
  */
 export interface AiDetectionBox {
@@ -74,16 +59,6 @@ export interface DashboardQuickRouteItem {
 }
 
 /**
- * Sensor hub summary data
- */
-export interface DashboardSensorsSummaryData {
-  gasMq2Ppm: number;
-  gasLimitPpm: number;
-  kitchenTempC: number;
-  maxSafeTempC: number;
-}
-
-/**
  * Schedule widget summary data
  */
 export interface DashboardScheduleSummaryData {
@@ -101,17 +76,6 @@ export interface DashboardScheduleSummaryData {
 // ==========================================
 // DEFAULT MOCK DATA REPOSITORIES (PHASE 1)
 // ==========================================
-
-export const DEFAULT_DASHBOARD_ENVIRONMENT: DashboardEnvironmentData = {
-  temperatureC: 24.8,
-  temperatureStatus: 'optimal',
-  gasMq2Ppm: 18,
-  gasStatus: 'safe',
-  soundNoiseDb: 38,
-  soundStatus: 'quiet',
-  airQualityAqi: 18,
-  airQualityStatus: 'clean'
-};
 
 export const DEFAULT_CAMERA_PREVIEW: DashboardCameraPreviewData = {
   fps: 30,
@@ -186,13 +150,6 @@ export const DEFAULT_QUICK_ROUTES: DashboardQuickRouteItem[] = [
     recommendedSpeed: 0.4
   }
 ];
-
-export const DEFAULT_SENSORS_OVERVIEW: DashboardSensorsSummaryData = {
-  gasMq2Ppm: 18,
-  gasLimitPpm: 250,
-  kitchenTempC: 24.8,
-  maxSafeTempC: 45
-};
 
 export const DEFAULT_SCHEDULE_OVERVIEW: DashboardScheduleSummaryData = {
   nextPatrolTime: '22:00',
