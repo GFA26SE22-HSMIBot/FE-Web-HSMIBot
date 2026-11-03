@@ -1,6 +1,30 @@
 import { Client, IMessage } from '@stomp/stompjs';
 import { authApi } from './authApi';
 
+let activeHouseClient: { houseId: number; client: Client } | null = null;
+
+export async function sendTeleopCommand(
+  houseId: number,
+  command: { linearX: number; angularZ: number; robotId?: number },
+): Promise<void> {
+  if (activeHouseClient && activeHouseClient.houseId === houseId && activeHouseClient.client.connected) {
+    try {
+      activeHouseClient.client.publish({
+        destination: `/app/houses/${houseId}/teleop`,
+        body: JSON.stringify(command),
+      });
+      return;
+    } catch {
+      /* fallback to rest */
+    }
+  }
+  await authApi.authFetch(`/api/houses/${houseId}/teleop`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(command),
+  });
+}
+
 export interface RealtimeEvent {
   eventId: string;
   eventType: string;
@@ -34,6 +58,7 @@ export function createHouseRealtimeClient(
       client.connectHeaders = token ? { Authorization: `Bearer ${token}` } : {};
     },
     onConnect: () => {
+      activeHouseClient = { houseId, client };
       onState(true);
       window.dispatchEvent(new CustomEvent(REALTIME_STATE, { detail: { connected: true } }));
       window.dispatchEvent(new CustomEvent(REALTIME_RESYNC, { detail: { houseId } }));
@@ -49,6 +74,7 @@ export function createHouseRealtimeClient(
       }
     },
     onWebSocketClose: () => {
+      if (activeHouseClient?.client === client) activeHouseClient = null;
       onState(false);
       window.dispatchEvent(new CustomEvent(REALTIME_STATE, { detail: { connected: false } }));
     },

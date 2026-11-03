@@ -41,6 +41,7 @@ import { DeleteEndpointModal } from './DeleteEndpointModal';
 import { useAppTranslation } from '../../../i18n';
 import { EndpointGroupsPanel } from './EndpointGroupsPanel';
 import { MapLifecyclePanel } from './MapLifecyclePanel';
+import { ZoneEndpointOrderPanel } from '../../patrol/ZoneEndpointOrderPanel';
 
 interface RealisticMappingSidebarProps {
   backendMap: MapView | null;
@@ -865,39 +866,54 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                 return (
                   <div
                     key={z.zoneId}
-                    onClick={() => onSelectZone(isSelected ? null : z.zoneId)}
-                    className={`p-3 rounded-xl border text-xs cursor-pointer transition flex items-start justify-between gap-2 shadow-sm ${
+                    className={`rounded-xl border text-xs transition shadow-sm overflow-hidden ${
                       isSelected
-                        ? 'bg-sky-50 border-sky-500 shadow-md ring-1 ring-sky-400/50'
+                        ? 'bg-sky-50/90 border-sky-500 shadow-md ring-1 ring-sky-400/50'
                         : 'bg-white border-slate-200 hover:bg-slate-50/80 text-slate-700'
                     }`}
                   >
-                    <div className="space-y-1 truncate">
-                      <div className="flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0" />
-                        <span className="font-bold text-slate-900 truncate">{z.name}</span>
+                    <div
+                      onClick={() => onSelectZone(isSelected ? null : z.zoneId)}
+                      className="p-3 cursor-pointer flex items-start justify-between gap-2"
+                    >
+                      <div className="space-y-1 truncate">
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0" />
+                          <span className="font-bold text-slate-900 truncate">{z.name}</span>
+                        </div>
+                        <div className="flex items-center gap-2 text-[10px] font-mono text-slate-500">
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 font-bold">{z.zoneKey}</span>
+                          <span className="text-emerald-700 font-bold">{area.toFixed(1)} m²</span>
+                          <span className="rounded bg-sky-50 px-1.5 py-0.5 text-sky-700 font-semibold">{z.zoneType === 'SPEED' ? 'Giới hạn tốc độ' : z.zoneType === 'NO_STOP' ? 'Cấm dừng' : 'Cấm vào'}</span>
+                          <span>{z.wallFollowingEnabled ? '• Bám tường' : ''}</span>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2 text-[10px] font-mono text-slate-500">
-                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 font-bold">{z.zoneKey}</span>
-                        <span className="text-emerald-700 font-bold">{area.toFixed(1)} m²</span>
-                        <span className="rounded bg-sky-50 px-1.5 py-0.5 text-sky-700 font-semibold">{z.zoneType === 'SPEED' ? 'Giới hạn tốc độ' : z.zoneType === 'NO_STOP' ? 'Cấm dừng' : 'Cấm vào'}</span>
-                        <span>{z.wallFollowingEnabled ? '• Bám tường' : ''}</span>
+
+                      <div className="flex items-center gap-1 shrink-0 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setZoneToDelete(z);
+                          }}
+                          className="p-1.5 text-slate-400 hover:text-red-600 transition rounded hover:bg-red-50 cursor-pointer"
+                          title="Xóa khu vực"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1 shrink-0 pt-0.5">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setZoneToDelete(z);
-                        }}
-                        className="p-1.5 text-slate-400 hover:text-red-600 transition rounded hover:bg-red-50 cursor-pointer"
-                        title="Xóa khu vực"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                    {isSelected && backendMap?.mapId && (
+                      <div className="px-3 pb-3 pt-1 border-t border-sky-200/80 bg-white" onClick={(e) => e.stopPropagation()}>
+                        <ZoneEndpointOrderPanel
+                          mapId={backendMap.mapId}
+                          zoneId={z.zoneId}
+                          endpoints={backendEndpoints}
+                          vi={isVI}
+                        />
+                      </div>
+                    )}
                   </div>
                 );
               })}

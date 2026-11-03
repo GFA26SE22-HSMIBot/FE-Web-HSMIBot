@@ -41,7 +41,7 @@ export default defineConfig(({ mode }) => {
           secure: false,
         },
         '/ws': {
-          target: 'http://localhost:8080',
+          target: apiTarget,
           ws: true,
           changeOrigin: true,
           secure: false,
