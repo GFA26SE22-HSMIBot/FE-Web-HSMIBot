@@ -350,7 +350,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
         });
       } else {
         await onCreateZone({
-          zoneKey: key,
+          // zoneKey is optional; Backend V55 server-issues ZONE_0001 automatically
           name,
           zoneType: formZoneType,
           frameId: 'map',
@@ -449,7 +449,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
         onSelectEndpoint(null);
       } else {
         await onCreateEndpoint({
-          endpointKey: key,
+          // endpointKey is optional; Backend V55 server-issues EP_0001 automatically
           name,
           endpointType: formEpType,
           frameId: 'map',
@@ -722,44 +722,14 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
             ========================================================================= */}
         {activeTab === 'navigate' && (
           <div className="space-y-4 animate-in fade-in duration-150">
-            {/* Robot Status Card */}
-            <div className="p-3.5 rounded-2xl bg-white border border-slate-200/90 shadow-xs space-y-2.5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <div className="w-8 h-8 rounded-xl bg-sky-500/10 text-sky-600 flex items-center justify-center font-bold">
-                    <Bot className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <div className="text-xs font-black text-slate-900">HSMIBot Sentry</div>
-                    <div className="text-[10px] text-emerald-600 font-bold flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                      <span>ROS2 Connected</span>
-                    </div>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="text-xs font-mono font-black text-slate-800">
-                    {telemetry?.battery != null ? `${Math.round(telemetry.battery)}%` : '—'}
-                  </div>
-                  <div className="text-[10px] text-slate-400 font-medium">Pin Li-Ion</div>
-                </div>
-              </div>
 
-              <div className="grid grid-cols-2 gap-2 text-[11px] pt-1.5 border-t border-slate-100">
-                <div className="bg-slate-50 p-2 rounded-lg border border-slate-100">
-                  <span className="text-[10px] text-slate-500 block">Tọa độ Robot:</span>
-                  <span className="font-mono font-bold text-slate-800 text-[11px]">
-                    [{robotPose?.x.toFixed(2) ?? '1.61'}, {robotPose?.y.toFixed(2) ?? '0.55'}]m
-                  </span>
-                </div>
-                <div className="bg-slate-50 p-2 rounded-lg border border-slate-100">
-                  <span className="text-[10px] text-slate-500 block">Vị trí phòng:</span>
-                  <span className="font-bold text-sky-700 truncate block text-[11px]">
-                    {currentRoomName}
-                  </span>
-                </div>
+
+            {!selectedZone && !editingEndpoint && (
+              <div className="p-4 rounded-2xl bg-white border border-slate-200 text-center text-xs text-slate-500 space-y-1 shadow-xs">
+                <p className="font-semibold text-slate-700">Chưa chọn đối tượng</p>
+                <p className="text-[11px] text-slate-400">Nhấp vào một khu vực hoặc điểm đến trên bản đồ để xem thông tin chi tiết.</p>
               </div>
-            </div>
+            )}
 
             {(selectedZone || editingEndpoint) && <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-3.5 shadow-xs">
               <div className="flex items-start gap-2.5">
@@ -864,75 +834,13 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
               </div>
             </div>}
 
-            {/* Active Nav Goal Card */}
-            <div className="p-3.5 rounded-2xl bg-white border border-slate-200/90 shadow-xs space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 font-mono flex items-center gap-1.5">
-                  <Target className="w-3.5 h-3.5 text-rose-500" />
-                  <span>Mục Tiêu Điều Hướng</span>
-                </h4>
-                {navGoal && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-600 border border-rose-200">
-                    Active
-                  </span>
-                )}
-              </div>
 
-              {navGoal ? (
-                <div className="space-y-2.5">
-                  <div className="p-2.5 rounded-xl bg-rose-50/60 border border-rose-200 text-xs">
-                    <div className="flex items-center justify-between text-rose-900 font-bold mb-1">
-                      <span>Tọa độ đích:</span>
-                      <span className="font-mono font-bold">[{navGoal.x.toFixed(2)}, {navGoal.y.toFixed(2)}]m</span>
-                    </div>
-                    <div className="text-[11px] text-rose-700 flex items-center justify-between">
-                      <span>Khoảng cách ước tính:</span>
-                      <span className="font-mono font-bold">
-                        {Math.hypot(navGoal.x - (robotPose?.x ?? 0), navGoal.y - (robotPose?.y ?? 0)).toFixed(2)} m
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => {
-                        onToast('🚀 Đang gửi lệnh điều hướng Nav2 tới Robot qua ROS2 cmd_vel topic...');
-                      }}
-                      className="flex-1 py-2 px-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
-                    >
-                      <Navigation className="w-3.5 h-3.5" />
-                      <span>Gửi Lệnh Đi</span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        if (onSetNavGoal) onSetNavGoal(null);
-                        onToast('Đã hủy mục tiêu điều hướng.');
-                      }}
-                      className="py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition cursor-pointer"
-                    >
-                      Hủy
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="text-center py-2.5 space-y-2">
-                  <p className="text-xs text-slate-500">Chưa có mục tiêu. Nhấp vào bản đồ hoặc chọn phòng dưới đây.</p>
-                  <button
-                    onClick={onActivateTargetTool}
-                    className="w-full py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Crosshair className="w-3.5 h-3.5 text-rose-500" />
-                    <span>Chấm điểm trên bản đồ</span>
-                  </button>
-                </div>
-              )}
-            </div>
 
             {/* Quick Room Dispatch List */}
             {backendZones.length > 0 && (
               <div className="space-y-2">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 font-mono">
-                  Điều Hướng Nhanh Tới Phòng
+                <h4 className="text-xs font-bold uppercase tracking-wide text-slate-800">
+                  Danh Sách Phòng Trong Nhà
                 </h4>
                 <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1 custom-scrollbar">
                   {backendZones.map(z => {
@@ -942,10 +850,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                       <button
                         key={z.zoneId}
                         onClick={() => {
-                          if (onSetNavGoal) {
-                            onSetNavGoal({ x: Math.round(centerX * 100) / 100, y: Math.round(centerY * 100) / 100, heading: 0 });
-                          }
-                          onToast(`🎯 Đã chọn mục tiêu: ${z.name}`);
+                          onSelectZone(z.zoneId);
                         }}
                         className="w-full p-2.5 rounded-xl bg-white hover:bg-sky-50/70 border border-slate-200 hover:border-sky-300 text-left transition flex items-center justify-between cursor-pointer group shadow-2xs"
                       >
@@ -958,7 +863,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                           </span>
                         </div>
                         <span className="px-2 py-1 rounded-lg bg-slate-100 group-hover:bg-sky-600 group-hover:text-white text-[10px] font-bold text-slate-600 transition shrink-0">
-                          Tới đây
+                          Xem phòng
                         </span>
                       </button>
                     );
@@ -967,34 +872,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
               </div>
             )}
 
-            {/* Quick Return to Dock Base & Patrol */}
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <button
-                onClick={() => {
-                  const dock = backendEndpoints.find(e => e.name.toLowerCase().includes('sạc') || e.endpointKey.toLowerCase().includes('dock'));
-                  const x = dock ? Number(dock.x) : 1.61;
-                  const y = dock ? Number(dock.y) : 0.55;
-                  if (onSetNavGoal) onSetNavGoal({ x, y, heading: 0 });
-                  onToast('⚡ Đã gửi lệnh robot tự động quay về trạm sạc Dock Base!');
-                }}
-                className="p-3 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-xl text-left transition cursor-pointer group"
-              >
-                <Zap className="w-4 h-4 text-amber-600 mb-1" />
-                <div className="text-xs font-bold text-amber-900">Về Trạm Sạc</div>
-                <div className="text-[10px] text-amber-700">Dock Base ⚡</div>
-              </button>
 
-              <button
-                onClick={() => {
-                  onToast('🛡️ Đã kích hoạt tuần tra toàn bộ các phòng trong ngôi nhà!');
-                }}
-                className="p-3 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl text-left transition cursor-pointer group"
-              >
-                <Shield className="w-4 h-4 text-sky-600 mb-1" />
-                <div className="text-xs font-bold text-sky-900">Tuần Tra Toàn Nhà</div>
-                <div className="text-[10px] text-sky-700">Auto Patrol 🛡️</div>
-              </button>
-            </div>
           </div>
         )}
 
@@ -1005,8 +883,8 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 font-mono">
-                  Danh Sách Khu Vực
+                <h3 className="text-xs font-bold uppercase tracking-wide text-slate-800">
+                  Khu vực & Phân vùng
                 </h3>
                 
               </div>
@@ -1023,21 +901,15 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
             {(isCreatingZone || editingZone) && (
               <form onSubmit={handleSubmitZone} className="bg-white border border-sky-400/80 rounded-xl p-3 space-y-2.5 shadow-md animate-in fade-in duration-200">
                 <div className="text-[11px] font-bold text-sky-700 uppercase font-mono border-b border-slate-100 pb-1.5 flex items-center justify-between">
-                  <span>{editingZone ? 'Chỉnh Sửa Vùng Robot' : '+ Tạo Vùng Mới Cho Robot'}</span>
-                  <span className="text-[9px] text-slate-400">Khung: map</span>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-slate-600">Mã Vùng (zoneKey)</label>
-                  <input
-                    type="text"
-                    value={formZoneKey}
-                    onChange={(e) => setFormZoneKey(e.target.value.toUpperCase())}
-                    readOnly={Boolean(editingZone)}
-                    className="w-full bg-slate-50 border border-slate-300 rounded px-2.5 py-1 text-xs text-slate-900 font-mono focus:border-sky-500 focus:bg-white outline-none"
-                    placeholder="ZONE_BALCONY"
-                    required
-                  />
+                  <div className="flex items-center gap-1.5">
+                    <span>{editingZone ? 'Chỉnh Sửa Vùng Robot' : '+ Tạo Vùng Mới Cho Robot'}</span>
+                    {editingZone && (
+                      <span className="px-1.5 py-0.2 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-bold font-mono">
+                        {editingZone.zoneKey}
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[9px] text-slate-400">Tự sinh mã · map</span>
                 </div>
 
                 <div className="space-y-1">
@@ -1181,8 +1053,8 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 font-mono">
-                  Điểm Đích / Waypoints
+                <h3 className="text-xs font-bold uppercase tracking-wide text-slate-800">
+                  Điểm đích & Trạm sạc
                 </h3>
                 
               </div>
@@ -1205,21 +1077,16 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
             {/* Create Endpoint Form */}
             {(isCreatingEndpoint || editingEndpoint) && (
               <form onSubmit={handleSubmitEndpoint} className="bg-white border border-sky-400/80 rounded-xl p-3 space-y-2.5 shadow-md animate-in fade-in duration-200">
-                <div className="text-[11px] font-bold text-sky-700 uppercase font-mono border-b border-slate-100 pb-1.5">
-                  {editingEndpoint ? 'Chỉnh Sửa Điểm Điều Hướng' : '+ Thêm Điểm Điều Hướng Mới'}
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-slate-600">Mã Điểm (endpointKey)</label>
-                  <input
-                    type="text"
-                    value={formEpKey}
-                    onChange={(e) => setFormEpKey(e.target.value.toUpperCase())}
-                    readOnly={Boolean(editingEndpoint)}
-                    className="w-full bg-slate-50 border border-slate-300 rounded px-2.5 py-1 text-xs text-slate-900 font-mono focus:border-sky-500 focus:bg-white outline-none"
-                    placeholder="EP_LAB_BENCH"
-                    required
-                  />
+                <div className="text-[11px] font-bold text-sky-700 uppercase font-mono border-b border-slate-100 pb-1.5 flex items-center justify-between">
+                  <div className="flex items-center gap-1.5">
+                    <span>{editingEndpoint ? 'Chỉnh Sửa Điểm Điều Hướng' : '+ Thêm Điểm Điều Hướng Mới'}</span>
+                    {editingEndpoint && (
+                      <span className="px-1.5 py-0.2 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-bold font-mono">
+                        {editingEndpoint.endpointKey}
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[9px] text-slate-400">Tự sinh mã · map</span>
                 </div>
 
                 <div className="space-y-1">
@@ -1347,15 +1214,15 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
         {activeTab === 'layers' && (
           <div className="space-y-4">
             <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 font-mono">
-                Chế Độ & Lớp Bản Đồ
+              <h3 className="text-xs font-bold uppercase tracking-wide text-slate-800">
+                Chế độ & Lớp bản đồ
               </h3>
               
             </div>
 
             {/* Layer Toggles */}
             <div className="space-y-2 pt-2 border-t border-slate-200">
-              <span className="text-[10px] font-bold uppercase text-slate-600 font-mono">Các Chi Tiết Bản Đồ</span>
+              <span className="text-[10px] font-bold uppercase tracking-wide text-slate-600">Các chi tiết bản đồ</span>
 
               <label className="flex items-center justify-between p-2.5 rounded-lg bg-white border border-slate-200 cursor-pointer shadow-sm hover:bg-slate-50 transition">
                 <div>

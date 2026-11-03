@@ -424,7 +424,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
       // Demo map mode: create in local state
       const newZone: ZoneView = {
         zoneId: Date.now(),
-        zoneKey: req.zoneKey,
+        zoneKey: req.zoneKey || ('ZONE_' + String(backendZones.length + 1).padStart(4, '0')),
         name: req.name,
         zoneType: req.zoneType,
         frameId: req.frameId || 'map',
@@ -606,7 +606,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
       // Demo map mode: create in local state
       const newEp: EndpointView = {
         endpointId: Date.now(),
-        endpointKey: req.endpointKey,
+        endpointKey: req.endpointKey || ('EP_' + String(backendEndpoints.length + 1).padStart(4, '0')),
         name: req.name,
         endpointType: req.endpointType,
         frameId: req.frameId || 'map',
@@ -1054,55 +1054,10 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
 
               {/* Floating Top-Right Canvas Control Toolbar (Modern Glassmorphic Pill) */}
               <div className="absolute top-4 right-4 z-20 flex items-center gap-1.5 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-xl p-1.5 shadow-lg text-slate-700 select-none">
-                {/* 1. Target Nav Goal tool (Only in Navigation mode) */}
-                {activeViewMode === 'navigate' && (
-                  <button
-                    onClick={() => {
-                      const next = activeFloatingTool === 'target' ? 'none' : 'target';
-                      setActiveFloatingTool(next);
-                      if (next === 'target') showToast(isVI ? '🎯 Chế độ điều hướng: Click vị trí trên bản đồ để đặt mục tiêu' : '🎯 Navigation mode: Click map to set destination');
-                    }}
-                    className={`h-8 px-2.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
-                      activeFloatingTool === 'target'
-                        ? 'bg-rose-600 text-white shadow-xs'
-                        : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100'
-                    }`}
-                    title="Đặt mục tiêu 2D Nav Goal cho robot"
-                  >
-                    <Crosshair className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">{isVI ? 'Mục Tiêu' : 'Nav Goal'}</span>
-                  </button>
-                )}
 
-                {activeViewMode === 'navigate' && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveViewMode('configure')}
-                    className="h-8 px-2.5 rounded-lg text-xs font-bold flex items-center gap-1.5 text-sky-700 hover:bg-sky-50 transition cursor-pointer"
-                    title={isVI ? 'Mở cấu hình zone và endpoint' : 'Open zone and endpoint configuration'}
-                  >
-                    <Compass className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">{isVI ? 'Cấu hình' : 'Configure'}</span>
-                  </button>
-                )}
 
                 {/* Measurement controls are kept in map configuration only. */}
-                {activeViewMode === 'configure' && <button
-                  onClick={() => {
-                    const next = activeFloatingTool === 'ruler' ? 'none' : 'ruler';
-                    setActiveFloatingTool(next);
-                    if (next === 'ruler') showToast(isVI ? '📏 Chế độ thước đo: Click 2 điểm trên bản đồ để đo khoảng cách' : '📏 Ruler: Click 2 points to measure');
-                  }}
-                  className={`h-8 px-2.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
-                    activeFloatingTool === 'ruler'
-                      ? 'bg-amber-600 text-white shadow-xs'
-                      : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100'
-                  }`}
-                  title="Thước đo khoảng cách (mét)"
-                >
-                  <Ruler className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">{isVI ? 'Thước Đo' : 'Ruler'}</span>
-                </button>}
+
 
                 <button
                   type="button"
