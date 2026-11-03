@@ -16,6 +16,7 @@ import { EndpointView, ZoneView, mappingApi } from '../../../services/mappingApi
 import { detectionMode, EDITABLE_ACTIONS, validateStepWrite, visionConfig } from '../workflowContract';
 import { personEvidenceSample } from '../workflowSamples';
 import { ZoneEndpointOrderPanel } from '../ZoneEndpointOrderPanel';
+import { WorkflowEditorPage } from './WorkflowEditorPage';
 
 type Props = { lang: Language; houseId?: number; isOwner?: boolean };
 const viOf = (lang: Language) => lang === 'vi';
@@ -422,6 +423,8 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
   const [loading, setLoading] = useState(false);
   const [form, setForm] = useState<WorkflowWrite>(emptyWorkflow);
   const [editingWorkflowTarget, setEditingWorkflowTarget] = useState<'new' | 'edit' | null>(null);
+  const [pageView, setPageView] = useState<'list' | 'create' | 'edit'>('list');
+  const [editingWorkflow, setEditingWorkflow] = useState<WorkflowDefinition | null>(null);
   const [savingWorkflow, setSavingWorkflow] = useState(false);
   const [capabilities, setCapabilities] = useState<Record<string, unknown> | null>(null);
   const [validation, setValidation] = useState<{ valid: boolean; issues: Array<{ path: string; code: string; message: string }> | null } | null>(null);
@@ -475,21 +478,20 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
   }, [houseId, setNotice]);
 
   const startNewWorkflow = () => {
-    setForm(emptyWorkflow);
-    setEditingWorkflowTarget('new');
+    setEditingWorkflow(null);
+    setPageView('create');
   };
 
   const openEditWorkflowModal = () => {
     if (!selected) return;
-    setForm({
-      name: selected.name,
-      description: selected.description || '',
-      workflowType: selected.workflowType,
-      template: selected.template,
-      variableContract: selected.variableContract || {}
-    });
-    setEditingWorkflowTarget('edit');
+    setEditingWorkflow(selected);
+    setPageView('edit');
   };
+
+
+
+
+
 
   const refresh = useCallback(async (prefer?: number) => {
     if (!houseId) return;
@@ -1303,7 +1305,36 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
     }
   };
 
-  if (!houseId) return <EmptyNotice lang={lang} />;
+    if (!houseId) return <EmptyNotice lang={lang} />;
+
+  if (pageView === 'create' || pageView === 'edit') {
+    return (
+      <div className="mx-auto max-w-7xl p-5 sm:p-7">
+        <ToastViewport toasts={toasts} onDismiss={dismiss} vi={vi} />
+        <WorkflowEditorPage
+          lang={lang}
+          houseId={houseId}
+          mode={pageView}
+          initialWorkflow={editingWorkflow}
+          endpoints={endpoints}
+          zones={zones}
+          maxSpeedLimit={maxSpeedLimit}
+          onBack={() => setPageView('list')}
+          onSaved={async (saved) => {
+            setPageView('list');
+            setNotice({
+              ok: true,
+              text: vi
+                ? `Đã lưu thành công quy trình “${saved.name}”.`
+                : `Workflow “${saved.name}” saved successfully.`
+            });
+            selectedIdRef.current = saved.workflowId;
+            await refresh(saved.workflowId);
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-7xl p-5 sm:p-7">
@@ -1312,38 +1343,38 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
       <PageHeading
         lang={lang}
         title={vi ? 'Quy trình robot' : 'Robot workflows'}
-        subtitle={vi ? 'Thiết kế kịch bản tuần tra, cấu hình từng bước hành động và chọn điểm đến trực tiếp từ bản đồ.' : 'Build robot workflows from backend capabilities and choose destinations directly from the map.'}
+        subtitle={vi ? 'Quản lý và thiết kế các kịch bản tuần tra, di chuyển tự động cho robot.' : 'Manage and design autonomous patrol routes for your robot.'}
         onRefresh={() => { void refresh(); void loadStepCatalog(); }}
         loading={loading || stepCatalogLoading}
-        badge={
-          capabilities ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200/80 bg-sky-50/80 px-2.5 py-1 text-[11px] font-medium text-sky-800">
-              <span className="h-1.5 w-1.5 rounded-full bg-sky-500" />
-              {executableNavigation.length
-                ? (vi ? `Hỗ trợ thực thi: ${executableNavigation.join(', ')}` : `Executable: ${executableNavigation.join(', ')}`)
-                : (vi ? 'Chế độ thiết kế bản nháp' : 'Draft design mode')}
-            </span>
-          ) : null
-        }
         action={
           isOwner ? (
-            <>
-              <button className={secondary} disabled={loading} onClick={() => void createRunnableSample()}>
-                <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
-                {vi ? 'Tạo mẫu Đa bước v2 (Chạy thật)' : 'Create Runnable v2 Sample'}
-              </button>
-              <button className={secondary} disabled={loading} onClick={() => void createSample()}>
-                <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-                {vi ? 'Tạo mẫu Flow 1 (BE)' : 'Create BE Flow 1 sample'}
-              </button>
-              <button className={primary} onClick={startNewWorkflow}>
-                <Plus className="h-4 w-4" />
-                {vi ? 'Tạo quy trình mới' : 'New workflow'}
-              </button>
-            </>
+            <button className={primary} onClick={startNewWorkflow}>
+              <Plus className="h-4 w-4" />
+              {vi ? 'Tạo quy trình mới' : 'New workflow'}
+            </button>
           ) : null
         }
       />
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
       {resourceNotice && (
         <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-800">
@@ -1361,6 +1392,27 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
           </span>
         </div>
       )}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
       {/* Modal tạo / sửa thông tin quy trình */}
       {editingWorkflowTarget && (
@@ -1937,58 +1989,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
                   )}
                 </div>
 
-                {/* KHẢ NĂNG THỰC THI TỪ BACKEND */}
-                {capabilities && (
-                  <details className="mt-6 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5">
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold text-slate-600">
-                      <span className="flex items-center gap-2">
-                        <ChevronRight className="h-4 w-4 text-slate-400" />
-                        {vi ? 'Thông tin kỹ thuật & Khả năng thực thi từ Backend' : 'Backend Execution Capabilities'}
-                      </span>
-                      <span className="rounded-md bg-white px-2 py-0.5 text-[10px] font-medium text-slate-500 ring-1 ring-slate-200">
-                        {actionCatalog.filter(i => i.executable).length}/{actionCatalog.length} {vi ? 'có handler' : 'handlers'}
-                      </span>
-                    </summary>
-                    <div className="mt-3 border-t border-slate-200/70 pt-3">
-                      <p className="mb-3 text-xs text-slate-600">
-                        {executableNavigation.length
-                          ? (vi
-                              ? `BE đang khai báo ${executableNavigation.join(', ')} có handler. Lưu ý: Capability này chưa xác nhận Gateway đang kết nối hoặc robot đã sẵn sàng.`
-                              : `The backend reports handlers for ${executableNavigation.join(', ')}. This does not confirm an active Gateway connection or a ready robot.`)
-                          : (vi
-                              ? 'BE chưa khai báo action điều hướng có handler thực thi.'
-                              : 'The backend reports no executable navigation handler.')}
-                      </p>
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        {actionCatalog.map(item => (
-                          <div
-                            key={`${item.type}-${item.action}`}
-                            className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/60 bg-white px-3 py-2 text-[11px]"
-                          >
-                            <span className="min-w-0">
-                              <span className="font-semibold text-slate-700">{actionNames[item.action || ''] || item.action}</span>
-                              <span className="ml-1.5 font-mono text-[10px] text-slate-400">{item.type} / {item.action}</span>
-                            </span>
-                            <span
-                              className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-semibold ${
-                                item.executable ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-slate-100 text-slate-500'
-                              }`}
-                            >
-                              {item.executable ? (vi ? 'Sẵn sàng' : 'Available') : (vi ? 'Chưa hỗ trợ' : 'No handler')}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                      {navigateCapability && (
-                        <p className="mt-3 text-[11px] text-slate-500">
-                          {vi
-                            ? `Giới hạn tốc độ: ${maxSpeedLimit.toFixed(2)} m/s · Kiểu đường tuần tra: ${(navigateCapability.pathPatterns || []).join(', ')}.`
-                            : `Speed limit: ${maxSpeedLimit.toFixed(2)} m/s · Patrol patterns: ${(navigateCapability.pathPatterns || []).join(', ')}.`}
-                        </p>
-                      )}
-                    </div>
-                  </details>
-                )}
+                
               </div>
             </>
           ) : (
