@@ -35,7 +35,6 @@ export interface ZoneView {
 }
 
 export interface ZoneCreateRequest {
-  zoneKey: string;
   name: string;
   zoneType: ZoneType;
   frameId?: string;
@@ -65,7 +64,6 @@ export interface EndpointView {
 }
 
 export interface EndpointCreateRequest {
-  endpointKey: string;
   name: string;
   endpointType: EndpointType;
   frameId?: string;
@@ -174,7 +172,6 @@ export const mappingApi = {
 
   async createZone(mapId: number, req: ZoneCreateRequest): Promise<ZoneView> {
     const payload = {
-      zoneKey: req.zoneKey,
       name: req.name,
       zoneType: req.zoneType,
       frameId: req.frameId || 'map',
@@ -356,7 +353,6 @@ export const mappingApi = {
 
   async createEndpoint(mapId: number, req: EndpointCreateRequest): Promise<EndpointView> {
     const payload = {
-      endpointKey: req.endpointKey,
       name: req.name,
       endpointType: req.endpointType,
       frameId: req.frameId || 'map',

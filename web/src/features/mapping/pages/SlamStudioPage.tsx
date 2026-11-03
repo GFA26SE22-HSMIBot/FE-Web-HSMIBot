@@ -38,6 +38,15 @@ import { SlamCanvas } from '../components/SlamCanvas';
 import { RealisticMappingSidebar } from '../components/RealisticMappingSidebar';
 import { MAPS_CATALOG, MapCatalogItem, DEFAULT_MAP_KEY } from '../data/mapsCatalog';
 import { NoMapEmptyState } from '../components/NoMapEmptyState';
+
+function nextDemoKey(prefix: 'ZONE' | 'EP', keys: string[]) {
+  const pattern = new RegExp(`^${prefix}_(\\d+)$`);
+  const highest = keys.reduce((max, key) => {
+    const match = pattern.exec(key);
+    return match ? Math.max(max, Number(match[1])) : max;
+  }, 0);
+  return `${prefix}_${String(highest + 1).padStart(4, '0')}`;
+}
 import { ImportMapModal } from '../components/ImportMapModal';
 import { useLiveRobotStatus } from '../hooks/useLiveRobotStatus';
 import { formatBatteryPercent } from '../../patrol/simulationWorkspace';
@@ -424,7 +433,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
       // Demo map mode: create in local state
       const newZone: ZoneView = {
         zoneId: Date.now(),
-        zoneKey: req.zoneKey,
+        zoneKey: nextDemoKey('ZONE', backendZones.map(zone => zone.zoneKey)),
         name: req.name,
         zoneType: req.zoneType,
         frameId: req.frameId || 'map',
@@ -604,7 +613,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
       // Demo map mode: create in local state
       const newEp: EndpointView = {
         endpointId: Date.now(),
-        endpointKey: req.endpointKey,
+        endpointKey: nextDemoKey('EP', backendEndpoints.map(endpoint => endpoint.endpointKey)),
         name: req.name,
         endpointType: req.endpointType,
         frameId: req.frameId || 'map',
