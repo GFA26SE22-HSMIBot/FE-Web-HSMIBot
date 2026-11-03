@@ -38,6 +38,7 @@ import {
 import { MapCatalogItem, MAPS_CATALOG, DEFAULT_MAP_KEY } from '../data/mapsCatalog';
 import { DeleteZoneModal } from './DeleteZoneModal';
 import { DeleteEndpointModal } from './DeleteEndpointModal';
+import { UnsavedDraftModal } from './UnsavedDraftModal';
 import { useAppTranslation } from '../../../i18n';
 import { EndpointGroupsPanel } from './EndpointGroupsPanel';
 import { MapLifecyclePanel } from './MapLifecyclePanel';
@@ -189,6 +190,72 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
   const [zoneToDelete, setZoneToDelete] = useState<ZoneView | null>(null);
   const [endpointToDelete, setEndpointToDelete] = useState<EndpointView | null>(null);
 
+  // Unsaved Draft Modal State
+  const [unsavedModal, setUnsavedModal] = useState<{
+    isOpen: boolean;
+    targetType: 'zone' | 'endpoint';
+    pendingAction: () => void;
+  } | null>(null);
+
+  // Snapshots to detect user changes (dirty checking)
+  const initialZoneSnapshot = useRef<{
+    name: string;
+    type: ZoneType;
+    wallFollowing: boolean;
+    polygon: { x: number; y: number }[] | null;
+  } | null>(null);
+
+  const initialEpSnapshot = useRef<{
+    name: string;
+    type: EndpointType;
+    x: number;
+    y: number;
+    yaw: number;
+  } | null>(null);
+
+  const isZoneFormDirty = (): boolean => {
+    if (editingZone) {
+      if (formZoneName.trim() !== editingZone.name.trim()) return true;
+      if (formZoneType !== (editingZone.zoneType || 'KEEP_OUT')) return true;
+      if (formWallFollowing !== editingZone.wallFollowingEnabled) return true;
+      return false;
+    }
+    if (isCreatingZone) {
+      const snap = initialZoneSnapshot.current;
+      if (!snap) return formZoneName.trim() !== '';
+      if (formZoneName.trim() !== snap.name.trim()) return true;
+      if (formZoneType !== snap.type) return true;
+      if (formWallFollowing !== snap.wallFollowing) return true;
+      if (snap.polygon && draftZonePolygon && draftZonePolygon.length === snap.polygon.length) {
+        for (let i = 0; i < snap.polygon.length; i++) {
+          if (Math.hypot(draftZonePolygon[i].x - snap.polygon[i].x, draftZonePolygon[i].y - snap.polygon[i].y) > 0.05) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  };
+
+  const isEndpointFormDirty = (): boolean => {
+    if (editingEndpoint) {
+      if (formEpName.trim() !== editingEndpoint.name.trim()) return true;
+      if (formEpType !== (editingEndpoint.endpointType || 'WAYPOINT')) return true;
+      if (Math.abs(formEpX - editingEndpoint.x) > 0.05 || Math.abs(formEpY - editingEndpoint.y) > 0.05) return true;
+      if (Math.abs(formEpYaw - editingEndpoint.yaw) > 0.05) return true;
+      return false;
+    }
+    if (isCreatingEndpoint) {
+      const snap = initialEpSnapshot.current;
+      if (!snap) return formEpName.trim() !== '';
+      if (formEpName.trim() !== snap.name.trim()) return true;
+      if (formEpType !== snap.type) return true;
+      if (Math.abs(formEpX - snap.x) > 0.05 || Math.abs(formEpY - snap.y) > 0.05) return true;
+      if (Math.abs(formEpYaw - snap.yaw) > 0.05) return true;
+    }
+    return false;
+  };
+
   // New Zone Form State
   const [formZoneKey, setFormZoneKey] = useState('ZONE_NEW');
   const [formZoneName, setFormZoneName] = useState('Khu Vực Mới');
@@ -235,7 +302,18 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
     if (!draftEndpointPosition) return;
     setFormEpX(draftEndpointPosition.x);
     setFormEpY(draftEndpointPosition.y);
+    if (initialEpSnapshot.current && (initialEpSnapshot.current.x === 0 && initialEpSnapshot.current.y === 0)) {
+      initialEpSnapshot.current.x = draftEndpointPosition.x;
+      initialEpSnapshot.current.y = draftEndpointPosition.y;
+    }
   }, [draftEndpointPosition?.x, draftEndpointPosition?.y]);
+
+  useEffect(() => {
+    if (!draftZonePolygon) return;
+    if (initialZoneSnapshot.current && !initialZoneSnapshot.current.polygon) {
+      initialZoneSnapshot.current.polygon = draftZonePolygon;
+    }
+  }, [draftZonePolygon]);
 
   useEffect(() => {
     if (!editingEndpoint) return;
@@ -296,15 +374,43 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
     startZoneDraft(formZoneType);
   };
 
-  const startZoneDraft = (zoneType: ZoneType) => {
+  const performStartZoneDraft = (zoneType: ZoneType) => {
+    // Clear any active endpoint draft completely
+    if (isCreatingEndpoint || draftEndpointPosition) {
+      setIsCreatingEndpoint(false);
+      onCancelEndpointDraft();
+    }
     const existingKeys = new Set(backendZones.map(zone => zone.zoneKey.toUpperCase()));
     let nextNumber = backendZones.length + 1;
     while (existingKeys.has(`ZONE_${String(nextNumber).padStart(2, '0')}`)) nextNumber += 1;
-    setFormZoneKey(`ZONE_${String(nextNumber).padStart(2, '0')}`);
+    const key = `ZONE_${String(nextNumber).padStart(2, '0')}`;
+    const defaultName = zoneType === 'KEEP_OUT' ? `Khu vực cấm ${nextNumber}` : zoneType === 'SPEED' ? `Khu vực giới hạn tốc độ ${nextNumber}` : `Khu vực cấm dừng ${nextNumber}`;
+    setFormZoneKey(key);
     setFormZoneType(zoneType);
-    setFormZoneName(zoneType === 'KEEP_OUT' ? `Khu vực cấm ${nextNumber}` : zoneType === 'SPEED' ? `Khu vực giới hạn tốc độ ${nextNumber}` : `Khu vực cấm dừng ${nextNumber}`);
+    setFormZoneName(defaultName);
+    setFormWallFollowing(false);
+    initialZoneSnapshot.current = {
+      name: defaultName,
+      type: zoneType,
+      wallFollowing: false,
+      polygon: null
+    };
     setIsCreatingZone(true);
     onStartZoneDraft();
+  };
+
+  const startZoneDraft = (zoneType: ZoneType) => {
+    if (isCreatingEndpoint || editingEndpoint) {
+      if (isEndpointFormDirty()) {
+        setUnsavedModal({
+          isOpen: true,
+          targetType: 'endpoint',
+          pendingAction: () => performStartZoneDraft(zoneType)
+        });
+        return;
+      }
+    }
+    performStartZoneDraft(zoneType);
   };
 
   const handleCancelZoneEdit = () => {
@@ -359,15 +465,44 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
     }
   };
 
-  const startEndpointDraft = (endpointType: EndpointType) => {
+  const performStartEndpointDraft = (endpointType: EndpointType) => {
+    // Clear any active zone draft completely
+    if (isCreatingZone || draftZonePolygon) {
+      setIsCreatingZone(false);
+      onCancelZoneDraft();
+    }
     const existingKeys = new Set(backendEndpoints.map(endpoint => endpoint.endpointKey.toUpperCase()));
     let nextNumber = backendEndpoints.length + 1;
     while (existingKeys.has(`EP_${String(nextNumber).padStart(2, '0')}`)) nextNumber += 1;
-    setFormEpKey(`EP_${String(nextNumber).padStart(2, '0')}`);
+    const key = `EP_${String(nextNumber).padStart(2, '0')}`;
+    const defaultName = endpointType === 'CHARGER' ? `Trạm sạc ${nextNumber}` : endpointType === 'PARK' ? `Điểm đỗ ${nextNumber}` : `Điểm đến ${nextNumber}`;
+    setFormEpKey(key);
     setFormEpType(endpointType);
-    setFormEpName(endpointType === 'CHARGER' ? `Trạm sạc ${nextNumber}` : endpointType === 'PARK' ? `Điểm đỗ ${nextNumber}` : `Điểm đến ${nextNumber}`);
+    setFormEpName(defaultName);
+    setFormEpYaw(0.0);
+    initialEpSnapshot.current = {
+      name: defaultName,
+      type: endpointType,
+      x: draftEndpointPosition?.x ?? 0,
+      y: draftEndpointPosition?.y ?? 0,
+      yaw: 0.0
+    };
     setIsCreatingEndpoint(true);
     onStartEndpointDraft();
+  };
+
+  const startEndpointDraft = (endpointType: EndpointType) => {
+    if (isCreatingZone || editingZone) {
+      if (isZoneFormDirty()) {
+        setUnsavedModal({
+          isOpen: true,
+          targetType: 'zone',
+          pendingAction: () => performStartEndpointDraft(endpointType)
+        });
+        return;
+      }
+    }
+    performStartEndpointDraft(endpointType);
   };
 
   return (
@@ -394,7 +529,44 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
           {activeViewMode === 'configure' && <>
           {/* 1. Chế độ & Lớp bản đồ (Layers) */}
           <button
-            onClick={() => setActiveTab('layers')}
+            onClick={() => {
+              if (activeTab === 'layers') return;
+              if (isCreatingZone || editingZone) {
+                if (isZoneFormDirty()) {
+                  setUnsavedModal({
+                    isOpen: true,
+                    targetType: 'zone',
+                    pendingAction: () => {
+                      setIsCreatingZone(false);
+                      onCancelZoneDraft();
+                      setActiveTab('layers');
+                    }
+                  });
+                  return;
+                } else {
+                  setIsCreatingZone(false);
+                  onCancelZoneDraft();
+                }
+              }
+              if (isCreatingEndpoint || editingEndpoint) {
+                if (isEndpointFormDirty()) {
+                  setUnsavedModal({
+                    isOpen: true,
+                    targetType: 'endpoint',
+                    pendingAction: () => {
+                      setIsCreatingEndpoint(false);
+                      onCancelEndpointDraft();
+                      setActiveTab('layers');
+                    }
+                  });
+                  return;
+                } else {
+                  setIsCreatingEndpoint(false);
+                  onCancelEndpointDraft();
+                }
+              }
+              setActiveTab('layers');
+            }}
             className={`relative flex-1 py-2 px-1 rounded-xl transition flex items-center justify-center cursor-pointer ${
               activeTab === 'layers'
                 ? 'text-sky-600 bg-white shadow-xs font-bold ring-1 ring-slate-200'
@@ -408,6 +580,25 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
           {/* 2. Khu vực & Phân vùng (Compass) */}
           <button
             onClick={() => {
+              if (activeTab === 'zones') return;
+              if (isCreatingEndpoint || editingEndpoint) {
+                if (isEndpointFormDirty()) {
+                  setUnsavedModal({
+                    isOpen: true,
+                    targetType: 'endpoint',
+                    pendingAction: () => {
+                      setIsCreatingEndpoint(false);
+                      onCancelEndpointDraft();
+                      setActiveTab('zones');
+                      if (onViewModeChange) onViewModeChange('configure');
+                    }
+                  });
+                  return;
+                } else {
+                  setIsCreatingEndpoint(false);
+                  onCancelEndpointDraft();
+                }
+              }
               setActiveTab('zones');
               if (onViewModeChange) onViewModeChange('configure');
             }}
@@ -424,6 +615,25 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
           {/* 3. Điểm đích / Waypoints (Target) */}
           <button
             onClick={() => {
+              if (activeTab === 'endpoints') return;
+              if (isCreatingZone || editingZone) {
+                if (isZoneFormDirty()) {
+                  setUnsavedModal({
+                    isOpen: true,
+                    targetType: 'zone',
+                    pendingAction: () => {
+                      setIsCreatingZone(false);
+                      onCancelZoneDraft();
+                      setActiveTab('endpoints');
+                      if (onViewModeChange) onViewModeChange('configure');
+                    }
+                  });
+                  return;
+                } else {
+                  setIsCreatingZone(false);
+                  onCancelZoneDraft();
+                }
+              }
               setActiveTab('endpoints');
               if (onViewModeChange) onViewModeChange('configure');
             }}
@@ -439,7 +649,44 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
 
           {/* 4. Nhóm điểm (FolderKanban) */}
           <button
-            onClick={() => setActiveTab('groups')}
+            onClick={() => {
+              if (activeTab === 'groups') return;
+              if (isCreatingZone || editingZone) {
+                if (isZoneFormDirty()) {
+                  setUnsavedModal({
+                    isOpen: true,
+                    targetType: 'zone',
+                    pendingAction: () => {
+                      setIsCreatingZone(false);
+                      onCancelZoneDraft();
+                      setActiveTab('groups');
+                    }
+                  });
+                  return;
+                } else {
+                  setIsCreatingZone(false);
+                  onCancelZoneDraft();
+                }
+              }
+              if (isCreatingEndpoint || editingEndpoint) {
+                if (isEndpointFormDirty()) {
+                  setUnsavedModal({
+                    isOpen: true,
+                    targetType: 'endpoint',
+                    pendingAction: () => {
+                      setIsCreatingEndpoint(false);
+                      onCancelEndpointDraft();
+                      setActiveTab('groups');
+                    }
+                  });
+                  return;
+                } else {
+                  setIsCreatingEndpoint(false);
+                  onCancelEndpointDraft();
+                }
+              }
+              setActiveTab('groups');
+            }}
             className={`relative flex-1 py-2 px-1 rounded-xl transition flex items-center justify-center cursor-pointer ${
               activeTab === 'groups'
                 ? 'text-sky-600 bg-white shadow-xs font-bold ring-1 ring-slate-200'
@@ -1190,6 +1437,18 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
         houseName={houseName}
         onClose={() => setEndpointToDelete(null)}
         onConfirmDelete={onDeleteEndpoint}
+      />
+
+      <UnsavedDraftModal
+        isOpen={unsavedModal !== null && unsavedModal.isOpen}
+        targetType={unsavedModal?.targetType || 'zone'}
+        onClose={() => setUnsavedModal(null)}
+        onConfirmDiscard={() => {
+          if (unsavedModal?.pendingAction) {
+            unsavedModal.pendingAction();
+          }
+          setUnsavedModal(null);
+        }}
       />
     </aside>
   );

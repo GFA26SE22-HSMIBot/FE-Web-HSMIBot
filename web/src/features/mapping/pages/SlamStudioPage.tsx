@@ -551,6 +551,8 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   const handleStartZoneDraft = () => {
     setEditingZoneId(null);
     setSelectedZoneId(null);
+    setDraftEndpointPosition(null);
+    setSelectedEndpointId(null);
     const originX = backendMap ? Number(backendMap.originX) : activeCatalog.originX;
     const originY = backendMap ? Number(backendMap.originY) : activeCatalog.originY;
     const widthM = (backendMap ? backendMap.width : activeCatalog.width) * (backendMap ? Number(backendMap.resolution) : activeCatalog.resolution);
@@ -633,6 +635,9 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   };
 
   const handleStartEndpointDraft = () => {
+    setDraftZonePolygon(null);
+    setSelectedZoneId(null);
+    setEditingZoneId(null);
     const originX = backendMap ? Number(backendMap.originX) : activeCatalog.originX;
     const originY = backendMap ? Number(backendMap.originY) : activeCatalog.originY;
     const resolution = backendMap ? Number(backendMap.resolution) : activeCatalog.resolution;
@@ -921,6 +926,16 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
             </div>
           )}
 
+          {/* Configuration Sync Popover Button */}
+          {isLiveMap && effectiveHouse && liveRobot.status && (
+            <ConfigurationSyncPanel
+              houseId={effectiveHouse.house.houseId}
+              robotId={liveRobot.status.robotId}
+              owner={isHouseOwner}
+              revision={JSON.stringify([backendMap, backendZones, backendEndpoints])}
+            />
+          )}
+
           {/* Notifications Button */}
           {onOpenNotifications && (
             <button
@@ -938,11 +953,6 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
           )}
         </div>
       </header>
-      {isLiveMap && effectiveHouse && liveRobot.status && (
-        <ConfigurationSyncPanel
-          houseId={effectiveHouse.house.houseId} robotId={liveRobot.status.robotId} owner={isHouseOwner}
-          revision={JSON.stringify([backendMap, backendZones, backendEndpoints])} />
-      )}
 
 
       {/* =========================================================================
