@@ -1,3 +1,6 @@
+import { Client, IMessage } from '@stomp/stompjs';
+import { authApi } from './authApi';
+
 let activeHouseClient: { houseId: number; client: Client } | null = null;
 
 export async function sendTeleopCommand(
@@ -15,10 +18,12 @@ export async function sendTeleopCommand(
       /* fallback to rest */
     }
   }
-  await authApi.post(`/houses/${houseId}/teleop`, command);
+  await authApi.authFetch(`/api/houses/${houseId}/teleop`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(command),
+  });
 }
-import { Client, IMessage } from '@stomp/stompjs';
-import { authApi } from './authApi';
 
 export interface RealtimeEvent {
   eventId: string;
