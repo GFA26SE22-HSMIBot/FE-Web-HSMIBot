@@ -38,8 +38,72 @@ function formatDateTime(value: string | null | undefined, vi: boolean) {
   }).format(date);
 }
 
+const WEEKDAYS = [
+  { id: 'MON', vi: 'T2', en: 'Mon' },
+  { id: 'TUE', vi: 'T3', en: 'Tue' },
+  { id: 'WED', vi: 'T4', en: 'Wed' },
+  { id: 'THU', vi: 'T5', en: 'Thu' },
+  { id: 'FRI', vi: 'T6', en: 'Fri' },
+  { id: 'SAT', vi: 'T7', en: 'Sat' },
+  { id: 'SUN', vi: 'CN', en: 'Sun' },
+] as const;
+
+type RepeatMode = 'DAILY' | 'WEEKLY' | 'INTERVAL' | 'RAW';
+
+function parsePatrolCron(expr: string | null | undefined): { mode: 'DAILY' | 'WEEKLY'; times: string[]; days: string[] } | null {
+  if (!expr) return null;
+  const match = expr.trim().match(/^0 (\d{1,2}) ((?:\d{1,2})(?:,\d{1,2})*) \* \* (\*|[A-Z]{3}(?:,[A-Z]{3})*)$/);
+  if (!match) return null;
+  const minute = Number(match[1]);
+  const hours = match[2].split(',').map(Number);
+  if (minute > 59 || hours.some(hour => hour > 23)) return null;
+  const times = [...new Set(hours)].sort((a, b) => a - b).map(hour => `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`);
+  if (match[3] === '*') return { mode: 'DAILY', times, days: [] };
+  const days = match[3].split(',');
+  if (days.some(day => !WEEKDAYS.some(item => item.id === day))) return null;
+  return { mode: 'WEEKLY', times, days };
+}
+
+function buildPatrolCron(mode: 'DAILY' | 'WEEKLY', times: string[], days: string[]): string | null {
+  if (times.length === 0 || times.some(time => !/^\d{2}:\d{2}$/.test(time))) return null;
+  const minutes = new Set(times.map(time => time.slice(3)));
+  if (minutes.size !== 1) return null;
+  const minute = String(Number([...minutes][0]));
+  const hours = [...new Set(times.map(time => String(Number(time.slice(0, 2)))))].sort((a, b) => Number(a) - Number(b));
+  if (hours.some(hour => Number(hour) > 23)) return null;
+  if (mode === 'WEEKLY' && days.length === 0) return null;
+  const ordered = WEEKDAYS.map(day => day.id).filter(id => days.includes(id));
+  const dow = mode === 'DAILY' || ordered.length === 7 ? '*' : ordered.join(',');
+  return `0 ${minute} ${hours.join(',')} * * ${dow}`;
+}
+
+function wallDate(value?: string | null): string {
+  if (!value) return '';
+  const date = new Date(value.endsWith('Z') ? value : `${value}Z`);
+  if (Number.isNaN(date.getTime())) return value.slice(0, 10);
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+}
+
+function skipReasonVi(reason: string): string {
+  const labels: Record<string, string> = {
+    ROBOT_OFFLINE: 'Robot offline',
+    ROBOT_BUSY: 'Robot đang bận',
+    ROBOT_ERROR: 'Robot lỗi',
+    ROBOT_STATUS_UNKNOWN: 'Không rõ trạng thái robot',
+    MISFIRE_WINDOW_EXPIRED: 'Quá 5 phút, bỏ mốc',
+  };
+  return labels[reason] || reason;
+}
+
 function humanizeCron(expr: string | null | undefined, vi: boolean): string {
   if (!expr) return '—';
+  const parsed = parsePatrolCron(expr);
+  if (parsed) {
+    const clock = parsed.times.join(', ');
+    if (parsed.mode === 'DAILY') return vi ? `Mỗi ngày lúc ${clock}` : `Daily at ${clock}`;
+    const days = parsed.days.map(id => WEEKDAYS.find(day => day.id === id)?.[vi ? 'vi' : 'en'] || id).join(', ');
+    return vi ? `${days} lúc ${clock}` : `${days} at ${clock}`;
+  }
   const preset = CRON_PRESETS.find(p => p.expr === expr.trim());
   if (preset) return vi ? preset.labelVI : preset.labelEN;
   return expr;
@@ -67,6 +131,12 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
   // Create / Edit modal state
   const [modalMode, setModalMode] = useState<'create' | 'edit' | null>(null);
   const [editingSchedule, setEditingSchedule] = useState<ScheduleView | null>(null);
+  const [repeatMode, setRepeatMode] = useState<RepeatMode>('DAILY');
+  const [times, setTimes] = useState<string[]>(['08:00']);
+  const [weekdays, setWeekdays] = useState<string[]>(['MON', 'WED', 'FRI']);
+  const [timeDraft, setTimeDraft] = useState('08:00');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [formData, setFormData] = useState<ScheduleWrite>({
     name: '',
     description: '',
@@ -149,6 +219,12 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
   // Open Create Modal
   const handleOpenCreate = () => {
     setEditingSchedule(null);
+    setRepeatMode('DAILY');
+    setTimes(['08:00', '12:00', '22:00']);
+    setWeekdays(['MON', 'WED', 'FRI']);
+    setTimeDraft('08:00');
+    setStartDate('');
+    setEndDate('');
     setFormData({
       name: '',
       description: '',
@@ -170,6 +246,18 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
   const handleOpenEdit = async (schedule: ScheduleView) => {
     if (!houseId) return;
     setEditingSchedule(schedule);
+    setStartDate(wallDate(schedule.startAt));
+    setEndDate(wallDate(schedule.endAt));
+    if (schedule.scheduleType === 'INTERVAL') setRepeatMode('INTERVAL');
+    else {
+      const parsed = parsePatrolCron(schedule.cronExpression);
+      if (!parsed) setRepeatMode('RAW');
+      else {
+        setRepeatMode(parsed.mode);
+        setTimes(parsed.times);
+        setWeekdays(parsed.days.length ? parsed.days : ['MON', 'WED', 'FRI']);
+      }
+    }
     setFormData({
       name: schedule.name,
       description: schedule.description || '',
@@ -199,18 +287,36 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
       showToast(false, vi ? 'Vui lòng chọn quy trình cần chạy.' : 'Please select a workflow.');
       return;
     }
+    let payload: ScheduleWrite = { ...formData, timezone: formData.timezone || 'Asia/Ho_Chi_Minh', misfirePolicy: 'FIRE_NOW' };
+    if (robots.length === 1) {
+      payload = { ...payload, robotSelection: 'FIXED', robotId: robots[0].robotId };
+    }
+    if (repeatMode === 'DAILY' || repeatMode === 'WEEKLY') {
+      const cron = buildPatrolCron(repeatMode, times, weekdays);
+      if (!cron) {
+        showToast(false, vi ? 'Chọn ít nhất một giờ. Các giờ phải cùng phút, ví dụ 08:00 và 20:00.' : 'Add at least one time. All times must share the same minute.');
+        return;
+      }
+      payload = {
+        ...payload,
+        scheduleType: 'CRON',
+        cronExpression: cron,
+        startAt: startDate ? `${startDate}T00:00:00` : undefined,
+        endAt: endDate ? `${endDate}T23:59:59` : undefined,
+      };
+    }
 
     setBusyAction('submit-form');
     try {
       if (modalMode === 'create') {
-        await scheduleApi.create(houseId, formData);
+        await scheduleApi.create(houseId, payload);
         showToast(true, vi ? 'Đã tạo lịch trình tự động thành công.' : 'Schedule created successfully.');
       } else if (modalMode === 'edit' && editingSchedule) {
         // If schedule is currently ACTIVE, BE requires it to be PAUSED before update
         if (editingSchedule.status === 'ACTIVE') {
           await scheduleApi.disable(houseId, editingSchedule.scheduleId);
         }
-        await scheduleApi.update(houseId, editingSchedule.scheduleId, formData);
+        await scheduleApi.update(houseId, editingSchedule.scheduleId, payload);
         // If it was originally enabled, re-enable it
         if (formData.enabled) {
           await scheduleApi.enable(houseId, editingSchedule.scheduleId);
@@ -754,115 +860,90 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                       {vi ? '2. Thời gian biểu & Kích hoạt' : '2. Timing & Trigger'}
                     </div>
 
-                    {/* Schedule Type Selection */}
                     <div>
                       <label className="text-xs font-bold text-slate-700 block mb-1.5">
-                        {vi ? 'Kiểu kích hoạt' : 'Schedule Type'}
+                        {vi ? 'Kiểu lặp' : 'Repeat'}
                       </label>
                       <div className="grid grid-cols-2 gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() => setFormData({ ...formData, scheduleType: 'CRON' })}
-                          className={`rounded-2xl border p-3 text-left text-xs transition ${
-                            formData.scheduleType === 'CRON'
-                              ? 'border-blue-500 bg-blue-50/80 text-blue-900 font-bold ring-1 ring-blue-500/20'
-                              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                          }`}
-                        >
-                          <div className="font-semibold text-xs">{vi ? 'Thời gian biểu Cron' : 'Cron Schedule'}</div>
-                          <div className="text-[10px] text-slate-400 mt-0.5">{vi ? 'Chạy theo mốc giờ cố định' : 'Fixed time daily/weekly'}</div>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => setFormData({ ...formData, scheduleType: 'INTERVAL' })}
-                          className={`rounded-2xl border p-3 text-left text-xs transition ${
-                            formData.scheduleType === 'INTERVAL'
-                              ? 'border-blue-500 bg-blue-50/80 text-blue-900 font-bold ring-1 ring-blue-500/20'
-                              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                          }`}
-                        >
-                          <div className="font-semibold text-xs">{vi ? 'Khoảng lặp định kỳ' : 'Recurrence Interval'}</div>
-                          <div className="text-[10px] text-slate-400 mt-0.5">{vi ? 'Lặp lại mỗi X phút/giờ' : 'Repeat every X minutes'}</div>
-                        </button>
+                        {(['DAILY', 'WEEKLY'] as const).map(mode => (
+                          <button
+                            key={mode}
+                            type="button"
+                            onClick={() => setRepeatMode(mode)}
+                            className={`rounded-2xl border p-3 text-left text-xs transition ${
+                              repeatMode === mode
+                                ? 'border-blue-500 bg-blue-50/80 text-blue-900 font-bold ring-1 ring-blue-500/20'
+                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                            }`}
+                          >
+                            {mode === 'DAILY' ? (vi ? 'Hằng ngày' : 'Daily') : (vi ? 'Theo thứ' : 'Weekly')}
+                          </button>
+                        ))}
                       </div>
                     </div>
 
-                    {/* Cron configuration */}
-                    {formData.scheduleType === 'CRON' ? (
-                      <div className="space-y-3 rounded-2xl bg-slate-50/80 p-4 border border-slate-200/80">
-                        <label className="text-xs font-bold text-slate-700 block">
-                          {vi ? 'Mẫu lịch phổ biến:' : 'Quick Presets:'}
-                        </label>
-                        <div className="flex flex-wrap gap-1.5">
-                          {CRON_PRESETS.map((p) => (
-                            <button
-                              type="button"
-                              key={p.expr}
-                              onClick={() => setFormData({ ...formData, cronExpression: p.expr })}
-                              className={`rounded-xl px-2.5 py-1.5 text-[11px] font-medium transition ${
-                                formData.cronExpression === p.expr
-                                  ? 'bg-blue-600 text-white shadow-xs'
-                                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
-                              }`}
-                            >
-                              {vi ? p.labelVI : p.labelEN}
-                            </button>
-                          ))}
-                        </div>
-
-                        <div className="pt-1">
-                          <label className="text-xs font-semibold text-slate-700 block mb-1">
-                            {vi ? 'Biểu thức Cron 6 trường (Spring format)' : 'Cron Expression (6-part)'}
-                          </label>
-                          <input
-                            type="text"
-                            value={formData.cronExpression || ''}
-                            onChange={(e) => setFormData({ ...formData, cronExpression: e.target.value })}
-                            placeholder="0 0 7 * * *"
-                            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs outline-none focus:border-blue-500"
-                          />
-                          <p className="text-[10px] text-slate-400 mt-1">
-                            {vi ? 'Định dạng: giây phút giờ ngày tháng thứ (ví dụ: "0 0 7 * * *" là 07:00 hàng ngày)' : 'Format: sec min hour day month day-of-week'}
-                          </p>
-                        </div>
-                      </div>
-                    ) : (
-                      /* Interval configuration */
-                      <div className="rounded-2xl bg-slate-50/80 p-4 border border-slate-200/80">
-                        <label className="text-xs font-semibold text-slate-700 block mb-1">
-                          {vi ? 'Khoảng thời gian lặp lại (phút)' : 'Repeat interval (minutes)'}
-                        </label>
-                        <input
-                          type="number"
-                          min={1}
-                          max={10080}
-                          value={Math.round((formData.repeatInterval || 3600) / 60)}
-                          onChange={(e) => setFormData({ ...formData, repeatInterval: Number(e.target.value) * 60 })}
-                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500"
-                        />
-                        <p className="text-[10px] text-slate-400 mt-1">
-                          {vi ? 'Ví dụ: 30 = mỗi 30 phút, 60 = mỗi 1 giờ, 120 = mỗi 2 giờ' : 'e.g. 60 = every hour'}
-                        </p>
+                    {repeatMode === 'WEEKLY' && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {WEEKDAYS.map(day => (
+                          <button
+                            key={day.id}
+                            type="button"
+                            onClick={() => setWeekdays(current => current.includes(day.id) ? current.filter(item => item !== day.id) : [...current, day.id])}
+                            className={`rounded-xl px-2.5 py-1.5 text-[11px] font-semibold ${weekdays.includes(day.id) ? 'bg-blue-600 text-white' : 'border border-slate-200 bg-white text-slate-600'}`}
+                          >
+                            {vi ? day.vi : day.en}
+                          </button>
+                        ))}
                       </div>
                     )}
 
-                    {/* Advanced options: Misfire policy & Max Retries */}
-                    <div className="grid grid-cols-2 gap-3 pt-1">
-                      <div>
-                        <label className="text-xs font-bold text-slate-700 block mb-1">
-                          {vi ? 'Chính sách bù giờ' : 'Misfire Policy'}
-                        </label>
-                        <select
-                          value={formData.misfirePolicy}
-                          onChange={(e) => setFormData({ ...formData, misfirePolicy: e.target.value as 'SKIP' | 'FIRE_NOW' })}
-                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500"
-                        >
-                          <option value="SKIP">{vi ? 'Bỏ qua nếu trễ (SKIP)' : 'Skip if missed'}</option>
-                          <option value="FIRE_NOW">{vi ? 'Chạy bù ngay (FIRE_NOW)' : 'Fire immediately'}</option>
-                        </select>
+                    {(repeatMode === 'DAILY' || repeatMode === 'WEEKLY') && (
+                      <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
+                        <label className="text-xs font-bold text-slate-700 block">{vi ? 'Giờ chạy' : 'Execution times'}</label>
+                        <div className="flex flex-wrap gap-1.5">
+                          {times.map(time => (
+                            <button key={time} type="button" onClick={() => setTimes(current => current.filter(item => item !== time))} className="rounded-xl bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200">
+                              {time} ×
+                            </button>
+                          ))}
+                        </div>
+                        <div className="flex gap-2">
+                          <input type="time" value={timeDraft} onChange={event => setTimeDraft(event.target.value)} className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs" />
+                          <button
+                            type="button"
+                            onClick={() => { if (timeDraft && !times.includes(timeDraft)) setTimes(current => [...current, timeDraft].sort()); }}
+                            className="rounded-xl bg-blue-600 px-3 py-2 text-[11px] font-semibold text-white"
+                          >
+                            {vi ? 'Thêm' : 'Add'}
+                          </button>
+                        </div>
+                        <p className="text-[10px] text-slate-400">{vi ? 'Các giờ phải cùng phút. Bấm một giờ để bỏ.' : 'Times must share the same minute. Click a time to remove it.'}</p>
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="text-[11px] text-slate-600">{vi ? 'Ngày bắt đầu' : 'Start date'}
+                            <input type="date" value={startDate} onChange={event => setStartDate(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs" />
+                          </label>
+                          <label className="text-[11px] text-slate-600">{vi ? 'Ngày kết thúc' : 'End date'}
+                            <input type="date" value={endDate} onChange={event => setEndDate(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs" />
+                          </label>
+                        </div>
+                        <p className="text-[10px] text-slate-500">{vi ? 'Múi giờ Asia/Ho_Chi_Minh. Robot rảnh thì chạy bù trong 5 phút; quá hạn hoặc robot bận/offline thì bỏ mốc đó.' : 'Asia/Ho_Chi_Minh. An idle robot catches up for 5 minutes; a late, busy, or offline robot skips that slot.'}</p>
                       </div>
+                    )}
 
+                    {repeatMode === 'RAW' && (
+                      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-800">
+                        {vi ? `Lịch này đang dùng cron ${formData.cronExpression}. Chọn Hằng ngày hoặc Theo thứ để thay bằng lịch mới; các lần đã ghi không đổi.` : `This schedule uses cron ${formData.cronExpression}. Choose Daily or Weekly to replace future slots.`}
+                      </div>
+                    )}
+
+                    {repeatMode === 'INTERVAL' && (
+                      <div className="rounded-2xl bg-slate-50/80 p-4 border border-slate-200/80">
+                        <label className="text-xs font-semibold text-slate-700 block mb-1">{vi ? 'Khoảng lặp (phút)' : 'Repeat interval (minutes)'}</label>
+                        <input type="number" min={1} max={10080} value={Math.round((formData.repeatInterval || 3600) / 60)} onChange={(e) => setFormData({ ...formData, repeatInterval: Number(e.target.value) * 60 })} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500" />
+                      </div>
+                    )}
+
+                    <div className="pt-1">
                       <div>
                         <label className="text-xs font-bold text-slate-700 block mb-1">
                           {vi ? 'Số lần thử lại' : 'Max Retries'}
@@ -970,14 +1051,16 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                         <div className="flex items-center gap-2">
                           <span
                             className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                              item.status === 'COMPLETED'
+                              item.status === 'TRIGGERED'
                                 ? 'bg-emerald-50 text-emerald-700'
                                 : item.status === 'FAILED'
                                 ? 'bg-rose-50 text-rose-700'
+                                : item.status === 'SKIPPED'
+                                ? 'bg-amber-50 text-amber-700'
                                 : 'bg-sky-50 text-sky-700'
                             }`}
                           >
-                            {item.status}
+                            {item.status === 'SKIPPED' ? (vi ? 'Bỏ qua' : 'Skipped') : item.status === 'TRIGGERED' ? (vi ? 'Đã chạy' : 'Triggered') : item.status}
                           </span>
                           <span className="font-semibold text-slate-800">
                             {formatDateTime(item.scheduledAt, vi)}
@@ -990,8 +1073,8 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                           </div>
                         )}
                         {item.errorMessage && (
-                          <div className="text-[11px] text-rose-600">
-                            {item.errorMessage}
+                          <div className={`text-[11px] ${item.status === 'SKIPPED' ? 'text-amber-700' : 'text-rose-600'}`}>
+                            {item.status === 'SKIPPED' ? (vi ? skipReasonVi(item.errorMessage) : item.errorMessage) : item.errorMessage}
                           </div>
                         )}
                       </div>
