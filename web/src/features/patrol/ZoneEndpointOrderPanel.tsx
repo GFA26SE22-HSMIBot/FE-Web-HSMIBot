@@ -1,35 +1,241 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { mappingApi, EndpointView } from '../../services/mappingApi';
+import { ArrowUp, ArrowDown, Trash2, Plus, Check, Loader2, Navigation, AlertCircle } from 'lucide-react';
 
-export const ZoneEndpointOrderPanel: React.FC<{ mapId: number; zoneId: number; endpoints: EndpointView[]; vi: boolean }> = ({ mapId, zoneId, endpoints, vi }) => {
-  const [ordered, setOrdered] = useState<EndpointView[]>([]), [loading, setLoading] = useState(true), [saving, setSaving] = useState(false), [error, setError] = useState(''), [saved, setSaved] = useState(false), [reload, setReload] = useState(0);
+export const ZoneEndpointOrderPanel: React.FC<{
+  mapId: number;
+  zoneId: number;
+  endpoints: EndpointView[];
+  vi: boolean;
+}> = ({ mapId, zoneId, endpoints, vi }) => {
+  const [ordered, setOrdered] = useState<EndpointView[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
+  const [reload, setReload] = useState(0);
   const alive = useRef(true);
   const [loadFailed, setLoadFailed] = useState(false);
+
   useEffect(() => {
-    alive.current = true; const controller = new AbortController(); setLoading(true); setError(''); setSaved(false); setLoadFailed(false);
-    mappingApi.zoneEndpoints(mapId, zoneId, controller.signal).then(value => { if (!controller.signal.aborted) setOrdered(value); }).catch(e => { if (!controller.signal.aborted) { setError(e.message); setLoadFailed(true); } }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => { alive.current = false; controller.abort(); };
+    alive.current = true;
+    const controller = new AbortController();
+    setLoading(true);
+    setError('');
+    setSaved(false);
+    setLoadFailed(false);
+
+    mappingApi
+      .zoneEndpoints(mapId, zoneId, controller.signal)
+      .then((value) => {
+        if (!controller.signal.aborted) setOrdered(value);
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) {
+          setError(e.message);
+          setLoadFailed(true);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+
+    return () => {
+      alive.current = false;
+      controller.abort();
+    };
   }, [mapId, zoneId, reload]);
-  const change = (value: EndpointView[]) => { setOrdered(value); setSaved(false); };
-  const move = (index: number, delta: number) => { const next = [...ordered]; [next[index], next[index+delta]] = [next[index+delta], next[index]]; change(next); };
-  const save = async () => {
-    if (saving) return; setSaving(true); setError('');
-    try { const result = await mappingApi.replaceZoneEndpoints(mapId, zoneId, ordered.map(e => e.endpointId)); if (alive.current) { setOrdered(result); setSaved(true); } }
-    catch (e) { if (alive.current) setError(e instanceof Error ? e.message : 'Error'); }
-    finally { if (alive.current) setSaving(false); }
+
+  const change = (value: EndpointView[]) => {
+    setOrdered(value);
+    setSaved(false);
   };
-  return <fieldset className="space-y-2 rounded-xl border border-slate-200 p-3">
-    <legend className="px-1 text-xs font-semibold">{vi ? 'Endpoint của Zone · thứ tự tuần tra (tối đa 16)' : 'Zone endpoints · patrol order (maximum 16)'}</legend>
-    {loading ? <p className="text-xs">{vi ? 'Đang tải…' : 'Loading…'}</p> : <>
-      <ol className="space-y-1">{ordered.map((endpoint, i) => <li key={endpoint.endpointId} className="flex items-center justify-between gap-2 text-xs"><span>{i+1}. {endpoint.name} · {endpoint.endpointKey}</span><span className="flex gap-2"><button type="button" disabled={saving || i === 0} aria-label={`Move ${endpoint.endpointKey} up`} onClick={() => move(i,-1)}>↑</button><button type="button" disabled={saving || i === ordered.length-1} aria-label={`Move ${endpoint.endpointKey} down`} onClick={() => move(i,1)}>↓</button><button type="button" disabled={saving} aria-label={`Remove ${endpoint.endpointKey}`} onClick={() => change(ordered.filter(e => e.endpointId !== endpoint.endpointId))}>×</button></span></li>)}</ol>
-      <select aria-label={vi ? 'Thêm Endpoint vào Zone' : 'Add endpoint to Zone'} className="w-full rounded-lg border p-2 text-xs" value="" disabled={saving || loadFailed || ordered.length >= 16} onChange={e => { const endpoint = endpoints.find(x => x.endpointId === Number(e.target.value)); if (endpoint) change([...ordered,endpoint]); }}>
-        <option value="">{vi ? 'Thêm Endpoint…' : 'Add endpoint…'}</option>{endpoints.filter(e => !ordered.some(x => x.endpointId === e.endpointId)).map(e => <option key={e.endpointId} value={e.endpointId} disabled={e.zoneId != null && e.zoneId !== zoneId}>{e.name} · {e.endpointKey}{e.zoneId != null && e.zoneId !== zoneId ? (vi ? ' · thuộc Zone khác' : ' · assigned to another Zone') : ''}</option>)}
-      </select>
-      {!ordered.length && <p className="text-xs text-amber-800">{vi ? 'Cần ít nhất một Endpoint để chạy PATROL_ZONE.' : 'At least one Endpoint is required to execute PATROL_ZONE.'}</p>}
-      <p className="text-xs text-slate-500">{vi ? 'Lưu thứ tự này cập nhật cấu hình Zone cho cả nhà, độc lập với nút Lưu bước.' : 'Saving this order updates the House Zone configuration separately from Save step.'}</p>
-      <button type="button" disabled={saving || loadFailed || ordered.length > 16} onClick={() => void save()} className="rounded-lg bg-sky-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">{vi ? 'Lưu thứ tự Endpoint' : 'Save endpoint order'}</button>
-      {saved && <p role="status" className="text-xs text-emerald-700">{vi ? 'Đã lưu thứ tự Endpoint.' : 'Endpoint order saved.'}</p>}
-    </>}
-    {!!error && <div role="alert" className="text-xs text-rose-700">{error}<button type="button" className="ml-2 underline" onClick={() => setReload(n=>n+1)}>{vi ? 'Tải lại' : 'Reload'}</button></div>}
-  </fieldset>;
+
+  const move = (index: number, delta: number) => {
+    const next = [...ordered];
+    const target = index + delta;
+    if (target < 0 || target >= next.length) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    change(next);
+  };
+
+  const save = async () => {
+    if (saving) return;
+    setSaving(true);
+    setError('');
+    try {
+      const result = await mappingApi.replaceZoneEndpoints(
+        mapId,
+        zoneId,
+        ordered.map((e) => e.endpointId)
+      );
+      if (alive.current) {
+        setOrdered(result);
+        setSaved(true);
+        setTimeout(() => {
+          if (alive.current) setSaved(false);
+        }, 3000);
+      }
+    } catch (e) {
+      if (alive.current) setError(e instanceof Error ? e.message : 'Error');
+    } finally {
+      if (alive.current) setSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-3 rounded-xl border border-sky-100 bg-white p-3 text-xs shadow-2xs">
+      <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+        <div className="flex items-center gap-1.5 font-bold text-slate-800">
+          <Navigation className="h-3.5 w-3.5 text-sky-600" />
+          <span>{vi ? 'Điểm tuần tra thuộc Zone' : 'Zone Patrol Waypoints'}</span>
+        </div>
+        <span className="font-mono text-[10px] text-slate-400">
+          {ordered.length}/16 {vi ? 'điểm' : 'pts'}
+        </span>
+      </div>
+
+      {loading ? (
+        <div className="flex items-center justify-center py-4 text-slate-400 gap-2">
+          <Loader2 className="h-4 w-4 animate-spin text-sky-600" />
+          <span className="text-[11px]">{vi ? 'Đang tải danh sách điểm...' : 'Loading waypoints...'}</span>
+        </div>
+      ) : (
+        <>
+          {ordered.length > 0 ? (
+            <ol className="space-y-1.5 max-h-52 overflow-y-auto pr-0.5">
+              {ordered.map((endpoint, i) => (
+                <li
+                  key={endpoint.endpointId}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 px-2.5 py-1.5 transition hover:bg-slate-100/70"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-sky-100 text-[10px] font-black text-sky-800">
+                      {i + 1}
+                    </span>
+                    <div className="truncate">
+                      <span className="font-bold text-slate-900 truncate block text-[11px]">
+                        {endpoint.name}
+                      </span>
+                      <span className="font-mono text-[9px] text-slate-400 block truncate">
+                        {endpoint.endpointKey}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      disabled={saving || i === 0}
+                      aria-label={`Move ${endpoint.endpointKey} up`}
+                      onClick={() => move(i, -1)}
+                      className="rounded p-1 text-slate-500 hover:bg-slate-200 hover:text-slate-900 disabled:opacity-20 cursor-pointer"
+                      title={vi ? 'Di chuyển lên' : 'Move up'}
+                    >
+                      <ArrowUp className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving || i === ordered.length - 1}
+                      aria-label={`Move ${endpoint.endpointKey} down`}
+                      onClick={() => move(i, 1)}
+                      className="rounded p-1 text-slate-500 hover:bg-slate-200 hover:text-slate-900 disabled:opacity-20 cursor-pointer"
+                      title={vi ? 'Di chuyển xuống' : 'Move down'}
+                    >
+                      <ArrowDown className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      aria-label={`Remove ${endpoint.endpointKey}`}
+                      onClick={() => change(ordered.filter((e) => e.endpointId !== endpoint.endpointId))}
+                      className="rounded p-1 text-rose-500 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-20 cursor-pointer"
+                      title={vi ? 'Xóa khỏi Zone' : 'Remove from zone'}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <div className="rounded-lg border border-dashed border-amber-200 bg-amber-50/60 p-2.5 text-center text-[11px] text-amber-800">
+              <p className="font-semibold">{vi ? 'Chưa có điểm tuần tra nào' : 'No patrol waypoints yet'}</p>
+              <p className="mt-0.5 text-[10px] text-amber-700/80">
+                {vi ? 'Cần ít nhất 1 Endpoint để chạy PATROL_ZONE.' : 'At least 1 endpoint is required for PATROL_ZONE.'}
+              </p>
+            </div>
+          )}
+
+          {/* ADD ENDPOINT DROPDOWN */}
+          <div className="flex items-center gap-1.5 pt-1">
+            <select
+              aria-label={vi ? 'Thêm Endpoint vào Zone' : 'Add endpoint to Zone'}
+              className="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-sky-500"
+              value=""
+              disabled={saving || loadFailed || ordered.length >= 16}
+              onChange={(e) => {
+                const endpoint = endpoints.find((x) => x.endpointId === Number(e.target.value));
+                if (endpoint) change([...ordered, endpoint]);
+              }}
+            >
+              <option value="">{vi ? '+ Thêm điểm vào lộ trình...' : '+ Add waypoint to route...'}</option>
+              {endpoints
+                .filter((e) => !ordered.some((x) => x.endpointId === e.endpointId))
+                .map((e) => (
+                  <option
+                    key={e.endpointId}
+                    value={e.endpointId}
+                    disabled={e.zoneId != null && e.zoneId !== zoneId}
+                  >
+                    {e.name} ({e.endpointKey})
+                    {e.zoneId != null && e.zoneId !== zoneId
+                      ? vi
+                        ? ' · đã thuộc Zone khác'
+                        : ' · in other Zone'
+                      : ''}
+                  </option>
+                ))}
+            </select>
+          </div>
+
+          {/* ACTION BUTTONS & FEEDBACK */}
+          <div className="flex items-center justify-between pt-1 gap-2">
+            <button
+              type="button"
+              disabled={saving || loadFailed || ordered.length > 16}
+              onClick={() => void save()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-bold text-white shadow-2xs hover:bg-sky-700 disabled:opacity-40 transition cursor-pointer"
+            >
+              {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+              <span>{vi ? 'Lưu thứ tự tuần tra' : 'Save Route Order'}</span>
+            </button>
+
+            {saved && (
+              <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-600 animate-in fade-in">
+                <Check className="h-3.5 w-3.5" />
+                <span>{vi ? 'Đã lưu!' : 'Saved!'}</span>
+              </span>
+            )}
+          </div>
+        </>
+      )}
+
+      {!!error && (
+        <div role="alert" className="flex items-start gap-1.5 rounded-lg bg-rose-50 p-2 text-[11px] text-rose-700">
+          <AlertCircle className="h-4 w-4 shrink-0 text-rose-500 mt-0.5" />
+          <div className="min-w-0 flex-1">
+            <p>{error}</p>
+            <button
+              type="button"
+              className="mt-1 text-xs font-bold underline hover:text-rose-900 cursor-pointer"
+              onClick={() => setReload((n) => n + 1)}
+            >
+              {vi ? 'Thử lại' : 'Retry'}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 };
