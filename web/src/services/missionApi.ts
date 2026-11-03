@@ -185,6 +185,14 @@ const pageQuery = (page: number, size: number, sort = 'createdAt,desc') => {
   return query.toString();
 };
 
+/** Read status is preserved so Dashboard can distinguish denied history from an empty history. */
+export class MissionReadError extends Error {
+  constructor(message: string, public status: number) {
+    super(message);
+    this.name = 'MissionReadError';
+  }
+}
+
 export const missionApi = {
   async list(houseId: number, options: { page?: number; size?: number; status?: string; search?: string; robotId?: number; signal?: AbortSignal } = {}): Promise<MissionPage<MissionView>> {
     const page = options.page ?? 0;
@@ -194,7 +202,7 @@ export const missionApi = {
     if (options.search?.trim()) query.set('search', options.search.trim());
     if (options.robotId !== undefined) query.set('robotId', String(options.robotId));
     const response = await authApi.authFetch(`/api/houses/${houseId}/missions?${query.toString()}`, { signal: options.signal });
-    if (!response.ok) throw new Error(await errorMessage(response, 'Không thể tải danh sách nhiệm vụ.'));
+    if (!response.ok) throw new MissionReadError(await errorMessage(response, 'Không thể tải danh sách nhiệm vụ.'), response.status);
     return response.json() as Promise<MissionPage<MissionView>>;
   },
 
@@ -337,9 +345,9 @@ export const missionApi = {
     }
   },
 
-  async execution(missionId: number): Promise<MissionExecutionView> {
-    const response = await authApi.authFetch(`/api/missions/${missionId}/execution`);
-    if (!response.ok) throw new Error(await errorMessage(response, 'Không thể tải tiến trình thực thi.'));
+  async execution(missionId: number, signal?: AbortSignal): Promise<MissionExecutionView> {
+    const response = await authApi.authFetch(`/api/missions/${missionId}/execution`, { signal });
+    if (!response.ok) throw new MissionReadError(await errorMessage(response, 'Không thể tải tiến trình thực thi.'), response.status);
     const body = await response.json();
     return body.data as MissionExecutionView;
   },

@@ -205,7 +205,16 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   const [selectedEndpointId, setSelectedEndpointId] = useState<number | null>(null);
   const selectedEndpointIdRef = useRef<number | null>(null);
 
-  // Layer Visibility
+  // Layer Visibility & Shared 2D Map Display Mode (Human Blueprint vs Robot SLAM vs Overlay)
+  const [mapDisplayMode, setMapDisplayMode] = useState<'human' | 'slam' | 'overlay'>(() => {
+    const saved = localStorage.getItem('hsmibot_2d_map_display_mode');
+    if (saved === 'human' || saved === 'slam' || saved === 'overlay') return saved;
+    return 'human';
+  });
+  const handleSelectMapDisplayMode = (mode: 'human' | 'slam' | 'overlay') => {
+    setMapDisplayMode(mode);
+    localStorage.setItem('hsmibot_2d_map_display_mode', mode);
+  };
   const [showFurniture, setShowFurniture] = useState<boolean>(true);
   const [showDimensions, setShowDimensions] = useState<boolean>(true);
   const [showMetricGrid, setShowMetricGrid] = useState<boolean>(true);
@@ -560,6 +569,8 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   const handleStartZoneDraft = () => {
     setEditingZoneId(null);
     setSelectedZoneId(null);
+    setDraftEndpointPosition(null);
+    setSelectedEndpointId(null);
     const originX = backendMap ? Number(backendMap.originX) : activeCatalog.originX;
     const originY = backendMap ? Number(backendMap.originY) : activeCatalog.originY;
     const widthM = (backendMap ? backendMap.width : activeCatalog.width) * (backendMap ? Number(backendMap.resolution) : activeCatalog.resolution);
@@ -642,6 +653,9 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   };
 
   const handleStartEndpointDraft = () => {
+    setDraftZonePolygon(null);
+    setSelectedZoneId(null);
+    setEditingZoneId(null);
     const originX = backendMap ? Number(backendMap.originX) : activeCatalog.originX;
     const originY = backendMap ? Number(backendMap.originY) : activeCatalog.originY;
     const resolution = backendMap ? Number(backendMap.resolution) : activeCatalog.resolution;
@@ -930,6 +944,16 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
             </div>
           )}
 
+          {/* Configuration Sync Popover Button */}
+          {isLiveMap && effectiveHouse && liveRobot.status && (
+            <ConfigurationSyncPanel
+              houseId={effectiveHouse.house.houseId}
+              robotId={liveRobot.status.robotId}
+              owner={isHouseOwner}
+              revision={JSON.stringify([backendMap, backendZones, backendEndpoints])}
+            />
+          )}
+
           {/* Notifications Button */}
           {onOpenNotifications && (
             <button
@@ -947,11 +971,6 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
           )}
         </div>
       </header>
-      {isLiveMap && effectiveHouse && liveRobot.status && (
-        <ConfigurationSyncPanel
-          houseId={effectiveHouse.house.houseId} robotId={liveRobot.status.robotId} owner={isHouseOwner}
-          revision={JSON.stringify([backendMap, backendZones, backendEndpoints])} />
-      )}
 
 
       {/* =========================================================================
@@ -1028,6 +1047,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                 showMetricGrid={showMetricGrid}
                 showZones={showZones}
                 showEndpoints={showEndpoints}
+                mapDisplayMode={mapDisplayMode}
                 panOffset={panOffset}
                 zoomLevel={zoomLevel}
                 mapRotation={mapRotation}
@@ -1053,55 +1073,47 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
 
               {/* Floating Top-Right Canvas Control Toolbar (Modern Glassmorphic Pill) */}
               <div className="absolute top-4 right-4 z-20 flex items-center gap-1.5 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-xl p-1.5 shadow-lg text-slate-700 select-none">
-                {/* 1. Target Nav Goal tool (Only in Navigation mode) */}
-                {activeViewMode === 'navigate' && (
-                  <button
-                    onClick={() => {
-                      const next = activeFloatingTool === 'target' ? 'none' : 'target';
-                      setActiveFloatingTool(next);
-                      if (next === 'target') showToast(isVI ? '🎯 Chế độ điều hướng: Click vị trí trên bản đồ để đặt mục tiêu' : '🎯 Navigation mode: Click map to set destination');
-                    }}
-                    className={`h-8 px-2.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
-                      activeFloatingTool === 'target'
-                        ? 'bg-rose-600 text-white shadow-xs'
-                        : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100'
-                    }`}
-                    title="Đặt mục tiêu 2D Nav Goal cho robot"
-                  >
-                    <Crosshair className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">{isVI ? 'Mục Tiêu' : 'Nav Goal'}</span>
-                  </button>
-                )}
-
-                {activeViewMode === 'navigate' && (
+                {/* Shared Map Mode Switcher: Map 2D (Human) vs Map Robot (SLAM) vs Overlay */}
+                <div className="flex items-center rounded-lg bg-slate-100 p-0.5 border border-slate-200/80">
                   <button
                     type="button"
-                    onClick={() => setActiveViewMode('configure')}
-                    className="h-8 px-2.5 rounded-lg text-xs font-bold flex items-center gap-1.5 text-sky-700 hover:bg-sky-50 transition cursor-pointer"
-                    title={isVI ? 'Mở cấu hình zone và endpoint' : 'Open zone and endpoint configuration'}
+                    onClick={() => handleSelectMapDisplayMode('human')}
+                    className={`px-2.5 py-1 rounded-md text-xs font-bold transition cursor-pointer ${
+                      mapDisplayMode === 'human'
+                        ? 'bg-sky-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                    title={isVI ? 'Bản đồ 2D kiến trúc thẳng đẹp cho người dùng' : 'Clean 2D architectural floorplan for humans'}
                   >
-                    <Compass className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">{isVI ? 'Cấu hình' : 'Configure'}</span>
+                    {isVI ? 'Map 2D' : '2D Map'}
                   </button>
-                )}
+                  <button
+                    type="button"
+                    onClick={() => handleSelectMapDisplayMode('slam')}
+                    className={`px-2.5 py-1 rounded-md text-xs font-bold transition cursor-pointer ${
+                      mapDisplayMode === 'slam'
+                        ? 'bg-sky-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                    title={isVI ? 'Bản đồ quét LiDAR SLAM gốc của Robot' : 'Raw Robot LiDAR SLAM occupancy grid'}
+                  >
+                    {isVI ? 'Map Robot' : 'Robot SLAM'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectMapDisplayMode('overlay')}
+                    className={`px-2.5 py-1 rounded-md text-xs font-bold transition cursor-pointer ${
+                      mapDisplayMode === 'overlay'
+                        ? 'bg-sky-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                    title={isVI ? 'Chồng lớp đối chiếu Map 2D và Map Robot' : 'Overlay 2D architectural map on Robot SLAM scan'}
+                  >
+                    {isVI ? 'Đối chiếu' : 'Overlay'}
+                  </button>
+                </div>
 
-                {/* Measurement controls are kept in map configuration only. */}
-                {activeViewMode === 'configure' && <button
-                  onClick={() => {
-                    const next = activeFloatingTool === 'ruler' ? 'none' : 'ruler';
-                    setActiveFloatingTool(next);
-                    if (next === 'ruler') showToast(isVI ? '📏 Chế độ thước đo: Click 2 điểm trên bản đồ để đo khoảng cách' : '📏 Ruler: Click 2 points to measure');
-                  }}
-                  className={`h-8 px-2.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
-                    activeFloatingTool === 'ruler'
-                      ? 'bg-amber-600 text-white shadow-xs'
-                      : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100'
-                  }`}
-                  title="Thước đo khoảng cách (mét)"
-                >
-                  <Ruler className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">{isVI ? 'Thước Đo' : 'Ruler'}</span>
-                </button>}
+                <div className="h-5 w-px bg-slate-200 mx-0.5" />
 
                 <button
                   type="button"

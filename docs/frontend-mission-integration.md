@@ -29,3 +29,26 @@ npm run test:browser
 Browser smoke uses a fresh headless Chrome profile and intercepts every API/websocket/evidence request. `TEST_CHROME` can supply another Chromium executable and `TEST_WEB_ORIGIN` another localhost port. The fixture exercises evidence preservation, FACE_RECOGNITION, capability-gated PATROL_ZONE/Endpoint ordering, the Camera teleop/chat layout, speed bounds, unsent chat drafts, keyboard focus, and responsive layouts. It verifies that Camera controls do not mutate telemetry or dispatch commands. It never contacts a live Backend or Robot.
 
 No deployed API, broker, Storage, camera, motor, database migration or physical robot was exercised. The existing large Vite bundle warning remains. Mobile implementation and native bundle verification are in the companion FE-Mobile PR.
+
+## Dashboard Workflow measurements — 2026-11-03
+
+Dashboard sensors now read authenticated Mission lists scoped by House/Robot, then Mission execution details.
+The latest valid COMPLETED `SENSE_AND_DETECT/READ_ENVIRONMENT` step wins by its UTC `completedAt`,
+including a successful step inside a Mission that later failed. No command, safety evaluation or alert is initiated.
+Temperature/humidity retain °C/%; MQ-2 and MQ-135 are ADC raw. Missing values stay unavailable, including on initial load.
+The timestamp is Backend result completion, not an Arduino sample timestamp; readings are window maxima.
+Age over 60 seconds is marked stale independently of Robot online status. Sensor badges do not claim safety.
+
+Each Dashboard session searches at most 100 Missions / 5 pages within 20 seconds, with two execution reads
+at a time. Terminal execution details are cached for that session. Visible-page polling runs every 30 seconds;
+existing sensor-step completion/reconnect events and the refresh button also refresh reads. No new socket or event is added.
+An incomplete/failed search never publishes a candidate as newest. A previous verified result retains its timestamp
+with an explicit refresh error; 401/403 clear readings. Automatic reads stop on 401/403, incomplete history, or
+three consecutive failures until retry/reopen. Changing House/Robot immediately clears visible data and aborts old reads.
+Histories beyond the search limit require a later Backend latest-measurement query if they must be supported.
+
+Focused verification: `cd web && node --import tsx --test test/dashboardSensors.test.tsx` and the existing
+lint/typecheck/build/test commands. With the localhost fixture server, run `node test/dashboardSensorsBrowser.mjs`.
+The browser fixture intercepts every API/WebSocket, checks fresh/stale/error/permission states, pagination,
+existing result events and House/Robot switching, and rejects measurement-side command/alert writes.
+Local verification used an environment-free copy for Vite so private `.env` files were not read.

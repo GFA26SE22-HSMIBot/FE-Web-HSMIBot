@@ -1,14 +1,12 @@
 import { RobotCameraFeed } from '../../camera/components/RobotCameraFeed';
+import { EnvironmentMeasurementStatus, EnvironmentSensorCards } from '../components/EnvironmentSensors';
+import { useEnvironmentMeasurement } from '../useEnvironmentMeasurement';
 import React, { useState, useEffect } from 'react';
 import { 
   Play, 
   RotateCcw, 
   AlertOctagon, 
-  ShieldCheck, 
   Radar, 
-  Thermometer, 
-  Volume2, 
-  Wind, 
   Zap, 
   MapPin, 
   Flame, 
@@ -27,15 +25,12 @@ import { useAppTranslation } from '../../../i18n';
 import { Language, RobotTelemetry, SecurityIncident } from '../../../types';
 import { HouseDetail, robotApi, RobotStatusResponse, RobotView } from '../../../services';
 import {
-  DashboardEnvironmentData,
   DashboardCameraPreviewData,
   DashboardLidarOverviewData,
   DashboardQuickRouteItem,
-  DEFAULT_DASHBOARD_ENVIRONMENT,
   DEFAULT_CAMERA_PREVIEW,
   DEFAULT_LIDAR_OVERVIEW,
   DEFAULT_QUICK_ROUTES,
-  DEFAULT_SENSORS_OVERVIEW,
   DEFAULT_SCHEDULE_OVERVIEW,
   DEFAULT_DASHBOARD_INCIDENTS
 } from '../data/dashboardData';
@@ -49,7 +44,6 @@ interface DashboardViewProps {
   incidents?: SecurityIncident[];
   onNavigateTab?: (tab: string) => void;
   // Extensible props for Phase 2 Backend / ROS2 streaming
-  environmentData?: DashboardEnvironmentData;
   cameraData?: DashboardCameraPreviewData;
   lidarData?: DashboardLidarOverviewData;
   quickRoutes?: DashboardQuickRouteItem[];
@@ -63,7 +57,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onOpenIncident,
   incidents = [],
   onNavigateTab,
-  environmentData,
   cameraData,
   lidarData,
   quickRoutes
@@ -71,11 +64,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const { t, translateStatus, isVI } = useAppTranslation();
   
   // Clean Data Source Fallbacks (UI -> State / Model -> Mock Data)
-  const env = environmentData || DEFAULT_DASHBOARD_ENVIRONMENT;
   const camera = cameraData || DEFAULT_CAMERA_PREVIEW;
   const lidar = lidarData || DEFAULT_LIDAR_OVERVIEW;
   const routes = quickRoutes || DEFAULT_QUICK_ROUTES;
-  const sensorsOverview = DEFAULT_SENSORS_OVERVIEW;
   const scheduleOverview = DEFAULT_SCHEDULE_OVERVIEW;
   const displayIncidents: SecurityIncident[] = incidents.length > 0 ? incidents.slice(0, 3) : DEFAULT_DASHBOARD_INCIDENTS;
 
@@ -140,6 +131,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       window.clearInterval(id);
     };
   }, [selectedHouse?.house?.houseId, setTelemetry]);
+
+  const houseId = selectedHouse?.house.houseId ?? null;
+  const sensorRobotId = houseRobotView?.houseId === houseId ? houseRobotView.robotId : null;
+  const environment = useEnvironmentMeasurement(houseId, sensorRobotId);
 
   const handleResumeEStop = () => setEStopActive(false);
 
@@ -232,142 +227,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
 
-        {/* Card 2: Ambient Temperature */}
-        <div className="p-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md transition-all duration-200 flex flex-col justify-between group">
-          {/* Row 1: Icon on left, Status badge on right */}
-          <div className="flex items-center justify-between">
-            <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 border border-amber-100 flex items-center justify-center shrink-0">
-              <Thermometer className="w-4.5 h-4.5" />
-            </div>
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70 shrink-0">
-              {t('common:optimal')}
-            </span>
-          </div>
-
-          {/* Row 2: Title & Big Value */}
-          <div className="mt-3">
-            <div className="text-xs font-semibold text-slate-500">
-              {t('common:ambientTemperature')}
-            </div>
-            <div className="mt-1 flex items-baseline space-x-1.5 font-mono">
-              <span className="text-2xl font-black text-slate-900 tracking-tight">
-                {env.temperatureC}
-              </span>
-              <span className="text-xs font-bold text-slate-400">°C</span>
-            </div>
-          </div>
-
-          {/* Row 3: Footer Context */}
-          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
-            <span>{t('common:benchmarkTarget')}</span>
-            <span className="font-medium text-slate-600 font-mono">
-              {t('common:idealRange')}
-            </span>
-          </div>
-        </div>
-
-        {/* Card 3: Gas & Smoke Level */}
-        <div className="p-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md transition-all duration-200 flex flex-col justify-between group">
-          {/* Row 1: Icon on left, Status badge on right */}
-          <div className="flex items-center justify-between">
-            <div className="w-9 h-9 rounded-xl bg-orange-50 text-orange-600 border border-orange-100 flex items-center justify-center shrink-0">
-              <Flame className="w-4.5 h-4.5" />
-            </div>
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70 shrink-0">
-              {t('common:safeBadge')}
-            </span>
-          </div>
-
-          {/* Row 2: Title & Big Value */}
-          <div className="mt-3">
-            <div className="text-xs font-semibold text-slate-500">
-              {t('common:mq2GasSmoke')}
-            </div>
-            <div className="mt-1 flex items-baseline space-x-1.5 font-mono">
-              <span className="text-2xl font-black text-slate-900 tracking-tight">
-                {env.gasMq2Ppm}
-              </span>
-              <span className="text-xs font-bold text-slate-400">PPM</span>
-            </div>
-          </div>
-
-          {/* Row 3: Footer Context */}
-          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
-            <span>{t('common:benchmarkTarget')}</span>
-            <span className="font-medium text-slate-600 font-mono">
-              {t('common:safeGasThreshold')}
-            </span>
-          </div>
-        </div>
-
-        {/* Card 4: Acoustic Noise Level */}
-        <div className="p-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md transition-all duration-200 flex flex-col justify-between group">
-          {/* Row 1: Icon on left, Status badge on right */}
-          <div className="flex items-center justify-between">
-            <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center shrink-0">
-              <Volume2 className="w-4.5 h-4.5" />
-            </div>
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70 shrink-0">
-              {t('common:quiet')}
-            </span>
-          </div>
-
-          {/* Row 2: Title & Big Value */}
-          <div className="mt-3">
-            <div className="text-xs font-semibold text-slate-500">
-              {t('common:acousticSoundLevel')}
-            </div>
-            <div className="mt-1 flex items-baseline space-x-1.5 font-mono">
-              <span className="text-2xl font-black text-slate-900 tracking-tight">
-                {env.soundNoiseDb}
-              </span>
-              <span className="text-xs font-bold text-slate-400">dB</span>
-            </div>
-          </div>
-
-          {/* Row 3: Footer Context */}
-          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
-            <span>{t('common:benchmarkTarget')}</span>
-            <span className="font-medium text-slate-600 font-mono">
-              {t('common:quietSoundThreshold')}
-            </span>
-          </div>
-        </div>
-
-        {/* Card 5: Air Quality (AQI) */}
-        <div className="p-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md transition-all duration-200 flex flex-col justify-between group">
-          {/* Row 1: Icon on left, Status badge on right */}
-          <div className="flex items-center justify-between">
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center shrink-0">
-              <Wind className="w-4.5 h-4.5" />
-            </div>
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70 shrink-0">
-              {t('common:cleanFresh')}
-            </span>
-          </div>
-
-          {/* Row 2: Title & Big Value */}
-          <div className="mt-3">
-            <div className="text-xs font-semibold text-slate-500">
-              {t('common:airQualityIndex')}
-            </div>
-            <div className="mt-1 flex items-baseline space-x-1.5 font-mono">
-              <span className="text-2xl font-black text-slate-900 tracking-tight">
-                {env.airQualityAqi}
-              </span>
-              <span className="text-xs font-bold text-slate-400">AQI</span>
-            </div>
-          </div>
-
-          {/* Row 3: Footer Context */}
-          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
-            <span>{t('common:benchmarkTarget')}</span>
-            <span className="font-medium text-slate-600 font-mono">
-              {t('common:cleanAirThreshold')}
-            </span>
-          </div>
-        </div>
+        <EnvironmentSensorCards measurement={environment.view.measurement} vi={isVI} />
       </div>
+      <EnvironmentMeasurementStatus view={environment.view} now={environment.now} vi={isVI} refresh={environment.refresh} />
 
       {/* 2. Main Live Vision Patrol & Overview Hub Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -642,46 +504,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             {overviewTab === 'sensors' && (
               <div className="space-y-3">
                 <div className="grid grid-cols-2 gap-2.5">
-                  {/* MQ-2 Gas / Smoke Sensor */}
-                  <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl">
-                    <div className="flex items-center justify-between text-emerald-800 mb-1">
-                      <span className="text-[11px] font-bold uppercase">
-                        {t('common:mq2GasSensor')}
-                      </span>
-                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                    </div>
-                    <div className="text-base font-extrabold text-slate-900 font-mono">
-                      {sensorsOverview.gasMq2Ppm} PPM
-                    </div>
-                    <div className="text-[10px] text-emerald-700 font-semibold mt-0.5">
-                      {t('common:safeLimit250Ppm')}
-                    </div>
-                  </div>
-
-                  {/* Thermal Hotspot Check */}
-                  <div className="p-3 bg-blue-50/70 border border-blue-200 rounded-xl">
-                    <div className="flex items-center justify-between text-blue-800 mb-1">
-                      <span className="text-[11px] font-bold uppercase">
-                        {t('common:kitchenHeat')}
-                      </span>
-                      <Thermometer className="w-3.5 h-3.5 text-blue-600" />
-                    </div>
-                    <div className="text-base font-extrabold text-slate-900 font-mono">
-                      {sensorsOverview.kitchenTempC} °C
-                    </div>
-                    <div className="text-[10px] text-blue-700 font-semibold mt-0.5">
-                      {t('common:normalMax45c')}
-                    </div>
-                  </div>
+                  <EnvironmentSensorCards measurement={environment.view.measurement} vi={isVI} compact />
                 </div>
-
-                {/* Status summary banner */}
-                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center space-x-2.5">
-                  <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                  <div className="text-xs text-slate-600 font-medium">
-                    {t('common:allThermalGasMatricesAre')}
-                  </div>
-                </div>
+                <p className="text-xs text-slate-500">{isVI ? 'Dữ liệu từ lần đo Workflow ghi nhận ở trên.' : 'Values from the Workflow measurement recorded above.'}</p>
 
                 {onNavigateTab && (
                   <button
