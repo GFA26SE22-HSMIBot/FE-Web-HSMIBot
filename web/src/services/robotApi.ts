@@ -46,7 +46,7 @@ export class RobotCameraError extends Error {
 
   /** Camera offline/timeout and server errors may recover; auth, policy, config and busy do not. */
   get retryable(): boolean {
-    return this.status >= 500 && this.code !== 'CAMERA_BUSY';
+    return this.status >= 500 && !['CAMERA_BUSY', 'CAMERA_NOT_CONFIGURED'].includes(this.code ?? '');
   }
 }
 

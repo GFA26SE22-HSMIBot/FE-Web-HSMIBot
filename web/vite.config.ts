@@ -2,6 +2,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import {defineConfig, loadEnv} from 'vite';
+import { deploymentHealth } from './deploy/buildHealth';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
@@ -14,7 +15,7 @@ export default defineConfig(({ mode }) => {
     .replace(/\/+$/, '');
 
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), deploymentHealth(env, process.env.HSMIBOT_BUILD_REVISION)],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
@@ -40,7 +41,7 @@ export default defineConfig(({ mode }) => {
           secure: false,
         },
         '/ws': {
-          target: 'http://localhost:8080',
+          target: apiTarget,
           ws: true,
           changeOrigin: true,
           secure: false,

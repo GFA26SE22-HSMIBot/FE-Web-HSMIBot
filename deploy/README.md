@@ -1,0 +1,85 @@
+# Frontend VPS deployment health
+
+Workflow `Deploy frontend to VPS` vẫn chạy khi PR có thay đổi web/deploy/workflow được merge vào main, hoặc khi operator chạy workflow_dispatch. Deployment được serialize như trước. CI PR mới chỉ build/typecheck/test, không nhận deployment secrets hoặc gọi VPS.
+
+## Source và configuration đã xác minh
+
+- React/Vite, `npm ci` từ `web/package-lock.json`, `npm run build`; Nginx phục vụ artifact tĩnh ở port container 8080, host 3000.
+- Compose đọc `/opt/hsmibot/frontend.env` (root:root, 600) để truyền Docker build args. Các `VITE_*` được nhúng lúc build, thay env rồi restart cùng image không cập nhật cấu hình browser.
+- Compose/Dockerfile hiện truyền `VITE_API_URL`, `VITE_GOOGLE_CLIENT_ID`, `VITE_ROSBRIDGE_URL`, `VITE_GAZEBO_STREAM_URL`. Chúng không phải server secrets. Không đặt credentials trong VITE variables.
+- API client ưu tiên `VITE_API_BASE_URL`, sau đó `VITE_API_URL`, fallback đã có trong source là `http://103.162.30.161:8080`; normalize bỏ suffix `/api`, Swagger và API docs. Docker deployment hiện chỉ truyền API build arg `VITE_API_URL`, không tự truyền alias `VITE_API_BASE_URL` từ env file.
+- `/api` proxy chỉ có trong Vite dev/preview. Production Nginx không có proxy Backend; deploy build từ chối cấu hình tương đối `/api` và URL localhost/loopback/development rõ ràng. Không thay đổi endpoint hoặc quyền Backend.
+- `/healthz` cũ chỉ trả text `ok`; nó không đọc index, assets hoặc kiểm tra Backend. Giữ nguyên Docker healthcheck và route này.
+- Không tìm thấy public domain hoặc edge HTTPS reverse proxy do repository quản lý. Public HTTPS luôn báo UNVERIFIED. Google Fonts/GSI là dependency bên ngoài và được báo riêng UNVERIFIED, không thay thế các asset ứng dụng nội bộ.
+
+## Điều gì quyết định deploy PASS
+
+1. Workflow checkout main và gửi script qua SSH stdin tới sudo bash. Điều này xử lý cả lần đầu VPS còn script cũ. Script vẫn kiểm tra quyền, dependencies, private env permissions, tracked/staged/untracked changes trước fetch/pull ff-only; sau pull re-exec bản trên đĩa một lần, giữ environment và SSH configuration.
+2. Truyền HEAD SHA qua build arg `HSMIBOT_BUILD_REVISION`. Vite emit `/deploy-health.json` chỉ chứa revision và API base URL hiệu lực, dùng chung hàm chọn/normalize URL với API client. Không serialize toàn bộ env.
+3. Candidate phải có container ID mới, image ID đúng image vừa build, running và Docker healthy. Verifier kiểm tra lại identity/state sau HTTP/API checks.
+4. HTTP `/healthz` phải 200, text/plain và body `ok`; `/` phải 200 text/html với React root và JS ứng dụng nội bộ. Tất cả script, stylesheet và modulepreload nội bộ được HTML tham chiếu phải 200, đúng MIME, body không rỗng và không phải HTML fallback. Nginx `/assets/` cũng trả 404 khi file thiếu.
+5. Revision metadata phải đúng HEAD; API URL phải hợp lệ, không loopback, không chứa credentials/query/fragment. GET `/v3/api-docs` trả 200 phải là JSON OpenAPI 3 với route `/api/auth/login`. Nếu docs trả 401/403 (ví dụ edge proxy bảo vệ tài liệu), báo `backend_api=UNVERIFIED reason=DOCS_PROTECTED status=401/403` và cho phép các kiểm tra FE đạt; không tuyên bố contract Backend đã PASS. Lỗi kết nối, 404, 5xx hoặc response 200 sai contract vẫn FAIL. Không gửi token, cookie, mật khẩu hay gọi API private/mutation; không thay đổi bảo mật Backend. HTTP 401 ở API protected khác không tham gia quyết định.
+
+Verifier có budget 120s, retry tối đa tới deadline, mỗi curl tối đa 5s, mỗi Docker inspect tối đa 5s. Body/stderr HTTP và toàn bộ Docker environment không được in. Failure giữ mã cụ thể như CONTAINER_UNHEALTHY, CONTAINER_IDENTITY_MISMATCH, BUILD_REVISION_MISMATCH, ASSET_HTTP_INVALID, ASSET_CONTENT_INVALID, API_CONFIG_INVALID, BACKEND_API_UNREACHABLE hoặc BACKEND_API_INVALID. Không yêu cầu Robot/MQTT online.
+
+Các dòng mong đợi trong GitHub Actions:
+
+```text
+FE_HEALTH container=PASS
+FE_HEALTH healthz=PASS
+FE_HEALTH html=PASS
+FE_HEALTH api_config=PASS
+FE_HEALTH backend_api=PASS
+FE_HEALTH assets=PASS count=...
+FE_HEALTH third_party_assets=UNVERIFIED count=...
+FE_HEALTH public_https=UNVERIFIED reason=NO_REPOSITORY_DOMAIN_OR_EDGE_PROXY
+FE_HEALTH=PASS revision=<deployed-full-SHA>
+FE_DEPLOY=PASS revision=<same-SHA> image=sha256:...
+```
+
+Khi docs bị bảo vệ, dòng `backend_api=PASS` được thay bằng `backend_api=UNVERIFIED reason=DOCS_PROTECTED status=401` (hoặc 403). FE_HEALTH/FE_DEPLOY vẫn PASS khi các điều kiện FE khác đạt; API contract lúc đó chưa được xác minh.
+
+## Failure và rollback
+
+- Trước build: nếu container hiện tại running/healthy, giữ image ID dưới tag `hsmibot-frontend:rollback-<image-id>`. Không prune/xóa image backup, volume hoặc dữ liệu.
+- Build fail trước cutover: FE_ROLLBACK=NOT_NEEDED; service đang chạy không bị dừng.
+- Candidate fail sau cutover: recreate Compose frontend bằng image đã giữ, không build/pull lại. FE_ROLLBACK=PASS chỉ sau đúng image ID, running/healthy và HTTP healthz. Đây là phục hồi baseline cũ, không phải nghiệm thu lại API/assets của release lỗi.
+- Nếu chưa có container baseline nhưng legacy systemd service đã active trước deploy: stop candidate frontend để nhả port 3000 rồi start legacy. FE_ROLLBACK=LEGACY_STARTED chỉ xác nhận systemd active, không khẳng định legacy đã vượt verifier mới.
+- Không có baseline thì FE_ROLLBACK=UNAVAILABLE; rollback lỗi thì FE_ROLLBACK=FAIL. Mọi trường hợp deploy lỗi vẫn trả exit nonzero, kể cả rollback thành công. Chỉ disable legacy sau khi toàn bộ verifier PASS.
+- Rollback có downtime ngắn và dùng Compose topology đang được quản lý; không phải blue-green. Nếu một PR tương lai đổi ports/volumes/topology, phải review compatibility với image rollback riêng.
+
+## Kiểm chứng local
+
+```bash
+python3 -B -m unittest discover -s deploy/tests -v
+bash -n deploy/deploy-hsmibot-frontend
+shellcheck deploy/deploy-hsmibot-frontend
+docker compose --file deploy/frontend.compose.yml --env-file /dev/null config --quiet
+cd web
+npm ci --no-audit --no-fund
+npm run lint
+npm run test:deployment
+npm run test:config-sync
+npm run test:simulation-workspace
+HSMIBOT_BUILD_REVISION=offline-test npm run build
+```
+
+Python deployment tests chạy với fake git/docker/systemctl/curl: không daemon, SSH, private production env, broker, Robot hoặc production API. Backend public response và Docker identity trong các verifier tests là fixture, không phải bằng chứng live.
+
+## Operator preflight và post-deploy
+
+Trước deployment được phê duyệt: xác nhận Linux VPS có Python 3, curl, Docker Compose plugin; checkout sạch và frontend.env root-owned mode 600. Workflow mới dùng `sudo -n DEPLOY_PATH=... bash -s`; sudoers phải cho phép lệnh này không tương tác. `-n` trả lỗi ngay nếu cần mật khẩu, không đọc script từ stdin làm mật khẩu. Offline tests xác minh cách truyền script/env, sudo denial và remote exit code, không chứng minh quyền sudo trên VPS. Không thể xác nhận sudoers, private env, domain/CORS/TLS hoặc tình trạng production từ source/offline tests; không tự sửa sudoers/production trong task này.
+
+Sau merge/deploy được phê duyệt, đối chiếu revision trong log Actions, `git rev-parse HEAD` và metadata; workflow pull main hiện tại nên revision có thể mới hơn merge commit nếu có merge khác. Operator có thể chạy lại verifier, không chạy lại deploy script để chỉ kiểm tra:
+
+```bash
+cd /opt/hsmibot/FE-Web-HSMIBot
+container_id="$(sudo docker inspect --format '{{.Id}}' hsmibot-frontend)"
+image_id="$(sudo docker inspect --format '{{.Image}}' hsmibot-frontend)"
+sudo python3 deploy/verify-frontend.py --container-id "$container_id" \
+  --image-id "$image_id" --revision "$(git rev-parse HEAD)"
+```
+
+Lệnh lặp lại kiểm tra container hiện tại và revision đang phục vụ; bằng chứng image vừa build ban đầu nằm trong deployment log. Không dump docker inspect toàn bộ hoặc frontend.env.
+
+Public HTTPS cần operator cung cấp domain/cấu hình edge thật rồi kiểm tra chứng chỉ, HTML/assets tại domain đó và browser Network/CORS/mixed-content khi gọi API. Verifier hiện chứng minh HTTP/assets cục bộ và Backend public route từ VPS, không chạy JavaScript browser, đăng nhập hay kiểm tra kết nối Browser -> Backend. Google SDK/Fonts và các lazy chunk không được tham chiếu trực tiếp từ HTML cũng không được nghiệm thu bởi smoke test này.

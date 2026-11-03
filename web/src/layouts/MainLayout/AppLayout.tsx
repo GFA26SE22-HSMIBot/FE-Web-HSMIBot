@@ -413,15 +413,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     setIncidents(prev => prev.map(item => item.id === id ? { ...item, resolved: true } : item));
   };
 
-  const handleDispatchRobot = (incident: SecurityIncident) => {
-    setTelemetry(prev => ({
-      ...prev,
-      mode: 'patrol',
-      currentZone: lang === 'vi' ? incident.zoneVI : incident.zoneEN,
-      isDocked: false,
-      isCharging: false
-    }));
-    handleSelectTab('dashboard');
+  const handleDispatchRobot = (_incident: SecurityIncident) => {
+    handleSelectTab('mission_list');
     setIsDrawerOpen(false);
   };
 

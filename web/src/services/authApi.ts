@@ -1,4 +1,6 @@
 import { UserProfile } from '../types';
+import { configuredBackendOrigin } from '../lib/backendOrigin';
+export { normalizeBackendOrigin } from '../lib/backendOrigin';
 
 export interface BackendAccount {
   accountId: number;
@@ -35,25 +37,11 @@ const USER_KEY = 'hsmibot_user';
 
 let activeRefreshPromise: Promise<string> | null = null;
 
-export function normalizeBackendOrigin(rawUrl: string): string {
-  return rawUrl
-    .trim()
-    .replace(/\/swagger-ui\/index\.html.*$/i, '')
-    .replace(/\/swagger-ui\.html.*$/i, '')
-    .replace(/\/v3\/api-docs.*$/i, '')
-    .replace(/\/api\/?$/i, '')
-    .replace(/\/+$/, '');
-}
-
 export function getApiBaseUrl(): string {
   if (typeof import.meta !== 'undefined' && import.meta.env?.DEV) {
     return '';
   }
-  const envUrl =
-    (typeof import.meta !== 'undefined' &&
-      (import.meta.env?.VITE_API_BASE_URL || import.meta.env?.VITE_API_URL)) ||
-    'http://103.162.30.161:8080';
-  return normalizeBackendOrigin(envUrl);
+  return configuredBackendOrigin(typeof import.meta !== 'undefined' ? import.meta.env : {});
 }
 
 export function resolveApiUrl(path: string | RequestInfo | URL): string | RequestInfo | URL {

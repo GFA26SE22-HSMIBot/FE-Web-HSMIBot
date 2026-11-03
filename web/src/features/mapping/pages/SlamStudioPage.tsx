@@ -8,7 +8,6 @@ import {
   ZoomOut, 
   Maximize2, 
   RotateCw, 
-  Download, 
   Home, 
   ChevronDown, 
   ChevronRight, 
@@ -17,7 +16,6 @@ import {
   CheckCircle2, 
   X, 
   Compass, 
-  UploadCloud,
   Navigation,
   Bell,
   Globe2,
@@ -887,18 +885,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
           </div>
         </div>
 
-        {/* Center: Map configuration context */}
-        {!isNoMap && activeViewMode === 'configure' && (
-          <div className="flex items-center gap-2">
-            {activeViewMode === 'configure' && (
-              <div className="hidden md:flex items-center gap-1.5 px-3 py-1 bg-sky-50 border border-sky-200/70 rounded-xl text-sky-800 text-xs font-bold">
-                <span className="w-2 h-2 rounded-full bg-sky-500 animate-pulse" />
-                <span>{isVI ? 'Cấu hình phân vùng & điểm đến' : 'Zoning & Endpoints Studio'}</span>
-              </div>
-            )}
 
-          </div>
-        )}
 
         {/* Right: Mode-Specific Actions + System Controls */}
         <div className="flex items-center gap-2">
@@ -914,34 +901,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
             </div>
           )}
 
-          {/* In Configure mode: Import & Export Buttons */}
-          {activeViewMode === 'configure' && (
-            <>
-              <button
-                onClick={() => setIsImportModalOpen(true)}
-                className={`h-8.5 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition shadow-2xs cursor-pointer ${
-                  isNoMap
-                    ? 'bg-blue-600 hover:bg-blue-700 text-white border border-blue-600'
-                    : 'bg-white hover:bg-slate-50 text-slate-700 border border-slate-200'
-                }`}
-                title="Tải lên bản đồ từ máy tính (.yaml & .pgm)"
-              >
-                <UploadCloud className={`w-3.5 h-3.5 ${isNoMap ? 'text-white' : 'text-indigo-600'}`} />
-                <span>{isVI ? 'Nhập Bản Đồ' : 'Import'}</span>
-              </button>
 
-              {!isNoMap && (
-                <button
-                  onClick={handleExportConfiguration}
-                  className="h-8.5 px-3 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition shadow-xs cursor-pointer"
-                  title="Xuất gói cấu hình robot (YAML/ZIP)"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>{isVI ? 'Xuất Cấu Hình' : 'Export'}</span>
-                </button>
-              )}
-            </>
-          )}
 
           {/* Language Switcher */}
           {onLanguageChange && (

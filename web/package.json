@@ -9,9 +9,13 @@
     "preview": "vite preview --port 3000 --host 0.0.0.0",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
+    "test:deployment": "node --import tsx --test test/deploymentHealth.test.ts",
     "test:config-sync": "node --import tsx --test test/configurationSync.test.tsx",
     "start": "node server.js",
-    "test:simulation-workspace": "node --import tsx --test test/simulationWorkspace.test.ts"
+    "test:simulation-workspace": "node --import tsx --test test/simulationWorkspace.test.ts",
+    "test": "node --import tsx --test test/*.test.ts test/*.test.tsx",
+    "test:mission-runtime": "node --import tsx --test test/missionRuntime.test.ts test/missionServices.test.ts",
+    "test:browser": "node test/missionBrowser.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

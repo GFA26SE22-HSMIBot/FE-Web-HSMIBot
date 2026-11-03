@@ -1,4 +1,5 @@
-Manual configuration sync (2026-10-30): [implementation and later live runbook](docs/manual-configuration-sync.md). SAVE never sends Robot configuration; Sync Now requires an actual Robot ACK.
+> **Tài liệu bàn giao & kiến trúc phân hệ Web:** Xem chi tiết tại [docs/FE-WEB-PROJECT-HANDBOOK.md](docs/FE-WEB-PROJECT-HANDBOOK.md).  
+> Manual configuration sync (2026-10-30): [implementation and later live runbook](docs/manual-configuration-sync.md). SAVE never sends Robot configuration; Sync Now requires an actual Robot ACK.
 
 # HSMIBot Frontend Monorepo
 
