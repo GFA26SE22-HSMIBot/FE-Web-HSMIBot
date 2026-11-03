@@ -35,7 +35,7 @@ export interface ZoneView {
 }
 
 export interface ZoneCreateRequest {
-  zoneKey: string;
+  zoneKey?: string;
   name: string;
   zoneType: ZoneType;
   frameId?: string;
@@ -65,7 +65,7 @@ export interface EndpointView {
 }
 
 export interface EndpointCreateRequest {
-  endpointKey: string;
+  endpointKey?: string;
   name: string;
   endpointType: EndpointType;
   frameId?: string;
