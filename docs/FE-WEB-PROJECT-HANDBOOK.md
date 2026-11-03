@@ -3,7 +3,7 @@
 > **Tài liệu bàn giao kỹ thuật & kiến trúc phân hệ Frontend Web**  
 > Dành cho: Kỹ sư Frontend, Fullstack và các thành viên phát triển kế thừa dự án HSMIBot.  
 > **Ngày cập nhật:** 2026-11-03  
-> **Phiên bản:** 2.1.0 (Full-Page Workflow Studio & Resilient Fallback Architecture)  
+> **Phiên bản:** 2.2.0 (Dual-View Architectural Mapping & 3D Gazebo Sim Workspace)  
 > **Nguồn sự thật:** Mã nguồn thực tế tại nhánh làm việc của repository `FE-Web-HSMIBot`.
 
 ---
@@ -14,8 +14,15 @@
 - [A. Tổng quan Kiến trúc Phân hệ Web](#a-tổng-quan-kiến-trúc-phân-hệ-web)
 - [B. Chu trình Xác thực, Phân quyền & Quản lý Nhà](#b-chu-trình-xác-thực-phân-quyền--quản-lý-nhà)
 - [C. Phân hệ Bản đồ 2D, Canvas & Tọa độ Robot](#c-phân-hệ-bản-đồ-2d-canvas--tọa-độ-robot)
+  - [C1. Đặc tả Bản đồ Chính thức (Map Metadata)](#c1-đặc-tả-bản-đồ-chính-thức-map-metadata)
+  - [C2. Công thức Toán học Chuyển đổi Tọa độ](#c2-công-thức-toán-học-chuyển-đổi-tọa-độ)
+  - [C3. Phân biệt SAVE Cấu hình vs SYNC NOW](#c3-phân-biệt-save-cấu-hình-vs-sync-now)
+  - [C4. Bản đồ 2D Đa chế độ: Map Người dùng ↔ Map Robot SLAM ↔ Đối chiếu](#c4-bản-đồ-2d-đa-chế-độ-map-người-dùng--map-robot-slam--đối-chiếu)
+  - [C5. Tự động Sinh Khóa (Auto-Key) & Ngăn Mất Bản Nháp (Unsaved Draft Modal)](#c5-tự-động-sinh-khóa-auto-key--ngăn-mất-bản-nháp-unsaved-draft-modal)
 - [D. Phân hệ Quy trình (Workflow) & Nhiệm vụ (Mission)](#d-phân-hệ-quy-trình-workflow--nhiệm-vụ-mission)
-- [E. Kênh Giao tiếp Thời gian thực (Real-time Channels)](#e-kênh-giao-tiếp-thời-gian-thực-real-time-channels)
+- [E. Kênh Giao tiếp Thời gian thực & Không gian Mô phỏng](#e-kênh-giao-tiếp-thời-gian-thực--không-gian-mô-phỏng)
+  - [E1. Kênh Giao tiếp Thời gian thực (Real-time Channels)](#e1-kênh-giao-tiếp-thời-gian-thực-real-time-channels)
+  - [E2. Không gian Mô phỏng 3D Kiến trúc Gazebo (3D Gazebo Sim Viewport)](#e2-không-gian-mô-phỏng-3d-kiến-trúc-gazebo-3d-gazebo-sim-viewport)
 - [F. Danh mục Lớp Dịch vụ API (API Services Matrix)](#f-danh-mục-lớp-dịch-vụ-api-api-services-matrix)
 - [G. Quy chuẩn Giao diện, Đa ngôn ngữ (i18n) & Trải nghiệm](#g-quy-chuẩn-giao-diện-đa-ngôn-ngữ-i18n--trải-nghiệm)
 - [H. Hướng dẫn Chạy Dev, Build & CI/CD Deployment](#h-hướng-dẫn-chạy-dev-build--cicd-deployment)
@@ -261,6 +268,32 @@ graph LR
   end
 ```
 
+### C4. Bản đồ 2D Đa chế độ: Map Người dùng ↔ Map Robot SLAM ↔ Đối chiếu
+
+Trước đây, giao diện chỉ hiển thị duy nhất ảnh nhị phân quét SLAM pixelated (PGM/PNG) có tường răng cưa và méo góc do hạn chế cảm biến LiDAR, gây khó khăn cho người dùng gia đình khi hình dung cấu trúc nhà. Hệ thống đã nâng cấp lên cơ chế **Bản đồ 2D Đa chế độ dùng chung** cho cả tab **Điều hướng** (`navigate`) và **Cấu hình bản đồ** (`configure`):
+
+1. **Chế độ `Map 2D` (Human Architectural Blueprint):**
+   - Ẩn hoàn toàn lớp ảnh raster răng cưa.
+   - Thể hiện mặt bằng kiến trúc 2D vector sắc nét ([`ClassroomHumanCanvasLayer.tsx`](file:///d:/FPT_MAXLO/9-FA26/SEP490/FE-Web-HSMIBot/web/src/features/mapping/components/ClassroomHumanCanvasLayer.tsx)) với tường thẳng tắp 90°, ký hiệu vòng cung mở cửa (CAD door swings), các ký hiệu nội thất tối giản (giường ngủ xoay hướng chuẩn từ trái sang phải, bàn trà, sofa, hệ tủ bếp chữ L vuông góc) và biểu tượng khu vệ sinh.
+   - Không chứa các nhãn văn bản cố định để ưu tiên diện tích hiển thị nhãn vùng (`Zone`) và điểm đến (`Endpoint`) do người dùng tự đặt.
+2. **Chế độ `Map Robot` (Robot SLAM Raster):**
+   - Hiển thị trực tiếp ảnh quét cảm biến LiDAR thô từ Backend để kỹ sư theo dõi ranh giới chướng ngại vật thực địa mà Robot nhận biết.
+3. **Chế độ `Đối chiếu` (Overlay 40%):**
+   - Chồng lớp tường 2D kiến trúc lên trên nền ảnh SLAM mờ 40%, giúp gia chủ và kỹ sư đối chiếu trực quan vị trí tường thiết kế với vật cản thực tế.
+4. **Nguyên tắc Đồng bộ Tọa độ 100%:**
+   - Cả 3 chế độ đều dùng chung một hệ quy chiếu mét ROS 2 (`frame_id: "map"`). Khi chuyển đổi chế độ xem, vị trí Robot thực thời (`livePose`), đường đi Nav2 (`robotPlan`), ranh giới vùng (`backendZones`) và điểm đích (`backendEndpoints`) giữ nguyên tọa độ chính xác tuyệt đối, không phát sinh sai lệch vị trí.
+
+### C5. Tự động Sinh Khóa (Auto-Key) & Ngăn Mất Bản Nháp (Unsaved Draft Modal)
+
+Nhằm tối ưu hóa trải nghiệm người dùng và đảm bảo tính toàn vẹn dữ liệu:
+- **Tự động sinh Khóa định danh (`zoneKey` & `endpointKey`):**
+  - Loại bỏ các trường văn bản nhập tay mã định danh (`zoneKey`, `endpointKey`) trên form tạo mới tại [`RealisticMappingSidebar.tsx`](file:///d:/FPT_MAXLO/9-FA26/SEP490/FE-Web-HSMIBot/web/src/features/mapping/components/RealisticMappingSidebar.tsx), đồng bộ với quy ước tự sinh khóa chuẩn của Backend V55 (`ZONE_0001`, `EP_0001`).
+- **Ngăn ngừa mất bản nháp chưa lưu ([`UnsavedDraftModal.tsx`](file:///d:/FPT_MAXLO/9-FA26/SEP490/FE-Web-HSMIBot/web/src/features/mapping/components/UnsavedDraftModal.tsx)):**
+  - Tích hợp cờ kiểm tra trạng thái bẩn (`isZoneFormDirty`, `isEndpointFormDirty`).
+  - Khi người dùng đang nhập dở tọa độ hoặc tên vùng/điểm mà bấm chuyển tab sidebar hoặc chọn đối tượng khác, hệ thống bật modal cảnh báo yêu cầu xác nhận "Hủy thay đổi" hoặc "Tiếp tục chỉnh sửa", ngăn ngừa việc mất bản nháp vô ý.
+- **Thu gọn Bảng Đồng bộ Cấu hình:**
+  - Chuyển `ConfigurationSyncPanel` từ thanh ngang cồng kềnh dưới header thành **Nút Popover nhỏ gọn trên thanh điều hướng chính**, giải phóng diện tích tối đa cho khung canvas bản đồ.
+
 ---
 
 ## D. Phân hệ Quy trình (Workflow) & Nhiệm vụ (Mission)
@@ -315,7 +348,9 @@ flowchart TD
 
 ---
 
-## E. Kênh Giao tiếp Thời gian thực (Real-time Channels)
+## E. Kênh Giao tiếp Thời gian thực & Không gian Mô phỏng
+
+### E1. Kênh Giao tiếp Thời gian thực (Real-time Channels)
 
 Frontend kết nối với nhiều kênh thời gian thực tùy thuộc vào môi trường vận hành:
 
@@ -325,6 +360,21 @@ Frontend kết nối với nhiều kênh thời gian thực tùy thuộc vào m�
 | **ROSBridge WebSocket** | `ws://localhost:9090` | Native WebSocket | Dùng khi chạy mô phỏng với Gazebo & ROS 2 Bridge trên máy lập trình. |
 | **MJPEG Stream** | `/stream?topic=/camera/image_raw` | HTML `<img>` tag | Nhận luồng hình ảnh camera thời gian thực từ robot/web_video_server. |
 | **Event Polling Fallback** | `/api/houses/{houseId}/missions/events` | Fetch Polling loop | Tự động kích hoạt khi WebSocket bị ngắt kết nối để không mất log sự kiện. |
+
+### E2. Không gian Mô phỏng 3D Kiến trúc Gazebo (3D Gazebo Sim Viewport)
+
+Tại trang **Mô phỏng nhiệm vụ** ([`SimulationWorkspacePanel.tsx`](file:///d:/FPT_MAXLO/9-FA26/SEP490/FE-Web-HSMIBot/web/src/features/patrol/pages/SimulationWorkspacePanel.tsx) & [`GazeboClassroomView.tsx`](file:///d:/FPT_MAXLO/9-FA26/SEP490/FE-Web-HSMIBot/web/src/features/patrol/pages/GazeboClassroomView.tsx)):
+- **Kiến trúc Tường 3D Trực giao (90°):**
+  - Thay thế thuật toán đùn pixel voxel thô từ ảnh SLAM bằng hệ thống hình học kiến trúc dựng thẳng vuông vức chuẩn không gian Gazebo Sim tỷ lệ 9m × 14m ([`gazeboClassroom.ts`](file:///d:/FPT_MAXLO/9-FA26/SEP490/FE-Web-HSMIBot/web/src/features/patrol/gazeboClassroom.ts)):
+    - WC 2m × 3m góc trên-trái.
+    - 2 Phòng ngủ đơn dọc cánh trái với giường kích thước chuẩn 1m × 2m.
+    - Khu Bếp chữ L và khối tủ đứng màu xám góc trên-phải.
+    - Phòng khách trung tâm với bàn trà và 2 ghế sofa đệm nỉ.
+    - Khoảng sân hiên 2m × 14m phía trước có tường bao khép kín và cửa thông vào nhà.
+- **Trải nghiệm Thị giác & Tương tác 3D:**
+  - Hệ thống đèn directional shadow-casting với bản đồ bóng đổ độ phân giải cao (2048 × 2048), ánh sáng bán cầu và nền sàn gạch kẻ lưới mét 1m × 1m.
+  - Nút chuyển nhanh góc nhìn camera trực quan: Chế độ **3D Isometric Orbit** (xoay góc tự do) và chế độ **2D Top-Down** (nhìn thẳng từ trên xuống), kèm nút phóng to/thu nhỏ và Reset góc máy về tâm nhà.
+  - Mô hình Robot 3D với thân xe hai bánh, tháp LiDAR quét cyan và vòng hào quang phản ánh trạng thái telemetry thực tế từ Backend.
 
 ---
 
