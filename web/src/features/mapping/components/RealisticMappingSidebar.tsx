@@ -372,8 +372,13 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
     startZoneDraft(formZoneType);
   };
 
-  const startZoneDraft = (zoneType: ZoneType) => {
+  const performStartZoneDraft = (zoneType: ZoneType) => {
+    if (isCreatingEndpoint || draftEndpointPosition) {
+      setIsCreatingEndpoint(false);
+      onCancelEndpointDraft();
+    }
     const nextNumber = backendZones.length + 1;
+    const defaultName = zoneType === 'KEEP_OUT' ? `Khu vực cấm ${nextNumber}` : zoneType === 'SPEED' ? `Khu vực giới hạn tốc độ ${nextNumber}` : `Khu vực cấm dừng ${nextNumber}`;
     setFormZoneType(zoneType);
     setFormZoneName(defaultName);
     setFormWallFollowing(false);
@@ -451,8 +456,13 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
     }
   };
 
-  const startEndpointDraft = (endpointType: EndpointType) => {
+  const performStartEndpointDraft = (endpointType: EndpointType) => {
+    if (isCreatingZone || draftZonePolygon) {
+      setIsCreatingZone(false);
+      onCancelZoneDraft();
+    }
     const nextNumber = backendEndpoints.length + 1;
+    const defaultName = endpointType === 'CHARGER' ? `Trạm sạc ${nextNumber}` : endpointType === 'PARK' ? `Điểm đỗ ${nextNumber}` : `Điểm đến ${nextNumber}`;
     setFormEpType(endpointType);
     setFormEpName(defaultName);
     setFormEpYaw(0.0);
