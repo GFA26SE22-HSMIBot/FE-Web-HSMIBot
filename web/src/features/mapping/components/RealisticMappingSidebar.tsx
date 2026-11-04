@@ -332,7 +332,6 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
   // Submit Zone
   const handleSubmitZone = async (e: React.FormEvent) => {
     e.preventDefault();
-    const key = formZoneKey.trim().toUpperCase() || `ZONE_${Date.now().toString().slice(-4)}`;
     const name = formZoneName.trim() || 'Khu Vực Mới';
     if (!draftZonePolygon || draftZonePolygon.length !== 4) {
       onToast('Hãy thêm vùng trên bản đồ trước khi lưu.');
@@ -350,7 +349,6 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
         });
       } else {
         await onCreateZone({
-          // zoneKey is optional; Backend V55 server-issues ZONE_0001 automatically
           name,
           zoneType: formZoneType,
           frameId: 'map',
@@ -375,17 +373,12 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
   };
 
   const performStartZoneDraft = (zoneType: ZoneType) => {
-    // Clear any active endpoint draft completely
     if (isCreatingEndpoint || draftEndpointPosition) {
       setIsCreatingEndpoint(false);
       onCancelEndpointDraft();
     }
-    const existingKeys = new Set(backendZones.map(zone => zone.zoneKey.toUpperCase()));
-    let nextNumber = backendZones.length + 1;
-    while (existingKeys.has(`ZONE_${String(nextNumber).padStart(2, '0')}`)) nextNumber += 1;
-    const key = `ZONE_${String(nextNumber).padStart(2, '0')}`;
+    const nextNumber = backendZones.length + 1;
     const defaultName = zoneType === 'KEEP_OUT' ? `Khu vực cấm ${nextNumber}` : zoneType === 'SPEED' ? `Khu vực giới hạn tốc độ ${nextNumber}` : `Khu vực cấm dừng ${nextNumber}`;
-    setFormZoneKey(key);
     setFormZoneType(zoneType);
     setFormZoneName(defaultName);
     setFormWallFollowing(false);
@@ -431,7 +424,6 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
   // Submit Endpoint
   const handleSubmitEndpoint = async (e: React.FormEvent) => {
     e.preventDefault();
-    const key = formEpKey.trim().toUpperCase() || `EP_${Date.now().toString().slice(-4)}`;
     const name = formEpName.trim() || 'Điểm Dừng Mới';
 
     try {
@@ -449,7 +441,6 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
         onSelectEndpoint(null);
       } else {
         await onCreateEndpoint({
-          // endpointKey is optional; Backend V55 server-issues EP_0001 automatically
           name,
           endpointType: formEpType,
           frameId: 'map',
@@ -466,17 +457,12 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
   };
 
   const performStartEndpointDraft = (endpointType: EndpointType) => {
-    // Clear any active zone draft completely
     if (isCreatingZone || draftZonePolygon) {
       setIsCreatingZone(false);
       onCancelZoneDraft();
     }
-    const existingKeys = new Set(backendEndpoints.map(endpoint => endpoint.endpointKey.toUpperCase()));
-    let nextNumber = backendEndpoints.length + 1;
-    while (existingKeys.has(`EP_${String(nextNumber).padStart(2, '0')}`)) nextNumber += 1;
-    const key = `EP_${String(nextNumber).padStart(2, '0')}`;
+    const nextNumber = backendEndpoints.length + 1;
     const defaultName = endpointType === 'CHARGER' ? `Trạm sạc ${nextNumber}` : endpointType === 'PARK' ? `Điểm đỗ ${nextNumber}` : `Điểm đến ${nextNumber}`;
-    setFormEpKey(key);
     setFormEpType(endpointType);
     setFormEpName(defaultName);
     setFormEpYaw(0.0);
@@ -901,15 +887,22 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
             {(isCreatingZone || editingZone) && (
               <form onSubmit={handleSubmitZone} className="bg-white border border-sky-400/80 rounded-xl p-3 space-y-2.5 shadow-md animate-in fade-in duration-200">
                 <div className="text-[11px] font-bold text-sky-700 uppercase font-mono border-b border-slate-100 pb-1.5 flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
-                    <span>{editingZone ? 'Chỉnh Sửa Vùng Robot' : '+ Tạo Vùng Mới Cho Robot'}</span>
-                    {editingZone && (
-                      <span className="px-1.5 py-0.2 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-bold font-mono">
-                        {editingZone.zoneKey}
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-[9px] text-slate-400">Tự sinh mã · map</span>
+                  <span>{editingZone ? 'Chỉnh Sửa Vùng Robot' : '+ Tạo Vùng Mới Cho Robot'}</span>
+                  <span className="text-[9px] text-slate-400">Khung: map</span>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] uppercase font-bold text-slate-600">Mã Vùng (zoneKey)</label>
+                  {editingZone ? (
+                    <input
+                      type="text"
+                      value={formZoneKey}
+                      readOnly
+                      className="w-full bg-slate-50 border border-slate-300 rounded px-2.5 py-1 text-xs text-slate-900 font-mono outline-none"
+                    />
+                  ) : (
+                    <p className="rounded bg-slate-50 border border-slate-200 px-2.5 py-1 text-[11px] text-slate-500">Hệ thống tự cấp ZONE_0001, ZONE_0002, … và không dùng lại số đã xóa.</p>
+                  )}
                 </div>
 
                 <div className="space-y-1">
@@ -1077,16 +1070,22 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
             {/* Create Endpoint Form */}
             {(isCreatingEndpoint || editingEndpoint) && (
               <form onSubmit={handleSubmitEndpoint} className="bg-white border border-sky-400/80 rounded-xl p-3 space-y-2.5 shadow-md animate-in fade-in duration-200">
-                <div className="text-[11px] font-bold text-sky-700 uppercase font-mono border-b border-slate-100 pb-1.5 flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
-                    <span>{editingEndpoint ? 'Chỉnh Sửa Điểm Điều Hướng' : '+ Thêm Điểm Điều Hướng Mới'}</span>
-                    {editingEndpoint && (
-                      <span className="px-1.5 py-0.2 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-bold font-mono">
-                        {editingEndpoint.endpointKey}
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-[9px] text-slate-400">Tự sinh mã · map</span>
+                <div className="text-[11px] font-bold text-sky-700 uppercase font-mono border-b border-slate-100 pb-1.5">
+                  {editingEndpoint ? 'Chỉnh Sửa Điểm Điều Hướng' : '+ Thêm Điểm Điều Hướng Mới'}
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] uppercase font-bold text-slate-600">Mã Điểm (endpointKey)</label>
+                  {editingEndpoint ? (
+                    <input
+                      type="text"
+                      value={formEpKey}
+                      readOnly
+                      className="w-full bg-slate-50 border border-slate-300 rounded px-2.5 py-1 text-xs text-slate-900 font-mono outline-none"
+                    />
+                  ) : (
+                    <p className="rounded bg-slate-50 border border-slate-200 px-2.5 py-1 text-[11px] text-slate-500">Hệ thống tự cấp EP_0001, EP_0002, … và không dùng lại số đã xóa.</p>
+                  )}
                 </div>
 
                 <div className="space-y-1">
