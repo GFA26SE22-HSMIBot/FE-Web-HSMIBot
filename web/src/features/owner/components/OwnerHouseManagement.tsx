@@ -28,14 +28,22 @@ import {
   Bot,
   Cpu,
   Battery,
-  Activity
+  Activity,
+  Sliders,
+  Thermometer,
+  Wind,
+  Droplets,
+  Gauge
 } from 'lucide-react';
 import { 
   HouseDetail, 
   MemberView, 
   HouseInvitationView, 
   AwayModeView, 
-  UpdateAwayModeRequest, 
+  UpdateAwayModeRequest,
+  SensorThresholdView,
+  SensorMetric,
+  SensorThresholdWrite,
   houseApi,
   robotApi,
   RobotView,
@@ -116,6 +124,70 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
   const [isLoadingAway, setIsLoadingAway] = useState(false);
   const [isSavingAway, setIsSavingAway] = useState(false);
   const [awayMsg, setAwayMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // 3b. Sensor Thresholds State
+  const [sensorThresholds, setSensorThresholds] = useState<SensorThresholdView[]>([]);
+  const [sensorMetrics, setSensorMetrics] = useState<Record<string, SensorMetric>>({});
+  const [isLoadingThresholds, setIsLoadingThresholds] = useState(false);
+  const [savingMetricType, setSavingMetricType] = useState<string | null>(null);
+  const [thresholdMsg, setThresholdMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [thresholdEdits, setThresholdEdits] = useState<Record<string, { enabled: boolean; warningThreshold: number; criticalThreshold: number; unit: string }>>({});
+
+  const loadSensorData = useCallback(async () => {
+    setIsLoadingThresholds(true);
+    try {
+      const [mRes, tRes] = await Promise.allSettled([
+        houseApi.getSensorMetrics(selectedHouse.house.houseId),
+        houseApi.getSensorThresholds(selectedHouse.house.houseId),
+      ]);
+      const metricsMap = mRes.status === 'fulfilled' ? (mRes.value || {}) : {};
+      const thresholdsList = tRes.status === 'fulfilled' ? (tRes.value || []) : [];
+      setSensorMetrics(metricsMap);
+      setSensorThresholds(thresholdsList);
+
+      const edits: Record<string, { enabled: boolean; warningThreshold: number; criticalThreshold: number; unit: string }> = {};
+      Object.keys(metricsMap).forEach(key => {
+        const found = thresholdsList.find(t => t.metricType === key);
+        const meta = metricsMap[key];
+        edits[key] = {
+          enabled: found?.configuration?.enabled ?? true,
+          warningThreshold: found?.configuration?.warningThreshold ?? (meta?.minimum ?? 0),
+          criticalThreshold: found?.configuration?.criticalThreshold ?? (meta?.maximum ?? 100),
+          unit: found?.configuration?.unit || meta?.unit || 'COUNT',
+        };
+      });
+      setThresholdEdits(edits);
+    } catch {
+      // ignore
+    } finally {
+      setIsLoadingThresholds(false);
+    }
+  }, [selectedHouse.house.houseId]);
+
+  const handleSaveThreshold = async (metricType: string) => {
+    const config = thresholdEdits[metricType];
+    if (!config) return;
+    setSavingMetricType(metricType);
+    setThresholdMsg(null);
+    try {
+      const updated = await houseApi.updateSensorThreshold(selectedHouse.house.houseId, metricType, config);
+      setSensorThresholds(prev => {
+        const idx = prev.findIndex(t => t.metricType === metricType);
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = updated;
+          return next;
+        }
+        return [...prev, updated];
+      });
+      setThresholdMsg({ type: 'success', text: `Đã cập nhật ngưỡng cảnh báo cho cảm biến ${metricType} thành công!` });
+      setTimeout(() => setThresholdMsg(null), 3500);
+    } catch (err: any) {
+      setThresholdMsg({ type: 'error', text: err?.message || `Lưu ngưỡng ${metricType} thất bại.` });
+    } finally {
+      setSavingMetricType(null);
+    }
+  };
 
   // 4. House Robots State
   const [robots, setRobots] = useState<RobotView[]>([]);
@@ -923,6 +995,167 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
             )}
           </form>
         ) : null}
+      </div>
+
+      {/* 3b. Section: Cấu hình Ngưỡng Cảm biến An toàn Nhà (Sensor Thresholds) */}
+      <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-2xs">
+        <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+          <div>
+            <h3 className="text-base font-extrabold text-slate-900 flex items-center space-x-2">
+              <Sliders className="w-5 h-5 text-indigo-600" />
+              <span>Ngưỡng Cảnh Báo Cảm Biến Môi Trường</span>
+            </h3>
+            <p className="text-xs text-slate-500 mt-1">
+              Thiết lập ngưỡng cảnh báo (Warning) và nguy cấp (Critical) cho từng loại cảm biến phần cứng của ngôi nhà.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={loadSensorData}
+            disabled={isLoadingThresholds}
+            className="p-2 hover:bg-slate-100 text-slate-500 rounded-xl transition cursor-pointer"
+            title="Làm mới ngưỡng cảm biến"
+          >
+            <RefreshCw className={`w-4 h-4 ${isLoadingThresholds ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
+
+        {thresholdMsg && (
+          <div className={`mt-4 p-3.5 rounded-2xl flex items-center space-x-2 text-xs font-semibold ${
+            thresholdMsg.type === 'success' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-700 border border-red-200'
+          }`}>
+            {thresholdMsg.type === 'success' ? <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" /> : <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />}
+            <span>{thresholdMsg.text}</span>
+          </div>
+        )}
+
+        {isLoadingThresholds && Object.keys(sensorMetrics).length === 0 ? (
+          <div className="py-8 text-center text-xs text-slate-400 flex items-center justify-center space-x-2">
+            <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
+            <span>Đang tải thông số cảm biến nhà...</span>
+          </div>
+        ) : Object.keys(sensorMetrics).length === 0 ? (
+          <div className="py-8 text-center text-xs text-slate-400">
+            Chưa có danh mục cảm biến nào được cấu hình cho ngôi nhà.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-5">
+            {(Object.entries(sensorMetrics) as [string, SensorMetric][]).map(([metricKey, metricMeta]) => {
+              const edit = thresholdEdits[metricKey] || {
+                enabled: true,
+                warningThreshold: metricMeta.minimum,
+                criticalThreshold: metricMeta.maximum,
+                unit: metricMeta.unit,
+              };
+              const isSavingThis = savingMetricType === metricKey;
+
+              const getMetricLabel = (key: string) => {
+                switch (key) {
+                  case 'TEMPERATURE': return { name: 'Nhiệt độ (Temperature)', icon: Thermometer, color: 'text-amber-500' };
+                  case 'SMOKE': return { name: 'Khói & Cháy (Smoke)', icon: Flame, color: 'text-rose-500' };
+                  case 'AIR_QUALITY': return { name: 'Chất lượng không khí (Air Quality)', icon: Wind, color: 'text-sky-500' };
+                  case 'HUMIDITY': return { name: 'Độ ẩm không khí (Humidity)', icon: Droplets, color: 'text-cyan-500' };
+                  default: return { name: key, icon: Gauge, color: 'text-indigo-500' };
+                }
+              };
+
+              const info = getMetricLabel(metricKey);
+              const IconComp = info.icon;
+
+              return (
+                <div key={metricKey} className={`p-4 rounded-2xl border transition-all ${
+                  edit.enabled ? 'border-slate-200/90 bg-slate-50/50' : 'border-slate-200 bg-slate-100/60 opacity-70'
+                }`}>
+                  <div className="flex items-center justify-between pb-3 border-b border-slate-200/60">
+                    <div className="flex items-center space-x-2.5">
+                      <div className={`p-2 rounded-xl bg-white shadow-2xs ${info.color}`}>
+                        <IconComp className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h4 className="text-xs font-bold text-slate-800">{info.name}</h4>
+                        <div className="flex items-center space-x-2 mt-0.5">
+                          <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-slate-200 text-slate-600">
+                            {metricMeta.sensorType}
+                          </span>
+                          <span className="text-[10px] text-slate-400">
+                            Đo: [{metricMeta.minimum} - {metricMeta.maximum}] {metricMeta.unit}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <label className="relative inline-flex items-center cursor-pointer">
+                      <input
+                        type="checkbox"
+                        disabled={!isOwner}
+                        checked={edit.enabled}
+                        onChange={(e) => setThresholdEdits({
+                          ...thresholdEdits,
+                          [metricKey]: { ...edit, enabled: e.target.checked }
+                        })}
+                        className="rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 mt-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-amber-700 mb-1">
+                        Ngưỡng Cảnh Báo (Warning)
+                      </label>
+                      <input
+                        type="number"
+                        disabled={!isOwner || !edit.enabled}
+                        value={edit.warningThreshold}
+                        min={metricMeta.minimum}
+                        max={metricMeta.maximum}
+                        step="any"
+                        onChange={(e) => setThresholdEdits({
+                          ...thresholdEdits,
+                          [metricKey]: { ...edit, warningThreshold: parseFloat(e.target.value) || 0 }
+                        })}
+                        className="w-full px-2.5 py-1.5 bg-white rounded-xl border border-amber-300 text-xs font-bold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-amber-400/20"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-rose-700 mb-1">
+                        Ngưỡng Nguy Cấp (Critical)
+                      </label>
+                      <input
+                        type="number"
+                        disabled={!isOwner || !edit.enabled}
+                        value={edit.criticalThreshold}
+                        min={metricMeta.minimum}
+                        max={metricMeta.maximum}
+                        step="any"
+                        onChange={(e) => setThresholdEdits({
+                          ...thresholdEdits,
+                          [metricKey]: { ...edit, criticalThreshold: parseFloat(e.target.value) || 0 }
+                        })}
+                        className="w-full px-2.5 py-1.5 bg-white rounded-xl border border-rose-300 text-xs font-bold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-rose-400/20"
+                      />
+                    </div>
+                  </div>
+
+                  {isOwner && (
+                    <div className="flex justify-end mt-3 pt-2.5 border-t border-slate-200/50">
+                      <button
+                        type="button"
+                        onClick={() => handleSaveThreshold(metricKey)}
+                        disabled={isSavingThis}
+                        className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-2xs cursor-pointer disabled:opacity-50"
+                      >
+                        {isSavingThis ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+                        <span>{isSavingThis ? 'Đang lưu...' : 'Lưu chỉ số'}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* 4. Section: Quản lý Thiết bị Robot trong Nhà (House Robots) */}

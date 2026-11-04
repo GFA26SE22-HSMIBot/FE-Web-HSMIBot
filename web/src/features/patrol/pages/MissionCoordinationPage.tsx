@@ -1149,6 +1149,66 @@ function StepOutputPreview({ action, outputData, vi }: { action: string; outputD
     );
   }
 
+  if (action === 'PERSON_DETECTION' || parsed.recognition != null || parsed.recognition_status != null) {
+    const rec = parsed.recognition || {};
+    const status = parsed.recognition_status || rec.status || (parsed.unknown_person ? 'UNKNOWN' : 'UNVERIFIED');
+    const isKnown = status === 'KNOWN';
+    const isUnknown = status === 'UNKNOWN';
+    const mediaList = parsed.evidence?.media || (parsed.media_id ? [{ media_id: parsed.media_id }] : []);
+    const firstMediaId = mediaList[0]?.media_id ? Number(mediaList[0].media_id) : null;
+
+    return (
+      <div className="mt-2 space-y-2 rounded-lg bg-white p-2.5 text-[11px] ring-1 ring-slate-200/80">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center space-x-2">
+            <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-bold text-[11px] ${
+              isKnown
+                ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-300'
+                : isUnknown
+                  ? 'bg-rose-50 text-rose-800 ring-1 ring-rose-300'
+                  : 'bg-amber-50 text-amber-800 ring-1 ring-amber-300'
+            }`}>
+              {isKnown ? '👤 Thành viên:' : isUnknown ? '⚠️ Người lạ:' : '🔍 Nhận diện:'}
+              <strong>{rec.display_name || (isKnown ? (vi ? 'Khuôn mặt đã lưu' : 'Known Face') : isUnknown ? (vi ? 'Chưa đăng ký' : 'Unregistered') : (vi ? 'Chưa xác minh' : 'Unverified'))}</strong>
+            </span>
+            {rec.similarity != null && (
+              <span className="text-slate-500 font-mono text-[10px]">
+                {vi ? 'Khớp:' : 'Match:'} <strong>{(Number(rec.similarity) * 100).toFixed(0)}%</strong>
+              </span>
+            )}
+          </div>
+
+          {firstMediaId && (
+            <button
+              type="button"
+              onClick={() => void handleLoadCaptureMedia(firstMediaId)}
+              disabled={mediaLoading}
+              className="inline-flex items-center gap-1 rounded-md bg-indigo-600 px-2 py-1 text-[10px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+            >
+              <Eye className="h-3 w-3" />
+              {mediaLoading ? (vi ? 'Đang tải ảnh…' : 'Loading…') : (vi ? 'Xem ảnh bằng chứng' : 'View Evidence')}
+            </button>
+          )}
+        </div>
+
+        {rec.reason && (
+          <p className="text-[10px] text-slate-500 italic">
+            {vi ? 'Ghi chú AI:' : 'AI Note:'} {rec.reason}
+          </p>
+        )}
+
+        {mediaError && <p className="text-[10px] text-rose-600">{mediaError}</p>}
+        {mediaUrl && (
+          <div className="mt-2 rounded-lg overflow-hidden border border-slate-200">
+            <a href={mediaUrl} target="_blank" rel="noreferrer">
+              <img src={mediaUrl} alt="Bằng chứng khuôn mặt" className="aspect-video w-full object-cover" />
+            </a>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   if (action === 'ANALYZE_VISION') {
     return (
       <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-lg bg-white p-2 text-[11px] ring-1 ring-slate-200/80">

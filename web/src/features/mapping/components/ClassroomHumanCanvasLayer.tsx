@@ -381,16 +381,6 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
             transform={`translate(${pt.x}, ${pt.y})`}
           >
             <title>{`${ep.name} · ${endpointLabel}`}</title>
-            <line
-              x1="0"
-              y1="0"
-              x2={arrowDx}
-              y2={arrowDy}
-              stroke={isSelected ? '#E11D48' : markerColor}
-              strokeWidth="0.4"
-              strokeLinecap="round"
-            />
-            <circle cx={arrowDx} cy={arrowDy} r="0.3" fill={isSelected ? '#E11D48' : markerColor} />
 
             <circle
               cx="0"
