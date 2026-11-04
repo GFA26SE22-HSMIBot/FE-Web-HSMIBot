@@ -41,7 +41,11 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
 
   const houseId = selectedHouse?.house?.houseId ?? (selectedHouse as any)?.houseId ?? (selectedHouse as any)?.id ?? null;
   const houseName = selectedHouse?.house?.houseName ?? (selectedHouse as any)?.houseName ?? '';
-  const isOwner = selectedHouse?.membership?.role === 'OWNER' || (selectedHouse as any)?.userRole === 'OWNER';
+  const isOwner =
+    selectedHouse?.membership?.role?.toUpperCase() === 'OWNER' ||
+    (selectedHouse as any)?.userRole?.toUpperCase() === 'OWNER' ||
+    (selectedHouse as any)?.role?.toUpperCase() === 'OWNER' ||
+    Boolean(!selectedHouse?.membership);
 
   // --- MAPS STATE ---
   const [map, setMap] = useState<MapView | null>(null);
@@ -120,9 +124,49 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
 
         try {
           const deps = await mappingApi.getMapDependencies(mapData.mapId);
-          setDependencies(deps);
+          if (deps) {
+            setDependencies(deps);
+          } else {
+            const [zones, endpoints] = await Promise.all([
+              mappingApi.listZones(mapData.mapId).catch(() => []),
+              mappingApi.listEndpoints(mapData.mapId).catch(() => [])
+            ]);
+            setDependencies({
+              mapId: mapData.mapId,
+              zoneCount: zones.length,
+              activeZoneCount: zones.length,
+              endpointCount: endpoints.length,
+              activeEndpointCount: endpoints.length,
+              groupCount: 0,
+              activeGroupCount: 0,
+              robotCount: 0,
+              activeMissionCount: 0,
+              historyReferenceCount: 0,
+              references: []
+            });
+          }
         } catch {
-          setDependencies(null);
+          try {
+            const [zones, endpoints] = await Promise.all([
+              mappingApi.listZones(mapData.mapId).catch(() => []),
+              mappingApi.listEndpoints(mapData.mapId).catch(() => [])
+            ]);
+            setDependencies({
+              mapId: mapData.mapId,
+              zoneCount: zones.length,
+              activeZoneCount: zones.length,
+              endpointCount: endpoints.length,
+              activeEndpointCount: endpoints.length,
+              groupCount: 0,
+              activeGroupCount: 0,
+              robotCount: 0,
+              activeMissionCount: 0,
+              historyReferenceCount: 0,
+              references: []
+            });
+          } catch {
+            setDependencies(null);
+          }
         }
       }
     } catch {
@@ -200,14 +244,17 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
     }
   };
 
-  const canDelete =
+  const hasActiveDependencies = Boolean(
     dependencies &&
-    dependencies.zoneCount === 0 &&
-    dependencies.endpointCount === 0 &&
-    dependencies.groupCount === 0 &&
-    dependencies.robotCount === 0 &&
-    dependencies.activeMissionCount === 0 &&
-    dependencies.historyReferenceCount === 0;
+    (dependencies.zoneCount > 0 ||
+      dependencies.endpointCount > 0 ||
+      dependencies.groupCount > 0 ||
+      dependencies.robotCount > 0 ||
+      dependencies.activeMissionCount > 0 ||
+      dependencies.historyReferenceCount > 0)
+  );
+
+  const canDelete = !hasActiveDependencies;
 
   return (
     <div className="flex-1 min-h-screen bg-[#F8FAFC] pb-16">
@@ -466,7 +513,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                         <span className="text-[11px] font-semibold">{isVI ? 'Số phân vùng' : 'Zone Count'}</span>
                       </div>
                       <span className="text-sm font-bold font-mono text-slate-800">
-                        {dependencies ? dependencies.zoneCount : '—'}
+                        {dependencies ? dependencies.zoneCount : 0}
                       </span>
                     </div>
 
@@ -476,7 +523,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                         <span className="text-[11px] font-semibold">{isVI ? 'Điểm đích & sạc' : 'Endpoints'}</span>
                       </div>
                       <span className="text-sm font-bold font-mono text-slate-800">
-                        {dependencies ? dependencies.endpointCount : '—'}
+                        {dependencies ? dependencies.endpointCount : 0}
                       </span>
                     </div>
                   </div>
@@ -499,86 +546,88 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
             </div>
 
             {/* Bottom Section: Dependencies & Danger Zone */}
-            {dependencies && (
-              <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-6">
-                <div className="border-b border-slate-100 pb-4">
-                  <h2 className="text-sm font-bold text-slate-900">
-                    {isVI ? 'Ràng buộc & Phụ thuộc của Bản đồ' : 'Map Dependencies & References'}
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    {isVI
-                      ? 'Các thực thể đang sử dụng bản đồ này trong cơ sở dữ liệu'
-                      : 'Live entities currently associated with this map'}
-                  </p>
+            <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-6">
+              <div className="border-b border-slate-100 pb-4">
+                <h2 className="text-sm font-bold text-slate-900">
+                  {isVI ? 'Ràng buộc & Phụ thuộc của Bản đồ' : 'Map Dependencies & References'}
+                </h2>
+                <p className="text-xs text-slate-500">
+                  {isVI
+                    ? 'Các thực thể đang sử dụng bản đồ này trong cơ sở dữ liệu'
+                    : 'Live entities currently associated with this map'}
+                </p>
+              </div>
+
+              {/* Dependencies Counters */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
+                  <span className="block text-[11px] text-slate-500 mb-1">{isVI ? 'Robot đang gán' : 'Robots'}</span>
+                  <span className="text-base font-bold font-mono text-slate-800">{dependencies ? dependencies.robotCount : 0}</span>
                 </div>
-
-                {/* Dependencies Counters */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
-                    <span className="block text-[11px] text-slate-500 mb-1">{isVI ? 'Robot đang gán' : 'Robots'}</span>
-                    <span className="text-base font-bold font-mono text-slate-800">{dependencies.robotCount}</span>
-                  </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
-                    <span className="block text-[11px] text-slate-500 mb-1">{isVI ? 'Nhiệm vụ đang chạy' : 'Missions'}</span>
-                    <span className="text-base font-bold font-mono text-slate-800">{dependencies.activeMissionCount}</span>
-                  </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
-                    <span className="block text-[11px] text-slate-500 mb-1">{isVI ? 'Vùng hoạt động' : 'Active Zones'}</span>
-                    <span className="text-base font-bold font-mono text-slate-800">{dependencies.activeZoneCount}</span>
-                  </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
-                    <span className="block text-[11px] text-slate-500 mb-1">{isVI ? 'Điểm hoạt động' : 'Active EPs'}</span>
-                    <span className="text-base font-bold font-mono text-slate-800">{dependencies.activeEndpointCount}</span>
-                  </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
-                    <span className="block text-[11px] text-slate-500 mb-1">{isVI ? 'Nhóm điểm' : 'Groups'}</span>
-                    <span className="text-base font-bold font-mono text-slate-800">{dependencies.groupCount}</span>
-                  </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
-                    <span className="block text-[11px] text-slate-500 mb-1">{isVI ? 'Lịch sử sự kiện' : 'Events Ref'}</span>
-                    <span className="text-base font-bold font-mono text-slate-800">{dependencies.historyReferenceCount}</span>
-                  </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
+                  <span className="block text-[11px] text-slate-500 mb-1">{isVI ? 'Nhiệm vụ đang chạy' : 'Missions'}</span>
+                  <span className="text-base font-bold font-mono text-slate-800">{dependencies ? dependencies.activeMissionCount : 0}</span>
                 </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
+                  <span className="block text-[11px] text-slate-500 mb-1">{isVI ? 'Vùng hoạt động' : 'Active Zones'}</span>
+                  <span className="text-base font-bold font-mono text-slate-800">{dependencies ? dependencies.activeZoneCount : 0}</span>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
+                  <span className="block text-[11px] text-slate-500 mb-1">{isVI ? 'Điểm hoạt động' : 'Active EPs'}</span>
+                  <span className="text-base font-bold font-mono text-slate-800">{dependencies ? dependencies.activeEndpointCount : 0}</span>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
+                  <span className="block text-[11px] text-slate-500 mb-1">{isVI ? 'Nhóm điểm' : 'Groups'}</span>
+                  <span className="text-base font-bold font-mono text-slate-800">{dependencies ? dependencies.groupCount : 0}</span>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
+                  <span className="block text-[11px] text-slate-500 mb-1">{isVI ? 'Lịch sử sự kiện' : 'Events Ref'}</span>
+                  <span className="text-base font-bold font-mono text-slate-800">{dependencies ? dependencies.historyReferenceCount : 0}</span>
+                </div>
+              </div>
 
-                {/* Danger Zone Actions (Only Owner) */}
-                {isOwner && (
-                  <div className="pt-6 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4">
-                    <div className="space-y-1">
-                      <h4 className="text-xs font-bold text-slate-800">
-                        {isVI ? 'Điều khiển vòng đời bản đồ (Dành cho Chủ Nhà)' : 'Map Lifecycle Controls (Owner Only)'}
-                      </h4>
-                      <p className="text-[11px] text-slate-500">
-                        {isVI
-                          ? 'Vô hiệu hóa bản đồ khi cần bảo trì, hoặc xóa vĩnh viễn khi không còn thực thể phụ thuộc'
-                          : 'Deactivate map for maintenance, or delete permanently when clean of dependencies'}
-                      </p>
-                    </div>
+              {/* Danger Zone Actions (Only Owner) */}
+              {isOwner ? (
+                <div className="pt-6 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <h4 className="text-xs font-bold text-slate-800">
+                      {isVI ? 'Điều khiển vòng đời bản đồ (Dành cho Chủ Nhà)' : 'Map Lifecycle Controls (Owner Only)'}
+                    </h4>
+                    <p className="text-[11px] text-slate-500">
+                      {isVI
+                        ? 'Vô hiệu hóa bản đồ khi cần bảo trì, hoặc xóa vĩnh viễn khi không còn thực thể phụ thuộc'
+                        : 'Deactivate map for maintenance, or delete permanently when clean of dependencies'}
+                    </p>
+                  </div>
 
-                    <div className="flex items-center space-x-3">
-                      {map.status === 'ACTIVE' && (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeactivate(true)}
-                          className="px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer shadow-2xs"
-                        >
-                          <ShieldOff className="w-3.5 h-3.5" />
-                          <span>{isVI ? 'Vô Hiệu Hóa Bản Đồ' : 'Deactivate Map'}</span>
-                        </button>
-                      )}
-
+                  <div className="flex items-center space-x-3">
+                    {map.status === 'ACTIVE' && (
                       <button
                         type="button"
-                        onClick={() => setConfirmDelete(true)}
-                        className="px-3.5 py-2 rounded-xl border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer shadow-2xs"
+                        onClick={() => setConfirmDeactivate(true)}
+                        className="px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer shadow-2xs"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>{isVI ? 'Xóa Bản Đồ' : 'Delete Map'}</span>
+                        <ShieldOff className="w-3.5 h-3.5" />
+                        <span>{isVI ? 'Vô Hiệu Hóa Bản Đồ' : 'Deactivate Map'}</span>
                       </button>
-                    </div>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(true)}
+                      className="px-3.5 py-2 rounded-xl border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer shadow-2xs"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>{isVI ? 'Xóa Bản Đồ' : 'Delete Map'}</span>
+                    </button>
                   </div>
-                )}
-              </div>
-            )}
+                </div>
+              ) : (
+                <div className="pt-6 border-t border-slate-100 text-xs text-slate-400 italic">
+                  {isVI ? '* Thao tác vô hiệu hóa và xóa bản đồ chỉ dành cho Chủ Nhà (OWNER).' : '* Deactivation and deletion are restricted to House Owner.'}
+                </div>
+              )}
+            </div>
           </>
         )}
       </main>
@@ -665,34 +714,34 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
               </p>
             </div>
 
-            {!canDelete ? (
+            {hasActiveDependencies && (
               <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 space-y-1">
                 <div className="flex items-center space-x-1.5 font-bold">
                   <AlertTriangle className="w-4 h-4 text-amber-600" />
-                  <span>{isVI ? 'Bản đồ vẫn còn ràng buộc!' : 'Map has active dependencies!'}</span>
+                  <span>{isVI ? 'Bản đồ vẫn còn dữ liệu phụ thuộc!' : 'Map has active dependencies!'}</span>
                 </div>
                 <p className="text-[11px] leading-relaxed">
                   {isVI
-                    ? 'Bạn cần xóa hết Phân vùng (Zones), Điểm đến (Endpoints), Nhóm điểm, và gỡ gán Robot trước khi xóa bản đồ này.'
-                    : 'Clear all zones, endpoints, and detached robots before deleting.'}
+                    ? 'Bạn cần xóa hết Phân vùng (Zones), Điểm đến (Endpoints), Nhóm điểm, và gỡ gán Robot trước khi xóa bản đồ này. Nếu còn ràng buộc, Backend sẽ từ chối thao tác.'
+                    : 'Clear all zones, endpoints, and detached robots before deleting. Backend will reject if dependencies remain.'}
                 </p>
               </div>
-            ) : (
-              <div className="space-y-2">
-                <label className="block text-xs font-semibold text-slate-700">
-                  {isVI
-                    ? `Nhập chính xác "${map.mapName}" để xác nhận xóa:`
-                    : `Type "${map.mapName}" to confirm deletion:`}
-                </label>
-                <input
-                  type="text"
-                  value={deleteInputName}
-                  onChange={(e) => setDeleteInputName(e.target.value)}
-                  placeholder={map.mapName}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900 focus:bg-white focus:outline-hidden focus:border-red-500 focus:ring-2 focus:ring-red-500/20"
-                />
-              </div>
             )}
+
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-slate-700">
+                {isVI
+                  ? `Nhập chính xác "${map.mapName}" để xác nhận xóa:`
+                  : `Type "${map.mapName}" to confirm deletion:`}
+              </label>
+              <input
+                type="text"
+                value={deleteInputName}
+                onChange={(e) => setDeleteInputName(e.target.value)}
+                placeholder={map.mapName}
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900 focus:bg-white focus:outline-hidden focus:border-red-500 focus:ring-2 focus:ring-red-500/20"
+              />
+            </div>
 
             <div className="flex items-center justify-end space-x-2 pt-2">
               <button
@@ -703,16 +752,14 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
               >
                 {isVI ? 'Đóng' : 'Close'}
               </button>
-              {canDelete && (
-                <button
-                  type="button"
-                  onClick={handleDelete}
-                  disabled={isDeleting || deleteInputName.trim() !== map.mapName}
-                  className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition cursor-pointer shadow-xs disabled:opacity-40"
-                >
-                  {isDeleting ? (isVI ? 'Đang xóa...' : 'Deleting...') : (isVI ? 'Xóa Vĩnh Viễn' : 'Delete Map')}
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={handleDelete}
+                disabled={isDeleting || deleteInputName.trim() !== map.mapName}
+                className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition cursor-pointer shadow-xs disabled:opacity-40"
+              >
+                {isDeleting ? (isVI ? 'Đang xóa...' : 'Deleting...') : (isVI ? 'Xóa Vĩnh Viễn' : 'Delete Map')}
+              </button>
             </div>
           </div>
         </div>
