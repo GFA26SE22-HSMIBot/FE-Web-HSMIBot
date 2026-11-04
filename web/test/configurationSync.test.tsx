@@ -59,7 +59,7 @@ test('real CRUD and Sync services use scoped routes; Save never sends config syn
   const original=authApi.authFetch;const calls:Array<{url:string;method?:string}>=[];
   authApi.authFetch=async (url:any,init:any={})=>{calls.push({url:String(url),method:init.method});return new Response(JSON.stringify({data:fixture}),{status:init.method==='DELETE'?200:200,headers:{'Content-Type':'application/json'}});};
   try {
-    await mappingApi.createZone(3,{zoneKey:'Z',name:'Zone',zoneType:'SPEED',polygon:[{x:0,y:0},{x:1,y:0},{x:1,y:1}]});
+    await mappingApi.createZone(3,{name:'Zone',zoneType:'SPEED',polygon:[{x:0,y:0},{x:1,y:0},{x:1,y:1}]});
     await mappingApi.updateEndpoint(3,21,{name:'Waypoint',endpointType:'WAYPOINT',x:1,y:1,yaw:0});
     await mappingApi.deleteZone(3,11);
     assert.ok(calls.every(c=>!c.url.includes('/configuration/')));
