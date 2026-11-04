@@ -65,9 +65,11 @@ interface RealisticMappingSidebarProps {
   onDeleteZone: (zoneId: number) => Promise<void>;
   onCreateEndpoint: (req: EndpointCreateRequest) => Promise<void>;
   draftEndpointPosition: { x: number; y: number } | null;
+  draftEndpointYaw?: number;
   onStartEndpointDraft: () => void;
   onCancelEndpointDraft: () => void;
   onDraftEndpointPositionChange: (position: { x: number; y: number }) => void;
+  onDraftEndpointYawChange?: (yaw: number) => void;
   onDeleteEndpoint: (endpointId: number) => Promise<void>;
   onUpdateEndpoint: (endpointId: number, req: EndpointUpdateRequest) => Promise<void>;
   onExportConfiguration: () => void;
@@ -121,9 +123,11 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
   onDeleteZone,
   onCreateEndpoint,
   draftEndpointPosition,
+  draftEndpointYaw = 0,
   onStartEndpointDraft,
   onCancelEndpointDraft,
   onDraftEndpointPositionChange,
+  onDraftEndpointYawChange,
   onDeleteEndpoint,
   onUpdateEndpoint,
   onExportConfiguration,
@@ -334,6 +338,12 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
   }, [draftEndpointPosition?.x, draftEndpointPosition?.y]);
 
   useEffect(() => {
+    if (draftEndpointYaw !== undefined && Math.abs(draftEndpointYaw - formEpYaw) > 0.001) {
+      setFormEpYaw(draftEndpointYaw);
+    }
+  }, [draftEndpointYaw]);
+
+  useEffect(() => {
     if (!draftZonePolygon) return;
     if (initialZoneSnapshot.current && !initialZoneSnapshot.current.polygon) {
       initialZoneSnapshot.current.polygon = draftZonePolygon;
@@ -352,6 +362,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
     setFormEpY(editingEndpoint.y);
     setFormEpYaw(editingEndpoint.yaw);
     onDraftEndpointPositionChange({ x: editingEndpoint.x, y: editingEndpoint.y });
+    onDraftEndpointYawChange?.(editingEndpoint.yaw);
   }, [editingEndpoint?.endpointId]);
 
   // Submit Zone
@@ -1217,7 +1228,11 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                   </div>
                   <div className="bg-slate-50 p-1.5 rounded border border-slate-200">
                     <span className="text-slate-500 block">Yaw (rad):</span>
-                    <input type="number" step="0.1" value={formEpYaw} onChange={(e) => setFormEpYaw(Number(e.target.value))} className="w-full bg-transparent text-slate-900 font-bold outline-none" />
+                    <input type="number" step="0.1" value={formEpYaw} onChange={(e) => {
+                      const val = Number(e.target.value);
+                      setFormEpYaw(val);
+                      onDraftEndpointYawChange?.(val);
+                    }} className="w-full bg-transparent text-slate-900 font-bold outline-none" />
                   </div>
                 </div>
 

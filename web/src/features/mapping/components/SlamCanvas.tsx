@@ -42,7 +42,9 @@ interface SlamCanvasProps {
   onDraftZonePolygonChange?: (polygon: { x: number; y: number }[]) => void;
   draftEndpointPosition?: { x: number; y: number } | null;
   draftEndpointLabel?: string;
+  draftEndpointYaw?: number;
   onDraftEndpointPositionChange?: (position: { x: number; y: number }) => void;
+  onDraftEndpointYawChange?: (yaw: number) => void;
   onRobotPoseChange?: (pose: { x: number; y: number; heading: number; speed?: number }) => void;
   isReadOnly?: boolean;
 }
@@ -54,7 +56,7 @@ type DraftDrag = {
   corner?: number;
 };
 
-type MarkerDrag = { pointerId: number; marker: 'robot' | 'endpoint' };
+type MarkerDrag = { pointerId: number; marker: 'robot' | 'endpoint' | 'endpoint-yaw' };
 
 export const SlamCanvas: React.FC<SlamCanvasProps> = ({
   mapRasterUrl = null,
@@ -90,7 +92,9 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
   onDraftZonePolygonChange,
   draftEndpointPosition = null,
   draftEndpointLabel = 'Điểm mới',
+  draftEndpointYaw = 0,
   onDraftEndpointPositionChange,
+  onDraftEndpointYawChange,
   onRobotPoseChange,
   isReadOnly = false
 }) => {
@@ -221,6 +225,14 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
     };
     if (drag.marker === 'robot') {
       if (robotPose) onRobotPoseChange?.({ ...robotPose, x: position.x, y: position.y });
+    } else if (drag.marker === 'endpoint-yaw') {
+      if (!draftEndpointPosition) return;
+      const dx = pointerPosition.x - draftEndpointPosition.x;
+      const dy = pointerPosition.y - draftEndpointPosition.y;
+      if (Math.hypot(dx, dy) > 0.05) {
+        const newYaw = Math.atan2(dy, dx);
+        onDraftEndpointYawChange?.(Number(newYaw.toFixed(2)));
+      }
     } else {
       onDraftEndpointPositionChange?.(position);
     }
@@ -366,19 +378,65 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
 
       {draftEndpointPosition && (
         <div
-          className="absolute z-[60] -translate-x-1/2 -translate-y-1/2 cursor-grab active:cursor-grabbing touch-none"
+          className="absolute z-[60] -translate-x-1/2 -translate-y-1/2 touch-none select-none"
           style={{ left: `${metricToPct(draftEndpointPosition.x, draftEndpointPosition.y).x}%`, top: `${metricToPct(draftEndpointPosition.x, draftEndpointPosition.y).y}%` }}
-          onPointerDown={(event) => startMarkerDrag(event, 'endpoint')}
-          onPointerMove={handleMarkerPointerMove}
-          onPointerUp={finishMarkerDrag}
-          onPointerCancel={finishMarkerDrag}
           onClick={(event) => event.stopPropagation()}
-          title="Kéo điểm đến tới vị trí mong muốn"
         >
-          <span className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-rose-600 text-white shadow-lg ring-2 ring-rose-300">
-            <MapPin className="h-4 w-4" />
-          </span>
-          <span className="absolute left-1/2 top-9 -translate-x-1/2 whitespace-nowrap rounded bg-white px-2 py-1 text-[10px] font-semibold text-slate-700 shadow">{draftEndpointLabel}</span>
+          {/* Orientation Pointer & Drag Handle */}
+          <div
+            className="absolute top-1/2 left-1/2 pointer-events-none"
+            style={{
+              transform: `rotate(${-draftEndpointYaw * (180 / Math.PI)}deg)`,
+              transformOrigin: '0 0'
+            }}
+          >
+            {/* Direction Line */}
+            <div
+              className="absolute left-0 top-0 h-1 bg-rose-500 rounded-full shadow-sm"
+              style={{ width: '42px', transform: 'translateY(-50%)' }}
+            />
+            {/* Arrowhead */}
+            <div
+              className="absolute w-0 h-0 border-y-[6px] border-y-transparent border-l-[10px] border-l-rose-500 shadow-sm"
+              style={{ left: '42px', top: '0', transform: 'translateY(-50%)' }}
+            />
+            {/* Interactive Yaw Rotate Handle */}
+            <div
+              className="absolute pointer-events-auto cursor-grab active:cursor-grabbing hover:scale-125 transition-transform"
+              style={{ left: '52px', top: '0', transform: 'translate(-50%, -50%)' }}
+              onPointerDown={(event) => startMarkerDrag(event, 'endpoint-yaw')}
+              onPointerMove={handleMarkerPointerMove}
+              onPointerUp={finishMarkerDrag}
+              onPointerCancel={finishMarkerDrag}
+              title="Kéo để xoay hướng điểm đến (Yaw)"
+            >
+              <div className="w-7 h-7 rounded-full bg-white border-2 border-rose-600 shadow-lg flex items-center justify-center text-rose-600 ring-2 ring-rose-200">
+                <Compass className="w-4 h-4 animate-spin-slow" />
+              </div>
+            </div>
+          </div>
+
+          {/* Center Position Handle (Drag to move position) */}
+          <div
+            className="relative cursor-grab active:cursor-grabbing z-10"
+            onPointerDown={(event) => startMarkerDrag(event, 'endpoint')}
+            onPointerMove={handleMarkerPointerMove}
+            onPointerUp={finishMarkerDrag}
+            onPointerCancel={finishMarkerDrag}
+            title="Kéo điểm đến tới vị trí mong muốn"
+          >
+            <span className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-rose-600 text-white shadow-xl ring-2 ring-rose-300">
+              <MapPin className="h-5 w-5" />
+            </span>
+          </div>
+
+          {/* Endpoint Name & Heading Badge */}
+          <div className="absolute left-1/2 top-11 -translate-x-1/2 whitespace-nowrap rounded-lg bg-white/95 px-2.5 py-1 text-center shadow-lg border border-slate-200 pointer-events-none">
+            <div className="text-[11px] font-bold text-slate-800 leading-tight">{draftEndpointLabel}</div>
+            <div className="text-[9px] font-semibold text-rose-600 leading-tight">
+              {((draftEndpointYaw * 180 / Math.PI + 360) % 360).toFixed(0)}° ({draftEndpointYaw.toFixed(2)} rad)
+            </div>
+          </div>
         </div>
       )}
 

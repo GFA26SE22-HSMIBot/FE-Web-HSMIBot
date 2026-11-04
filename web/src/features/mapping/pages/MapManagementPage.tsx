@@ -559,11 +559,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
               </div>
 
               {/* Dependencies Counters */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
-                  <span className="block text-[11px] text-slate-500 mb-1">{isVI ? 'Robot đang gán' : 'Robots'}</span>
-                  <span className="text-base font-bold font-mono text-slate-800">{dependencies ? dependencies.robotCount : 0}</span>
-                </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
                   <span className="block text-[11px] text-slate-500 mb-1">{isVI ? 'Nhiệm vụ đang chạy' : 'Missions'}</span>
                   <span className="text-base font-bold font-mono text-slate-800">{dependencies ? dependencies.activeMissionCount : 0}</span>

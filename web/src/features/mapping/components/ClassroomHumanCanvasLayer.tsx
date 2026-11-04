@@ -334,19 +334,19 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
             />
             <g transform={`translate(${centerPt.x}, ${centerPt.y})`} filter="url(#clsCardShadowLight)">
               <rect
-                x="-5.5"
-                y="-1.8"
-                width="11"
-                height="3.6"
+                x="-6.5"
+                y="-2.2"
+                width="13"
+                height="4.4"
                 rx="0.8"
                 fill="#FFFFFF"
                 stroke={isSelected ? '#0284C7' : col.stroke}
                 strokeWidth={isSelected ? '0.35' : '0.2'}
               />
-              <text x="0" y="-0.2" fill="#0F172A" fontSize="0.75" fontWeight="bold" textAnchor="middle" fontFamily="sans-serif">
+              <text x="0" y="-0.5" fill="#0F172A" fontSize="0.75" fontWeight="bold" textAnchor="middle" fontFamily="sans-serif">
                 {z.name}
               </text>
-              <text x="0" y="1.2" fill={col.badgeColor} fontSize="0.6" fontWeight="bold" textAnchor="middle" fontFamily="sans-serif">
+              <text x="0" y="1.2" fill={col.badgeColor} fontSize="0.58" fontWeight="bold" textAnchor="middle" fontFamily="sans-serif">
                 {z.zoneType === 'SPEED' ? 'Giới hạn tốc độ' : z.zoneType === 'NO_STOP' ? 'Cấm dừng' : 'Cấm vào'} • {area.toFixed(1)} m²
               </text>
             </g>
@@ -380,12 +380,29 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
             } : undefined}
             transform={`translate(${pt.x}, ${pt.y})`}
           >
-            <title>{`${ep.name} · ${endpointLabel}`}</title>
+            <title>{`${ep.name} · ${endpointLabel} (${((angleRad * 180 / Math.PI + 360) % 360).toFixed(0)}°)`}</title>
+
+            {/* Direction Arrow (Heading) */}
+            <g transform={`rotate(${-angleRad * (180 / Math.PI)})`}>
+              <line
+                x1="0.6"
+                y1="0"
+                x2="2.5"
+                y2="0"
+                stroke={isSelected ? '#E11D48' : markerSelectedColor}
+                strokeWidth="0.35"
+                strokeLinecap="round"
+              />
+              <polygon
+                points="2.8,0 1.8,-0.5 1.8,0.5"
+                fill={isSelected ? '#E11D48' : markerSelectedColor}
+              />
+            </g>
 
             <circle
               cx="0"
               cy="0"
-              r={isSelected ? '1.0' : '0.75'}
+              r={isSelected ? '1.0' : '0.8'}
               fill={isSelected ? '#E11D48' : markerColor}
               stroke="#FFFFFF"
               strokeWidth="0.25"
@@ -394,19 +411,19 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
 
             <g filter="url(#clsCardShadowLight)">
               <rect
-                x="-4.5"
-                y="1.2"
-                width="9"
-                height="2.2"
-                rx="0.4"
+                x="-5"
+                y="1.3"
+                width="10"
+                height="2.8"
+                rx="0.5"
                 fill="#FFFFFF"
                 stroke={isSelected ? '#E11D48' : markerSelectedColor}
                 strokeWidth="0.2"
               />
-              <text x="0" y="2.7" fill="#0F172A" fontSize="0.65" fontWeight="bold" textAnchor="middle" fontFamily="sans-serif">
+              <text x="0" y="2.35" fill="#0F172A" fontSize="0.65" fontWeight="bold" textAnchor="middle" fontFamily="sans-serif">
                 {ep.name}
               </text>
-              <text x="0" y="3.05" fill={markerSelectedColor} fontSize="0.45" fontWeight="bold" textAnchor="middle" fontFamily="sans-serif">
+              <text x="0" y="3.45" fill={markerSelectedColor} fontSize="0.48" fontWeight="bold" textAnchor="middle" fontFamily="sans-serif">
                 {endpointLabel}
               </text>
             </g>

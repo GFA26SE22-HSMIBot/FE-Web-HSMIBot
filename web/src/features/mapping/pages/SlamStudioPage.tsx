@@ -183,6 +183,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   });
   const [draftZonePolygon, setDraftZonePolygon] = useState<{ x: number; y: number }[] | null>(null);
   const [draftEndpointPosition, setDraftEndpointPosition] = useState<{ x: number; y: number } | null>(null);
+  const [draftEndpointYaw, setDraftEndpointYaw] = useState<number>(0);
   const [backendEndpoints, setBackendEndpoints] = useState<EndpointView[]>(() => {
     const isDemo = localStorage.getItem('hsmibot_user_selected_demo') === 'true';
     const saved = localStorage.getItem('hsmibot_active_map_key');
@@ -512,6 +513,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     }
     if (activeViewMode === 'navigate') return;
     setDraftEndpointPosition({ x: endpoint.x, y: endpoint.y });
+    setDraftEndpointYaw(endpoint.yaw || 0);
     if (editingZoneId !== null) {
       setEditingZoneId(null);
       setDraftZonePolygon(null);
@@ -663,6 +665,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     const widthM = (backendMap ? backendMap.width : activeCatalog.width) * resolution;
     const heightM = (backendMap ? backendMap.height : activeCatalog.height) * resolution;
     setDraftEndpointPosition({ x: originX + widthM / 2, y: originY + heightM / 2 });
+    setDraftEndpointYaw(0);
     setSelectedEndpointId(null);
     setShowEndpoints(true);
   };
@@ -1085,7 +1088,9 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                 onDraftZonePolygonChange={setDraftZonePolygon}
                 draftEndpointPosition={draftEndpointPosition}
                 draftEndpointLabel={backendEndpoints.find(endpoint => endpoint.endpointId === selectedEndpointId)?.name || 'Điểm mới'}
+                draftEndpointYaw={draftEndpointYaw}
                 onDraftEndpointPositionChange={setDraftEndpointPosition}
+                onDraftEndpointYawChange={setDraftEndpointYaw}
                 isReadOnly={activeViewMode === 'navigate'}
               />
 
@@ -1321,9 +1326,11 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
               onCreateEndpoint={handleCreateEndpoint}
               onUpdateEndpoint={handleUpdateEndpoint}
               draftEndpointPosition={draftEndpointPosition}
+              draftEndpointYaw={draftEndpointYaw}
               onStartEndpointDraft={handleStartEndpointDraft}
-              onCancelEndpointDraft={() => setDraftEndpointPosition(null)}
+              onCancelEndpointDraft={() => { setDraftEndpointPosition(null); setDraftEndpointYaw(0); }}
               onDraftEndpointPositionChange={setDraftEndpointPosition}
+              onDraftEndpointYawChange={setDraftEndpointYaw}
               onDeleteEndpoint={handleDeleteEndpoint}
               onExportConfiguration={handleExportConfiguration}
               showFurniture={showFurniture}
