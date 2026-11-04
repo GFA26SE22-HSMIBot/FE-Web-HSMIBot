@@ -345,8 +345,6 @@ function getStepChips(
 
   if (step.action === 'PATROL_ZONE') {
     chips.push({ label: `📍 ${target || (vi ? 'Chưa chọn Zone' : 'No zone selected')}`, highlight: true });
-    chips.push({ label: `${vi ? 'Kiểu đi' : 'Pattern'}: ${String(c.pathPattern || c.path_pattern || 'ZIGZAG')}` });
-    chips.push({ label: `${vi ? 'Bao phủ' : 'Coverage'}: ${String(c.coverageRequired ?? c.coverage_required ?? 80)}%` });
     if (maxSpeed != null) chips.push({ label: `${vi ? 'Tối đa' : 'Max'} ${String(maxSpeed)} m/s` });
     return chips;
   }

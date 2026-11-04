@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  AlertCircle, LoaderCircle, MapPin, Play, Radio, RefreshCw, Square,
+  LoaderCircle, MapPin, Play, Radio, RefreshCw, Square,
 } from 'lucide-react';
 import { Language } from '../../../types';
 import { EndpointView, MapView, ZoneView, mappingApi } from '../../../services/mappingApi';
@@ -235,51 +235,13 @@ export const SimulationWorkspacePanel: React.FC<{
   const displayZones = gazeboMode ? [] : zones;
   const displayEndpoints = gazeboMode ? [] : endpoints;
 
-  const hint = useMemo(() => {
-    if (mode === 'SIMULATION') {
-      return vi
-        ? 'Khung 3D là classroom của Gazebo: tường đùn từ lưới chiếm chỗ, robot đặt theo pose. Nút Bắt đầu chỉ bật khi gateway gửi telemetry MQTT (online và graphReady).'
-        : 'The 3D frame is the Gazebo classroom: walls extruded from the occupancy grid, robot placed from its pose. Start enables only after the gateway publishes MQTT telemetry (online and graphReady).';
-    }
-    return vi
-      ? 'Chế độ robot thật: tắt SIM Gateway. Chỉ Pi được giữ phiên MQTT hsmibot-robot.'
-      : 'Real-robot mode: stop the SIM Gateway. Only the Pi may hold the hsmibot-robot MQTT session.';
-  }, [mode, vi]);
+
 
   return (
     <div className="space-y-4">
       <ToastViewport toasts={toasts} onDismiss={dismiss} vi={vi} />
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white px-4 py-3 shadow-2xs">
-        <div className="flex flex-wrap items-center gap-2">
-          {(['SIMULATION', 'REAL_ROBOT'] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => selectMode(value)}
-              className={`rounded-xl px-3 py-1.5 text-xs font-semibold ring-1 ${
-                mode === value
-                  ? 'bg-sky-600 text-white ring-sky-600'
-                  : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              {value === 'SIMULATION' ? (vi ? 'Mô phỏng' : 'Simulation') : (vi ? 'Robot thật' : 'Real robot')}
-            </button>
-          ))}
-          <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${ready ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}`}>
-            {ready ? (vi ? 'READY' : 'READY') : (vi ? 'CHƯA SẴN SÀNG' : 'NOT READY')}
-          </span>
-          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700">{state}</span>
-        </div>
-        <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-600">
-          <span>WSS {wssConnected ? 'live' : '—'}</span>
-          <span>MQTT {status?.source === 'MQTT' && status.online ? 'live' : '—'}</span>
-          <span>{vi ? 'Pin' : 'Battery'} {battery}</span>
-          <span>graphReady {status?.navigation?.graphReady ? 'true' : 'false'}</span>
-        </div>
-      </div>
 
-      <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">{hint}</p>
       {live.error && (
         <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">{live.error}</p>
       )}
@@ -342,20 +304,7 @@ export const SimulationWorkspacePanel: React.FC<{
               </div>
             )}
           </div>
-          <div className="grid grid-cols-3 gap-2 border-t border-slate-100 px-4 py-3 text-[11px] text-slate-600">
-            <div>
-              <div className="font-semibold text-slate-500">{vi ? 'Vị trí' : 'Pose'}</div>
-              <div className="font-mono">{shownPose ? `${shownPose.x.toFixed(2)}, ${shownPose.y.toFixed(2)}, ${shownPose.heading.toFixed(2)}` : '—'}</div>
-            </div>
-            <div>
-              <div className="font-semibold text-slate-500">{vi ? 'Robot' : 'Robot'}</div>
-              <div className="font-mono">#{robotId ?? '—'}</div>
-            </div>
-            <div>
-              <div className="font-semibold text-slate-500">{vi ? 'Đường đi Nav2' : 'Nav2 plan'}</div>
-              <div>{plan ? `${plan.length} pts` : '—'}</div>
-            </div>
-          </div>
+
         </section>
 
         <aside className="space-y-4">
@@ -481,12 +430,7 @@ export const SimulationWorkspacePanel: React.FC<{
         </aside>
       </div>
 
-      <p className="flex items-start gap-2 text-[11px] text-slate-500">
-        <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        {vi
-          ? 'Pose và plan lấy từ GET /robots/status (MQTT telemetry). Mission đi REST → Backend → MQTT v2. Trình duyệt không gửi goal Nav2 và không Pause.'
-          : 'Pose and plan come from GET /robots/status (MQTT telemetry). Missions use REST → Backend → MQTT v2. The browser does not send Nav2 goals and does not Pause.'}
-      </p>
+
     </div>
   );
 };
