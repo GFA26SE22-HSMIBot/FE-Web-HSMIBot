@@ -37,6 +37,7 @@ pnpm-debug.log*
 
 # Testing & Coverage
 coverage/
+__pycache__/
 
 # OS files
 .DS_Store

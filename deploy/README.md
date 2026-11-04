@@ -48,6 +48,27 @@ Khi docs bị bảo vệ, dòng `backend_api=PASS` được thay bằng `backend
 - Không có baseline thì FE_ROLLBACK=UNAVAILABLE; rollback lỗi thì FE_ROLLBACK=FAIL. Mọi trường hợp deploy lỗi vẫn trả exit nonzero, kể cả rollback thành công. Chỉ disable legacy sau khi toàn bộ verifier PASS.
 - Rollback có downtime ngắn và dùng Compose topology đang được quản lý; không phải blue-green. Nếu một PR tương lai đổi ports/volumes/topology, phải review compatibility với image rollback riêng.
 
+## Tự động dọn Docker image sau khi deploy PASS
+
+- Chỉ chạy sau `FE_DEPLOY=PASS` (container đúng image ID, revision và HTTP healthz đã PASS), trong cùng `flock` của deploy. Không cron, daemon hay workflow riêng.
+- Deploy fail ở bất kỳ bước nào thì cleanup không chạy; rollback giữ nguyên.
+- Metadata `/var/lib/hsmibot-frontend-deploy/active.json` (mode 600) ghi current image ID + revision và previous successful image ID, write tmp rồi `replace` nên không bao giờ đọc được file ghi dở.
+
+| Luôn giữ | Tự xóa |
+|---|---|
+| Image của container `hsmibot-frontend` đang chạy (so theo image ID) | Image FE lịch sử cũ hơn previous successful, chỉ còn tag `hsmibot-frontend:rollback-<image-id>` hoặc không còn tag |
+| Previous successful image, xác định từ metadata **và** image của container đang chạy trước deploy, không đoán theo thời gian tạo | |
+| Mọi image còn được container nào tham chiếu (kể cả container đã exited) | |
+| Image Backend/Broker/PostgreSQL, image có tag lạ, mọi volume và build cache | |
+
+- Phạm vi: chỉ liệt kê image có label `com.hsmibot.frontend=true` (do `web/Dockerfile` ghi ở stage cuối), nên image ngoài FE không bao giờ được xét.
+- Chỉ dùng `docker image rm <tag|id>`, không `-f`/`--force`, không `prune`, không `volume`. Docker tự từ chối xóa image còn được dùng.
+- Chưa có metadata previous successful (lần đầu), metadata hỏng, hoặc redeploy đúng revision cũ mà chưa từng có bản previous khác: chỉ khởi tạo/ghi metadata, in `FE_CLEANUP=SKIPPED reason=...`, không xóa gì.
+- Redeploy cùng một revision cho ra cùng image ID; khi đó previous successful vẫn là bản distinct đã ghi trong metadata, không bị thay bằng image hiện tại.
+- Dung lượng: `FE_CLEANUP_STORAGE before_bytes=N` và `after_bytes=N reclaimed_bytes=N`, tính bằng tổng `Size` của các image FE. Image dùng chung layer nên đây là giới hạn trên, không phải disk thực nhả ra.
+- Mọi lỗi cleanup chỉ in `FE_CLEANUP_WARNING reason=...` rồi `FE_CLEANUP=WARNING`; deploy vẫn PASS (exit 0) và **không** rollback. Lần deploy sau dọn tiếp. Chạy lại cleanup là idempotent.
+- Kết quả: `FE_CLEANUP=PASS removed_tags=N removed_images=N`.
+
 ## Kiểm chứng local
 
 ```bash

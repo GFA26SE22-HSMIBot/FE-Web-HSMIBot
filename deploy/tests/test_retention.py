@@ -1,0 +1,295 @@
+"""Offline Docker CLI model for frontend image retention."""
+
+import contextlib
+import importlib.util
+import io
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+
+SOURCE = Path(__file__).resolve().parents[1] / "retain-frontend-images.py"
+SPEC = importlib.util.spec_from_file_location("frontend_retention", SOURCE)
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+
+
+def image_id(character):
+    return "sha256:" + character * 64
+
+
+# Whole arguments, never substrings: `--filter` legitimately contains `-f`.
+FORBIDDEN = {"prune", "-f", "--force", "-v", "--volumes", "volume", "system", "builder", "rmi"}
+
+
+class FakeDocker:
+    def __init__(self, current, images, other_containers=()):
+        self.current = current
+        self.images = images
+        self.containers = {
+            "frontend-id": {"Id": "frontend-id", "Name": "/hsmibot-frontend",
+                            "Image": current, "State": {"Running": True}},
+        }
+        for index, used_image in enumerate(other_containers):
+            self.containers["other-%d" % index] = {
+                "Id": "other-%d" % index, "Name": "/other-%d" % index,
+                "Image": used_image, "State": {"Running": False},
+            }
+        self.calls = []
+
+    @staticmethod
+    def result(args, code=0, output="", error=""):
+        return subprocess.CompletedProcess(args, code, output, error)
+
+    def __call__(self, args, **_kwargs):
+        self.calls.append(tuple(args))
+        command = args[1:]
+        if command[:1] == ["inspect"]:
+            value = self.containers.get("frontend-id" if command[1] == "hsmibot-frontend" else command[1])
+            if value is None:
+                return self.result(args, 1, error="Error: No such object")
+            return self.result(args, output=json.dumps([value]))
+        if command[:2] == ["image", "inspect"]:
+            value = self.images.get(command[2])
+            if value is None:
+                return self.result(args, 1, error="Error: No such image")
+            return self.result(args, output=json.dumps([value]))
+        if command[:2] == ["image", "ls"]:
+            return self.result(args, output="\n".join(self.images) + "\n")
+        if command[:2] == ["ps", "-a"]:
+            return self.result(args, output="\n".join(self.containers) + "\n")
+        if command[:2] == ["image", "rm"]:
+            target = command[2]
+            if target.startswith("sha256:"):
+                self.images.pop(target, None)
+            else:
+                for key, value in list(self.images.items()):
+                    tags = value.get("RepoTags") or []
+                    if target in tags:
+                        tags.remove(target)
+                        if not tags:
+                            self.images.pop(key)
+                        break
+            return self.result(args, output="Deleted: %s\n" % target)
+        return self.result(args, 2, error="unexpected fake Docker command")
+
+
+class RetentionTest(unittest.TestCase):
+    revision = "1" * 40
+
+    def image(self, identifier, tags, revision=None, size=100):
+        return {"Id": identifier, "RepoTags": list(tags), "Size": size,
+                "Config": {"Labels": {"com.hsmibot.frontend": "true",
+                                        "org.opencontainers.image.revision": revision or self.revision}}}
+
+    def state(self, directory, current, previous=None):
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "active.json").write_text(json.dumps({
+            "schema_version": "1.0", "service": "hsmibot-frontend", "outcome": "success",
+            "current_revision": "2" * 40, "current_image_id": current,
+            "previous_successful_image_id": previous,
+        }))
+
+    def execute(self, state_dir, fake, current, baseline):
+        output = io.StringIO()
+        result = MODULE.Retention(state_dir, self.revision, current, baseline,
+                                  run=fake, out=output).execute()
+        return result, output.getvalue()
+
+    def test_success_keeps_current_and_previous_and_removes_older_history(self):
+        current, previous, history = map(image_id, "abc")
+        images = {
+            current: self.image(current, ["hsmibot-frontend:latest"], size=300),
+            previous: self.image(previous, ["hsmibot-frontend:rollback-" + "b" * 64], size=200),
+            history: self.image(history, ["hsmibot-frontend:rollback-" + "c" * 64], size=100),
+        }
+        with tempfile.TemporaryDirectory() as work:
+            state_dir = Path(work) / "state"
+            self.state(state_dir, previous)
+            fake = FakeDocker(current, images)
+            result, output = self.execute(state_dir, fake, current, previous)
+            record = json.loads((state_dir / "active.json").read_text())
+        self.assertEqual(result, 0)
+        self.assertEqual(set(fake.images), {current, previous})
+        self.assertEqual(record["current_image_id"], current)
+        self.assertEqual(record["previous_successful_image_id"], previous)
+        self.assertIn("before_bytes=600", output)
+        self.assertIn("after_bytes=500 reclaimed_bytes=100", output)
+
+    def test_missing_previous_metadata_records_current_and_skips_all_deletion(self):
+        current, history = map(image_id, "ad")
+        images = {current: self.image(current, ["hsmibot-frontend:latest"]),
+                  history: self.image(history, ["hsmibot-frontend:rollback-" + "d" * 64])}
+        with tempfile.TemporaryDirectory() as work:
+            state_dir = Path(work) / "state"
+            fake = FakeDocker(current, images)
+            _result, output = self.execute(state_dir, fake, current, history)
+            record = json.loads((state_dir / "active.json").read_text())
+        self.assertEqual(set(fake.images), {current, history})
+        self.assertIsNone(record["previous_successful_image_id"])
+        self.assertIn("missing_previous_success_metadata", output)
+        self.assertFalse(any(call[1:3] == ("image", "rm") for call in fake.calls))
+
+    def test_current_and_previous_same_image_is_never_removed(self):
+        current = image_id("a")
+        images = {current: self.image(current, ["hsmibot-frontend:latest"])}
+        with tempfile.TemporaryDirectory() as work:
+            state_dir = Path(work) / "state"
+            self.state(state_dir, current)
+            fake = FakeDocker(current, images)
+            self.execute(state_dir, fake, current, current)
+        self.assertIn(current, fake.images)
+        self.assertFalse(any(call[1:3] == ("image", "rm") for call in fake.calls))
+
+    def test_image_used_by_another_container_is_kept(self):
+        current, previous, used = map(image_id, "abe")
+        images = {current: self.image(current, ["hsmibot-frontend:latest"]),
+                  previous: self.image(previous, ["hsmibot-frontend:rollback-" + "b" * 64]),
+                  used: self.image(used, ["hsmibot-frontend:rollback-" + "e" * 64])}
+        with tempfile.TemporaryDirectory() as work:
+            state_dir = Path(work) / "state"
+            self.state(state_dir, previous)
+            fake = FakeDocker(current, images, [used])
+            _result, output = self.execute(state_dir, fake, current, previous)
+        self.assertIn(used, fake.images)
+        self.assertIn("reason=used_by_container", output)
+
+    def test_second_cleanup_is_idempotent_and_never_uses_global_prune_or_volumes(self):
+        current, previous, history = map(image_id, "abc")
+        images = {current: self.image(current, ["hsmibot-frontend:latest"]),
+                  previous: self.image(previous, ["hsmibot-frontend:rollback-" + "b" * 64]),
+                  history: self.image(history, ["hsmibot-frontend:rollback-" + "c" * 64])}
+        with tempfile.TemporaryDirectory() as work:
+            state_dir = Path(work) / "state"
+            self.state(state_dir, previous)
+            fake = FakeDocker(current, images)
+            self.execute(state_dir, fake, current, previous)
+            first_images = set(fake.images)
+            self.execute(state_dir, fake, current, previous)
+        self.assertEqual(set(fake.images), first_images)
+        for call in fake.calls:
+            self.assertFalse(FORBIDDEN & set(call), call)
+
+    def test_unexpected_tag_is_preserved(self):
+        current, previous, foreign_tag = map(image_id, "abf")
+        images = {current: self.image(current, ["hsmibot-frontend:latest"]),
+                  previous: self.image(previous, ["hsmibot-frontend:rollback-" + "b" * 64]),
+                  foreign_tag: self.image(foreign_tag, ["postgres:fixture"])}
+        with tempfile.TemporaryDirectory() as work:
+            state_dir = Path(work) / "state"
+            self.state(state_dir, previous)
+            fake = FakeDocker(current, images)
+            _result, output = self.execute(state_dir, fake, current, previous)
+        self.assertIn(foreign_tag, fake.images)
+        self.assertIn("reason=unexpected_tags", output)
+
+
+    def test_redeploying_one_revision_keeps_the_older_rollback_image(self):
+        current, history = map(image_id, "a0")
+        images = {current: self.image(current, ["hsmibot-frontend:latest"]),
+                  history: self.image(history, ["hsmibot-frontend:rollback-" + "0" * 64])}
+        with tempfile.TemporaryDirectory() as work:
+            state_dir = Path(work) / "state"
+            self.state(state_dir, current, history)
+            fake = FakeDocker(current, images)
+            result, output = self.execute(state_dir, fake, current, current)
+            record = json.loads((state_dir / "active.json").read_text())
+        self.assertEqual(result, 0)
+        self.assertEqual(set(fake.images), {current, history})
+        self.assertEqual(record["previous_successful_image_id"], history)
+        self.assertIn("reason=previous_successful", output)
+        self.assertFalse(any(call[1:3] == ("image", "rm") for call in fake.calls))
+
+    def test_redeploying_the_first_revision_deletes_nothing(self):
+        current, history = map(image_id, "a9")
+        images = {current: self.image(current, ["hsmibot-frontend:latest"]),
+                  history: self.image(history, ["hsmibot-frontend:rollback-" + "9" * 64])}
+        with tempfile.TemporaryDirectory() as work:
+            state_dir = Path(work) / "state"
+            self.state(state_dir, current, None)
+            fake = FakeDocker(current, images)
+            _result, output = self.execute(state_dir, fake, current, current)
+        self.assertEqual(set(fake.images), {current, history})
+        self.assertIn("no_distinct_previous_success", output)
+
+    def test_corrupt_metadata_fails_closed_and_deletes_nothing(self):
+        current, previous = map(image_id, "ab")
+        for content in ("{not json", json.dumps({"schema_version": "1.0", "outcome": "failed"}), "[]"):
+            images = {current: self.image(current, ["hsmibot-frontend:latest"]),
+                      previous: self.image(previous, ["hsmibot-frontend:rollback-" + "b" * 64])}
+            with tempfile.TemporaryDirectory() as work:
+                state_dir = Path(work) / "state"
+                state_dir.mkdir(parents=True)
+                (state_dir / "active.json").write_text(content)
+                fake = FakeDocker(current, images)
+                _result, output = self.execute(state_dir, fake, current, previous)
+            self.assertEqual(set(fake.images), {current, previous}, content)
+            self.assertIn("FE_CLEANUP=SKIPPED", output)
+            self.assertFalse(any(call[1:3] == ("image", "rm") for call in fake.calls), content)
+
+    def test_unverified_current_frontend_fails_closed_before_any_deletion(self):
+        current, previous, other = map(image_id, "abc")
+
+        def images():
+            return {current: self.image(current, ["hsmibot-frontend:latest"]),
+                    previous: self.image(previous, ["hsmibot-frontend:rollback-" + "b" * 64]),
+                    other: self.image(other, ["hsmibot-frontend:rollback-" + "c" * 64])}
+
+        for break_identity in ("stopped", "wrong_image", "wrong_revision"):
+            with tempfile.TemporaryDirectory() as work:
+                state_dir = Path(work) / "state"
+                self.state(state_dir, previous)
+                fake = FakeDocker(current, images())
+                if break_identity == "stopped":
+                    fake.containers["frontend-id"]["State"]["Running"] = False
+                elif break_identity == "wrong_image":
+                    fake.containers["frontend-id"]["Image"] = other
+                else:
+                    fake.images[current]["Config"]["Labels"]["org.opencontainers.image.revision"] = "9" * 40
+                with self.assertRaises(MODULE.RetentionError, msg=break_identity):
+                    self.execute(state_dir, fake, current, previous)
+            self.assertEqual(set(fake.images), set(images()), break_identity)
+            self.assertFalse(any(call[1:3] == ("image", "rm") for call in fake.calls), break_identity)
+
+    def test_only_labelled_frontend_images_are_ever_listed(self):
+        current, previous, history = map(image_id, "abc")
+        images = {current: self.image(current, ["hsmibot-frontend:latest"]),
+                  previous: self.image(previous, ["hsmibot-frontend:rollback-" + "b" * 64]),
+                  history: self.image(history, ["hsmibot-frontend:rollback-" + "c" * 64])}
+        with tempfile.TemporaryDirectory() as work:
+            state_dir = Path(work) / "state"
+            self.state(state_dir, previous)
+            fake = FakeDocker(current, images)
+            self.execute(state_dir, fake, current, previous)
+        listings = [call for call in fake.calls if call[1:3] == ("image", "ls")]
+        self.assertTrue(listings)
+        for call in listings:
+            self.assertIn("--filter", call)
+            self.assertIn("label=com.hsmibot.frontend=true", call)
+
+    def test_metadata_is_written_atomically_and_stays_private(self):
+        current, previous = map(image_id, "ab")
+        images = {current: self.image(current, ["hsmibot-frontend:latest"]),
+                  previous: self.image(previous, ["hsmibot-frontend:rollback-" + "b" * 64])}
+        with tempfile.TemporaryDirectory() as work:
+            state_dir = Path(work) / "state"
+            self.state(state_dir, previous)
+            self.execute(state_dir, FakeDocker(current, images), current, previous)
+            self.assertEqual(sorted(path.name for path in state_dir.iterdir()), ["active.json"])
+            self.assertEqual((state_dir / "active.json").stat().st_mode & 0o777, 0o600)
+            self.assertEqual(state_dir.stat().st_mode & 0o777, 0o700)
+
+    def test_invalid_deployment_identity_warns_and_exits_one_without_calling_docker(self):
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            code = MODULE.main(["--revision", "not-a-revision", "--current-image", image_id("a"),
+                                "--state-dir", "/nonexistent-state-dir"])
+        self.assertEqual(code, 1)
+        self.assertIn("FE_CLEANUP_WARNING", stream.getvalue())
+        self.assertIn("deployment remains successful", stream.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -17,6 +17,9 @@ ENV VITE_API_URL=$VITE_API_URL \
 RUN HSMIBOT_BUILD_REVISION="$HSMIBOT_BUILD_REVISION" npm run build
 
 FROM nginxinc/nginx-unprivileged:alpine
+ARG HSMIBOT_BUILD_REVISION=unknown
+LABEL com.hsmibot.frontend=true \
+      org.opencontainers.image.revision=$HSMIBOT_BUILD_REVISION
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 8080

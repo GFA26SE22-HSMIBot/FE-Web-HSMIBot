@@ -54,6 +54,13 @@ elif name == 'systemctl':
     elif args[0] == 'start': mark('legacy'); mark('legacy-started')
     elif args[0] == 'disable': mark('legacy-disabled')
 elif name == 'python3':
+    if args and args[0].endswith('retain-frontend-images.py'):
+        mark('cleanup-ran')
+        if flag('cleanup-fail'):
+            print('FE_CLEANUP_WARNING reason=fixture', file=sys.stderr)
+            sys.exit(1)
+        print('FE_CLEANUP=PASS removed_tags=1 removed_images=1')
+        sys.exit(0)
     if flag('candidate-unhealthy'):
         print('FE_HEALTH=FAIL CONTAINER_UNHEALTHY', file=sys.stderr); sys.exit(7)
     if flag('health-fail'):
@@ -73,13 +80,14 @@ class DeploymentTest(unittest.TestCase):
             (root / 'frontend.env').write_text('PRIVATE_SENTINEL=NEVER_PRINT_THIS_VALUE\n')
             script = root / 'deploy/deploy-hsmibot-frontend'
             script.write_text(SOURCE.read_text().replace('ENV_FILE="/opt/hsmibot/frontend.env"', f'ENV_FILE="{root}/frontend.env"'))
-            for command in ('id', 'stat', 'git', 'docker', 'systemctl', 'python3', 'curl', 'sleep'):
+            for command in ('id', 'stat', 'git', 'docker', 'systemctl', 'python3', 'curl', 'sleep', 'flock'):
                 stub = root / 'bin' / command
                 stub.write_text(f'#!{sys.executable}\n' + FAKE)
                 stub.chmod(0o755)
             env = dict(os.environ, FIXTURE=str(root), DEPLOY_PATH=str(root),
                        PATH=str(root / 'bin') + os.pathsep + os.environ['PATH'],
-                       GIT_SSH_COMMAND='test-ssh-preserved')
+                       GIT_SSH_COMMAND='test-ssh-preserved', FRONTEND_DEPLOY_LOCK=str(root / 'deploy.lock'),
+                       FRONTEND_DEPLOY_STATE=str(root / 'state'))
             env.pop('HSMIBOT_FRONTEND_REFRESHED', None)
             result = subprocess.run(['bash', str(script)], env=env, capture_output=True, text=True, timeout=15)
             output = result.stdout + result.stderr
@@ -95,6 +103,8 @@ class DeploymentTest(unittest.TestCase):
         self.assertEqual(calls.count(' pull '), 1)
         self.assertIn('ssh-preserved', files)
         self.assertIn('FE_DEPLOY=PASS', output)
+        self.assertIn('FE_CLEANUP=PASS', output)
+        self.assertIn('cleanup-ran', files)
         self.assertIn('--container-id new-id --image-id sha256:new-image', calls)
 
     def test_build_failure_leaves_running_service_untouched_and_never_succeeds(self):
@@ -102,9 +112,18 @@ class DeploymentTest(unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertIn('FE_ROLLBACK=NOT_NEEDED', output)
         self.assertNotIn('FE_DEPLOY=PASS', output)
+        self.assertNotIn('cleanup-ran', files)
         self.assertNotIn(' up ', calls)
         self.assertNotIn('legacy-started', files)
         self.assertIn('legacy', files)
+
+    def test_cleanup_failure_does_not_rollback_a_successful_deployment(self):
+        code, output, calls, files = self.run_deploy('cleanup-fail', 'old')
+        self.assertEqual(code, 0, output + calls)
+        self.assertIn('FE_DEPLOY=PASS', output)
+        self.assertIn('FE_CLEANUP=WARNING deployment remains successful', output)
+        self.assertIn('cleanup-ran', files)
+        self.assertNotIn('rolled-back', files)
 
     def test_failed_candidate_is_stopped_before_legacy_service_is_restarted(self):
         code, output, calls, files = self.run_deploy('health-fail', 'legacy')
@@ -115,6 +134,7 @@ class DeploymentTest(unittest.TestCase):
         self.assertLess(calls.index(' stop frontend'), calls.index('systemctl start'))
         self.assertNotIn('legacy-disabled', files)
         self.assertNotIn('FE_DEPLOY=PASS', output)
+        self.assertNotIn('cleanup-ran', files)
 
     def test_failed_candidate_restores_saved_image_and_still_fails_job(self):
         code, output, calls, files = self.run_deploy('health-fail', 'old')

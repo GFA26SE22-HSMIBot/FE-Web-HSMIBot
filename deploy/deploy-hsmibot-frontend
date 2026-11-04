@@ -11,7 +11,7 @@ if [[ "$(id -u)" -ne 0 ]]; then
   exit 1
 fi
 
-for command in git docker curl python3; do
+for command in git docker curl python3 flock; do
   command -v "$command" >/dev/null || {
     echo "Required command '$command' is missing. Install Git, Docker Engine/Compose, curl and Python 3." >&2
     exit 1
@@ -50,6 +50,14 @@ if [[ "${HSMIBOT_FRONTEND_REFRESHED:-}" != "$DEPLOY_PATH" ]]; then
   git -C "$DEPLOY_PATH" pull --ff-only origin "$BRANCH"
   # Run this deployment with the script just pulled; the process-local marker prevents a loop.
   exec env HSMIBOT_FRONTEND_REFRESHED="$DEPLOY_PATH" bash "$DEPLOY_PATH/deploy/deploy-hsmibot-frontend" "$@"
+fi
+
+FRONTEND_DEPLOY_LOCK="${FRONTEND_DEPLOY_LOCK:-/var/lock/hsmibot-frontend-deploy.lock}"
+FRONTEND_DEPLOY_STATE="${FRONTEND_DEPLOY_STATE:-/var/lib/hsmibot-frontend-deploy}"
+exec 9>"$FRONTEND_DEPLOY_LOCK"
+if ! flock -n 9; then
+  echo 'FE_DEPLOY=FAIL another frontend deployment holds the VPS lock' >&2
+  exit 1
 fi
 
 if find "$WEB_DIR" -maxdepth 2 -type f \( -name '.env*' -o -name '*.pem' -o -name '*.key' \) -not -name '.env.example' -print -quit | grep -q .; then
@@ -136,3 +144,10 @@ python3 "$DEPLOY_PATH/deploy/verify-frontend.py" --container-id "$new_id" \
 systemctl disable hsmibot-frontend.service >/dev/null 2>&1 || true
 trap - ERR
 echo "FE_DEPLOY=PASS revision=$HSMIBOT_BUILD_REVISION image=$expected_image"
+if ! python3 "$DEPLOY_PATH/deploy/retain-frontend-images.py" \
+    --state-dir "$FRONTEND_DEPLOY_STATE" \
+    --revision "$HSMIBOT_BUILD_REVISION" \
+    --current-image "$expected_image" \
+    --baseline-image "$previous_image"; then
+  echo 'FE_CLEANUP=WARNING deployment remains successful; no rollback requested' >&2
+fi
