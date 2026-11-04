@@ -238,13 +238,21 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
       if (onToast) onToast('⚠️ Bản đồ có originYaw ≠ 0 chưa được hỗ trợ thao tác trực tiếp.');
       return;
     }
-    // Keep a new-zone draft active when the user clicks elsewhere to continue adjusting it.
-    // Clicking elsewhere while editing a saved zone still closes that editor.
-    if (!draftZonePolygon || selectedZoneId !== null) onSelectBackendZone?.(null);
     const metric = pointerToMetric(e.clientX, e.clientY);
     if (!metric) return;
     const metricX = metric.x;
     const metricY = metric.y;
+
+    // Khi đang thêm điểm đến (draft endpoint), click vào bất kỳ đâu trên bản đồ sẽ di chuyển điểm đến vị trí đó
+    if (draftEndpointPosition && onDraftEndpointPositionChange) {
+      onDraftEndpointPositionChange({ x: metricX, y: metricY });
+      return;
+    }
+
+    // Keep a new-zone draft active when the user clicks elsewhere to continue adjusting it.
+    // Clicking elsewhere while editing a saved zone still closes that editor.
+    if (!draftZonePolygon || selectedZoneId !== null) onSelectBackendZone?.(null);
+    if (!draftEndpointPosition && selectedEndpointId !== null) onSelectBackendEndpoint?.(null as any);
 
     if (activeFloatingTool === 'target' && setNavGoal) {
       setNavGoal({ x: metricX, y: metricY, heading: 0 });

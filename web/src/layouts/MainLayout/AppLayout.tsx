@@ -227,7 +227,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       const [res, invRes, alertRes] = await Promise.allSettled([
         houseApi.listMyHouses(0, 50),
         houseApi.listMyInvitations('PENDING', 0, 1),
-        alertApi.listAlerts({ houseId: targetHouseId, unread: true, size: 1 }),
+        alertApi.getUnreadCount(),
       ]);
 
       if (invRes.status === 'fulfilled') {
@@ -235,7 +235,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       }
 
       if (alertRes.status === 'fulfilled') {
-        setUnreadAlertsCount(alertRes.value.totalElements || 0);
+        setUnreadAlertsCount(typeof alertRes.value === 'number' ? alertRes.value : 0);
       }
 
       if (res.status === 'fulfilled') {
@@ -595,7 +595,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         currentUser={user}
         onLogout={onLogout}
         lang={lang}
-        unresolvedIncidentsCount={unresolvedCount}
+        unresolvedIncidentsCount={unreadAlertsCount > 0 ? unreadAlertsCount : unresolvedCount}
         hasHouses={isSystemAdmin || houses.length > 0}
         onPromptCreateHouse={() => setShowCreateHouseModal(true)}
       />

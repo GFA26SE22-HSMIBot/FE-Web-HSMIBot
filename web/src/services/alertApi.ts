@@ -183,6 +183,22 @@ export const alertApi = {
    * Đánh dấu cảnh báo chưa đọc
    * Method: DELETE /api/alerts/{id}/read
    */
+  /**
+   * Đếm số lượng cảnh báo chưa đọc của tài khoản hiện tại
+   * Method: GET /api/alerts/unread-count
+   */
+  async getUnreadCount(): Promise<number> {
+    const res = await authApi.authFetch('/api/alerts/unread-count', { method: 'GET' });
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      throw new Error(resJson?.message || 'Không thể lấy số lượng cảnh báo chưa đọc.');
+    }
+
+    const payload = resJson?.data !== undefined ? resJson.data : resJson;
+    return typeof payload?.unreadCount === 'number' ? payload.unreadCount : 0;
+  },
+
   async markAlertUnread(id: number): Promise<AlertResponse> {
     const res = await authApi.authFetch(`/api/alerts/${id}/read`, { method: 'DELETE' });
     const resJson = await res.json().catch(() => null);

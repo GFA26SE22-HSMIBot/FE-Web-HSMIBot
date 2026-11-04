@@ -12,7 +12,9 @@ import {
   RefreshCw,
   ArrowRight,
   ShieldOff,
-  X
+  X,
+  Download,
+  Loader2
 } from 'lucide-react';
 import { HouseDetail } from '../../../services/houseApi';
 import { mappingApi, MapView, MapDependencies } from '../../../services/mappingApi';
@@ -51,6 +53,28 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
   // Form states for Map
   const [editName, setEditName] = useState<string>('');
   const [isSavingName, setIsSavingName] = useState<boolean>(false);
+  const [isExporting, setIsExporting] = useState<boolean>(false);
+
+  const handleExportZip = async () => {
+    if (!map) return;
+    setIsExporting(true);
+    try {
+      const blob = await mappingApi.exportConfiguration(map.mapId);
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${map.mapName ? map.mapName.replace(/\s+/g, '_') : 'map'}_config_${map.mapId}.zip`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      showToast(isVI ? 'Tải xuống gói cấu hình bản đồ (ZIP) thành công!' : 'Map configuration ZIP downloaded successfully!');
+    } catch (err: any) {
+      showToast(isVI ? `Xuất cấu hình thất bại: ${err.message}` : `Export failed: ${err.message}`);
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   // Deactivate state
   const [confirmDeactivate, setConfirmDeactivate] = useState<boolean>(false);
@@ -304,17 +328,29 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                       {isVI ? 'Hình Ảnh Bản Đồ Robot' : 'Robot Map Preview'}
                     </h3>
                   </div>
-                  {mapImageBlobUrl && (
-                    <a
-                      href={mapImageBlobUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[11px] font-semibold text-sky-600 hover:underline flex items-center space-x-1"
+                  <div className="flex items-center space-x-2">
+                    <button
+                      type="button"
+                      onClick={handleExportZip}
+                      disabled={isExporting}
+                      className="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-700 text-[11px] font-semibold flex items-center space-x-1.5 transition cursor-pointer disabled:opacity-50"
+                      title={isVI ? 'Tải file zip chứa PGM, map.yaml, zones.yaml, endpoints.yaml' : 'Download ZIP package containing PGM, map.yaml, zones.yaml, endpoints.yaml'}
                     >
-                      <span>{isVI ? 'Xem kích thước gốc' : 'Full size'}</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                  )}
+                      {isExporting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
+                      <span>{isExporting ? (isVI ? 'Đang xuất...' : 'Exporting...') : (isVI ? 'Xuất ZIP cấu hình' : 'Export ZIP')}</span>
+                    </button>
+                    {mapImageBlobUrl && (
+                      <a
+                        href={mapImageBlobUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[11px] font-semibold text-sky-600 hover:underline flex items-center space-x-1"
+                      >
+                        <span>{isVI ? 'Xem ảnh gốc' : 'Full size'}</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex-1 mt-4 min-h-[300px] max-h-[420px] rounded-xl bg-slate-100 border border-slate-200/80 flex items-center justify-center overflow-hidden relative group">

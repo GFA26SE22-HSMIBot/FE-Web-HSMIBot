@@ -451,7 +451,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
       };
       setBackendZones(prev => [...prev, newZone]);
       showToast(isVI ? `✨ Đã thêm vùng "${req.name}" vào bản đồ mẫu!` : `✨ Added zone "${req.name}" to sample map!`);
-      return;
+      return newZone;
     }
 
     setIsSaving(true);
@@ -460,6 +460,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
       const updatedZones = await mappingApi.listZones(backendMap.mapId);
       setBackendZones(updatedZones);
       showToast(isVI ? `✨ Đã lưu vùng "${created.name}" thành công!` : `✨ Saved zone "${created.name}" successfully!`);
+      return created;
     } catch (err: any) {
       console.error('handleCreateZone failed:', err);
       showToast(`❌ Lỗi tạo vùng: ${err.message || 'Không thể tạo vùng'}`);
@@ -713,8 +714,24 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   const handleWheel = (e: React.WheelEvent) => {
     e.preventDefault();
     const zoomFactor = e.deltaY < 0 ? 1.08 : 0.92;
-    setZoomLevel(prev => Math.min(Math.max(0.4, prev * zoomFactor), 4.0));
+    setZoomLevel(prev => Math.min(Math.max(0.3, prev * zoomFactor), 4.0));
   };
+
+  // Native non-passive wheel listener for smooth zooming on both navigate & configure modes
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const onNativeWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const zoomFactor = e.deltaY < 0 ? 1.08 : 0.92;
+      setZoomLevel(prev => Math.min(Math.max(0.3, prev * zoomFactor), 4.0));
+    };
+    el.addEventListener('wheel', onNativeWheel, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', onNativeWheel);
+    };
+  }, []);
 
   // Mouse Drag Pan
   const handleMouseDown = (e: React.MouseEvent) => {
@@ -984,6 +1001,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
           onMouseDown={handleMouseDown}
           onMouseMove={handleMouseMove}
           onMouseUp={handleMouseUp}
+          onWheel={handleWheel}
         >
           {/* Toast Alert: nằm ở góc phải bên dưới TRONG BẢN ĐỒ (map canvas) */}
           {toastMsg && (
@@ -1099,18 +1117,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                   >
                     {isVI ? 'Map Robot' : 'Robot SLAM'}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSelectMapDisplayMode('overlay')}
-                    className={`px-2.5 py-1 rounded-md text-xs font-bold transition cursor-pointer ${
-                      mapDisplayMode === 'overlay'
-                        ? 'bg-sky-600 text-white shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                    title={isVI ? 'Chồng lớp đối chiếu Map 2D và Map Robot' : 'Overlay 2D architectural map on Robot SLAM scan'}
-                  >
-                    {isVI ? 'Đối chiếu' : 'Overlay'}
-                  </button>
+{/* Tạm ẩn map Đối chiếu theo yêu cầu */}
                 </div>
 
                 <div className="h-5 w-px bg-slate-200 mx-0.5" />
