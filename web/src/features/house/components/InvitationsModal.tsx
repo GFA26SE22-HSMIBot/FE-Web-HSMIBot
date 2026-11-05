@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Mail, Check, Ban, Clock, Loader2, Home, RefreshCw, AlertCircle } from 'lucide-react';
 import { houseApi, HouseInvitationView } from '../../../services';
+import { useAppTranslation } from '../../../i18n';
 
 interface InvitationsModalProps {
   isOpen: boolean;
@@ -17,6 +18,7 @@ export const InvitationsModal: React.FC<InvitationsModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [actionLoadingId, setActionLoadingId] = useState<number | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const { isVI } = useAppTranslation();
 
   const fetchInvitations = async (silent = false) => {
     if (!silent) setLoading(true);
@@ -124,15 +126,15 @@ export const InvitationsModal: React.FC<InvitationsModalProps> = ({
               <Mail className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900">Lời mời tham gia nhà</h3>
-              <p className="text-xs text-slate-500">Các lời mời được chủ nhà gửi tới email của bạn</p>
+              <h3 className="text-base font-bold text-slate-900">{isVI ? 'Lời mời tham gia nhà' : 'Home invitations'}</h3>
+              <p className="text-xs text-slate-500">{isVI ? 'Các lời mời được chủ nhà gửi tới email của bạn' : 'Invitations sent to your email by home owners'}</p>
             </div>
           </div>
           <div className="flex items-center space-x-1">
             <button
               onClick={fetchInvitations}
               disabled={loading}
-              title="Tải lại danh sách"
+              title={isVI ? "Tải lại danh sách" : "Reload invitations"}
               className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -162,7 +164,7 @@ export const InvitationsModal: React.FC<InvitationsModalProps> = ({
           {loading ? (
             <div className="py-12 flex flex-col items-center justify-center space-y-2 text-slate-400">
               <Loader2 className="w-8 h-8 animate-spin text-teal-600" />
-              <p className="text-xs font-medium">Đang kiểm tra lời mời...</p>
+              <p className="text-xs font-medium">{isVI ? 'Đang kiểm tra lời mời...' : 'Checking invitations...'}</p>
             </div>
           ) : invitations.length === 0 ? (
             <div className="py-10 px-4 text-center space-y-3 bg-slate-50 rounded-2xl border border-slate-100">
@@ -170,9 +172,9 @@ export const InvitationsModal: React.FC<InvitationsModalProps> = ({
                 <Mail className="w-6 h-6" />
               </div>
               <div className="space-y-1">
-                <p className="text-sm font-bold text-slate-800">Không có lời mời nào</p>
+                <p className="text-sm font-bold text-slate-800">{isVI ? 'Không có lời mời nào' : 'No pending invitations'}</p>
                 <p className="text-xs text-slate-500 max-w-xs mx-auto">
-                  Hiện tại không có lời mời nào đang chờ xử lý gửi tới email của bạn. Hãy nhờ chủ nhà gửi lời mời đến email đã đăng ký.
+                  {isVI ? 'Hiện tại không có lời mời nào đang chờ xử lý gửi tới email của bạn. Hãy nhờ chủ nhà gửi lời mời đến email đã đăng ký.' : 'There are currently no pending invitations sent to your email. Ask the home owner to invite you.'}
                 </p>
               </div>
             </div>
@@ -192,19 +194,19 @@ export const InvitationsModal: React.FC<InvitationsModalProps> = ({
                         <h4 className="text-sm font-bold text-slate-900">{item.houseName}</h4>
                         <p className="text-xs text-slate-500 flex items-center space-x-1 mt-0.5">
                           <Mail className="w-3 h-3 text-slate-400" />
-                          <span>Gửi tới: {item.invitedEmail}</span>
+                          <span>{isVI ? 'Gửi tới:' : 'Sent to:'} {item.invitedEmail}</span>
                         </p>
                       </div>
                     </div>
                     <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-amber-50 text-amber-700 border border-amber-200">
-                      Chờ xác nhận
+                      {isVI ? 'Chờ xác nhận' : 'Pending'}
                     </span>
                   </div>
 
                   <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
                     <div className="flex items-center space-x-1 text-slate-400 text-[11px]">
                       <Clock className="w-3.5 h-3.5" />
-                      <span>Hạn: {formatDate(item.expiresAt)}</span>
+                      <span>{isVI ? 'Hạn:' : 'Expires:'} {formatDate(item.expiresAt)}</span>
                     </div>
 
                     <div className="flex items-center space-x-2">
@@ -214,7 +216,7 @@ export const InvitationsModal: React.FC<InvitationsModalProps> = ({
                         className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-red-50 hover:text-red-700 hover:border-red-200 text-slate-600 font-bold transition flex items-center space-x-1 cursor-pointer disabled:opacity-50"
                       >
                         <Ban className="w-3.5 h-3.5" />
-                        <span>Từ chối</span>
+                        <span>{isVI ? 'Từ chối' : 'Decline'}</span>
                       </button>
 
                       <button
@@ -227,7 +229,7 @@ export const InvitationsModal: React.FC<InvitationsModalProps> = ({
                         ) : (
                           <Check className="w-3.5 h-3.5" />
                         )}
-                        <span>Chấp nhận</span>
+                        <span>{isVI ? 'Chấp nhận' : 'Accept'}</span>
                       </button>
                     </div>
                   </div>

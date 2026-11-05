@@ -2,8 +2,8 @@
 
 > **Tài liệu bàn giao kỹ thuật & kiến trúc phân hệ Frontend Web**  
 > Dành cho: Kỹ sư Frontend, Fullstack và các thành viên phát triển kế thừa dự án HSMIBot.  
-> **Ngày cập nhật:** 2026-11-03  
-> **Phiên bản:** 2.2.0 (Dual-View Architectural Mapping & 3D Gazebo Sim Workspace)  
+> **Ngày cập nhật:** 2026-11-05  
+> **Phiên bản:** 2.3.0 (Operational/Audit Mission Separation, Realtime Removal, Real Alert Integration, Yaw Interactive Dragging & Complete i18n)  
 > **Nguồn sự thật:** Mã nguồn thực tế tại nhánh làm việc của repository `FE-Web-HSMIBot`.
 
 ---
@@ -27,6 +27,13 @@
 - [G. Quy chuẩn Giao diện, Đa ngôn ngữ (i18n) & Trải nghiệm](#g-quy-chuẩn-giao-diện-đa-ngôn-ngữ-i18n--trải-nghiệm)
 - [H. Hướng dẫn Chạy Dev, Build & CI/CD Deployment](#h-hướng-dẫn-chạy-dev-build--cicd-deployment)
 - [I. Sổ tay Khắc phục sự cố thường gặp (Troubleshooting Guide)](#i-sổ-tay-khắc-phục-sự-cố-thường-gặp-troubleshooting-guide)
+- [J. Nhật ký Nâng cấp & Cải tiến Kiến trúc Gần nhất (2026-11-04 → 2026-11-05)](#j-nhật-ký-nâng-cấp--cải-tiến-kiến-trúc-gần-nhất-2026-11-04--2026-11-05)
+  - [J1. Tương tác Kéo Hướng Điểm Đến (Yaw Dragging) & Trực quan Bản đồ](#j1-tương-tác-kéo-hướng-điểm-đến-yaw-dragging--trực-quan-bản-đồ)
+  - [J2. Tối ưu Dashboard & Kết nối Dữ liệu Cảnh báo Thực tế](#j2-tối-ưu-dashboard--kết-nối-dữ-liệu-cảnh-báo-thực-tế)
+  - [J3. Tách biệt Tab "Nhiệm vụ" (Vận hành) vs Tab "Lịch sử" (Kiểm toán) & Loại bỏ Tab "Realtime"](#j3-tách-biệt-tab-nhiệm-vụ-vận-hành-vs-tab-lịch-sử-kiểm-toán--loại-bỏ-tab-realtime)
+  - [J4. Hoàn thiện Toàn diện Đa ngôn ngữ (i18n VI - EN) Nội dung Tĩnh](#j4-hoàn-thiện-toàn-diện-đa-ngôn-ngữ-i18n-vi---en-nội-dung-tĩnh)
+  - [J5. Bộ Kiểm thử Tự động Toàn diện (Unit & Feature Test Suite)](#j5-bộ-kiểm-thử-tự-động-toàn-diện-unit--feature-test-suite)
+  - [J6. Báo cáo Rà soát Mock Data & Kế hoạch Chuyển đổi API Triệt để](#j6-báo-cáo-rà-soát-mock-data--kế-hoạch-chuyển-đổi-api-triệt-để)
 
 ---
 
@@ -496,6 +503,92 @@ Quy trình triển khai tự động được định nghĩa tại `.github/work
 
 - **Nguyên nhân:** Gọi trực tiếp URL IP Backend từ trình duyệt thay vì đi qua proxy `/api` của Vite hoặc Nginx.
 - **Giải pháp:** Trong mã nguồn frontend, luôn sử dụng đường dẫn tương đối `/api/...` để Vite/Nginx proxy xử lý header `Origin` và Cookie một cách an toàn.
+
+---
+
+## J. Nhật ký Nâng cấp & Cải tiến Kiến trúc Gần nhất (2026-11-04 → 2026-11-05)
+
+### J1. Tương tác Kéo Hướng Điểm Đến (Yaw Dragging) & Trực quan Bản đồ
+
+1. **Điều khiển Hướng Góc quay (Yaw Orientation Dragging):**
+   - Trước đây: Góc quay yaw của Điểm đến (`Endpoint`) phụ thuộc vào việc nhập giá trị số hoặc chỉ có mũi tên tĩnh.
+   - Nâng cấp: Cho phép người dùng nhấp và kéo chuột trực tiếp trên Canvas (`SlamCanvas.tsx`, `ClassroomHumanCanvasLayer.tsx`) từ tâm điểm đến để xoay hướng robot khi dừng.
+   - Thuật toán lượng giác:
+     $$\theta = \text{atan2}(\Delta Y, \Delta X)$$
+     Quy đổi trực tiếp từ độ dời pixel trên Canvas sang góc quay hệ quy chiếu bản đồ ROS (radian), cập nhật trực tiếp vào trường `yaw` của Endpoint.
+2. **Khắc phục Đè Nhãn (Label Spacing & Overlap Fix):**
+   - Tên điểm đến (`Endpoint Name`) và loại điểm (`Type`) trước đây bị hiển thị quá sát nhau và đè lên đường biên của Vùng (`Zone`).
+   - Đã nới rộng padding, phân tầng vẽ bằng background bán trong suốt với viền bo góc rõ ràng, tách biệt layer chữ của Vùng và nhãn Điểm.
+3. **Chuẩn hóa Ràng buộc Bản đồ (`MapLifecyclePanel.tsx`):**
+   - Loại bỏ mục hiển thị "Robot đang gán" (0) không cần thiết theo kiến trúc điều phối mới (Backend gán động theo Nhà thay vì khóa cứng Robot với từng Bản đồ).
+   - Sửa lỗi đếm số lượng Nhóm điểm (`Endpoint Groups`): Truy xuất chính xác độ dài mảng `groups.length` từ `mappingApi.listGroups()` thay vì gán giá trị mặc định.
+
+### J2. Tối ưu Dashboard & Kết nối Dữ liệu Cảnh báo Thực tế
+
+1. **Loại bỏ Widget Mô phỏng Dư thừa:**
+   - Khối radar "Bán kính quét LiDAR 360°" là thành phần giả lập không có dữ liệu stream thật từ ROS2 trong chế độ vận hành thông thường.
+   - Đã gỡ bỏ khối widget này khỏi `DashboardPage.tsx`, nâng khối danh sách Cảnh báo & Lịch trình lên trên, tối ưu hóa không gian theo dõi cho người dùng.
+2. **Nối API Cảnh báo Thực tế (`alertApi`):**
+   - Thay thế hoàn toàn danh sách thẻ sự cố Unsplash giả lập bằng lệnh gọi API `alertApi.listAlerts(houseId)`.
+   - Xử lý trạng thái rỗng (Empty State) sạch sẽ: Khi chưa có sự cố an ninh thực tế, hiển thị thông báo "Hệ thống an toàn, chưa ghi nhận cảnh báo nào" thay vì tự sinh mảng dữ liệu demo.
+3. **Thiết kế lại Icon Chuông Thông báo (`Header.tsx`):**
+   - Badge số lượng thông báo được liên kết động với tổng số cảnh báo chưa xử lý hoặc sự cố mới nhận từ `alertApi`.
+   - Giới hạn hiển thị: `0` (ẩn badge), `1` đến `99` (hiển thị số), `> 99` (hiển thị `99+`).
+   - Tích hợp hiệu ứng chấm đỏ pulsing (`animate-ping`) khi có cảnh báo nguy cấp (`CRITICAL`).
+
+### J3. Tách biệt Tab "Nhiệm vụ" (Vận hành) vs Tab "Lịch sử" (Kiểm toán) & Loại bỏ Tab "Realtime"
+
+1. **Bản chất API & Ranh giới Nghiệp vụ:**
+   - Cả hai tab đều sử dụng chung API nền tảng: `GET /api/houses/{houseId}/missions` (`missionApi.list(houseId)`).
+   - Tuy nhiên, giao diện phân định triệt để vai trò trách nhiệm (Separation of Concerns):
+     - **Tab Nhiệm vụ (`#patrol` - Operational Console):**
+       - Lọc các nhiệm vụ đang chạy hoặc chuẩn bị chạy: `QUEUED`, `RUNNING`, `PAUSED`.
+       - Cho phép can thiệp tức thời: Hủy nhiệm vụ khẩn cấp, Tạm dừng, Tiếp tục.
+       - Hiển thị tiến trình thực thi trực tiếp của các bước (`steps`).
+     - **Tab Lịch sử (`#history` - Audit & Compliance Log):**
+       - Lọc các nhiệm vụ đã kết thúc: `SUCCEEDED`, `FAILED`, `CANCELLED`.
+       - Chế độ **Chỉ đọc (Read-only Audit Mode)**: Tuyệt đối không hiển thị các nút thao tác can thiệp như Hủy hay Dừng.
+       - Cung cấp bộ lọc khoảng thời gian, thẻ KPI tỷ lệ hoàn thành (Success Rate %), thời gian thực thi trung bình và chi tiết lịch sử từng bước kết quả (`step_results`).
+2. **Loại bỏ Tab "Realtime" (`#mission_live`):**
+   - Tab "Realtime" trước đây trùng lặp chức năng hiển thị tiến độ thời gian thực với tab Nhiệm vụ.
+   - Đã xóa mục điều hướng Realtime khỏi thanh Sidebar (`Sidebar.tsx`) và thiết lập fallback an toàn tại `AppLayout.tsx` (tự động chuyển hướng về `#patrol` nếu người dùng truy cập hash cũ).
+
+### J4. Hoàn thiện Toàn diện Đa ngôn ngữ (i18n VI - EN) Nội dung Tĩnh
+
+Đã rà soát và bao phủ 100% đa ngôn ngữ (Tiếng Việt & Tiếng Anh) cho toàn bộ các thành phần giao diện tĩnh qua hook `useAppTranslation`:
+- **House Modals:** `CreateHouseModal.tsx`, `InvitationsModal.tsx`, `HouseSettingsModal.tsx`.
+- **Mapping Panels & Modals:** `MapLifecyclePanel.tsx`, `DeleteEndpointModal.tsx`, `DeleteZoneModal.tsx`, `EndpointGroupsPanel.tsx`, `ConfigurationSyncPanel.tsx`.
+- **Management & Settings:** `OwnerHouseManagement.tsx`, `SettingsPage.tsx`.
+
+> [!IMPORTANT]
+> **Quy tắc i18n bất biến:** Chỉ chuyển ngữ các văn bản hiển thị tĩnh của giao diện người dùng (Tiêu đề, Nhãn, Nút bấm, Placeholder, Tooltip). Tất cả các thông điệp nghiệp vụ, mã lỗi, tên thực thể do Backend API trả về được giữ nguyên bản, không tự ý dịch can thiệp ở tầng hiển thị.
+
+### J5. Bộ Kiểm thử Tự động Toàn diện (Unit & Feature Test Suite)
+
+Đã xây dựng bộ kiểm thử chức năng tự động tại file `web/test/frontendFeatures.test.ts` (10 test cases) xác minh tính toàn vẹn của các tính năng mới:
+1. `Badge chuông thông báo`: Format chính xác `0`, `1`–`99`, `99+` và xử lý số âm.
+2. `Khối Incident an ninh`: Đọc đúng dữ liệu `alertApi`, render Empty State sạch sẽ khi mảng rỗng.
+3. `Phân tách Mission vs History`: Bộ lọc trạng thái phân luồng chính xác giữa Vận hành và Kiểm toán.
+4. `Thống kê KPI Lịch sử`: Công thức tính tỷ lệ thành công `%` xử lý an toàn mẫu số 0.
+5. `Read-only Audit Log`: Đảm bảo giao diện Lịch sử không hiển thị hành động can thiệp.
+6. `Toán học Yaw 4 hướng`: Hàm `atan2` quy đổi đúng góc quay chuẩn cho Đông, Bắc, Tây, Nam.
+7. `Bảo vệ Hash Router`: Chặn hash `#mission_live` đã gỡ bỏ và fallback an toàn.
+
+**Kết quả kiểm tra thực tế:**
+- `npm test`: **75/75 passed** (0 fail, 0 skip).
+- `npm run lint` (`tsc --noEmit`): **0 errors**.
+- `npm run build`: Bản dựng Vite production bundle hoàn thành ổn định (11.05s).
+
+### J6. Báo cáo Rà soát Mock Data & Kế hoạch Chuyển đổi API Triệt để
+
+| STT | Vị trí / File | Dữ liệu Mock hiện tại | Lý do kỹ thuật & Kế hoạch chuyển đổi |
+| :--- | :--- | :--- | :--- |
+| 1 | `DashboardPage.tsx` | OSD Camera Preview (`fps`, `H.265`, bounding box AI người VIP/chó) | Giả lập khung OSD khi chưa có luồng WebRTC/RTSP trực tiếp từ camera robot thật. |
+| 2 | `DashboardPage.tsx` | Nút tắt `DEFAULT_QUICK_ROUTES` (`living_room`, `kitchen`, `perimeter`) | Cần chuyển sang gọi `mappingApi.listEndpoints(houseId, mapId)` để lấy các điểm active thật. |
+| 3 | `DashboardPage.tsx` | Tab Lịch trình `DEFAULT_SCHEDULE_OVERVIEW` trong Hub | Cần chuyển sang gọi `scheduleApi.list(houseId)` khi module lập lịch tuần tra backend kích hoạt. |
+| 4 | `AppLayout.tsx` | CPU/RAM/Speed trong Telemetry (`28%`, `45%`, `0.35 m/s`) | Chỉ số pin, trạng thái online, pose đã nối API thật; CPU/RAM/Speed đang chờ mở rộng MQTT topic từ ROS2. |
+| 5 | `FireMatrixPage.tsx` | Mảng `DEFAULT_STANDARD_SENSORS` (4 loại cảm biến chuẩn) | Backend chỉ quản lý ngưỡng cảnh báo (`SensorThresholdResponse`), chưa có API quét phần cứng cảm biến tự động. |
+| 6 | `SettingsPage.tsx` | Cài đặt hệ thống (thông báo desktop, âm thanh, giờ yên tĩnh) | Đang lưu tại `localStorage` (`hsmibot_system_settings`) do Backend chưa có bảng lưu preferences người dùng. |
 
 ---
 

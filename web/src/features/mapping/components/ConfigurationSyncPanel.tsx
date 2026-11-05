@@ -2,56 +2,57 @@ import React, { useEffect, useRef, useState } from 'react';
 import { RefreshCw, CheckCircle2, AlertTriangle, AlertCircle, Cpu, X, WifiOff, Clock } from 'lucide-react';
 import { configurationSyncApi } from '../../../services/configurationSyncApi';
 import { ConfigurationTracker, SyncView } from '../configurationTracker';
+import { useAppTranslation } from '../../../i18n';
 
-const STATUS_CONFIG: Record<string, { text: string; badgeClass: string; dotClass: string }> = {
+const getStatusConfig = (isVI: boolean): Record<string, { text: string; badgeClass: string; dotClass: string }> => ({
   APPLIED: {
-    text: 'Đã đồng bộ (APPLIED)',
+    text: isVI ? 'Đã đồng bộ (APPLIED)' : 'Applied (APPLIED)',
     badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     dotClass: 'bg-emerald-500'
   },
   PENDING_SYNC: {
-    text: 'Chờ đồng bộ cấu hình (PENDING_SYNC)',
+    text: isVI ? 'Chờ đồng bộ cấu hình (PENDING_SYNC)' : 'Pending Sync (PENDING_SYNC)',
     badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
     dotClass: 'bg-amber-500 animate-pulse'
   },
   ROBOT_OFFLINE: {
-    text: 'Robot ngoại tuyến (ROBOT_OFFLINE)',
+    text: isVI ? 'Robot ngoại tuyến (ROBOT_OFFLINE)' : 'Robot Offline (ROBOT_OFFLINE)',
     badgeClass: 'bg-slate-100 text-slate-600 border-slate-300',
     dotClass: 'bg-slate-400'
   },
   DEFERRED: {
-    text: 'Tạm hoãn do Robot bận (DEFERRED)',
+    text: isVI ? 'Tạm hoãn do Robot bận (DEFERRED)' : 'Deferred (Robot Busy)',
     badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
     dotClass: 'bg-amber-500'
   },
   SYNCING: {
-    text: 'Đang áp dụng cấu hình… (SYNCING)',
+    text: isVI ? 'Đang áp dụng cấu hình… (SYNCING)' : 'Syncing configuration…',
     badgeClass: 'bg-sky-50 text-sky-700 border-sky-200 animate-pulse',
     dotClass: 'bg-sky-500 animate-ping'
   },
   SYNC_FAILED: {
-    text: 'Đồng bộ thất bại (SYNC_FAILED)',
+    text: isVI ? 'Đồng bộ thất bại (SYNC_FAILED)' : 'Sync Failed (SYNC_FAILED)',
     badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
     dotClass: 'bg-rose-500'
   },
   MAP_MISMATCH: {
-    text: 'Bản đồ không khớp (MAP_MISMATCH)',
+    text: isVI ? 'Bản đồ không khớp (MAP_MISMATCH)' : 'Map Mismatch (MAP_MISMATCH)',
     badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
     dotClass: 'bg-rose-500'
   }
-};
+});
 
-const ERROR_TRANSLATIONS: Record<string, string> = {
-  WAYPOINT_INVALID: 'Tọa độ điểm không hợp lệ (rơi vào vùng có vật cản hoặc ngoài phạm vi bản đồ)',
-  ZONE_INVALID: 'Khu vực không hợp lệ (hình đa giác bị lỗi hoặc không lồi)',
-  MAP_MISMATCH: 'Bản đồ trên Robot khác với bản đồ lưu trên Backend',
-  VERSION_CONFLICT: 'Xung đột phiên bản cấu hình giữa Robot và Backend',
-  CONFIG_INVALID: 'Dữ liệu cấu hình không hợp lệ',
-  SCHEMA_UNSUPPORTED: 'Phiên bản schema cấu hình không được Robot hỗ trợ',
-  LOCAL_STORAGE_ERROR: 'Lỗi ghi cấu hình vào bộ nhớ cục bộ trên Robot',
-  APPLY_FAILED: 'Robot áp dụng cấu hình thất bại',
-  ROBOT_CONFIGURATION_NOT_APPLIED: 'Robot chưa áp dụng cấu hình bản đồ mới nhất. Vui lòng nhấn "Sync Now"'
-};
+const getErrorTranslations = (isVI: boolean): Record<string, string> => ({
+  WAYPOINT_INVALID: isVI ? 'Tọa độ điểm không hợp lệ (vùng vật cản hoặc ngoài bản đồ)' : 'Invalid waypoint (obstacle zone or out of map bounds)',
+  ZONE_INVALID: isVI ? 'Phân vùng không hợp lệ (hình đa giác bị lỗi)' : 'Invalid zone polygon structure',
+  MAP_MISMATCH: isVI ? 'Bản đồ trên Robot khác với bản đồ Backend' : 'Map on Robot does not match Backend active map',
+  VERSION_CONFLICT: isVI ? 'Xung đột phiên bản cấu hình giữa Robot và Backend' : 'Version conflict between Robot and Backend',
+  CONFIG_INVALID: isVI ? 'Dữ liệu cấu hình không hợp lệ' : 'Invalid configuration payload',
+  SCHEMA_UNSUPPORTED: isVI ? 'Phiên bản schema không được Robot hỗ trợ' : 'Configuration schema not supported by Robot',
+  LOCAL_STORAGE_ERROR: isVI ? 'Lỗi ghi cấu hình vào bộ nhớ cục bộ trên Robot' : 'Error storing configuration on Robot flash',
+  APPLY_FAILED: isVI ? 'Robot áp dụng cấu hình thất bại' : 'Robot failed to apply configuration',
+  ROBOT_CONFIGURATION_NOT_APPLIED: isVI ? 'Robot chưa áp dụng cấu hình bản đồ mới nhất. Vui lòng nhấn "Sync Now"' : 'Robot has not applied latest map configuration. Please click "Sync Now"'
+});
 
 export function ConfigurationSyncDetails({ view, owner, sync, refresh, onClose }: {
   view: SyncView;
@@ -60,9 +61,12 @@ export function ConfigurationSyncDetails({ view, owner, sync, refresh, onClose }
   refresh: () => void;
   onClose?: () => void;
 }) {
+  const { isVI } = useAppTranslation();
+  const statusConfig = getStatusConfig(isVI);
+  const errorTranslations = getErrorTranslations(isVI);
   const s = view.status;
   const statusMeta = s
-    ? (STATUS_CONFIG[s.status] || { text: s.status, badgeClass: 'bg-slate-100 text-slate-700 border-slate-200', dotClass: 'bg-slate-400' })
+    ? (statusConfig[s.status] || { text: s.status, badgeClass: 'bg-slate-100 text-slate-700 border-slate-200', dotClass: 'bg-slate-400' })
     : null;
 
   return (
@@ -73,8 +77,8 @@ export function ConfigurationSyncDetails({ view, owner, sync, refresh, onClose }
             <Cpu className="w-4 h-4" />
           </div>
           <div>
-            <h4 className="font-bold text-slate-900 text-sm leading-tight">Đồng bộ Robot</h4>
-            <p className="text-[10px] text-slate-400">Đồng bộ Zone & Endpoint với Robot</p>
+            <h4 className="font-bold text-slate-900 text-sm leading-tight">{isVI ? 'Đồng bộ Robot' : 'Robot Sync'}</h4>
+            <p className="text-[10px] text-slate-400">{isVI ? 'Đồng bộ Zone & Endpoint với Robot' : 'Sync Zones & Endpoints with Robot'}</p>
           </div>
         </div>
         {onClose && (
@@ -82,7 +86,7 @@ export function ConfigurationSyncDetails({ view, owner, sync, refresh, onClose }
             type="button"
             onClick={onClose}
             className="p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition"
-            title="Đóng"
+            title={isVI ? "Đóng" : "Close"}
           >
             <X className="w-4 h-4" />
           </button>
@@ -92,7 +96,7 @@ export function ConfigurationSyncDetails({ view, owner, sync, refresh, onClose }
       <div className="space-y-3">
         {/* Status Badge */}
         <div className="flex items-center justify-between gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-          <span className="text-slate-500 font-medium text-[11px]">Trạng thái:</span>
+          <span className="text-slate-500 font-medium text-[11px]">{isVI ? 'Trạng thái:' : 'Status:'}</span>
           <span
             role="status"
             className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
@@ -100,7 +104,7 @@ export function ConfigurationSyncDetails({ view, owner, sync, refresh, onClose }
             }`}
           >
             <span className={`w-1.5 h-1.5 rounded-full ${statusMeta?.dotClass || 'bg-slate-400'}`} />
-            {view.submitting ? 'Đang gửi yêu cầu Sync…' : statusMeta?.text || 'Chưa xác định'}
+            {view.submitting ? (isVI ? 'Đang gửi yêu cầu Sync…' : 'Sending sync request…') : statusMeta?.text || (isVI ? 'Chưa xác định' : 'Unknown')}
           </span>
         </div>
 
@@ -108,19 +112,19 @@ export function ConfigurationSyncDetails({ view, owner, sync, refresh, onClose }
         {s && (
           <div className="space-y-2 bg-slate-50/70 p-2.5 rounded-xl border border-slate-100 text-[11px]">
             <div className="flex items-center justify-between">
-              <span className="text-slate-500">Bản đồ:</span>
+              <span className="text-slate-500">{isVI ? 'Bản đồ:' : 'Map:'}</span>
               <b className="text-slate-800 font-semibold">{s.mapName}</b>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-slate-500">Phiên bản:</span>
+              <span className="text-slate-500">{isVI ? 'Phiên bản:' : 'Version:'}</span>
               <span className="text-slate-700 font-mono font-medium">
-                Backend: {s.desiredVersion} · Robot: {s.appliedVersion ?? 'Chưa áp dụng'}
+                Backend: {s.desiredVersion} · Robot: {s.appliedVersion ?? (isVI ? 'Chưa áp dụng' : 'Not applied')}
               </span>
             </div>
             {!s.robotOnline && (
               <div className="flex items-start gap-1.5 text-amber-700 bg-amber-50 border border-amber-200/80 p-2 rounded-lg text-[10px] mt-1">
                 <WifiOff className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                <span>⚠️ Robot offline · yêu cầu đồng bộ sẽ tự áp dụng khi robot kết nối lại.</span>
+                <span>{isVI ? '⚠️ Robot offline · yêu cầu đồng bộ sẽ tự áp dụng khi robot kết nối lại.' : '⚠️ Robot offline · sync request will be applied when robot reconnects.'}</span>
               </div>
             )}
           </div>
@@ -129,10 +133,10 @@ export function ConfigurationSyncDetails({ view, owner, sync, refresh, onClose }
         {/* Request details if available */}
         {s?.requestId && (
           <div className="text-[10px] text-slate-500 bg-slate-50/50 p-2 rounded-lg border border-slate-100 space-y-1">
-            <p className="truncate">Yêu cầu: <span className="font-mono text-slate-700">{s.requestId}</span></p>
+            <p className="truncate">{isVI ? 'Yêu cầu:' : 'Request:'} <span className="font-mono text-slate-700">{s.requestId}</span></p>
             <div className="flex items-center justify-between">
-              <span>Trạng thái: <b className="text-slate-700">{s.requestStatus}</b></span>
-              <span>Lần áp dụng gần nhất: {s.lastSyncAt ? new Date(s.lastSyncAt).toLocaleString('vi-VN') : 'Chưa có'}</span>
+              <span>{isVI ? 'Trạng thái:' : 'Status:'} <b className="text-slate-700">{s.requestStatus}</b></span>
+              <span>{isVI ? 'Lần áp dụng gần nhất:' : 'Last applied:'} {s.lastSyncAt ? new Date(s.lastSyncAt).toLocaleString(isVI ? 'vi-VN' : 'en-US') : (isVI ? 'Chưa có' : 'None')}</span>
             </div>
           </div>
         )}
@@ -142,8 +146,8 @@ export function ConfigurationSyncDetails({ view, owner, sync, refresh, onClose }
           <div role="alert" className="flex items-start gap-1.5 text-rose-700 bg-rose-50 border border-rose-200 p-2 rounded-lg text-[11px] font-medium">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <div>
-              <p className="font-bold">Lỗi đồng bộ:</p>
-              <p>{ERROR_TRANSLATIONS[s.lastSyncError] ? `${ERROR_TRANSLATIONS[s.lastSyncError]} (${s.lastSyncError})` : s.lastSyncError}</p>
+              <p className="font-bold">{isVI ? 'Lỗi đồng bộ:' : 'Sync Error:'}</p>
+              <p>{errorTranslations[s.lastSyncError] ? `${errorTranslations[s.lastSyncError]} (${s.lastSyncError})` : s.lastSyncError}</p>
             </div>
           </div>
         )}
@@ -155,7 +159,7 @@ export function ConfigurationSyncDetails({ view, owner, sync, refresh, onClose }
 
         {/* Note */}
         <p className="text-[10px] text-slate-400 italic leading-relaxed">
-          LƯU Ý: Thao tác Lưu chỉ cập nhật cơ sở dữ liệu. Nhấn Sync Now để nạp vào bộ nhớ Robot khi rảnh; không thay thế bản đồ Nav2 hoặc START pose.
+          {isVI ? 'LƯU Ý: Thao tác Lưu chỉ cập nhật cơ sở dữ liệu. Nhấn Sync Now để nạp vào bộ nhớ Robot khi rảnh; không thay thế bản đồ Nav2 hoặc START pose.' : 'NOTE: Save updates database only. Press Sync Now to push into Robot memory when idle; does not replace Nav2 map or START pose.'}
         </p>
 
         {/* Actions */}
@@ -167,7 +171,7 @@ export function ConfigurationSyncDetails({ view, owner, sync, refresh, onClose }
             className="flex items-center gap-1.5 text-slate-500 hover:text-slate-800 text-xs font-semibold px-2 py-1.5 rounded-lg hover:bg-slate-100 transition disabled:opacity-50 cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${view.submitting ? 'animate-spin' : ''}`} />
-            Làm mới
+            {isVI ? 'Làm mới' : 'Refresh'}
           </button>
 
           {owner && (
@@ -180,7 +184,7 @@ export function ConfigurationSyncDetails({ view, owner, sync, refresh, onClose }
               {view.submitting ? (
                 <>
                   <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  Đang gửi…
+                  {isVI ? 'Đang gửi…' : 'Sending…'}
                 </>
               ) : (
                 'Sync Now'
@@ -196,6 +200,8 @@ export function ConfigurationSyncDetails({ view, owner, sync, refresh, onClose }
 export function ConfigurationSyncPanel({ houseId, robotId, owner, revision }: {
   houseId: number; robotId: number; owner: boolean; revision: string;
 }) {
+  const { isVI } = useAppTranslation();
+  const statusConfig = getStatusConfig(isVI);
   const [view, setView] = useState<SyncView>({ status: null, error: null, submitting: false });
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -231,7 +237,7 @@ export function ConfigurationSyncPanel({ houseId, robotId, owner, revision }: {
   }, [isOpen]);
 
   const s = view.status;
-  const statusMeta = s ? STATUS_CONFIG[s.status] : null;
+  const statusMeta = s ? statusConfig[s.status] : null;
   const isPending = s?.status === 'PENDING_SYNC';
   const isSyncing = view.submitting || s?.status === 'SYNCING';
 
@@ -250,16 +256,16 @@ export function ConfigurationSyncPanel({ houseId, robotId, owner, revision }: {
             ? 'bg-sky-50 border-sky-200 text-sky-700 animate-pulse'
             : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
         }`}
-        title="Đồng bộ cấu hình với Robot"
+        title={isVI ? "Đồng bộ cấu hình với Robot" : "Sync configuration with Robot"}
       >
         <span className={`w-2 h-2 rounded-full shrink-0 ${statusMeta?.dotClass || (s?.robotOnline ? 'bg-emerald-500' : 'bg-slate-400')}`} />
         <span className="flex items-center gap-1.5">
           <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-sky-600' : 'text-slate-500'}`} />
-          <span>Đồng bộ Robot</span>
+          <span>{isVI ? 'Đồng bộ Robot' : 'Sync Robot'}</span>
         </span>
         {isPending && (
           <span className="text-[10px] font-bold bg-amber-200/80 text-amber-900 px-1.5 py-0.2 rounded-md">
-            Chờ Sync
+            {isVI ? 'Chờ Sync' : 'Pending'}
           </span>
         )}
       </button>

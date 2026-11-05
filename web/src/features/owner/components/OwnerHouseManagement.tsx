@@ -35,6 +35,7 @@ import {
   Droplets,
   Gauge
 } from 'lucide-react';
+import { useAppTranslation } from '../../../i18n';
 import { 
   HouseDetail, 
   MemberView, 
@@ -60,13 +61,14 @@ interface OwnerHouseManagementProps {
 }
 
 export const OwnerHouseManagement: React.FC<OwnerHouseManagementProps> = (props) => {
+  const { isVI } = useAppTranslation();
   if (!props.selectedHouse) {
     return (
       <div className="p-8 text-center bg-white rounded-3xl border border-slate-200">
         <Home className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-        <h3 className="text-base font-bold text-slate-800">Chưa có ngôi nhà nào được chọn</h3>
-        <p className="text-xs text-slate-500 mt-1 mb-4">Hãy tạo ngôi nhà đầu tiên hoặc kiểm tra lời mời để bắt đầu.</p>
-        <button onClick={props.onOpenCreateHouse} className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 transition">+ Tạo ngôi nhà mới</button>
+        <h3 className="text-base font-bold text-slate-800">{isVI ? 'Chưa có ngôi nhà nào được chọn' : 'No home selected'}</h3>
+        <p className="text-xs text-slate-500 mt-1 mb-4">{isVI ? 'Hãy tạo ngôi nhà đầu tiên hoặc kiểm tra lời mời để bắt đầu.' : 'Create your first home or review pending invitations to get started.'}</p>
+        <button onClick={props.onOpenCreateHouse} className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 transition">{isVI ? '+ Tạo ngôi nhà mới' : '+ Create new home'}</button>
       </div>
     );
   }
@@ -83,6 +85,7 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
   onHouseLeft,
   onOpenCreateHouse,
 }) => {
+  const { isVI } = useAppTranslation();
   const isOwner = selectedHouse.membership.role === 'OWNER';
 
   // 1. House Profile Form State
@@ -497,7 +500,7 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
                 <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold tracking-wide ${
                   isOwner ? 'bg-blue-100 text-blue-800' : 'bg-purple-100 text-purple-800'
                 }`}>
-                  {isOwner ? 'CHỦ NHÀ (OWNER)' : 'THÀNH VIÊN (MEMBER)'}
+                  {isOwner ? (isVI ? 'CHỦ NHÀ (OWNER)' : 'OWNER') : (isVI ? 'THÀNH VIÊN (MEMBER)' : 'MEMBER')}
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-1 flex items-center space-x-1.5">
@@ -510,7 +513,7 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
           {/* Quick House Selector if multi-house */}
           {houses.length > 1 && (
             <div className="flex items-center space-x-2">
-              <span className="text-xs font-bold text-slate-400">Đổi nhà:</span>
+              <span className="text-xs font-bold text-slate-400">{isVI ? 'Đổi nhà:' : 'Switch:'}</span>
               <select
                 value={selectedHouse.house.houseId}
                 onChange={(e) => {
@@ -533,7 +536,7 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
         <div className="pt-6">
           <h3 className="text-sm font-extrabold text-slate-900 flex items-center space-x-2 mb-4">
             <AlignLeft className="w-4 h-4 text-blue-600" />
-            <span>Thông tin hồ sơ ngôi nhà</span>
+            <span>{isVI ? 'Thông tin hồ sơ ngôi nhà' : 'Home Profile Information'}</span>
           </h3>
 
           {profileMsg && (
@@ -594,7 +597,7 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
                   className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-xs cursor-pointer disabled:opacity-50"
                 >
                   {isSavingProfile ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                  <span>Lưu thông tin nhà</span>
+                  <span>{isVI ? 'Lưu thông tin nhà' : 'Save home profile'}</span>
                 </button>
               </div>
             </form>
@@ -610,7 +613,7 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
                   className="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" />
-                  <span>Rời khỏi ngôi nhà này</span>
+                  <span>{isVI ? 'Rời khỏi ngôi nhà này' : 'Leave this home'}</span>
                 </button>
               </div>
             </div>
@@ -624,7 +627,7 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
           <div>
             <h3 className="text-base font-extrabold text-slate-900 flex items-center space-x-2">
               <Users className="w-5 h-5 text-blue-600" />
-              <span>Thành viên gia đình ({members.length})</span>
+              <span>{isVI ? 'Thành viên gia đình' : 'Family Members'} ({members.length})</span>
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
               Danh sách những người có quyền truy cập và giám sát robot trong ngôi nhà này.
@@ -640,7 +643,7 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
               className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 hover:text-blue-600 text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer shadow-2xs disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoadingMembers ? 'animate-spin text-blue-600' : ''}`} />
-              <span>Làm mới</span>
+              <span>{isVI ? 'Làm mới' : 'Refresh'}</span>
             </button>
           </div>
         </div>
@@ -828,7 +831,7 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
           <div>
             <h3 className="text-base font-extrabold text-slate-900 flex items-center space-x-2">
               <ShieldCheck className="w-5 h-5 text-indigo-600" />
-              <span>Chế độ vắng nhà (Away Mode)</span>
+              <span>{isVI ? 'Chế độ vắng nhà (Away Mode)' : 'Away Mode Configuration'}</span>
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
               Tự động kích hoạt tuần tra tăng cường và phát hiện bất thường khi các thành viên rời khỏi nhà.
