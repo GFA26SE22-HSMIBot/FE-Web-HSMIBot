@@ -189,7 +189,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           }`}
         >
           <Home className="w-4 h-4" />
-          <span>Ngôi nhà của tôi</span>
+          <span>{isVI ? 'Ngôi nhà của tôi' : 'My Home Spaces'}</span>
           {selectedHouse && (
             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
               activeSettingsTab === 'house' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
@@ -209,7 +209,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           }`}
         >
           <Settings className="w-4 h-4" />
-          <span>Robot & Phần cứng</span>
+          <span>{isVI ? 'Cài đặt hệ thống' : 'System Settings'}</span>
         </button>
       </div>
 

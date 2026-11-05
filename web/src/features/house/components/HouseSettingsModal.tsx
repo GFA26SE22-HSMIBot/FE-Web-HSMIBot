@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Home, MapPin, AlignLeft, ShieldCheck, UserCheck, Save, Loader2, ExternalLink, LogOut, AlertCircle, AlertTriangle } from 'lucide-react';
 import { HouseDetail, houseApi, UpdateHouseRequest } from '../../../services';
+import { useAppTranslation } from '../../../i18n';
 
 interface HouseSettingsModalProps {
   isOpen: boolean;
@@ -21,6 +22,7 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
 }) => {
   if (!isOpen || !selectedHouse) return null;
 
+  const { isVI } = useAppTranslation();
   const isOwner = selectedHouse.membership.role === 'OWNER';
 
   const [houseName, setHouseName] = useState(selectedHouse.house.houseName);
@@ -48,7 +50,7 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!houseName.trim()) {
-      setError('Tên ngôi nhà không được để trống.');
+      setError(isVI ? 'Tên ngôi nhà không được để trống.' : 'Home name cannot be empty.');
       return;
     }
 
@@ -77,7 +79,7 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
         onClose();
       }, 1200);
     } catch (err: any) {
-      setError(err?.message || 'Có lỗi xảy ra khi lưu thông tin ngôi nhà.');
+      setError(err?.message || (isVI ? 'Có lỗi xảy ra khi lưu thông tin ngôi nhà.' : 'An error occurred while saving home information.'));
     } finally {
       setIsLoading(false);
     }
@@ -94,7 +96,7 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
       }
       onClose();
     } catch (err: any) {
-      setError(err?.message || 'Không thể rời ngôi nhà này.');
+      setError(err?.message || (isVI ? 'Không thể rời ngôi nhà này.' : 'Cannot leave this home.'));
       setIsConfirmingLeave(false);
     } finally {
       setIsLeaving(false);
@@ -115,15 +117,15 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
             </div>
             <div>
               <div className="flex items-center space-x-2">
-                <h3 className="text-base font-extrabold leading-tight">Cài đặt & Chi tiết ngôi nhà</h3>
+                <h3 className="text-base font-extrabold leading-tight">{isVI ? 'Cài đặt & Chi tiết ngôi nhà' : 'Home Space Settings'}</h3>
                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wide ${
                   isOwner ? 'bg-amber-400 text-slate-900' : 'bg-purple-200 text-purple-900'
                 }`}>
-                  {isOwner ? 'CHỦ NHÀ (OWNER)' : 'THÀNH VIÊN (MEMBER)'}
+                  {isOwner ? (isVI ? 'CHỦ NHÀ (OWNER)' : 'OWNER') : (isVI ? 'THÀNH VIÊN (MEMBER)' : 'MEMBER')}
                 </span>
               </div>
               <p className="text-xs text-blue-100 font-medium">
-                ID: #{selectedHouse.house.houseId} • Trạng thái: {selectedHouse.house.status}
+                ID: #{selectedHouse.house.houseId} • {isVI ? 'Trạng thái:' : 'Status:'} {selectedHouse.house.status}
               </p>
             </div>
           </div>
@@ -157,7 +159,7 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center space-x-1.5">
                   <Home className="w-3.5 h-3.5 text-blue-600" />
-                  <span>Tên ngôi nhà <span className="text-red-500">*</span></span>
+                  <span>{isVI ? 'Tên ngôi nhà' : 'Home name'} <span className="text-red-500">*</span></span>
                 </label>
                 <input
                   type="text"
@@ -165,7 +167,7 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
                   maxLength={100}
                   value={houseName}
                   onChange={(e) => setHouseName(e.target.value)}
-                  placeholder="Ví dụ: Căn hộ 1204 - Vinhomes..."
+                  placeholder={isVI ? "Ví dụ: Căn hộ 1204 - Vinhomes..." : "e.g. Apt 1204 - Vinhomes..."}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-sm font-medium text-slate-900 transition outline-none"
                 />
               </div>
@@ -173,14 +175,14 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center space-x-1.5">
                   <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                  <span>Địa chỉ (tùy chọn)</span>
+                  <span>{isVI ? 'Địa chỉ (tùy chọn)' : 'Address (optional)'}</span>
                 </label>
                 <input
                   type="text"
                   maxLength={255}
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
-                  placeholder="Ví dụ: 720A Điện Biên Phủ, P.22, Bình Thạnh..."
+                  placeholder={isVI ? "Ví dụ: 720A Điện Biên Phủ, P.22, Bình Thạnh..." : "e.g. 720A Dien Bien Phu..."}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-sm font-medium text-slate-900 transition outline-none"
                 />
               </div>
@@ -188,14 +190,14 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center space-x-1.5">
                   <AlignLeft className="w-3.5 h-3.5 text-slate-400" />
-                  <span>Mô tả không gian (tùy chọn)</span>
+                  <span>{isVI ? 'Mô tả không gian (tùy chọn)' : 'Description (optional)'}</span>
                 </label>
                 <textarea
                   rows={2}
                   maxLength={500}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Mô tả số tầng, khu vực sinh hoạt..."
+                  placeholder={isVI ? "Mô tả số tầng, khu vực sinh hoạt..." : "Describe floors, living areas..."}
                   className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-sm font-medium text-slate-900 transition outline-none resize-none"
                 />
               </div>
@@ -210,7 +212,7 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
                     }}
                     className="inline-flex items-center space-x-1.5 text-xs font-bold text-blue-600 hover:text-blue-800 transition cursor-pointer"
                   >
-                    <span>Quản lý thành viên & Away Mode</span>
+                    <span>{isVI ? 'Quản lý thành viên & Away Mode' : 'Manage members & Away Mode'}</span>
                     <ExternalLink className="w-3.5 h-3.5" />
                   </button>
                 )}
@@ -221,7 +223,7 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
                     onClick={onClose}
                     className="px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-600 transition cursor-pointer"
                   >
-                    Hủy
+                    {isVI ? 'Hủy' : 'Cancel'}
                   </button>
                   <button
                     type="submit"
@@ -231,12 +233,12 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
                     {isLoading ? (
                       <>
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        <span>Đang lưu...</span>
+                        <span>{isVI ? 'Đang lưu...' : 'Saving...'}</span>
                       </>
                     ) : (
                       <>
                         <Save className="w-3.5 h-3.5" />
-                        <span>Lưu thay đổi</span>
+                        <span>{isVI ? 'Lưu thay đổi' : 'Save changes'}</span>
                       </>
                     )}
                   </button>
@@ -250,17 +252,17 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
                 <LogOut className="w-7 h-7" />
               </div>
               <div className="text-center">
-                <h4 className="text-base font-extrabold text-slate-900">Xác nhận rời khỏi ngôi nhà</h4>
+                <h4 className="text-base font-extrabold text-slate-900">{isVI ? 'Xác nhận rời khỏi ngôi nhà' : 'Confirm Leaving Home'}</h4>
                 <p className="text-xs text-slate-500 mt-1">
-                  Bạn có chắc chắn muốn rời khỏi ngôi nhà <span className="font-bold text-slate-700">"{selectedHouse.house.houseName}"</span>?
+                  {isVI ? 'Bạn có chắc chắn muốn rời khỏi ngôi nhà' : 'Are you sure you want to leave'} <span className="font-bold text-slate-700">"{selectedHouse.house.houseName}"</span>?
                 </p>
               </div>
 
               <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-900 text-xs flex items-start space-x-2.5">
                 <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
                 <div className="text-[11px] leading-relaxed">
-                  <p className="font-bold text-red-950 mb-0.5">Lưu ý khi rời nhà:</p>
-                  Bạn sẽ mất toàn bộ quyền truy cập vào thông tin ngôi nhà, thiết bị và cảnh báo an ninh. Bạn sẽ cần được chủ nhà gửi lại lời mời mới để có thể tham gia lại.
+                  <p className="font-bold text-red-950 mb-0.5">{isVI ? 'Lưu ý khi rời nhà:' : 'Important notice:'}</p>
+                  {isVI ? 'Bạn sẽ mất toàn bộ quyền truy cập vào thông tin ngôi nhà, thiết bị và cảnh báo an ninh. Bạn sẽ cần được chủ nhà gửi lại lời mời mới để có thể tham gia lại.' : 'You will lose all access to this home, its devices, and security alerts. You will need a new invitation from the owner to rejoin.'}
                 </div>
               </div>
 
@@ -271,7 +273,7 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
                   onClick={() => setIsConfirmingLeave(false)}
                   className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer disabled:opacity-50"
                 >
-                  Hủy bỏ
+                  {isVI ? 'Hủy bỏ' : 'Cancel'}
                 </button>
                 <button
                   type="button"
@@ -282,12 +284,12 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
                   {isLeaving ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Đang rời nhà...</span>
+                      <span>{isVI ? 'Đang rời nhà...' : 'Leaving...'}</span>
                     </>
                   ) : (
                     <>
                       <LogOut className="w-4 h-4" />
-                      <span>Xác nhận rời</span>
+                      <span>{isVI ? 'Xác nhận rời' : 'Confirm leave'}</span>
                     </>
                   )}
                 </button>
@@ -323,7 +325,7 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
                   className="px-3.5 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <LogOut className="w-3.5 h-3.5" />
-                  <span>Rời khỏi nhà</span>
+                  <span>{isVI ? 'Rời khỏi nhà' : 'Leave home'}</span>
                 </button>
 
                 <div className="flex items-center space-x-2">
@@ -336,7 +338,7 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
                       }}
                       className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer"
                     >
-                      <span>Xem chi tiết</span>
+                      <span>{isVI ? 'Xem chi tiết' : 'View details'}</span>
                       <ExternalLink className="w-3.5 h-3.5" />
                     </button>
                   )}
@@ -345,7 +347,7 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
                     onClick={onClose}
                     className="px-4 py-2 rounded-xl bg-blue-600 text-white hover:bg-blue-700 text-xs font-bold transition cursor-pointer"
                   >
-                    Đóng
+                    {isVI ? 'Đóng' : 'Close'}
                   </button>
                 </div>
               </div>
