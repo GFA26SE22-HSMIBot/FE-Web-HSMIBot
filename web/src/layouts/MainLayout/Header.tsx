@@ -131,18 +131,29 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         {/* Icon Chuông thông báo (Notification Bell) có badge đếm số sự cố chưa xử lý và mở Drawer thông báo */}
-        {!systemAdmin && <button
-          onClick={onOpenNotifications}
-          className="relative p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition shadow-2xs cursor-pointer group"
-          title={t.notifications}
-        >
-          <Bell className="w-4 h-4 transition-transform group-hover:rotate-12" />
-          {unresolvedIncidentsCount > 0 && (
-            <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-red-600 text-white text-[10px] font-black rounded-full flex items-center justify-center shadow-xs border-2 border-white animate-pulse">
-              {unresolvedIncidentsCount}
-            </span>
-          )}
-        </button>}
+        {!systemAdmin && (
+          <button
+            onClick={onOpenNotifications}
+            className="relative p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition shadow-2xs cursor-pointer group"
+            title={t.notifications}
+            aria-label={t.notifications}
+          >
+            <Bell className="w-4 h-4 transition-transform group-hover:rotate-12" />
+            {unresolvedIncidentsCount > 0 && (
+              <>
+                {/* Red pulsing dot indicator */}
+                <span className="absolute top-1.5 right-1.5 flex h-2 w-2 pointer-events-none">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-600" />
+                </span>
+                {/* Number Badge (Max 99, 99+) */}
+                <span className="absolute -top-1.5 -right-1.5 min-w-[19px] h-[19px] px-1 bg-rose-600 text-white text-[10px] font-black rounded-full flex items-center justify-center shadow-xs border-2 border-white pointer-events-none font-mono">
+                  {unresolvedIncidentsCount > 99 ? '99+' : unresolvedIncidentsCount}
+                </span>
+              </>
+            )}
+          </button>
+        )}
       </div>
     </header>
   );

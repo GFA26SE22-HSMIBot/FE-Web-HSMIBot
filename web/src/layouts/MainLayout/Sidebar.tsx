@@ -39,7 +39,7 @@ import {
 import { Language, UserProfile } from '../../types';
 import { translations } from '../../i18n/translations';
 
-export type NavTabId = 'dashboard' | 'camera' | 'navigation' | 'slam_studio' | 'map_management' | 'mission_list' | 'mission_events' | 'mission_history' | 'mission_test' | 'mission_workflows' | 'mission_schedules' | 'mission_live' | 'family_members' | 'fire_matrix' | 'incidents' | 'settings' | 'profile' | 'system_admin';
+export type NavTabId = 'dashboard' | 'camera' | 'navigation' | 'slam_studio' | 'map_management' | 'mission_list' | 'mission_events' | 'mission_history' | 'mission_test' | 'mission_workflows' | 'mission_schedules' | 'family_members' | 'fire_matrix' | 'incidents' | 'settings' | 'profile' | 'system_admin';
 export type AdminSection = 'accounts' | 'audit' | 'maintenance';
 
 interface SidebarProps {
@@ -79,7 +79,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const isMapActive = currentTab === 'navigation' || currentTab === 'slam_studio' || currentTab === 'map_management';
   const [isMapExpanded, setIsMapExpanded] = useState<boolean>(true);
-  const isMissionActive = currentTab === 'mission_list' || currentTab === 'mission_events' || currentTab === 'mission_history' || currentTab === 'mission_test' || currentTab === 'mission_workflows' || currentTab === 'mission_schedules' || currentTab === 'mission_live';
+  const isMissionActive = currentTab === 'mission_list' || currentTab === 'mission_events' || currentTab === 'mission_history' || currentTab === 'mission_test' || currentTab === 'mission_workflows' || currentTab === 'mission_schedules';
   const [isMissionExpanded, setIsMissionExpanded] = useState<boolean>(true);
 
   useEffect(() => {
@@ -564,7 +564,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   ['mission_list', isVI ? 'Nhiệm vụ' : 'Missions', ClipboardList],
 
                   ['mission_test', isVI ? 'Mô phỏng' : 'Simulation', FlaskConical],
-                  ['mission_live', isVI ? 'Realtime' : 'Live events', RadioTower],
+
                   ['mission_events', isVI ? 'Sự kiện' : 'Events', Radio],
                   ['mission_history', isVI ? 'Lịch sử' : 'History', History],
                 ] as const).map(([id, label, Icon]) => {

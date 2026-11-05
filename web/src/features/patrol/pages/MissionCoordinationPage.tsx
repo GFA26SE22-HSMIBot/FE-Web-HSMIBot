@@ -18,10 +18,10 @@ import { REALTIME_EVENT, REALTIME_RESYNC } from '../../../services/realtimeClien
 import { WorkflowSchedulesPanel } from './WorkflowSchedulesPanel';
 import {
   ToastViewport, useNotice,
-  WorkflowDefinitionsPanel, WorkflowEventsPanel,
+  WorkflowDefinitionsPanel,
 } from './WorkflowPanels';
 
-export type MissionSection = 'missions' | 'events' | 'history' | 'test' | 'workflows' | 'schedules' | 'live';
+export type MissionSection = 'missions' | 'events' | 'history' | 'test' | 'workflows' | 'schedules';
 
 interface MissionCoordinationViewProps {
   lang: Language;
@@ -139,7 +139,13 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
   const copy = {
     title: vi ? 'Điều phối nhiệm vụ' : 'Mission coordination',
-    subtitle: vi ? 'Theo dõi nhiệm vụ robot, kiểm soát tiến trình thực thi và tra cứu lịch sử hoạt động.' : 'Monitor robot missions, control execution states, and review activity history.',
+    subtitle: activeSection === 'history'
+      ? (vi ? 'Tra cứu kết quả kiểm toán, phân tích nhật ký lỗi và đối soát dòng sự kiện của các nhiệm vụ đã kết thúc.' : 'Audit completed mission records, review error logs, and analyze terminal outcomes.')
+      : activeSection === 'events'
+        ? (vi ? 'Nhật ký các sự kiện an ninh, phát hiện và cảnh báo được ghi lại trong quá trình vận hành.' : 'Security events, detections, and alerts captured during robot missions.')
+        : activeSection === 'test'
+          ? (vi ? 'Không gian kiểm thử kịch bản mô phỏng trước khi triển khai thực tế trên robot.' : 'Simulation testbed for workflow validation before real robot execution.')
+          : (vi ? 'Tạo mới, xếp hàng đợi và điều khiển tiến trình thực thi nhiệm vụ của robot trong thời gian thực.' : 'Dispatch, queue, and control robot mission execution in real time.'),
     missions: vi ? 'Danh sách nhiệm vụ' : 'Missions',
     events: vi ? 'Nhật ký sự kiện' : 'Events',
     history: vi ? 'Lịch sử nhiệm vụ' : 'Mission history',
@@ -361,16 +367,39 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
   const kpiStats = useMemo(() => {
     const records = missionPage?.content || [];
+    if (activeSection === 'history') {
+      const completed = records.filter((m) => m.status === 'COMPLETED').length;
+      const failed = records.filter((m) => m.status === 'FAILED').length;
+      const cancelled = records.filter((m) => m.status === 'CANCELLED').length;
+      const total = missionPage?.totalElements ?? records.length;
+      const successRate = (completed + failed + cancelled) > 0 
+        ? Math.round((completed / (completed + failed + cancelled)) * 100) 
+        : 100;
+      return {
+        total,
+        completed,
+        failed,
+        cancelled,
+        successRate,
+        active: 0,
+        failedOrCancelled: failed + cancelled,
+      };
+    }
     const active = records.filter((m) => m.status === 'RUNNING' || m.status === 'QUEUED' || m.status === 'RECONCILING').length;
     const completed = records.filter((m) => m.status === 'COMPLETED').length;
-    const failedOrCancelled = records.filter((m) => m.status === 'FAILED' || m.status === 'CANCELLED').length;
+    const failed = records.filter((m) => m.status === 'FAILED').length;
+    const cancelled = records.filter((m) => m.status === 'CANCELLED').length;
+    const failedOrCancelled = failed + cancelled;
     return {
       total: missionPage?.totalElements ?? records.length,
       active,
       completed,
+      failed,
+      cancelled,
       failedOrCancelled,
+      successRate: 0,
     };
-  }, [missionPage]);
+  }, [missionPage, activeSection]);
 
   const openCreate = () => {
     setCreateError('');
@@ -471,14 +500,20 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
           ? copy.history
           : (vi ? 'Không gian mô phỏng' : 'Simulation workspace');
 
-  const quickStatusTabs = [
-    { key: '', vi: 'Tất cả', en: 'All' },
-    { key: 'QUEUED', vi: 'Đang chờ', en: 'Queued' },
-    { key: 'RUNNING', vi: 'Đang chạy', en: 'Running' },
-    { key: 'COMPLETED', vi: 'Hoàn thành', en: 'Completed' },
-    { key: 'FAILED', vi: 'Thất bại', en: 'Failed' },
-    { key: 'CANCELLED', vi: 'Đã hủy', en: 'Cancelled' },
-  ];
+  const quickStatusTabs = activeSection === 'history'
+    ? [
+        { key: '', vi: 'Tất cả đã kết thúc', en: 'All Terminated' },
+        { key: 'COMPLETED', vi: 'Hoàn thành thành công', en: 'Completed' },
+        { key: 'FAILED', vi: 'Thất bại', en: 'Failed' },
+        { key: 'CANCELLED', vi: 'Đã hủy', en: 'Cancelled' },
+      ]
+    : [
+        { key: '', vi: 'Tất cả trạng thái', en: 'All Statuses' },
+        { key: 'RUNNING', vi: 'Đang chạy', en: 'Running' },
+        { key: 'QUEUED', vi: 'Đang chờ', en: 'Queued' },
+        { key: 'PAUSED', vi: 'Tạm dừng', en: 'Paused' },
+        { key: 'RECONCILING', vi: 'Đang đồng bộ', en: 'Reconciling' },
+      ];
 
   const activeFilterValue = activeSection === 'missions' ? statusFilter : historyClientStatus;
 
@@ -544,26 +579,56 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
           <>
             {/* KPI CARDS CHO NHIỆM VỤ & LỊCH SỬ */}
             <div className="mb-5 grid grid-cols-2 gap-3.5 sm:grid-cols-4">
-              <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
-                <p className="text-[11px] font-semibold text-slate-500">{vi ? 'Tổng số nhiệm vụ' : 'Total missions'}</p>
-                <p className="mt-1.5 text-2xl font-bold text-slate-900">{kpiStats.total}</p>
-                <p className="mt-0.5 text-[10px] text-slate-400">{vi ? 'Theo bộ lọc hiện tại' : 'Matching current query'}</p>
-              </div>
-              <div className="rounded-2xl border border-sky-200/80 bg-sky-50/40 p-4 shadow-2xs">
-                <p className="text-[11px] font-semibold text-sky-700">{vi ? 'Đang chạy / Đang chờ' : 'Active / Queued'}</p>
-                <p className="mt-1.5 text-2xl font-bold text-sky-800">{kpiStats.active}</p>
-                <p className="mt-0.5 text-[10px] text-sky-600/80">{vi ? 'Nhiệm vụ trên trang này' : 'On current page'}</p>
-              </div>
-              <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-4 shadow-2xs">
-                <p className="text-[11px] font-semibold text-emerald-700">{vi ? 'Hoàn thành' : 'Completed'}</p>
-                <p className="mt-1.5 text-2xl font-bold text-emerald-800">{kpiStats.completed}</p>
-                <p className="mt-0.5 text-[10px] text-emerald-600/80">{vi ? 'Thực thi thành công' : 'Succeeded on page'}</p>
-              </div>
-              <div className="rounded-2xl border border-rose-200/80 bg-rose-50/30 p-4 shadow-2xs">
-                <p className="text-[11px] font-semibold text-rose-700">{vi ? 'Thất bại / Đã hủy' : 'Failed / Cancelled'}</p>
-                <p className="mt-1.5 text-2xl font-bold text-rose-800">{kpiStats.failedOrCancelled}</p>
-                <p className="mt-0.5 text-[10px] text-rose-600/80">{vi ? 'Cần kiểm tra nếu có lỗi' : 'Stopped or failed'}</p>
-              </div>
+              {activeSection === 'history' ? (
+                <>
+                  <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
+                    <p className="text-[11px] font-semibold text-slate-500">{vi ? 'Tổng lượt đã kết thúc' : 'Total Executed'}</p>
+                    <p className="mt-1.5 text-2xl font-bold text-slate-900">{kpiStats.total}</p>
+                    <p className="mt-0.5 text-[10px] text-slate-400">{vi ? 'Đã lưu trong lịch sử kiểm toán' : 'Archived in history audit'}</p>
+                  </div>
+                  <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-4 shadow-2xs">
+                    <p className="text-[11px] font-semibold text-emerald-700">{vi ? 'Hoàn thành thành công' : 'Completed'}</p>
+                    <div className="mt-1.5 flex items-baseline gap-2">
+                      <p className="text-2xl font-bold text-emerald-800">{kpiStats.completed}</p>
+                      <span className="text-xs font-semibold text-emerald-600">({kpiStats.successRate}%)</span>
+                    </div>
+                    <p className="mt-0.5 text-[10px] text-emerald-600/80">{vi ? 'Nhiệm vụ đạt yêu cầu' : 'Succeeded on page'}</p>
+                  </div>
+                  <div className="rounded-2xl border border-rose-200/80 bg-rose-50/30 p-4 shadow-2xs">
+                    <p className="text-[11px] font-semibold text-rose-700">{vi ? 'Thất bại khi chạy' : 'Failed'}</p>
+                    <p className="mt-1.5 text-2xl font-bold text-rose-800">{kpiStats.failed}</p>
+                    <p className="mt-0.5 text-[10px] text-rose-600/80">{vi ? 'Cần kiểm tra nhật ký lỗi' : 'Check error journal'}</p>
+                  </div>
+                  <div className="rounded-2xl border border-amber-200/80 bg-amber-50/30 p-4 shadow-2xs">
+                    <p className="text-[11px] font-semibold text-amber-700">{vi ? 'Đã hủy bỏ' : 'Cancelled'}</p>
+                    <p className="mt-1.5 text-2xl font-bold text-amber-800">{kpiStats.cancelled}</p>
+                    <p className="mt-0.5 text-[10px] text-amber-600/80">{vi ? 'Dừng do người vận hành' : 'Stopped by operator'}</p>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
+                    <p className="text-[11px] font-semibold text-slate-500">{vi ? 'Tổng số nhiệm vụ' : 'Total missions'}</p>
+                    <p className="mt-1.5 text-2xl font-bold text-slate-900">{kpiStats.total}</p>
+                    <p className="mt-0.5 text-[10px] text-slate-400">{vi ? 'Theo bộ lọc hiện tại' : 'Matching current query'}</p>
+                  </div>
+                  <div className="rounded-2xl border border-sky-200/80 bg-sky-50/40 p-4 shadow-2xs">
+                    <p className="text-[11px] font-semibold text-sky-700">{vi ? 'Đang chạy / Đang chờ' : 'Active / Queued'}</p>
+                    <p className="mt-1.5 text-2xl font-bold text-sky-800">{kpiStats.active}</p>
+                    <p className="mt-0.5 text-[10px] text-sky-600/80">{vi ? 'Nhiệm vụ trên trang này' : 'On current page'}</p>
+                  </div>
+                  <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-4 shadow-2xs">
+                    <p className="text-[11px] font-semibold text-emerald-700">{vi ? 'Hoàn thành' : 'Completed'}</p>
+                    <p className="mt-1.5 text-2xl font-bold text-emerald-800">{kpiStats.completed}</p>
+                    <p className="mt-0.5 text-[10px] text-emerald-600/80">{vi ? 'Thực thi thành công' : 'Succeeded on page'}</p>
+                  </div>
+                  <div className="rounded-2xl border border-rose-200/80 bg-rose-50/30 p-4 shadow-2xs">
+                    <p className="text-[11px] font-semibold text-rose-700">{vi ? 'Thất bại / Đã hủy' : 'Failed / Cancelled'}</p>
+                    <p className="mt-1.5 text-2xl font-bold text-rose-800">{kpiStats.failedOrCancelled}</p>
+                    <p className="mt-0.5 text-[10px] text-rose-600/80">{vi ? 'Cần kiểm tra nếu có lỗi' : 'Stopped or failed'}</p>
+                  </div>
+                </>
+              )}
             </div>
 
             <div className={`${selectedMissionId ? 'grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_420px]' : ''}`}>
@@ -738,6 +803,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
                   onAction={runAction}
                   onAppendEvent={appendMissionEvent}
                   onClose={() => { setSelectedMissionId(null); setSelectedMission(null); }}
+                  isHistory={activeSection === 'history'}
                 />
               )}
             </div>
@@ -769,7 +835,6 @@ export const MissionCoordinationView: React.FC<MissionCoordinationViewProps> = (
   if (props.activeSection === 'schedules') return <WorkflowSchedulesPanel lang={props.lang} houseId={props.selectedHouse?.house.houseId} isOwner={props.selectedHouse?.membership.role === 'OWNER'} />;
 
 
-  if (props.activeSection === 'live') return <WorkflowEventsPanel lang={props.lang} houseId={props.selectedHouse?.house.houseId} />;
   return <MissionMissionsView {...props} />;
 };
 
@@ -1271,7 +1336,7 @@ function StepOutputPreview({ action, outputData, vi }: { action: string; outputD
   );
 }
 
-function MissionDetailPanel({ mission, statusHistory, execution, executionHistory, loading, error, vi, copy, busyAction, onAction, onAppendEvent, onClose }: {
+function MissionDetailPanel({ mission, statusHistory, execution, executionHistory, loading, error, vi, copy, busyAction, onAction, onAppendEvent, onClose, isHistory }: {
   mission: MissionView | null;
   statusHistory: MissionStatusHistoryView[];
   execution: MissionExecutionView | null;
@@ -1284,8 +1349,13 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
   onAction: (action: 'start' | 'pause' | 'resume' | 'cancel') => void;
   onAppendEvent: (event: { eventType: string; title: string; description: string }) => void;
   onClose: () => void;
+  isHistory?: boolean;
 }) {
-  const [activeTab, setActiveTab] = useState<'progress' | 'logs' | 'record'>('progress');
+  const [activeTab, setActiveTab] = useState<'progress' | 'logs' | 'record'>(isHistory ? 'logs' : 'progress');
+
+  useEffect(() => {
+    setActiveTab(isHistory ? 'logs' : 'progress');
+  }, [isHistory, mission?.id]);
   const [eventType, setEventType] = useState('OPERATOR_NOTE');
   const [eventTitle, setEventTitle] = useState('');
   const [eventDescription, setEventDescription] = useState('');
@@ -1352,8 +1422,48 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
             </p>
           )}
 
-          {/* CONTROL BUTTONS */}
-          {(canStart || canCancel) && (
+          {/* AUDIT RESULT BANNER DÀNH CHO TAB LỊCH SỬ / KẾT THÚC */}
+          {mission.status === 'COMPLETED' && (
+            <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3 text-xs text-emerald-800">
+              <div className="flex items-center gap-2 font-bold text-emerald-900">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                {vi ? 'Nhiệm vụ hoàn thành thành công' : 'Mission Completed Successfully'}
+              </div>
+              <p className="mt-1 text-[11px] text-emerald-700">
+                {vi ? 'Tất cả các bước lộ trình và kiểm tra an ninh đã được robot thực hiện đạt tiêu chuẩn.' : 'All inspection waypoints and security routines completed without fatal errors.'}
+              </p>
+            </div>
+          )}
+
+          {mission.status === 'FAILED' && (
+            <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50/90 p-3 text-xs text-rose-800">
+              <div className="flex items-center gap-2 font-bold text-rose-900">
+                <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
+                {vi ? 'Nhiệm vụ thất bại khi thực thi' : 'Mission Execution Failed'}
+              </div>
+              <p className="mt-1 text-[11px] font-medium text-rose-700">
+                {mission.errorMessage || (vi ? 'Robot gặp sự cố điều hướng, mất kết nối hoặc lệch tọa độ tuần tra.' : 'Robot navigation error, lost telemetry connection, or off inspection course.')}
+              </p>
+              <p className="mt-1 text-[10px] text-rose-500">
+                {vi ? 'Vui lòng kiểm tra tab Lịch sử & Log bên dưới để tra cứu chi tiết từng bước.' : 'Inspect the Audit & Logs tab below for diagnostic execution records.'}
+              </p>
+            </div>
+          )}
+
+          {mission.status === 'CANCELLED' && (
+            <div className="mt-3 rounded-xl border border-slate-200 bg-slate-100/90 p-3 text-xs text-slate-700">
+              <div className="flex items-center gap-2 font-bold text-slate-800">
+                <AlertCircle className="h-4 w-4 text-slate-500 shrink-0" />
+                {vi ? 'Nhiệm vụ đã bị hủy bỏ' : 'Mission Cancelled'}
+              </div>
+              <p className="mt-1 text-[11px] text-slate-600">
+                {mission.errorMessage || (vi ? 'Nhiệm vụ bị dừng chủ động bởi người vận hành hoặc hệ thống can thiệp an toàn.' : 'Mission stopped proactively by operator command or safety override.')}
+              </p>
+            </div>
+          )}
+
+          {/* CONTROL BUTTONS (Chỉ hiển thị ở tab Nhiệm vụ điều hành, ẩn hoàn toàn ở Lịch sử) */}
+          {!isHistory && (canStart || canCancel) && (
             <div className="mt-3.5 flex flex-wrap gap-2">
               {canStart && (
                 <button
@@ -1381,12 +1491,19 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
           )}
 
           {/* TABS NAVIGATION */}
-          <div className="mt-4 grid grid-cols-3 gap-1 rounded-xl bg-slate-100/90 p-1">
+          <div className={`mt-4 grid ${isHistory ? 'grid-cols-2' : 'grid-cols-3'} gap-1 rounded-xl bg-slate-100/90 p-1`}>
             {([
-              { key: 'progress', vi: 'Tiến trình', en: 'Progress' },
-              { key: 'logs', vi: 'Lịch sử & Log', en: 'History' },
-              { key: 'record', vi: 'Ghi sự kiện', en: 'Add Event' },
-            ] as const).map((tab) => (
+              ...(isHistory
+                ? [
+                    { key: 'logs' as const, vi: 'Nhật ký & Lịch sử', en: 'Audit & Logs' },
+                    { key: 'progress' as const, vi: 'Chi tiết các bước', en: 'Steps Breakdown' },
+                  ]
+                : [
+                    { key: 'progress' as const, vi: 'Tiến trình', en: 'Progress' },
+                    { key: 'logs' as const, vi: 'Lịch sử & Log', en: 'History' },
+                    { key: 'record' as const, vi: 'Ghi sự kiện', en: 'Add Event' },
+                  ]),
+            ]).map((tab) => (
               <button
                 key={tab.key}
                 type="button"
