@@ -1,5 +1,5 @@
 import { useAppTranslation } from '../../i18n';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Language, UserProfile, RobotTelemetry, SecurityIncident } from '../../types';
 import { AdminSection, Sidebar, NavTabId } from './Sidebar';
 import { Header } from './Header';
@@ -30,7 +30,7 @@ interface AppLayoutProps {
 
 const VALID_TABS: NavTabId[] = [
   'dashboard', 'camera', 'navigation', 'slam_studio', 'map_management', 
-  'mission_list', 'mission_events', 'mission_history', 'mission_test', 'mission_workflows', 'mission_schedules', 'mission_live', 'family_members', 'fire_matrix', 'incidents',
+  'mission_list', 'mission_events', 'mission_history', 'mission_test', 'mission_workflows', 'mission_schedules', 'family_members', 'fire_matrix', 'incidents',
   'settings', 'profile', 'system_admin'
 ];
 
@@ -44,7 +44,7 @@ const missionRouteTab = (value: string): NavTabId | null => {
     if (section === 'schedules') return 'mission_schedules';
     if (section === 'bindings') return 'mission_workflows';
     if (section === 'runs') return 'mission_list';
-    if (section === 'live') return 'mission_live';
+    if (section === 'live') return 'mission_list';
     return 'mission_list';
   }
   if (value === 'history' || value.startsWith('history/')) return 'mission_history';
@@ -78,7 +78,6 @@ function hashForTab(tab: NavTabId): string {
   if (tab === 'mission_schedules') return '#mission-coordination/schedules';
 
 
-  if (tab === 'mission_live') return '#mission-coordination/live';
   return `#${tab}`;
 }
 
@@ -349,68 +348,83 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     odometryDistance: 42.84
   });
 
-  // Security Incidents state
-  const [incidents, setIncidents] = useState<SecurityIncident[]>([
-    {
-      id: 'inc_1',
-      severity: 'danger',
-      titleVI: 'Phát hiện Chuyển động Lạ tại Cửa Ban Công',
-      titleEN: 'Unauthorized Motion Detected at Balcony Door',
-      descVI: 'AI phát hiện hình thể người lạ đứng gần cửa sổ ban công lúc 02:14 sáng vượt ngưỡng cảnh báo.',
-      descEN: 'Neural vision identified unknown humanoid figure lingering near balcony door at 02:14 AM.',
-      timestamp: '10 mins ago',
-      zoneVI: 'Ban Công Tầng 1',
-      zoneEN: 'Balcony 1st Floor',
-      snapshotType: 'person',
-      resolved: false
-    },
-    {
-      id: 'inc_2',
-      severity: 'warning',
-      titleVI: 'Cảnh Báo Nhiệt Độ Cục Bộ Khu Vực Bếp',
-      titleEN: 'Thermal Anomaly Detected in Kitchen Zone',
-      descVI: 'Cảm biến hồng ngoại ghi nhận nhiệt độ tăng đột biến 48°C gần bếp nấu trong khi không có người.',
-      descEN: 'Infrared sensor flagged sudden 48°C heat plume near cooktop while zone is vacant.',
-      timestamp: '25 mins ago',
-      zoneVI: 'Khu Vực Bếp Ăn',
-      zoneEN: 'Kitchen Cooking Island',
-      snapshotType: 'fire',
-      resolved: false
-    },
-    {
-      id: 'inc_3',
-      severity: 'warning',
-      titleVI: 'Cửa Chính Chưa Đóng Hoàn Toàn',
-      titleEN: 'Front Entrance Door Ajar / Unlatched',
-      descVI: 'Cảm biến từ trường và camera xác nhận chốt khóa cửa chính chưa được gài sau 5 phút.',
-      descEN: 'Magnetic contact & SLAM camera confirm main foyer door is unlatched for over 5 minutes.',
-      timestamp: '1 hour ago',
-      zoneVI: 'Sảnh Đón Chính',
-      zoneEN: 'Main Entrance Foyer',
-      snapshotType: 'door',
-      resolved: false
-    },
-    {
-      id: 'inc_4',
-      severity: 'safe',
-      titleVI: 'Thú Cưng Di Chuyển Bình Thường',
-      titleEN: 'Pet Activity Verified Safe',
-      descVI: 'Nhận diện chó Golden Retriever di chuyển trong phòng khách, trạng thái bình thường.',
-      descEN: 'Golden Retriever roaming in living room, classified as safe domestic activity.',
-      timestamp: '3 hours ago',
-      zoneVI: 'Phòng Khách',
-      zoneEN: 'Living Room',
-      snapshotType: 'pet',
-      resolved: true
+  // Security Incidents state (Real data synchronized with Backend)
+  const [incidents, setIncidents] = useState<SecurityIncident[]>([]);
+
+  // Tải danh sách cảnh báo thực tế từ Backend của ngôi nhà
+  const fetchHouseAlerts = useCallback(async (houseId: number) => {
+    try {
+      const [alertPage, unreadCount] = await Promise.allSettled([
+        alertApi.listAlerts({ houseId, size: 20, sort: 'createdAt,desc' }),
+        alertApi.getUnreadCount(),
+      ]);
+      if (unreadCount.status === 'fulfilled') {
+        setUnreadAlertsCount(typeof unreadCount.value === 'number' ? unreadCount.value : 0);
+      }
+      if (alertPage.status === 'fulfilled' && alertPage.value?.content) {
+        const mapped: SecurityIncident[] = alertPage.value.content.map(alert => {
+          const sevMap: Record<string, 'danger' | 'warning' | 'info' | 'safe'> = {
+            CRITICAL: 'danger',
+            WARNING: 'warning',
+            INFO: 'info',
+          };
+          const sev = sevMap[alert.severity?.toUpperCase()] || 'info';
+          const timeStr = alert.createdAt ? new Date(alert.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+          return {
+            id: String(alert.id),
+            severity: sev,
+            title: alert.title,
+            titleVI: alert.title,
+            titleEN: alert.title,
+            desc: alert.message,
+            descVI: alert.message,
+            descEN: alert.message,
+            timestamp: timeStr,
+            date: alert.createdAt?.slice(0, 10),
+            zone: alert.source || 'Robot',
+            zoneVI: alert.source || 'Robot',
+            zoneEN: alert.source || 'Robot',
+            snapshotType: 'system',
+            resolved: alert.status === 'RESOLVED' || alert.readAt !== null,
+          };
+        });
+        setIncidents(mapped);
+      }
+    } catch (err) {
+      console.warn('Failed to load alerts from backend', err);
     }
-  ]);
+  }, []);
+
+  useEffect(() => {
+    if (!selectedHouse) {
+      setIncidents([]);
+      return;
+    }
+    const houseId = selectedHouse.house.houseId;
+    fetchHouseAlerts(houseId);
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        fetchHouseAlerts(houseId);
+      }
+    }, 15000);
+    return () => clearInterval(interval);
+  }, [selectedHouse?.house.houseId, fetchHouseAlerts]);
 
   const hasHouses = houses.length > 0;
   // Đồng bộ số sự cố chưa đọc thực tế từ Backend của ngôi nhà được chọn, không dùng fallback mock (3)
   const unresolvedCount = hasHouses ? (unreadAlertsCount ?? 0) : 0;
 
-  const handleResolveIncident = (id: string) => {
+  const handleResolveIncident = async (id: string) => {
     setIncidents(prev => prev.map(item => item.id === id ? { ...item, resolved: true } : item));
+    const numId = Number(id);
+    if (Number.isSafeInteger(numId) && numId > 0) {
+      try {
+        await alertApi.markAlertRead(numId);
+        setUnreadAlertsCount(prev => (prev && prev > 0 ? prev - 1 : 0));
+      } catch (err) {
+        console.warn('markRead error', err);
+      }
+    }
   };
 
   const handleDispatchRobot = (_incident: SecurityIncident) => {
@@ -530,12 +544,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="workflows" />;
       case 'mission_schedules':
         return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="schedules" />;
-
-
-
-
-      case 'mission_live':
-        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="live" />;
       case 'family_members':
         return <FamilyMembersPage lang={lang} selectedHouse={selectedHouse} onHouseLeft={handleHouseLeft} />;
       case 'fire_matrix':
