@@ -299,52 +299,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
 
   return (
     <div className="mx-auto max-w-[1700px] p-4 lg:p-6 space-y-6" data-testid="ai-assistant-page">
-      {/* Top Header Card */}
-      <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-5 rounded-3xl border border-slate-200/90 shadow-2xs">
-        <div className="flex items-center space-x-3.5">
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-purple-600 to-indigo-600 text-white flex items-center justify-center shadow-xs text-xl">
-            <Sparkles className="w-6 h-6" />
-          </div>
-          <div>
-            <h1 className="text-base font-extrabold text-slate-900">
-              {isVI ? 'Trung Tâm Lệnh & Hội Thoại AI' : 'AI Command & Conversation Center'}
-            </h1>
-            <p className="text-xs text-slate-500 mt-0.5 font-medium">
-              {selectedHouse ? selectedHouse.house.houseName : (isVI ? 'Chọn ngôi nhà' : 'Select house')} · {isVI ? 'Giao tiếp tương tác hai chiều bằng giọng nói và văn bản với Robot' : 'Bidirectional voice and text communication with Robot'}
-            </p>
-          </div>
-        </div>
-
-        {/* Global Controls: TTS Audio Synthesis */}
-        <div className="flex items-center space-x-3 bg-slate-50 border border-slate-200/80 p-2 rounded-2xl">
-          <button
-            type="button"
-            onClick={() => setTtsEnabled(!ttsEnabled)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer ${
-              ttsEnabled ? 'bg-indigo-600 text-white shadow-xs' : 'bg-slate-200 text-slate-600'
-            }`}
-            title={isVI ? 'Bật/tắt đọc bằng giọng nói' : 'Toggle speech audio'}
-          >
-            {ttsEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-            <span>{isVI ? (ttsEnabled ? 'Giọng Nói: BẬT' : 'Giọng Nói: TẮT') : (ttsEnabled ? 'TTS: ON' : 'TTS: OFF')}</span>
-          </button>
-
-          {ttsEnabled && (
-            <div className="hidden sm:flex items-center space-x-2 text-xs font-semibold text-slate-600 pr-2">
-              <span className="text-[11px] font-mono">{ttsVolume}%</span>
-              <input
-                type="range"
-                min="10"
-                max="100"
-                value={ttsVolume}
-                onChange={e => setTtsVolume(Number(e.target.value))}
-                className="w-16 h-1.5 accent-indigo-600 bg-slate-200 rounded-lg cursor-pointer"
-                title={isVI ? 'Âm lượng giọng nói' : 'TTS Volume'}
-              />
-            </div>
-          )}
-        </div>
-      </div>
+<h1 className="sr-only">{isVI ? 'Trung Tâm Lệnh & Hội Thoại AI' : 'AI Command & Conversation Center'}</h1>
 
       {/* Main Workspace Layout (Sidebar + Chat Area) */}
       <div className="grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] gap-6 items-start">
@@ -435,7 +390,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         <div className="bg-white rounded-3xl border border-slate-200/90 shadow-2xs overflow-hidden flex flex-col h-[760px]">
           
           {/* Chat Top Bar */}
-          <div className="p-4 border-b border-slate-100 bg-slate-50/60 flex items-center justify-between gap-3">
+          <div className="p-4 border-b border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center space-x-3">
               <div className="relative">
                 <div className="w-9 h-9 rounded-xl bg-purple-600 text-white flex items-center justify-center font-bold">
@@ -451,6 +406,36 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                   {isVI ? 'Trợ lý Robot Quản Gia HSMIBot · Luôn lắng nghe' : 'HSMIBot Assistant · Online'}
                 </p>
               </div>
+            </div>
+
+            {/* Global Controls: TTS Audio Synthesis */}
+            <div className="flex items-center space-x-2.5 bg-white border border-slate-200/80 p-1.5 rounded-2xl shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setTtsEnabled(!ttsEnabled)}
+                className={`px-2.5 py-1 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer ${
+                  ttsEnabled ? 'bg-indigo-600 text-white shadow-xs' : 'bg-slate-200 text-slate-600'
+                }`}
+                title={isVI ? 'Bật/tắt đọc bằng giọng nói' : 'Toggle speech audio'}
+              >
+                {ttsEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                <span>{isVI ? (ttsEnabled ? 'Giọng Nói: BẬT' : 'Giọng Nói: TẮT') : (ttsEnabled ? 'TTS: ON' : 'TTS: OFF')}</span>
+              </button>
+
+              {ttsEnabled && (
+                <div className="hidden sm:flex items-center space-x-2 text-xs font-semibold text-slate-600 pr-2">
+                  <span className="text-[11px] font-mono">{ttsVolume}%</span>
+                  <input
+                    type="range"
+                    min="10"
+                    max="100"
+                    value={ttsVolume}
+                    onChange={e => setTtsVolume(Number(e.target.value))}
+                    className="w-16 h-1.5 accent-indigo-600 bg-slate-200 rounded-lg cursor-pointer"
+                    title={isVI ? 'Âm lượng giọng nói' : 'TTS Volume'}
+                  />
+                </div>
+              )}
             </div>
           </div>
 

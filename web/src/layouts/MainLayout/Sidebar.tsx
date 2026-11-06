@@ -365,12 +365,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* 2. Ở giữa: Menu điều hướng các màn hình chức năng */}
       <div className={`flex-1 py-3 space-y-1 overflow-y-auto ${isCollapsed ? 'px-2' : 'px-3'}`}>
-        {!isCollapsed && (
-          <div className="px-3 pb-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-            {currentUser.systemRole === 'ADMIN' ? (isVI ? 'Bảng điều khiển quản trị' : 'Admin console') : t('common:systemNavigation')}
-          </div>
-        )}
-
         {currentUser.systemRole === 'ADMIN' ? (
           <div className="space-y-3">
             {!isCollapsed && <div className="mx-1 rounded-2xl border border-violet-100 bg-gradient-to-br from-violet-50 via-white to-sky-50 p-3.5">

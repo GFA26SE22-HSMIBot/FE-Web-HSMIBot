@@ -1,22 +1,29 @@
-import { useAppTranslation } from '../../i18n';
 import React from 'react';
-import { 
-  Zap, 
-  Anchor, 
+import {
   Radio,
-  WifiOff, 
-  Cloud, 
-  Bell, 
-  Globe2, 
+  WifiOff,
+  Bell,
   ShieldAlert,
-  Smartphone,
-  ShieldCheck
+  ShieldCheck,
+  LayoutDashboard,
+  Video,
+  Sparkles,
+  Navigation,
+  Layers,
+  Map as MapIcon,
+  GitBranch,
+  CalendarClock,
+  ClipboardList,
+  FlaskConical,
+  History,
+  Users,
+  Flame,
+  Settings,
+  UserCheck,
 } from 'lucide-react';
 import { Language, RobotTelemetry } from '../../types';
-import { translations } from '../../i18n/translations';
 import { NavTabId } from './Sidebar';
 import { HouseDetail } from '../../services';
-import { HouseSelector } from '../../features/house';
 
 interface HeaderProps {
   currentTab: NavTabId;
@@ -36,6 +43,187 @@ interface HeaderProps {
   systemAdmin?: boolean;
 }
 
+interface TabHeaderMeta {
+  title: string;
+  subtitle: string;
+  icon: React.ReactNode;
+  badgeClass: string;
+}
+
+function getTabHeaderMeta(
+  currentTab: NavTabId,
+  vi: boolean,
+  systemAdmin: boolean
+): TabHeaderMeta {
+  if (systemAdmin) {
+    return {
+      title: vi ? 'Khu vực quản trị hệ thống' : 'System Administration',
+      subtitle: vi
+        ? 'Giám sát và cấu hình các thông số máy chủ toàn hệ thống.'
+        : 'Monitor and configure system-wide server parameters.',
+      icon: <Settings className="w-5 h-5" />,
+      badgeClass: 'bg-amber-50 border-amber-200/80 text-amber-600',
+    };
+  }
+
+  switch (currentTab) {
+    case 'dashboard':
+      return {
+        title: vi ? 'Tổng quan hệ thống' : 'System Dashboard',
+        subtitle: vi
+          ? 'Giám sát trạng thái Robot, cảm biến môi trường và hoạt động thời gian thực.'
+          : 'Realtime robot status, environmental sensors, and live activity.',
+        icon: <LayoutDashboard className="w-5 h-5" />,
+        badgeClass: 'bg-sky-50 border-sky-200/80 text-sky-600',
+      };
+    case 'camera':
+      return {
+        title: vi ? 'Camera & Điều khiển Robot' : 'Live Camera & Teleop',
+        subtitle: vi
+          ? 'Quan sát luồng video trực tiếp từ Robot và điều khiển chuyển động thủ công.'
+          : 'Watch live video stream from the robot and control manual movement.',
+        icon: <Video className="w-5 h-5" />,
+        badgeClass: 'bg-indigo-50 border-indigo-200/80 text-indigo-600',
+      };
+    case 'ai_chat':
+      return {
+        title: vi ? 'Trung tâm Hội thoại AI' : 'AI Conversation Center',
+        subtitle: vi
+          ? 'Giao tiếp tương tác hai chiều bằng giọng nói và văn bản với Robot.'
+          : 'Bidirectional voice and text communication with the robot.',
+        icon: <Sparkles className="w-5 h-5" />,
+        badgeClass: 'bg-purple-50 border-purple-200/80 text-purple-600',
+      };
+    case 'navigation':
+      return {
+        title: vi ? 'Điều hướng bản đồ' : 'Map Navigation',
+        subtitle: vi
+          ? 'Theo dõi vị trí trực tiếp của Robot và điều hướng trên bản đồ không gian.'
+          : 'Track live robot pose and navigate across the spatial map.',
+        icon: <Navigation className="w-5 h-5" />,
+        badgeClass: 'bg-sky-50 border-sky-200/80 text-sky-600',
+      };
+    case 'slam_studio':
+      return {
+        title: vi ? 'Cấu hình bản đồ' : 'Map Configuration',
+        subtitle: vi
+          ? 'Thiết lập khu vực phân vùng (Zones), điểm đến và trạm sạc (Endpoints) trên bản đồ.'
+          : 'Configure spatial zones, waypoints, and charging dock endpoints on the map.',
+        icon: <Layers className="w-5 h-5" />,
+        badgeClass: 'bg-indigo-50 border-indigo-200/80 text-indigo-600',
+      };
+    case 'map_management':
+      return {
+        title: vi ? 'Quản lý bản đồ' : 'Map Management',
+        subtitle: vi
+          ? 'Xem thông số kỹ thuật, hình ảnh bản đồ SLAM và quản lý vòng đời bản đồ không gian.'
+          : 'View technical specifications, SLAM preview, and manage spatial map lifecycle.',
+        icon: <MapIcon className="w-5 h-5" />,
+        badgeClass: 'bg-sky-50 border-sky-200/80 text-sky-600',
+      };
+    case 'mission_workflows':
+      return {
+        title: vi ? 'Quy trình robot' : 'Robot Workflows',
+        subtitle: vi
+          ? 'Quản lý và thiết kế các kịch bản tuần tra, di chuyển tự động cho robot.'
+          : 'Manage and design automated patrol and navigation workflows for the robot.',
+        icon: <GitBranch className="w-5 h-5" />,
+        badgeClass: 'bg-sky-50 border-sky-200/80 text-sky-600',
+      };
+    case 'mission_schedules':
+      return {
+        title: vi ? 'Lịch trình tự động' : 'Automated Schedules',
+        subtitle: vi
+          ? 'Thiết lập thời gian biểu và chu kỳ kích hoạt tự động các quy trình tuần tra.'
+          : 'Configure recurring schedules and automated triggers for patrol workflows.',
+        icon: <CalendarClock className="w-5 h-5" />,
+        badgeClass: 'bg-indigo-50 border-indigo-200/80 text-indigo-600',
+      };
+    case 'mission_list':
+      return {
+        title: vi ? 'Nhiệm vụ điều phối' : 'Mission Dispatch',
+        subtitle: vi
+          ? 'Theo dõi danh sách các nhiệm vụ đang thực thi và tiến độ tuần tra của Robot.'
+          : 'Track active robot mission executions and patrol progression.',
+        icon: <ClipboardList className="w-5 h-5" />,
+        badgeClass: 'bg-sky-50 border-sky-200/80 text-sky-600',
+      };
+    case 'mission_test':
+      return {
+        title: vi ? 'Mô phỏng nhiệm vụ' : 'Mission Simulation',
+        subtitle: vi
+          ? 'Không gian thử nghiệm và mô phỏng chạy quy trình an toàn trên bản đồ.'
+          : 'Test workspace and dry-run simulation for patrol workflows.',
+        icon: <FlaskConical className="w-5 h-5" />,
+        badgeClass: 'bg-amber-50 border-amber-200/80 text-amber-600',
+      };
+    case 'mission_events':
+      return {
+        title: vi ? 'Sự kiện nhiệm vụ' : 'Mission Events',
+        subtitle: vi
+          ? 'Dòng sự kiện và hình ảnh chụp được ghi nhận trong quá trình thực thi nhiệm vụ.'
+          : 'Live event stream and captured media during robot mission execution.',
+        icon: <History className="w-5 h-5" />,
+        badgeClass: 'bg-emerald-50 border-emerald-200/80 text-emerald-600',
+      };
+    case 'mission_history':
+      return {
+        title: vi ? 'Lịch sử nhiệm vụ' : 'Mission History',
+        subtitle: vi
+          ? 'Tra cứu và kiểm toán nhật ký kết quả các nhiệm vụ đã hoàn thành hoặc thất bại.'
+          : 'Audit log and execution records for completed and failed missions.',
+        icon: <History className="w-5 h-5" />,
+        badgeClass: 'bg-slate-100 border-slate-200/90 text-slate-700',
+      };
+    case 'family_members':
+      return {
+        title: vi ? 'Thành viên gia đình' : 'Family Members',
+        subtitle: vi
+          ? 'Quản lý danh sách thành viên trong ngôi nhà và nhận diện khuôn mặt.'
+          : 'Manage household members, access roles, and face recognition profiles.',
+        icon: <Users className="w-5 h-5" />,
+        badgeClass: 'bg-indigo-50 border-indigo-200/80 text-indigo-600',
+      };
+    case 'fire_matrix':
+      return {
+        title: vi ? 'Cảm biến an toàn & PCCC' : 'Safety & Fire Sensors',
+        subtitle: vi
+          ? 'Cấu hình ngưỡng cảnh báo sớm nhiệt độ, khói, khí gas và nguy cấp cho ngôi nhà.'
+          : 'Configure early warning and emergency thresholds for temperature, gas, and smoke.',
+        icon: <Flame className="w-5 h-5" />,
+        badgeClass: 'bg-orange-50 border-orange-200/80 text-orange-600',
+      };
+    case 'incidents':
+      return {
+        title: vi ? 'Nhật ký sự cố & Cảnh báo' : 'Incidents & Alerts Log',
+        subtitle: vi
+          ? 'Theo dõi, xác nhận và tra cứu lịch sử các cảnh báo an ninh, an toàn trong nhà.'
+          : 'Monitor, acknowledge, and audit household security and safety alerts.',
+        icon: <ShieldAlert className="w-5 h-5" />,
+        badgeClass: 'bg-rose-50 border-rose-200/80 text-rose-600',
+      };
+    case 'settings':
+      return {
+        title: vi ? 'Cài đặt hệ thống & Không gian nhà' : 'System & Home Settings',
+        subtitle: vi
+          ? 'Quản lý thông tin ngôi nhà, kết nối Robot, chế độ vắng nhà, khuôn mặt và ngôn ngữ.'
+          : 'Manage home profile, robot connection, away mode, face profiles, and language.',
+        icon: <Settings className="w-5 h-5" />,
+        badgeClass: 'bg-slate-100 border-slate-200/90 text-slate-700',
+      };
+    case 'profile':
+    default:
+      return {
+        title: vi ? 'Hồ sơ tài khoản cá nhân' : 'Personal Account Profile',
+        subtitle: vi
+          ? 'Quản lý thông tin định danh cá nhân, đổi mật khẩu bảo mật và liên kết tài khoản Google.'
+          : 'Manage personal identity info, change security password, and link Google account.',
+        icon: <UserCheck className="w-5 h-5" />,
+        badgeClass: 'bg-indigo-50 border-indigo-200/80 text-indigo-600',
+      };
+  }
+}
+
 export const Header: React.FC<HeaderProps> = ({
   currentTab,
   telemetry,
@@ -45,115 +233,91 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenNotifications,
   houses,
   selectedHouse,
-  onSelectHouse,
-  onOpenCreateHouse,
-  onOpenInvitations,
-  onOpenHouseSettings,
-  pendingInvitationsCount = 0,
   systemAdmin = false,
 }) => {
-  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
+  const vi = lang === 'vi';
+  const meta = getTabHeaderMeta(currentTab, vi, systemAdmin);
 
   return (
-    <header className="h-16 min-h-[64px] max-h-[64px] bg-white border-b border-slate-200 px-6 flex items-center justify-between sticky top-0 z-30 select-none">
-      {/* 1. House Selector Dropdown / First House Button */}
-      {systemAdmin ? <div className="flex items-center gap-2 text-sm font-semibold text-slate-700"><span className="rounded-lg bg-violet-50 p-2 text-violet-700"><ShieldCheck size={16}/></span>{lang === 'vi' ? 'Quản trị hệ thống' : 'System administration'}</div> : <div className="flex items-center space-x-3 text-xs">
-        <HouseSelector
-          houses={houses}
-          selectedHouse={selectedHouse}
-          onSelectHouse={onSelectHouse}
-          onOpenCreateHouse={onOpenCreateHouse}
-          onOpenInvitations={onOpenInvitations}
-          onOpenHouseSettings={onOpenHouseSettings}
-          pendingInvitationsCount={pendingInvitationsCount}
-        />
-      </div>}
+    <header className="h-16 min-h-[64px] max-h-[64px] bg-white border-b border-slate-200 px-6 flex items-center justify-between gap-4 sticky top-0 z-30 select-none">
+      {/* 1. Left: Unified Inline Icon Badge + Tab Title + Subtitle */}
+      <div className="flex items-center gap-3 min-w-0">
+        <div
+          className={`w-9 h-9 rounded-xl border flex items-center justify-center shadow-2xs shrink-0 ${meta.badgeClass}`}
+        >
+          {meta.icon}
+        </div>
+        <div className="min-w-0">
+          <h1 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight truncate leading-tight">
+            {meta.title}
+          </h1>
+          <p className="text-[11px] text-slate-500 truncate mt-0.5 leading-tight">{meta.subtitle}</p>
+        </div>
+      </div>
 
-      {/* 2. Active Robot Status Pill ("ROS2 Active" / "ROS2 Offline") - Chỉ hiện khi ĐÃ CÓ NHÀ */}
-      {!systemAdmin && houses.length > 0 && (
-        <div className="hidden md:flex items-center space-x-3">
+      {/* 2. Right: Active Robot Status Pill + Language Switcher (VI | EN) + Notification Bell */}
+      <div className="flex items-center space-x-2.5 shrink-0">
+        {!systemAdmin && houses.length > 0 && (
           <div
-            className={`flex items-center space-x-2 px-3 py-1.5 rounded-full text-xs font-bold transition-all shadow-2xs ${
+            className={`hidden md:flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-all border ${
               telemetry.ros2Connected
-                ? 'bg-emerald-50 border border-emerald-300 text-emerald-800'
-                : 'bg-rose-50 border border-rose-200 text-rose-700'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                : 'bg-rose-50 border-rose-200 text-rose-700'
             }`}
-            title={telemetry.ros2Connected ? t.ros2Active : t.ros2Offline}
+            title={telemetry.ros2Connected ? 'ROS2 Active' : 'ROS2 Offline'}
           >
             <div className="flex items-center space-x-1.5">
               {telemetry.ros2Connected ? (
                 <>
                   <span className="relative flex h-2 w-2">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span>
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
                   </span>
-                  <Radio className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>{telemetry.ros2Connected ? 'ROS2 Active' : 'ROS2 Offline'}</span>
+                  <span>ROS2 Active</span>
                 </>
               ) : (
                 <>
-                  <span className="h-2 w-2 rounded-full bg-rose-500 inline-block"></span>
                   <WifiOff className="w-3.5 h-3.5 text-rose-500" />
-                  <span>{telemetry.ros2Connected ? 'ROS2 Active' : 'ROS2 Offline'}</span>
+                  <span>ROS2 Offline</span>
                 </>
               )}
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* 3. Nút chuyển đổi ngôn ngữ đa ngữ i18n & 4. Icon Chuông thông báo (Notification Bell) */}
-      <div className="flex items-center space-x-3">
-        {/* Nút chuyển đổi ngôn ngữ i18n (VI 🇻🇳 | EN 🇺🇸) */}
-        <div className="inline-flex p-1 bg-slate-100 rounded-xl border border-slate-200 shadow-2xs">
+        {/* Language Switcher */}
+        <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
           <button
             onClick={() => onLanguageChange('vi')}
-            className={`px-2 py-1 text-xs font-bold rounded-lg transition-all flex items-center space-x-1 cursor-pointer ${
-              lang === 'vi'
-                ? 'bg-blue-600 text-white shadow-2xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+            className={`px-2 py-1 text-[11px] font-bold rounded-md transition cursor-pointer ${
+              lang === 'vi' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <span>🇻🇳</span>
-            <span>VI</span>
+            🇻🇳 VI
           </button>
           <button
             onClick={() => onLanguageChange('en')}
-            className={`px-2 py-1 text-xs font-bold rounded-lg transition-all flex items-center space-x-1 cursor-pointer ${
-              lang === 'en'
-                ? 'bg-blue-600 text-white shadow-2xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+            className={`px-2 py-1 text-[11px] font-bold rounded-md transition cursor-pointer ${
+              lang === 'en' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <span>🇺🇸</span>
-            <span>EN</span>
+            🇺🇸 EN
           </button>
         </div>
 
-        {/* Icon Chuông thông báo (Notification Bell) có badge đếm số sự cố chưa xử lý và mở Drawer thông báo */}
-        {!systemAdmin && (
-          <button
-            onClick={onOpenNotifications}
-            className="relative p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition shadow-2xs cursor-pointer group"
-            title={t.notifications}
-            aria-label={t.notifications}
-          >
-            <Bell className="w-4 h-4 transition-transform group-hover:rotate-12" />
-            {unresolvedIncidentsCount > 0 && (
-              <>
-                {/* Red pulsing dot indicator */}
-                <span className="absolute top-1.5 right-1.5 flex h-2 w-2 pointer-events-none">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-600" />
-                </span>
-                {/* Number Badge (Max 99, 99+) */}
-                <span className="absolute -top-1.5 -right-1.5 min-w-[19px] h-[19px] px-1 bg-rose-600 text-white text-[10px] font-black rounded-full flex items-center justify-center shadow-xs border-2 border-white pointer-events-none font-mono">
-                  {unresolvedIncidentsCount > 99 ? '99+' : unresolvedIncidentsCount}
-                </span>
-              </>
-            )}
-          </button>
-        )}
+        {/* Notifications Button */}
+        <button
+          onClick={onOpenNotifications}
+          className="relative p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200/80 text-slate-600 hover:text-slate-900 transition border border-slate-200 cursor-pointer"
+          title={vi ? 'Thông báo' : 'Notifications'}
+        >
+          <Bell className="w-4 h-4" />
+          {unresolvedIncidentsCount > 0 && (
+            <span className="absolute -top-1 -right-1 w-4 h-4 bg-rose-500 text-white rounded-full text-[9px] font-bold flex items-center justify-center animate-pulse">
+              {unresolvedIncidentsCount > 99 ? '99+' : unresolvedIncidentsCount}
+            </span>
+          )}
+        </button>
       </div>
     </header>
   );
