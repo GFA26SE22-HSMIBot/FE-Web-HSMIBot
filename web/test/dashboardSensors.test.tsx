@@ -21,7 +21,7 @@ const step = (fields: Partial<MissionExecutionView['steps'][number]> = {}): Miss
   completedAt: measuredAt, outputData: output(), ...fields,
 });
 const mission = (id = 1, fields: Partial<MissionView> = {}): MissionView => ({
-  id, houseId: 3, robotId: 9, name: 'Example inspection', type: 'INSPECTION', priority: 0,
+  id, houseId: 3, robotId: 9, name: 'Example inspection',
   status: 'COMPLETED', triggerType: 'MANUAL', createdAt: '2026-11-03T04:00:00', completedAt: measuredAt, ...fields,
 });
 const execution = (id = 1, steps = [step()], status: MissionExecutionView['status'] = 'COMPLETED'): MissionExecutionView => ({
