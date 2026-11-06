@@ -10,7 +10,6 @@ import {
   CheckCircle2,
   Compass,
   FileText,
-  Flame,
   Layers,
   LoaderCircle,
   MapPin,
@@ -18,7 +17,6 @@ import {
   Play,
   Plus,
   RotateCcw,
-  Shield,
   Sparkles,
   Thermometer,
   Trash2,
@@ -84,9 +82,6 @@ export const WorkflowEditorPage: React.FC<Props> = ({
 
   // Chuyển đổi dữ liệu từ initialWorkflow (nếu có ở mode edit)
   const [name, setName] = useState(initialWorkflow?.name || '');
-  const [workflowType, setWorkflowType] = useState<'PATROL' | 'NAVIGATION' | 'SECURITY_FIRE_PATROL'>(
-    (initialWorkflow?.workflowType as 'PATROL' | 'NAVIGATION' | 'SECURITY_FIRE_PATROL') || 'PATROL'
-  );
   const [description, setDescription] = useState(initialWorkflow?.description || '');
   const [activateNow, setActivateNow] = useState(initialWorkflow?.status === 'ACTIVE');
 
@@ -138,7 +133,6 @@ export const WorkflowEditorPage: React.FC<Props> = ({
 
     if (templateKey === 'NIGHT_PATROL') {
       setName(vi ? 'Tuần tra an ninh đêm' : 'Night Security Patrol');
-      setWorkflowType('PATROL');
       setDescription(vi ? 'Robot tuần tra các khu vực chính, chụp ảnh kiểm tra và tự về trạm sạc.' : 'Robot patrols key zones, captures snapshot and docks.');
       setSteps([
         {
@@ -195,7 +189,6 @@ export const WorkflowEditorPage: React.FC<Props> = ({
       ]);
     } else if (templateKey === 'FIRE_SCAN') {
       setName(vi ? 'Kiểm tra rò rỉ khí & PCCC' : 'Fire & Gas Safety Check');
-      setWorkflowType('SECURITY_FIRE_PATROL');
       setDescription(vi ? 'Kiểm tra nồng độ khói, nhiệt độ tại bếp và phòng khách.' : 'Scan smoke and temp levels in kitchen and living room.');
       setSteps([
         {
@@ -239,7 +232,6 @@ export const WorkflowEditorPage: React.FC<Props> = ({
       ]);
     } else if (templateKey === 'MORNING_CHECK') {
       setName(vi ? 'Chào buổi sáng & Kiểm tra phòng' : 'Morning Greeting & Inspection');
-      setWorkflowType('NAVIGATION');
       setDescription(vi ? 'Robot đến phòng khách phát câu chào và chụp ảnh góc rộng.' : 'Robot visits living room, greets and takes photo.');
       setSteps([
         {
@@ -484,7 +476,6 @@ export const WorkflowEditorPage: React.FC<Props> = ({
     const payload: WorkflowCompositeWrite = {
       name: name.trim(),
       description: description.trim(),
-      workflowType,
       template: false,
       activateNow,
       variableContract: {},
@@ -978,50 +969,6 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                 placeholder={vi ? 'Ví dụ: Tuần tra tầng 1 ban đêm' : 'e.g., Night Patrol Floor 1'}
                 className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-900 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-500/10"
               />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700">
-                {vi ? 'Loại kịch bản' : 'Type'}
-              </label>
-              <div className="grid grid-cols-1 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setWorkflowType('PATROL')}
-                  className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition ${
-                    workflowType === 'PATROL'
-                      ? 'border-sky-500 bg-sky-50 text-sky-900 ring-2 ring-sky-500/10 font-bold'
-                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
-                  }`}
-                >
-                  <Shield className="h-4 w-4 text-sky-600 shrink-0" />
-                  <span className="text-xs">{vi ? 'Tuần tra định kỳ' : 'Patrol'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setWorkflowType('NAVIGATION')}
-                  className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition ${
-                    workflowType === 'NAVIGATION'
-                      ? 'border-indigo-500 bg-indigo-50 text-indigo-900 ring-2 ring-indigo-500/10 font-bold'
-                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
-                  }`}
-                >
-                  <Compass className="h-4 w-4 text-indigo-600 shrink-0" />
-                  <span className="text-xs">{vi ? 'Điều hướng di chuyển' : 'Navigation'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setWorkflowType('SECURITY_FIRE_PATROL')}
-                  className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition ${
-                    workflowType === 'SECURITY_FIRE_PATROL'
-                      ? 'border-amber-500 bg-amber-50 text-amber-900 ring-2 ring-amber-500/10 font-bold'
-                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
-                  }`}
-                >
-                  <Flame className="h-4 w-4 text-amber-600 shrink-0" />
-                  <span className="text-xs">{vi ? 'An ninh & PCCC' : 'Security & Fire'}</span>
-                </button>
-              </div>
             </div>
 
             <div className="space-y-1.5">

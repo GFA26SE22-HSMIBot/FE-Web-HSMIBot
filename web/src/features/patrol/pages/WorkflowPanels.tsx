@@ -119,7 +119,6 @@ function pageItems<T>(page: { items?: T[]; content?: T[] } | null) {
 const emptyWorkflow: WorkflowWrite = {
   name: '',
   description: '',
-  workflowType: 'PATROL',
   template: false,
   variableContract: {}
 };
@@ -244,13 +243,6 @@ const actionNames: Record<string, string> = {
   RECEIVE_COMMAND: 'Nhận lệnh điều khiển',
   PUSH_ALERT: 'Gửi cảnh báo sự cố',
   LOG_EVENT: 'Ghi nhận sự kiện'
-};
-
-const workflowTypeLabels: Record<string, { vi: string; en: string; color: string }> = {
-  PATROL: { vi: 'Tuần tra', en: 'Patrol', color: 'bg-sky-50 text-sky-700 ring-sky-200/70' },
-  NAVIGATION: { vi: 'Điều hướng', en: 'Navigation', color: 'bg-indigo-50 text-indigo-700 ring-indigo-200/70' },
-  INSPECTION: { vi: 'Kiểm tra', en: 'Inspection', color: 'bg-teal-50 text-teal-700 ring-teal-200/70' },
-  SECURITY_FIRE_PATROL: { vi: 'An ninh & PCCC', en: 'Security & Fire', color: 'bg-amber-50 text-amber-700 ring-amber-200/70' }
 };
 
 const statusConfig: Record<string, { vi: string; en: string; badgeClass: string; dotClass: string }> = {
@@ -597,8 +589,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
         const q = searchQuery.trim().toLowerCase();
         return (
           w.name.toLowerCase().includes(q) ||
-          String(w.workflowId).includes(q) ||
-          (w.workflowType || '').toLowerCase().includes(q)
+          String(w.workflowId).includes(q)
         );
       }
       return true;
@@ -748,7 +739,6 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
         description: vi
           ? `Quy trình đa bước chuẩn MQTT v2 chạy thật trên Robot: Di chuyển tới ${targetEndpointKey} -> Chờ ổn định -> Đọc cảm biến môi trường -> Phân tích AI Camera -> Chụp ảnh Snapshot -> Phát giọng nói TTS -> Kiểm tra điều kiện -> Ghi nhận sự kiện.`
           : `Executable multi-step v2 workflow: Move to ${targetEndpointKey} -> Wait -> Read sensors -> AI Vision -> Capture snapshot -> Speak TTS -> Check condition -> Log event.`,
-        workflowType: 'PATROL',
         template: false,
         variableContract: {}
       });
@@ -1512,11 +1502,6 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
             <div className="max-h-[calc(100vh-290px)] space-y-1.5 overflow-y-auto pr-0.5">
               {filteredItems.map(w => {
                 const isSelected = selected?.workflowId === w.workflowId;
-                const wfType = workflowTypeLabels[w.workflowType] || {
-                  vi: w.workflowType || 'Tùy chỉnh',
-                  en: w.workflowType || 'Custom',
-                  color: 'bg-slate-100 text-slate-600 ring-slate-200'
-                };
                 return (
                   <button
                     key={w.workflowId}
@@ -1536,9 +1521,6 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
                     <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5">
                       <StatusBadge status={w.status} vi={vi} />
                       <div className="flex items-center gap-1.5 text-[10px] font-medium text-slate-400">
-                        <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ring-1 ring-inset ${wfType.color}`}>
-                          {vi ? wfType.vi : wfType.en}
-                        </span>
                         <span>v{w.versionNo}</span>
                         <span>·</span>
                         <span>#{w.workflowId}</span>
@@ -1569,14 +1551,6 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge status={selected.status} vi={vi} />
-                      {(() => {
-                        const wfType = workflowTypeLabels[selected.workflowType];
-                        return (
-                          <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${wfType?.color || 'bg-slate-100 text-slate-600 ring-slate-200'}`}>
-                            {wfType ? (vi ? wfType.vi : wfType.en) : selected.workflowType}
-                          </span>
-                        );
-                      })()}
                       <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
                         {vi ? `Phiên bản v${selected.versionNo}` : `Version v${selected.versionNo}`}
                       </span>
@@ -2285,7 +2259,7 @@ function WorkflowMetadataDialog({
             </h2>
             <p className="mt-1 text-xs text-slate-500">
               {mode === 'edit'
-                ? (vi ? 'Cập nhật tên, phân loại và mô tả cho bản nháp quy trình.' : 'Update the name, category, and description of this draft workflow.')
+                ? (vi ? 'Cập nhật tên và mô tả cho bản nháp quy trình.' : 'Update the name and description of this draft workflow.')
                 : (vi ? 'Khởi tạo quy trình ở trạng thái Bản nháp (DRAFT) để bắt đầu thêm công việc và bước.' : 'Create a draft workflow to start adding tasks and steps.')}
             </p>
           </div>
@@ -2311,20 +2285,6 @@ function WorkflowMetadataDialog({
               onChange={e => onChange({ ...form, name: e.target.value })}
               autoFocus
             />
-          </label>
-
-          <label className="block text-xs font-semibold text-slate-700">
-            {vi ? 'Loại quy trình' : 'Workflow type'}
-            <select
-              className={`${field} mt-1.5`}
-              value={form.workflowType}
-              disabled={saving}
-              onChange={e => onChange({ ...form, workflowType: e.target.value })}
-            >
-              <option value="PATROL">{vi ? 'Tuần tra (PATROL)' : 'Patrol (PATROL)'}</option>
-              <option value="NAVIGATION">{vi ? 'Điều hướng (NAVIGATION)' : 'Navigation (NAVIGATION)'}</option>
-              <option value="INSPECTION">{vi ? 'Kiểm tra (INSPECTION)' : 'Inspection (INSPECTION)'}</option>
-            </select>
           </label>
 
           <label className="block text-xs font-semibold text-slate-700">

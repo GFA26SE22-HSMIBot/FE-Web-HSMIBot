@@ -15,8 +15,6 @@ export interface MissionView {
   houseId: number;
   robotId: number;
   name: string;
-  type: string;
-  priority: number;
   status: MissionStatus;
   triggerType: string;
   createdAt: string;
@@ -84,7 +82,6 @@ export interface MissionBindingView {
   versionId: number;
   workflowId: number;
   workflowName?: string | null;
-  workflowType?: string | null;
   versionNo?: number | null;
   parameters: Record<string, unknown>;
   enabled: boolean;
@@ -140,8 +137,6 @@ export interface MissionExecutionHistoryView {
 export interface CreateMissionRequest {
   robotId: number;
   name: string;
-  type: string;
-  priority?: number;
   triggerType?: string;
   targetX?: number | null;
   targetY?: number | null;
@@ -226,8 +221,6 @@ export const missionApi = {
     const payload = {
       robotId: data.robotId,
       name: data.name,
-      type: data.type,
-      priority: data.priority,
       triggerType: data.triggerType,
       workflowId: data.workflowId ?? data.bindingId,
     };
@@ -400,7 +393,6 @@ export const missionApi = {
       versionId: w.workflowId,
       workflowId: w.workflowId,
       workflowName: w.name,
-      workflowType: w.workflowType,
       versionNo: w.versionNo ?? 1,
       parameters: {},
       enabled: w.status === 'ACTIVE',

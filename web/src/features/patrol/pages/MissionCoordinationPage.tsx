@@ -53,13 +53,6 @@ const statusStyle: Record<string, string> = {
   CANCELLED: 'bg-slate-100 text-slate-500 ring-slate-200',
 };
 
-const missionTypeLabels: Record<string, { vi: string; en: string }> = {
-  PATROL: { vi: 'Tuần tra', en: 'Patrol' },
-  NAVIGATION: { vi: 'Điều hướng', en: 'Navigation' },
-  INSPECTION: { vi: 'Kiểm tra', en: 'Inspection' },
-  SECURITY_FIRE_PATROL: { vi: 'An ninh & PCCC', en: 'Security & Fire' },
-};
-
 const triggerTypeLabels: Record<string, { vi: string; en: string }> = {
   MANUAL: { vi: 'Thủ công', en: 'Manual' },
   SCHEDULE: { vi: 'Lịch trình', en: 'Scheduled' },
@@ -99,28 +92,6 @@ function StatusBadge({ status, vi }: { status: string; vi: boolean }) {
   );
 }
 
-function PriorityBadge({ priority, vi }: { priority: number; vi: boolean }) {
-  if (priority >= 75) {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-md bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 ring-1 ring-inset ring-rose-200/80">
-        {vi ? 'Cao' : 'High'} · {priority}
-      </span>
-    );
-  }
-  if (priority >= 30) {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-md bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700 ring-1 ring-inset ring-sky-200/80">
-        {vi ? 'Trung bình' : 'Normal'} · {priority}
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-      {vi ? 'Thường' : 'Low'} · {priority}
-    </span>
-  );
-}
-
 function parseDetails(details?: string | null) {
   if (!details) return '';
   try {
@@ -151,8 +122,6 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
     robot: vi ? 'Robot' : 'Robot',
     created: vi ? 'Thời gian tạo' : 'Created',
     status: vi ? 'Trạng thái' : 'Status',
-    priority: vi ? 'Độ ưu tiên' : 'Priority',
-    type: vi ? 'Phân loại' : 'Type',
     source: vi ? 'Nguồn kích hoạt' : 'Trigger',
     noHouse: vi ? 'Chọn một ngôi nhà để xem và quản lý nhiệm vụ.' : 'Select a home to view its missions.',
     loading: vi ? 'Đang tải dữ liệu từ máy chủ…' : 'Loading data from the server…',
@@ -187,7 +156,6 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
     chooseBinding: vi ? '— Chọn quy trình ACTIVE —' : '— Select an ACTIVE workflow —',
     bindingHint: vi ? 'Nhiệm vụ chép snapshot của quy trình ACTIVE này lúc tạo.' : 'The mission copies this ACTIVE workflow when it is created.',
     noBindings: vi ? 'Nhà này chưa có quy trình ACTIVE. Hãy kích hoạt một quy trình trước.' : 'This home has no ACTIVE workflow. Activate one first.',
-    priorityHint: vi ? 'Từ 0 (thấp) đến 100 (khẩn cấp)' : 'Priority (0–100)',
     required: vi ? 'Vui lòng nhập tên nhiệm vụ, ID robot hợp lệ và chọn quy trình ACTIVE.' : 'Enter a name, a valid robot ID, and select an ACTIVE workflow.',
     save: vi ? 'Tạo nhiệm vụ' : 'Create mission',
     cancel: vi ? 'Hủy' : 'Cancel',
@@ -222,7 +190,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
   const [bindingsLoading, setBindingsLoading] = useState(false);
   const [createBusy, setCreateBusy] = useState(false);
   const [createError, setCreateError] = useState('');
-  const [form, setForm] = useState({ name: '', robotId: '1', type: 'PATROL', priority: '50', workflowId: '' });
+  const [form, setForm] = useState({ name: '', robotId: '1', workflowId: '' });
 
   const refresh = useCallback(() => setReloadToken((token) => token + 1), []);
 
@@ -302,7 +270,6 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
           ...previous,
           robotId: preferredRobot ? String(preferredRobot.robotId) : (previous.robotId || '1'),
           workflowId: previous.workflowId || String(active[0]?.workflowId || ''),
-          type: previous.workflowId ? previous.type : (active[0]?.workflowType || previous.type),
         }));
       })
       .catch((cause: unknown) => { if (current) setCreateError(cause instanceof Error ? cause.message : copy.loadError); })
@@ -374,7 +341,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
   const openCreate = () => {
     setCreateError('');
-    setForm({ name: '', robotId: '1', type: 'PATROL', priority: '50', workflowId: '' });
+    setForm({ name: '', robotId: '1', workflowId: '' });
     setShowCreate(true);
   };
 
@@ -383,13 +350,8 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
     if (!houseId) return;
     const robotId = Number(form.robotId);
     const workflowId = Number(form.workflowId);
-    const priority = Number(form.priority);
     if (!form.name.trim() || !Number.isSafeInteger(robotId) || robotId <= 0 || !Number.isSafeInteger(workflowId) || workflowId <= 0) {
       setCreateError(copy.required);
-      return;
-    }
-    if (!Number.isInteger(priority) || priority < 0 || priority > 100) {
-      setCreateError(vi ? 'Mức ưu tiên phải từ 0 đến 100.' : 'Priority must be between 0 and 100.');
       return;
     }
     setCreateBusy(true);
@@ -399,8 +361,6 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
         robotId,
         workflowId,
         name: form.name.trim(),
-        type: form.type.trim() || 'PATROL',
-        priority,
         triggerType: 'MANUAL',
       });
       setShowCreate(false);
@@ -655,12 +615,10 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
                           <th className="px-4 py-3">{copy.robot}</th>
                           <th className="px-4 py-3">{copy.status}</th>
                           <th className="px-4 py-3">{copy.created}</th>
-                          <th className="px-5 py-3 text-right">{copy.priority}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
                         {filteredMissions.map((mission) => {
-                          const mType = missionTypeLabels[mission.type]?.[vi ? 'vi' : 'en'] || mission.type;
                           const trigType = triggerTypeLabels[mission.triggerType]?.[vi ? 'vi' : 'en'] || mission.triggerType;
                           const isSelected = selectedMissionId === mission.id;
                           return (
@@ -689,10 +647,6 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
                                     <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
                                       <span className="font-mono font-semibold text-slate-600">#{mission.id}</span>
                                       <span>·</span>
-                                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
-                                        {mType}
-                                      </span>
-                                      <span>·</span>
                                       <span>{trigType}</span>
                                     </div>
                                   </div>
@@ -709,9 +663,6 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
                               </td>
                               <td className="whitespace-nowrap px-4 py-3.5 text-xs tabular-nums text-slate-500">
                                 {formatDate(mission.createdAt, vi)}
-                              </td>
-                              <td className="px-5 py-3.5 text-right">
-                                <PriorityBadge priority={mission.priority} vi={vi} />
                               </td>
                             </tr>
                           );
@@ -1338,7 +1289,6 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
           <div className="flex flex-wrap items-center justify-between gap-2">
             <StatusBadge status={mission.status} vi={vi} />
             <div className="flex items-center gap-2">
-              <PriorityBadge priority={mission.priority} vi={vi} />
               <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
                 <Bot className="h-3.5 w-3.5 text-slate-500" />
                 #{mission.robotId}
@@ -1403,7 +1353,6 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
           {activeTab === 'progress' && (
             <>
               <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-3 rounded-xl border border-slate-100 bg-slate-50/80 p-3.5 text-xs">
-                <DetailField label={copy.type} value={missionTypeLabels[mission.type]?.[vi ? 'vi' : 'en'] || mission.type} />
                 <DetailField label={copy.source} value={triggerTypeLabels[mission.triggerType]?.[vi ? 'vi' : 'en'] || mission.triggerType} />
                 <DetailField label={copy.created} value={formatDate(mission.createdAt, vi)} />
                 <DetailField label={vi ? 'Bắt đầu' : 'Started'} value={formatDate(mission.startedAt, vi)} />
@@ -1624,7 +1573,7 @@ function Timeline({ title, empty, vi, items }: { title: string; empty: string; v
 }
 
 function CreateMissionModal({ form, setForm, workflows, houseRobots, bindingsLoading, busy, error, vi, copy, onClose, onSubmit }: {
-  form: { name: string; robotId: string; type: string; priority: string; workflowId: string };
+  form: { name: string; robotId: string; workflowId: string };
   setForm: React.Dispatch<React.SetStateAction<typeof form>>;
   workflows: WorkflowDefinition[];
   houseRobots: HouseRobotSummary[];
@@ -1727,7 +1676,7 @@ function CreateMissionModal({ form, setForm, workflows, houseRobots, bindingsLoa
                 onChange={(event) => {
                   const workflowId = event.target.value;
                   const selected = workflows.find((item) => String(item.workflowId) === workflowId);
-                  setForm((prev) => ({ ...prev, workflowId, type: selected?.workflowType || prev.type }));
+                  setForm((prev) => ({ ...prev, workflowId }));
                 }}
                 disabled={bindingsLoading || workflows.length === 0}
                 className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-sky-500 disabled:bg-slate-50 disabled:text-slate-400"
@@ -1742,55 +1691,6 @@ function CreateMissionModal({ form, setForm, workflows, houseRobots, bindingsLoa
               <span className="mt-1.5 block text-[10px] leading-4 text-slate-500">
                 {workflows.length ? copy.bindingHint : copy.noBindings}
               </span>
-            </label>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-semibold text-slate-700">{copy.type}</span>
-              <select
-                value={form.type}
-                onChange={(event) => setForm((prev) => ({ ...prev, type: event.target.value }))}
-                className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-sky-500"
-              >
-                <option value="PATROL">{vi ? 'Tuần tra (PATROL)' : 'Patrol (PATROL)'}</option>
-                <option value="NAVIGATION">{vi ? 'Điều hướng (NAVIGATION)' : 'Navigation (NAVIGATION)'}</option>
-                <option value="INSPECTION">{vi ? 'Kiểm tra (INSPECTION)' : 'Inspection (INSPECTION)'}</option>
-              </select>
-            </label>
-
-            <label className="block">
-              <div className="mb-1.5 flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-700">{copy.priority}</span>
-                <div className="flex gap-1">
-                  {[
-                    { label: vi ? 'Thường' : 'Low', val: '10' },
-                    { label: vi ? 'TB' : 'Med', val: '50' },
-                    { label: vi ? 'Cao' : 'High', val: '85' },
-                  ].map((p) => (
-                    <button
-                      key={p.val}
-                      type="button"
-                      onClick={() => setForm((prev) => ({ ...prev, priority: p.val }))}
-                      className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                        form.priority === p.val ? 'bg-sky-100 text-sky-700' : 'bg-slate-100 text-slate-500'
-                      }`}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <input
-                type="number"
-                min="0"
-                max="100"
-                step="1"
-                value={form.priority}
-                onChange={(event) => setForm((prev) => ({ ...prev, priority: event.target.value }))}
-                className="h-10 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-sky-500"
-              />
-              <span className="mt-1.5 block text-[10px] text-slate-500">{copy.priorityHint}</span>
             </label>
           </div>
 

@@ -19,6 +19,7 @@ interface WorkflowSchedulesPanelProps {
 }
 
 type Notice = { ok: boolean; text: string };
+const SCHEDULE_ROBOT_ID = 9;
 
 const CRON_PRESETS = [
   { labelVI: 'Mỗi ngày lúc 07:00 sáng', labelEN: 'Daily at 07:00 AM', expr: '0 0 7 * * *' },
@@ -141,8 +142,8 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
     name: '',
     description: '',
     workflowId: 0,
-    robotSelection: 'ANY_ONLINE',
-    robotId: null,
+    robotSelection: 'FIXED',
+    robotId: SCHEDULE_ROBOT_ID,
     scheduleType: 'CRON',
     cronExpression: '0 0 7 * * *',
     repeatInterval: 3600,
@@ -229,8 +230,8 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
       name: '',
       description: '',
       workflowId: workflows[0]?.workflowId || 0,
-      robotSelection: 'ANY_ONLINE',
-      robotId: null,
+      robotSelection: 'FIXED',
+      robotId: SCHEDULE_ROBOT_ID,
       scheduleType: 'CRON',
       cronExpression: '0 0 7 * * *',
       repeatInterval: 3600,
@@ -262,8 +263,8 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
       name: schedule.name,
       description: schedule.description || '',
       workflowId: schedule.workflowId,
-      robotSelection: schedule.robotSelection || 'ANY_ONLINE',
-      robotId: schedule.robotId || null,
+      robotSelection: 'FIXED',
+      robotId: SCHEDULE_ROBOT_ID,
       scheduleType: schedule.scheduleType,
       cronExpression: schedule.cronExpression || '0 0 7 * * *',
       repeatInterval: schedule.repeatInterval || 3600,
@@ -287,10 +288,13 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
       showToast(false, vi ? 'Vui lòng chọn quy trình cần chạy.' : 'Please select a workflow.');
       return;
     }
-    let payload: ScheduleWrite = { ...formData, timezone: formData.timezone || 'Asia/Ho_Chi_Minh', misfirePolicy: 'FIRE_NOW' };
-    if (robots.length === 1) {
-      payload = { ...payload, robotSelection: 'FIXED', robotId: robots[0].robotId };
-    }
+    let payload: ScheduleWrite = {
+      ...formData,
+      robotSelection: 'FIXED',
+      robotId: SCHEDULE_ROBOT_ID,
+      timezone: formData.timezone || 'Asia/Ho_Chi_Minh',
+      misfirePolicy: 'FIRE_NOW',
+    };
     if (repeatMode === 'DAILY' || repeatMode === 'WEEKLY') {
       const cron = buildPatrolCron(repeatMode, times, weekdays);
       if (!cron) {
@@ -601,9 +605,12 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                       <div className="flex items-center gap-2 text-[11px] text-slate-500">
                         <Bot className="h-3.5 w-3.5 text-slate-400" />
                         <span>
-                          {schedule.robotSelection === 'FIXED' && schedule.robotId
-                            ? vi ? `Chỉ định Robot #${schedule.robotId}` : `Assigned to Robot #${schedule.robotId}`
-                            : vi ? 'Robot khả dụng bất kỳ (ANY_ONLINE)' : 'Any online robot'}
+                          {(() => {
+                            const id = SCHEDULE_ROBOT_ID;
+                            const robot = robots.find(r => r.robotId === id);
+                            const label = robot?.robotName ? `${robot.robotName} (#${id})` : id ? `#${id}` : null;
+                            return label ? `Robot ${label}` : (vi ? 'Chưa gắn robot' : 'No robot');
+                          })()}
                         </span>
                       </div>
 
@@ -767,7 +774,7 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                         </option>
                         {workflows.map((wf) => (
                           <option key={wf.workflowId} value={wf.workflowId}>
-                            {wf.name} (v{wf.versionNo} - {wf.workflowType})
+                            {wf.name} (v{wf.versionNo})
                           </option>
                         ))}
                       </select>
@@ -778,46 +785,13 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                       )}
                     </div>
 
-                    {/* Robot Selection */}
                     <div>
                       <label className="text-xs font-bold text-slate-700 block mb-1">
-                        {vi ? 'Chọn robot thực thi' : 'Robot selection'}
+                        {vi ? 'Robot thực thi' : 'Robot'}
                       </label>
-                      <select
-                        value={formData.robotSelection}
-                        onChange={(e) => {
-                          const val = e.target.value as 'ANY_ONLINE' | 'FIXED';
-                          setFormData({
-                            ...formData,
-                            robotSelection: val,
-                            robotId: val === 'FIXED' ? (robots[0]?.robotId || null) : null,
-                          });
-                        }}
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs outline-none focus:border-blue-500"
-                      >
-                        <option value="ANY_ONLINE">
-                          {vi ? 'Robot trực tuyến bất kỳ (Khuyên dùng)' : 'Any online robot (Recommended)'}
-                        </option>
-                        <option value="FIXED">
-                          {vi ? 'Chỉ định robot cụ thể' : 'Specific robot only'}
-                        </option>
-                      </select>
-
-                      {formData.robotSelection === 'FIXED' && (
-                        <div className="mt-2">
-                          <select
-                            value={formData.robotId || ''}
-                            onChange={(e) => setFormData({ ...formData, robotId: Number(e.target.value) })}
-                            className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs outline-none focus:border-blue-500"
-                          >
-                            {robots.map((r) => (
-                              <option key={r.robotId} value={r.robotId}>
-                                Robot #{r.robotId} {r.robotName ? `- ${r.robotName}` : ''}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      )}
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-700">
+                        {`Robot #${SCHEDULE_ROBOT_ID}${robots.find(r => r.robotId === SCHEDULE_ROBOT_ID)?.robotName ? ` - ${robots.find(r => r.robotId === SCHEDULE_ROBOT_ID)?.robotName}` : ''}`}
+                      </div>
                     </div>
 
                     {/* Description */}
