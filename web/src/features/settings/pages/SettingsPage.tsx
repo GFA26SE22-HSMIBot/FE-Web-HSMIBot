@@ -1,18 +1,53 @@
-import { useAppTranslation } from '../../../i18n';
-import React, { useState, useEffect } from 'react';
-import { 
-  Settings, 
-  Save, 
-  RotateCcw,
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import {
+  Bot,
+  Cpu,
+  Wifi,
+  Battery,
+  Compass,
   ShieldCheck,
-  Smartphone,
+  Home,
+  Users,
+  Bell,
+  Sliders,
+  Flame,
+  User,
+  Save,
+  RotateCcw,
   Check,
-  Home
+  AlertTriangle,
+  Search,
+  Mail,
+  Plus,
+  Trash2,
+  Clock,
+  Activity,
+  RefreshCw,
+  Sparkles,
+  ExternalLink,
+  ShieldAlert,
+  LoaderCircle,
+  Eye,
+  Lock,
 } from 'lucide-react';
 import { Language } from '../../../types';
-import { translations } from '../../../i18n/translations';
-import { HouseDetail } from '../../../services';
-import { OwnerHouseManagement } from '../../owner';
+import { useAppTranslation } from '../../../i18n';
+import {
+  HouseDetail,
+  houseApi,
+  MemberView,
+  HouseInvitationView,
+  AwayModeView,
+  UpdateAwayModeRequest,
+  SensorThresholdView,
+  SensorMetric,
+  SensorThresholdWrite,
+  RobotView,
+  RobotStatus,
+  robotApi,
+  configurationSyncApi,
+  ConfigurationStatus,
+} from '../../../services';
 
 interface SettingsViewProps {
   lang: Language;
@@ -23,707 +58,1365 @@ interface SettingsViewProps {
   onHouseUpdated?: (updatedHouse: HouseDetail) => void;
   onHouseLeft?: () => void;
   onOpenCreateHouse?: () => void;
-  defaultSubTab?: 'house' | 'robot';
+  defaultSubTab?: string;
 }
 
-interface RobotConfigState {
-  // Motion & Navigation
-  maxSpeed: number; // m/s (0.3 - 1.5)
-  safetyBuffer: number; // meters (0.2 - 1.0)
-  autoDockBattery: number; // % (10 - 30)
-  dynamicReroute: boolean;
+type SettingsCategory = 'robot' | 'house' | 'away' | 'sensors' | 'members' | 'account';
 
-  // AI & Sensors
-  aiConfidence: number; // % (50 - 95)
-  nightVisionAuto: boolean;
-  lidarWeatherFilter: boolean;
-  lidarFov: '180' | '270' | '360';
-
-  // Acoustics & Lighting
-  volume: number; // % (0 - 100)
-  soundAlarmOnThreat: boolean;
-  spotlightMode: 'off' | 'auto' | 'always';
-  ledRingBrightness: number; // % (10 - 100)
-
-  // Security & Recording
-  videoBufferSeconds: '15' | '30' | '60';
-  pushNotifications: boolean;
-  quietHours: boolean;
-  cloudBackup: boolean;
-
-  // Network & Identification
-  robotName: string;
-  cellularFailover: boolean;
-  autoMapSync: boolean;
-}
-
-const DEFAULT_CONFIG: RobotConfigState = {
-  maxSpeed: 0.8,
-  safetyBuffer: 0.4,
-  autoDockBattery: 20,
-  dynamicReroute: true,
-
-  aiConfidence: 85,
-  nightVisionAuto: true,
-  lidarWeatherFilter: true,
-  lidarFov: '360',
-
-  volume: 75,
-  soundAlarmOnThreat: true,
-  spotlightMode: 'auto',
-  ledRingBrightness: 70,
-
-  videoBufferSeconds: '30',
-  pushNotifications: true,
-  quietHours: false,
-  cloudBackup: true,
-
-  robotName: 'HSMIBot Alpha Sentry - 01',
-  cellularFailover: true,
-  autoMapSync: true,
-};
-
-const STORAGE_KEY = 'hsmibot_robot_hardware_settings';
-
-export const SettingsView: React.FC<SettingsViewProps> = ({ 
-  lang, 
+export const SettingsView: React.FC<SettingsViewProps> = ({
+  lang,
   onOpenProfile,
   houses = [],
   selectedHouse = null,
-  onSelectHouse = () => {},
-  onHouseUpdated = () => {},
+  onSelectHouse = (_house: HouseDetail) => {},
+  onHouseUpdated = (_updated: HouseDetail) => {},
   onHouseLeft = () => {},
   onOpenCreateHouse = () => {},
-  defaultSubTab = 'house'
 }) => {
-  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
-  const [activeSettingsTab, setActiveSettingsTab] = useState<'house' | 'robot'>(defaultSubTab);
-  // isVI provided by useAppTranslation
+  const { isVI } = useAppTranslation();
+  const vi = isVI;
 
-  // Load persisted configuration or defaults
-  const [config, setConfig] = useState<RobotConfigState>(() => {
+  const houseId = selectedHouse?.house?.houseId ?? (selectedHouse as any)?.houseId ?? null;
+  const isOwner =
+    selectedHouse?.membership?.role?.toUpperCase() === 'OWNER' ||
+    (selectedHouse as any)?.userRole?.toUpperCase() === 'OWNER' ||
+    (selectedHouse as any)?.role?.toUpperCase() === 'OWNER' ||
+    Boolean(!selectedHouse?.membership);
+
+  // Active category in Left Sidebar
+  const [activeCategory, setActiveCategory] = useState<SettingsCategory>('robot');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [toastMessage, setToastMessage] = useState<{ text: string; ok: boolean } | null>(null);
+
+  const showToast = (text: string, ok = true) => {
+    setToastMessage({ text, ok });
+    setTimeout(() => setToastMessage(null), 3000);
+  };
+
+  // =========================================================================
+  // 1. ROBOT & TELEMETRY STATE (REAL)
+  // =========================================================================
+  const [robots, setRobots] = useState<RobotView[]>([]);
+  const [robotStatuses, setRobotStatuses] = useState<RobotStatus[]>([]);
+  const [syncStatus, setSyncStatus] = useState<ConfigurationStatus | null>(null);
+  const [isLoadingRobots, setIsLoadingRobots] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+
+  const primaryRobot = robots[0] || null;
+  const primaryStatus = robotStatuses.find(s => s.robotId === primaryRobot?.robotId) || robotStatuses[0] || null;
+
+  const loadRobots = useCallback(async () => {
+    if (!houseId) return;
+    setIsLoadingRobots(true);
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        return { ...DEFAULT_CONFIG, ...JSON.parse(saved) };
+      const [robotList, statusList] = await Promise.all([
+        robotApi.listHouseRobots(houseId).catch(() => []),
+        robotApi.listHouseRobotStatus(houseId).catch(() => []),
+      ]);
+      setRobots(robotList);
+      setRobotStatuses(statusList);
+
+      const targetRobot = robotList[0];
+      if (targetRobot) {
+        const controller = new AbortController();
+        try {
+          const cfg = await configurationSyncApi.status(houseId, targetRobot.robotId, controller.signal);
+          setSyncStatus(cfg);
+        } catch {
+          setSyncStatus(null);
+        }
       }
     } catch {
       // ignore
+    } finally {
+      setIsLoadingRobots(false);
     }
-    return DEFAULT_CONFIG;
-  });
+  }, [houseId]);
 
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 2500);
+  const handleSyncNow = async () => {
+    if (!houseId || !primaryRobot || isSyncing || !isOwner) return;
+    setIsSyncing(true);
+    const controller = new AbortController();
+    try {
+      const res = await configurationSyncApi.sync(houseId, primaryRobot.robotId, controller.signal);
+      setSyncStatus(res);
+      showToast(vi ? 'Đã yêu cầu đồng bộ cấu hình với Robot (Sync Now)!' : 'Config sync requested with Robot!');
+    } catch (err: any) {
+      showToast(err.message || (vi ? 'Lỗi đồng bộ cấu hình' : 'Config sync failed'), false);
+    } finally {
+      setIsSyncing(false);
+    }
   };
 
-  const handleSave = () => {
+  // =========================================================================
+  // 2. HOUSE PROFILE STATE (REAL)
+  // =========================================================================
+  const [houseName, setHouseName] = useState(selectedHouse?.house?.houseName || '');
+  const [address, setAddress] = useState(selectedHouse?.house?.address || '');
+  const [description, setDescription] = useState(selectedHouse?.house?.description || '');
+  const [isSavingHouse, setIsSavingHouse] = useState(false);
+
+  useEffect(() => {
+    if (selectedHouse) {
+      setHouseName(selectedHouse.house.houseName || '');
+      setAddress(selectedHouse.house.address || '');
+      setDescription(selectedHouse.house.description || '');
+    }
+  }, [selectedHouse]);
+
+  const handleSaveHouse = async () => {
+    if (!houseId || !isOwner) return;
+    if (!houseName.trim()) {
+      showToast(vi ? 'Tên ngôi nhà không được để trống.' : 'House name cannot be empty.', false);
+      return;
+    }
+    setIsSavingHouse(true);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
-      showToast(t('settings:robotSettingsSavedSuccessfully'));
+      const updated = await houseApi.updateHouse(houseId, {
+        houseName: houseName.trim(),
+        address: address.trim() || null,
+        description: description.trim() || null,
+      });
+      if (selectedHouse) {
+        const fullUpdated: HouseDetail = {
+          ...selectedHouse,
+          house: { ...selectedHouse.house, ...updated },
+        };
+        onHouseUpdated(fullUpdated);
+      }
+      showToast(vi ? 'Đã lưu thông tin ngôi nhà thành công!' : 'House profile updated successfully!');
+    } catch (err: any) {
+      showToast(err.message || (vi ? 'Không thể lưu thông tin nhà.' : 'Failed to update house.'), false);
+    } finally {
+      setIsSavingHouse(false);
+    }
+  };
+
+  // =========================================================================
+  // 3. AWAY MODE STATE (REAL)
+  // =========================================================================
+  const [awayMode, setAwayMode] = useState<AwayModeView | null>(null);
+  const [isLoadingAway, setIsLoadingAway] = useState(false);
+  const [isSavingAway, setIsSavingAway] = useState(false);
+  const [awayEnabled, setAwayEnabled] = useState(false);
+  const [awayStartTime, setAwayStartTime] = useState('08:00');
+  const [awayEndTime, setAwayEndTime] = useState('18:00');
+  const [awayMoveDetect, setAwayMoveDetect] = useState(true);
+  const [awayIntrusionDetect, setAwayIntrusionDetect] = useState(true);
+  const [awayFireDetect, setAwayFireDetect] = useState(true);
+  const [awayNotification, setAwayNotification] = useState(true);
+
+  const loadAwayMode = useCallback(async () => {
+    if (!houseId) return;
+    setIsLoadingAway(true);
+    try {
+      const data = await houseApi.getAwayMode(houseId);
+      setAwayMode(data);
+      if (data?.configuration) {
+        setAwayEnabled(data.configuration.enabled);
+        setAwayStartTime(data.configuration.startTime || '08:00');
+        setAwayEndTime(data.configuration.endTime || '18:00');
+        setAwayMoveDetect(data.configuration.movementDetectionEnabled ?? true);
+        setAwayIntrusionDetect(data.configuration.intrusionDetectionEnabled ?? true);
+        setAwayFireDetect(data.configuration.fireDetectionEnabled ?? true);
+        setAwayNotification(data.configuration.notificationEnabled ?? true);
+      }
     } catch {
-      showToast(t('settings:failedToSaveSettings'));
+      // AwayMode might not exist yet for this house
+    } finally {
+      setIsLoadingAway(false);
+    }
+  }, [houseId]);
+
+  const handleSaveAwayMode = async () => {
+    if (!houseId || !isOwner) return;
+    setIsSavingAway(true);
+    try {
+      const payload: UpdateAwayModeRequest = {
+        enabled: awayEnabled,
+        startTime: awayStartTime || null,
+        endTime: awayEndTime || null,
+        timezone: 'Asia/Ho_Chi_Minh',
+        movementDetectionEnabled: awayMoveDetect,
+        intrusionDetectionEnabled: awayIntrusionDetect,
+        fireDetectionEnabled: awayFireDetect,
+        notificationEnabled: awayNotification,
+      };
+      const saved = await houseApi.updateAwayMode(houseId, payload);
+      setAwayMode(saved);
+      showToast(vi ? 'Đã cập nhật chế độ Vắng nhà (Away Mode)!' : 'Away Mode updated successfully!');
+    } catch (err: any) {
+      showToast(err.message || (vi ? 'Lỗi lưu Away Mode.' : 'Failed to update Away Mode.'), false);
+    } finally {
+      setIsSavingAway(false);
     }
   };
 
-  const handleResetDefaults = () => {
-    setConfig(DEFAULT_CONFIG);
+  // =========================================================================
+  // 4. SENSOR THRESHOLDS STATE (REAL)
+  // =========================================================================
+  const [thresholds, setThresholds] = useState<SensorThresholdView[]>([]);
+  const [metrics, setMetrics] = useState<Record<string, SensorMetric>>({});
+  const [isLoadingSensors, setIsLoadingSensors] = useState(false);
+  const [savingMetric, setSavingMetric] = useState<string | null>(null);
+  const [thresholdEdits, setThresholdEdits] = useState<Record<string, SensorThresholdWrite>>({});
+
+  const loadSensors = useCallback(async () => {
+    if (!houseId) return;
+    setIsLoadingSensors(true);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_CONFIG));
+      const [metricData, threshData] = await Promise.all([
+        houseApi.getSensorMetrics(houseId).catch(() => ({})),
+        houseApi.getSensorThresholds(houseId).catch(() => []),
+      ]);
+      setMetrics(metricData);
+      setThresholds(threshData);
+
+      const initialEdits: Record<string, SensorThresholdWrite> = {};
+      threshData.forEach(t => {
+        initialEdits[t.metricType] = {
+          warningThreshold: t.configuration.warningThreshold,
+          criticalThreshold: t.configuration.criticalThreshold,
+          unit: t.configuration.unit,
+          enabled: t.configuration.enabled,
+        };
+      });
+      setThresholdEdits(initialEdits);
     } catch {
       // ignore
+    } finally {
+      setIsLoadingSensors(false);
     }
-    showToast(t('settings:restoredFactoryDefaultSettings'));
+  }, [houseId]);
+
+  const handleSaveThreshold = async (metricType: string) => {
+    if (!houseId || !isOwner || !thresholdEdits[metricType]) return;
+    setSavingMetric(metricType);
+    try {
+      const saved = await houseApi.updateSensorThreshold(houseId, metricType, thresholdEdits[metricType]);
+      setThresholds(prev => prev.map(t => (t.metricType === metricType ? saved : t)));
+      showToast(vi ? `Đã lưu ngưỡng cảm biến ${metricType}!` : `Threshold for ${metricType} saved!`);
+    } catch (err: any) {
+      showToast(err.message || (vi ? 'Lỗi lưu ngưỡng cảm biến.' : 'Failed to save threshold.'), false);
+    } finally {
+      setSavingMetric(null);
+    }
   };
 
-  const updateField = <K extends keyof RobotConfigState>(key: K, value: RobotConfigState[K]) => {
-    setConfig(prev => ({ ...prev, [key]: value }));
+  // =========================================================================
+  // 5. MEMBERS & INVITATIONS STATE (REAL)
+  // =========================================================================
+  const [members, setMembers] = useState<MemberView[]>([]);
+  const [invitations, setInvitations] = useState<HouseInvitationView[]>([]);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [isInviting, setIsInviting] = useState(false);
+  const [isLoadingMembers, setIsLoadingMembers] = useState(false);
+
+  const loadMembers = useCallback(async () => {
+    if (!houseId) return;
+    setIsLoadingMembers(true);
+    try {
+      const [memPage, invPage] = await Promise.all([
+        houseApi.listHouseMembers(houseId).catch(() => ({ items: [] })),
+        houseApi.listHouseInvitations(houseId).catch(() => ({ items: [] })),
+      ]);
+      setMembers(memPage.items || []);
+      setInvitations(invPage.items || []);
+    } catch {
+      // ignore
+    } finally {
+      setIsLoadingMembers(false);
+    }
+  }, [houseId]);
+
+  const handleInviteMember = async () => {
+    if (!houseId || !isOwner || !inviteEmail.trim()) return;
+    setIsInviting(true);
+    try {
+      await houseApi.inviteMember(houseId, { email: inviteEmail.trim() });
+      setInviteEmail('');
+      showToast(vi ? 'Đã gửi lời mời tham gia qua email!' : 'Invitation sent via email!');
+      await loadMembers();
+    } catch (err: any) {
+      showToast(err.message || (vi ? 'Không thể gửi lời mời.' : 'Failed to send invitation.'), false);
+    } finally {
+      setIsInviting(false);
+    }
   };
 
-  // Clean, modern toggle switch without clutter
-  const ToggleSwitch: React.FC<{
-    checked: boolean;
-    onChange: (checked: boolean) => void;
-    id?: string;
-  }> = ({ checked, onChange, id }) => (
-    <button
-      type="button"
-      role="switch"
-      id={id}
-      aria-checked={checked}
-      onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-        checked ? 'bg-blue-600' : 'bg-slate-200'
-      }`}
-    >
-      <span
-        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
-          checked ? 'translate-x-5' : 'translate-x-0'
-        }`}
-      />
-    </button>
-  );
+  const handleRevokeInvite = async (invitationId: number) => {
+    if (!houseId || !isOwner) return;
+    try {
+      await houseApi.revokeInvitation(houseId, invitationId);
+      showToast(vi ? 'Đã thu hồi lời mời thành công.' : 'Invitation revoked.');
+      await loadMembers();
+    } catch (err: any) {
+      showToast(err.message || (vi ? 'Không thể thu hồi lời mời.' : 'Failed to revoke invite.'), false);
+    }
+  };
+
+  // Load all data on mount or when houseId changes
+  useEffect(() => {
+    void loadRobots();
+    void loadAwayMode();
+    void loadSensors();
+    void loadMembers();
+  }, [loadRobots, loadAwayMode, loadSensors, loadMembers]);
+
+  // Periodic poll for robot status (every 4 seconds while on Settings tab)
+  useEffect(() => {
+    if (!houseId) return;
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        robotApi.listHouseRobotStatus(houseId).then(setRobotStatuses).catch(() => {});
+      }
+    }, 4000);
+    return () => clearInterval(interval);
+  }, [houseId]);
+
+  // Search filter for Left Navigation items
+  const filteredCategories = useMemo(() => {
+    const list: { id: SettingsCategory; label: string; icon: string; badge?: string; desc: string }[] = [
+      {
+        id: 'robot',
+        label: vi ? 'Robot & Phần cứng' : 'Robot & Hardware',
+        icon: '🤖',
+        badge: primaryStatus?.online ? (vi ? 'Online' : 'Online') : (vi ? 'Offline' : 'Offline'),
+        desc: vi ? 'Trạng thái MQTT, pin, định vị map, sync' : 'MQTT status, battery, pose, sync',
+      },
+      {
+        id: 'house',
+        label: vi ? 'Hồ sơ Ngôi nhà' : 'House Profile',
+        icon: '🏡',
+        badge: isOwner ? (vi ? 'Chủ nhà' : 'Owner') : (vi ? 'Thành viên' : 'Member'),
+        desc: vi ? 'Tên nhà, địa chỉ, chuyển đổi không gian' : 'House name, address, switch spaces',
+      },
+      {
+        id: 'away',
+        label: vi ? 'Chế độ Vắng nhà' : 'Away Mode',
+        icon: '🛡️',
+        badge: awayEnabled ? (vi ? 'Đang bật' : 'Enabled') : (vi ? 'Tắt' : 'Disabled'),
+        desc: vi ? 'Lịch tự động tuần tra & cảnh báo đột nhập' : 'Auto patrol schedule & intrusion alert',
+      },
+      {
+        id: 'sensors',
+        label: vi ? 'Ngưỡng Cảm Biến' : 'Sensor Thresholds',
+        icon: '⚠️',
+        badge: `${thresholds.length} ${vi ? 'cảm biến' : 'sensors'}`,
+        desc: vi ? 'Khí gas, khói, CO, nhiệt độ, độ ẩm' : 'Gas, smoke, CO, temp, humidity',
+      },
+      {
+        id: 'members',
+        label: vi ? 'Thành viên & Lời mời' : 'Members & Invites',
+        icon: '👥',
+        badge: `${members.length} ${vi ? 'người' : 'members'}`,
+        desc: vi ? 'Quản lý người trong nhà và gửi lời mời' : 'Manage family members & invitations',
+      },
+      {
+        id: 'account',
+        label: vi ? 'Tài khoản & Bảo mật' : 'Account & Security',
+        icon: '👤',
+        desc: vi ? 'Hồ sơ cá nhân, mật khẩu, xác thực' : 'User profile, password, security',
+      },
+    ];
+
+    if (!searchQuery.trim()) return list;
+    const q = searchQuery.toLowerCase();
+    return list.filter(item => item.label.toLowerCase().includes(q) || item.desc.toLowerCase().includes(q));
+  }, [vi, primaryStatus?.online, isOwner, awayEnabled, thresholds.length, members.length, searchQuery]);
 
   return (
-    <div className="p-6 space-y-6 max-w-7xl mx-auto">
+    <div className="flex-1 min-h-screen bg-slate-50 text-slate-800 antialiased p-4 sm:p-6 pb-24">
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed top-5 right-6 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl flex items-center space-x-2 animate-in fade-in slide-in-from-top-2 border border-slate-700">
-          <Check className="w-4 h-4 text-emerald-400" />
-          <span>{toastMessage}</span>
+        <div className="fixed top-5 right-6 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-3 rounded-2xl shadow-2xl flex items-center space-x-2.5 animate-in fade-in slide-in-from-top-2 border border-slate-700">
+          {toastMessage.ok ? (
+            <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold">✓</span>
+          ) : (
+            <span className="w-5 h-5 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center font-bold">✕</span>
+          )}
+          <span>{toastMessage.text}</span>
         </div>
       )}
 
-      {/* Main Settings Sub-Tab Navigation */}
-      <div className="flex items-center space-x-2 pb-1 border-b border-slate-200">
-        <button
-          type="button"
-          onClick={() => setActiveSettingsTab('house')}
-          className={`px-4 py-2 rounded-2xl text-xs font-extrabold transition flex items-center space-x-2 cursor-pointer ${
-            activeSettingsTab === 'house'
-              ? 'bg-blue-600 text-white shadow-xs'
-              : 'bg-white text-slate-700 hover:bg-slate-50 border border-slate-200'
-          }`}
-        >
-          <Home className="w-4 h-4" />
-          <span>{isVI ? 'Ngôi nhà của tôi' : 'My Home Spaces'}</span>
-          {selectedHouse && (
-            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-              activeSettingsTab === 'house' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
-            }`}>
-              {selectedHouse.house.houseName}
-            </span>
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveSettingsTab('robot')}
-          className={`px-4 py-2 rounded-2xl text-xs font-extrabold transition flex items-center space-x-2 cursor-pointer ${
-            activeSettingsTab === 'robot'
-              ? 'bg-blue-600 text-white shadow-xs'
-              : 'bg-white text-slate-700 hover:bg-slate-50 border border-slate-200'
-          }`}
-        >
-          <Settings className="w-4 h-4" />
-          <span>{isVI ? 'Cài đặt hệ thống' : 'System Settings'}</span>
-        </button>
-      </div>
-
-      {activeSettingsTab === 'house' ? (
-        <OwnerHouseManagement
-          houses={houses}
-          selectedHouse={selectedHouse}
-          onSelectHouse={onSelectHouse}
-          onHouseUpdated={onHouseUpdated}
-          onHouseLeft={onHouseLeft}
-          onOpenCreateHouse={onOpenCreateHouse}
-        />
-      ) : (
-        <>
-      {/* Header Banner - Clean Fresh White */}
-      <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200/90 shadow-xs">
-        <div className="flex items-center space-x-3.5">
-          <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100">
-            <Settings className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center space-x-2.5">
-              <h2 className="text-base font-bold text-slate-900">
-                {t('settings:robotHardwareSystemConfigurations')}
-              </h2>
-              <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-semibold border border-emerald-200/60">
-                ROS2 Online
-              </span>
+      <div className="max-w-7xl mx-auto space-y-6">
+        {/* Top Header */}
+        <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs">
+          <div className="flex items-center space-x-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-xs text-xl">
+              ⚙️
             </div>
-            <p className="text-xs text-slate-500 font-medium mt-0.5">
-              {t('settings:finetunePatrolMotionSafetyBuffers')}
-            </p>
+            <div>
+              <div className="flex items-center space-x-2.5">
+                <h1 className="text-base font-extrabold text-slate-900">
+                  {vi ? 'Cài Đặt Hệ Thống & Không Gian Nhà' : 'System & House Settings'}
+                </h1>
+                <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                  isOwner ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-purple-50 text-purple-700 border-purple-200'
+                }`}>
+                  {isOwner ? (vi ? 'Chủ Nhà (OWNER)' : 'Owner') : (vi ? 'Thành Viên (MEMBER)' : 'Member')}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5 font-medium">
+                {selectedHouse ? selectedHouse.house.houseName : (vi ? 'Chọn ngôi nhà để quản lý' : 'Select a house to manage')} · {vi ? 'Dữ liệu thời gian thực đồng bộ với Robot và Backend' : 'Live telemetry synced with Robot & Backend'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center space-x-2">
+            <button
+              type="button"
+              onClick={() => {
+                void loadRobots();
+                void loadAwayMode();
+                void loadSensors();
+                void loadMembers();
+                showToast(vi ? 'Đã làm mới dữ liệu cài đặt!' : 'Settings refreshed!');
+              }}
+              className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center space-x-1.5 transition shadow-2xs cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>{vi ? 'Làm mới' : 'Refresh'}</span>
+            </button>
           </div>
         </div>
 
-        <div className="flex items-center space-x-2.5">
-          <button
-            type="button"
-            onClick={handleResetDefaults}
-            className="px-3.5 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200/80 rounded-xl transition flex items-center space-x-1.5 cursor-pointer"
-            title={t('settings:resetToDefaultParameters')}
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>{t('settings:resetDefaults')}</span>
-          </button>
+        {/* Master-Detail Grid */}
+        <div className="grid grid-cols-12 gap-6 items-start">
 
-          <button
-            type="button"
-            onClick={handleSave}
-            className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl transition flex items-center space-x-1.5 shadow-sm shadow-blue-500/20 cursor-pointer active:scale-98"
-          >
-            <Save className="w-4 h-4" />
-            <span>{t.save}</span>
-          </button>
-        </div>
-      </div>
+          {/* ========================================================= */}
+          {/* LEFT SIDEBAR: MASTER NAVIGATION (4 cols)                  */}
+          {/* ========================================================= */}
+          <aside className="col-span-12 lg:col-span-4 xl:col-span-3 space-y-4">
 
-      {/* Grid of Settings Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-
-        {/* 1. VẬN HÀNH & ĐIỀU HƯỚNG (Patrol Motion & Navigation) */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-4">
-          <div className="pb-3 border-b border-slate-100 flex items-center justify-between">
-            <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-              {t('settings:patrolMotionNavigation')}
-            </h3>
-            <span className="text-[11px] font-mono font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded border border-blue-100">
-              {config.maxSpeed} m/s
-            </span>
-          </div>
-
-          {/* Max Speed Slider */}
-          <div>
-            <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1.5">
-              <span>{t('settings:maximumPatrolSpeed')}</span>
-              <span className="font-mono text-slate-900 font-bold">{config.maxSpeed} m/s</span>
-            </div>
-            <input
-              type="range"
-              min="0.3"
-              max="1.5"
-              step="0.1"
-              value={config.maxSpeed}
-              onChange={(e) => updateField('maxSpeed', parseFloat(e.target.value))}
-              className="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-blue-600"
-            />
-            <div className="flex justify-between text-[10px] text-slate-400 mt-1 font-mono">
-              <span>0.3 m/s (Chậm)</span>
-              <span>0.8 m/s (Tiêu chuẩn)</span>
-              <span>1.5 m/s (Nhanh)</span>
-            </div>
-          </div>
-
-          {/* Obstacle Avoidance Buffer Slider */}
-          <div className="pt-2 border-t border-slate-100">
-            <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1.5">
-              <span>{t('settings:obstacleSafetyBuffer')}</span>
-              <span className="font-mono text-slate-900 font-bold">{config.safetyBuffer} m</span>
-            </div>
-            <input
-              type="range"
-              min="0.2"
-              max="1.0"
-              step="0.1"
-              value={config.safetyBuffer}
-              onChange={(e) => updateField('safetyBuffer', parseFloat(e.target.value))}
-              className="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-blue-600"
-            />
-            <p className="text-[11px] text-slate-500 mt-1">
-              {t('settings:minimumClearanceDistanceMaintainedAround')}
-            </p>
-          </div>
-
-          {/* Auto Dock Battery Threshold */}
-          <div className="pt-2 border-t border-slate-100">
-            <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1.5">
-              <span>{t('settings:autoreturnToDockThreshold')}</span>
-              <span className="font-mono text-blue-600 font-bold">{config.autoDockBattery}%</span>
-            </div>
-            <input
-              type="range"
-              min="10"
-              max="30"
-              step="5"
-              value={config.autoDockBattery}
-              onChange={(e) => updateField('autoDockBattery', parseInt(e.target.value, 10))}
-              className="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-blue-600"
-            />
-          </div>
-
-          {/* Dynamic Obstacle Avoidance Rerouting */}
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-            <div className="pr-4">
-              <div className="text-xs font-bold text-slate-900">
-                {t('settings:dynamicObstacleRerouting')}
-              </div>
-              <div className="text-[11px] text-slate-500">
-                {t('settings:automaticallyRecalculatePathIfPrimary')}
-              </div>
-            </div>
-            <ToggleSwitch
-              checked={config.dynamicReroute}
-              onChange={(v) => updateField('dynamicReroute', v)}
-            />
-          </div>
-        </div>
-
-        {/* 2. CẢM BIẾN & NHẬN DIỆN AI (Edge AI & Sensors) */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-4">
-          <div className="pb-3 border-b border-slate-100 flex items-center justify-between">
-            <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-              {t('settings:edgeAiSensorVision')}
-            </h3>
-            <span className="text-[11px] font-mono font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded border border-blue-100">
-              {config.aiConfidence}% Acc
-            </span>
-          </div>
-
-          {/* AI Confidence Threshold */}
-          <div>
-            <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1.5">
-              <span>{t('settings:aiConfidenceThreshold')}</span>
-              <span className="font-mono text-blue-600 font-bold">{config.aiConfidence}%</span>
-            </div>
-            <input
-              type="range"
-              min="50"
-              max="95"
-              step="5"
-              value={config.aiConfidence}
-              onChange={(e) => updateField('aiConfidence', parseInt(e.target.value, 10))}
-              className="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-blue-600"
-            />
-            <p className="text-[11px] text-slate-500 mt-1">
-              {t('settings:higherThresholdFiltersOutDomestic')}
-            </p>
-          </div>
-
-          {/* LiDAR FOV Mode */}
-          <div className="pt-2 border-t border-slate-100">
-            <label className="block text-xs font-semibold text-slate-700 mb-2">
-              {t('settings:lidarScanningFieldOfView')}
-            </label>
-            <div className="grid grid-cols-3 gap-2 bg-slate-100 p-1 rounded-xl">
-              {[
-                { val: '180', vi: '180° Tiết Kiệm', en: '180° Eco' },
-                { val: '270', vi: '270° Chuẩn', en: '270° Standard' },
-                { val: '360', vi: '360° Toàn Cảnh', en: '360° Full' }
-              ].map(opt => (
-                <button
-                  key={opt.val}
-                  type="button"
-                  onClick={() => updateField('lidarFov', opt.val as any)}
-                  className={`py-1.5 text-xs font-semibold rounded-lg transition text-center cursor-pointer ${
-                    config.lidarFov === opt.val
-                      ? 'bg-white text-blue-600 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {isVI ? opt.vi : opt.en}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Auto Night Vision IR Activation */}
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-            <div className="pr-4">
-              <div className="text-xs font-bold text-slate-900">
-                {t('settings:autoNightVisionIrActivation')}
-              </div>
-              <div className="text-[11px] text-slate-500">
-                {t('settings:activatesIrLedsWhenAmbient')}
-              </div>
-            </div>
-            <ToggleSwitch
-              checked={config.nightVisionAuto}
-              onChange={(v) => updateField('nightVisionAuto', v)}
-            />
-          </div>
-
-          {/* LiDAR Adverse Weather Filter */}
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-            <div className="pr-4">
-              <div className="text-xs font-bold text-slate-900">
-                {t('settings:lidarAdverseWeatherFilter')}
-              </div>
-              <div className="text-[11px] text-slate-500">
-                {t('settings:filtersFalseLaserBounceFrom')}
-              </div>
-            </div>
-            <ToggleSwitch
-              checked={config.lidarWeatherFilter}
-              onChange={(v) => updateField('lidarWeatherFilter', v)}
-            />
-          </div>
-        </div>
-
-        {/* 3. ÂM THANH & HỆ THỐNG ĐÈN (Acoustics & Lighting) */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-4">
-          <div className="pb-3 border-b border-slate-100 flex items-center justify-between">
-            <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-              {t('settings:acousticSpeakerLighting')}
-            </h3>
-            <span className="text-[11px] font-mono font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded border border-blue-100">
-              {config.volume}% Vol
-            </span>
-          </div>
-
-          {/* Speaker Volume Slider */}
-          <div>
-            <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1.5">
-              <span>{t('settings:robotSpeakerVolume')}</span>
-              <span className="font-mono text-blue-600 font-bold">{config.volume}%</span>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="100"
-              step="5"
-              value={config.volume}
-              onChange={(e) => updateField('volume', parseInt(e.target.value, 10))}
-              className="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-blue-600"
-            />
-          </div>
-
-          {/* Spotlight Mode */}
-          <div className="pt-2 border-t border-slate-100">
-            <label className="block text-xs font-semibold text-slate-700 mb-2">
-              {t('settings:nightSearchlightMode')}
-            </label>
-            <div className="grid grid-cols-3 gap-2 bg-slate-100 p-1 rounded-xl">
-              {[
-                { val: 'off', vi: 'Tắt', en: 'Off' },
-                { val: 'auto', vi: 'Tự Động Khi Thấy Người', en: 'Auto on Motion' },
-                { val: 'always', vi: 'Luôn Bật Đêm', en: 'Always On Night' }
-              ].map(opt => (
-                <button
-                  key={opt.val}
-                  type="button"
-                  onClick={() => updateField('spotlightMode', opt.val as any)}
-                  className={`py-1.5 text-xs font-semibold rounded-lg transition text-center cursor-pointer ${
-                    config.spotlightMode === opt.val
-                      ? 'bg-white text-blue-600 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {isVI ? opt.vi : opt.en}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Status LED Ring Brightness */}
-          <div className="pt-2 border-t border-slate-100">
-            <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1.5">
-              <span>{t('settings:statusLedHaloBrightness')}</span>
-              <span className="font-mono text-slate-900 font-bold">{config.ledRingBrightness}%</span>
-            </div>
-            <input
-              type="range"
-              min="10"
-              max="100"
-              step="10"
-              value={config.ledRingBrightness}
-              onChange={(e) => updateField('ledRingBrightness', parseInt(e.target.value, 10))}
-              className="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-blue-600"
-            />
-          </div>
-
-          {/* Auto Sound Siren */}
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-            <div className="pr-4">
-              <div className="text-xs font-bold text-slate-900">
-                {t('settings:autoSoundSirenOnIntrusion')}
-              </div>
-              <div className="text-[11px] text-slate-500">
-                {t('settings:105dbDeterrentSequenceUponConfirming')}
-              </div>
-            </div>
-            <ToggleSwitch
-              checked={config.soundAlarmOnThreat}
-              onChange={(v) => updateField('soundAlarmOnThreat', v)}
-            />
-          </div>
-        </div>
-
-        {/* 4. GHI HÌNH & THÔNG BÁO SỰ CỐ (Security & Notifications) */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-4">
-          <div className="pb-3 border-b border-slate-100 flex items-center justify-between">
-            <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-              {t('settings:incidentRecordingPushAlerts')}
-            </h3>
-            <span className="text-[11px] font-mono font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100">
-              4K Buffer
-            </span>
-          </div>
-
-          {/* Pre/Post Event Video Buffer */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-2">
-              {t('settings:incidentVideoClipDuration')}
-            </label>
-            <div className="grid grid-cols-3 gap-2 bg-slate-100 p-1 rounded-xl">
-              {[
-                { val: '15', label: t('settings:15Seconds') },
-                { val: '30', label: t('settings:30Seconds') },
-                { val: '60', label: t('settings:60Seconds') }
-              ].map(opt => (
-                <button
-                  key={opt.val}
-                  type="button"
-                  onClick={() => updateField('videoBufferSeconds', opt.val as any)}
-                  className={`py-1.5 text-xs font-semibold rounded-lg transition text-center cursor-pointer ${
-                    config.videoBufferSeconds === opt.val
-                      ? 'bg-white text-blue-600 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-            <p className="text-[11px] text-slate-500 mt-1">
-              {t('settings:includes10sPrerollBufferedIn')}
-            </p>
-          </div>
-
-          {/* Instant Mobile Push Notifications */}
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-            <div className="pr-4">
-              <div className="text-xs font-bold text-slate-900">
-                {t('settings:instantMobilePushNotifications')}
-              </div>
-              <div className="text-[11px] text-slate-500">
-                {t('settings:immediatePushAlertWithPhoto')}
-              </div>
-            </div>
-            <ToggleSwitch
-              checked={config.pushNotifications}
-              onChange={(v) => updateField('pushNotifications', v)}
-            />
-          </div>
-
-          {/* Cloud Video Backup */}
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-            <div className="pr-4">
-              <div className="text-xs font-bold text-slate-900">
-                {t('settings:autoCloudVideoBackup')}
-              </div>
-              <div className="text-[11px] text-slate-500">
-                {t('settings:securesFootageRemotelyEvenIf')}
-              </div>
-            </div>
-            <ToggleSwitch
-              checked={config.cloudBackup}
-              onChange={(v) => updateField('cloudBackup', v)}
-            />
-          </div>
-
-          {/* Quiet Hours Mode */}
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-            <div className="pr-4">
-              <div className="text-xs font-bold text-slate-900">
-                {t('settings:quietHoursMode22000600')}
-              </div>
-              <div className="text-[11px] text-slate-500">
-                {t('settings:dimsAudioAlertsAndLowers')}
-              </div>
-            </div>
-            <ToggleSwitch
-              checked={config.quietHours}
-              onChange={(v) => updateField('quietHours', v)}
-            />
-          </div>
-        </div>
-
-        {/* 5. MẠNG & THÔNG TIN HỆ THỐNG (Connectivity & Hardware) */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-4">
-          <div className="pb-3 border-b border-slate-100 flex items-center justify-between">
-            <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-              {t('settings:connectivityNetworkFailover')}
-            </h3>
-            <span className="text-[11px] font-mono font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
-              DDS Domain 0
-            </span>
-          </div>
-
-          {/* Robot Hostname Name Input */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              {t('settings:robotDeviceHostname')}
-            </label>
-            <input
-              type="text"
-              value={config.robotName}
-              onChange={(e) => updateField('robotName', e.target.value)}
-              className="w-full px-3 py-2 text-xs font-mono font-semibold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-blue-500"
-            />
-          </div>
-
-          {/* Cellular 4G/5G Failover */}
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-            <div className="pr-4">
-              <div className="text-xs font-bold text-slate-900">
-                {t('settings:automatic4g5gCellularFailover')}
-              </div>
-              <div className="text-[11px] text-slate-500">
-                {t('settings:maintainsLiveTelemetryWhenRobot')}
-              </div>
-            </div>
-            <ToggleSwitch
-              checked={config.cellularFailover}
-              onChange={(v) => updateField('cellularFailover', v)}
-            />
-          </div>
-
-          {/* Auto SLAM Map Sync */}
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-            <div className="pr-4">
-              <div className="text-xs font-bold text-slate-900">
-                {t('settings:realtimeSlamMapAutosync')}
-              </div>
-              <div className="text-[11px] text-slate-500">
-                {t('settings:autoupdatesFloorplanChangesAndNewly')}
-              </div>
-            </div>
-            <ToggleSwitch
-              checked={config.autoMapSync}
-              onChange={(v) => updateField('autoMapSync', v)}
-            />
-          </div>
-        </div>
-
-        {/* 6. LỐI TẮT BẢO MẬT & ỨNG DỤNG ĐỒNG HÀNH (Shortcuts) */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col justify-between space-y-4">
-          <div>
-            <div className="pb-3 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                {t('settings:securityCompanionApps')}
-              </h3>
-            </div>
-
-            <div className="space-y-3 mt-3">
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/70 flex items-center justify-between">
-                <div>
-                  <div className="text-xs font-bold text-slate-900">
-                    {t('settings:adminProfile2fa')}
-                  </div>
-                  <div className="text-[11px] text-slate-500">
-                    {t('settings:credentialManagementAndGoogleAuthenticator')}
+            {/* Robot Live Mini Status Card */}
+            <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs">
+              <div className="flex items-center space-x-3">
+                <div className="relative w-12 h-12 rounded-2xl bg-gradient-to-tr from-slate-800 to-slate-950 flex items-center justify-center text-2xl shadow-xs text-white">
+                  🤖
+                  <span className={`absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-white ${
+                    primaryStatus?.online ? 'bg-emerald-500' : 'bg-rose-500'
+                  }`} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h3 className="text-xs font-extrabold text-slate-900 truncate">
+                    {primaryRobot?.robotName || (vi ? 'Chưa gán Robot' : 'No robot assigned')}
+                  </h3>
+                  <p className={`text-[11px] font-bold flex items-center space-x-1 mt-0.5 ${
+                    primaryStatus?.online ? 'text-emerald-600' : 'text-slate-400'
+                  }`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${primaryStatus?.online ? 'bg-emerald-500 animate-pulse' : 'bg-slate-300'}`} />
+                    <span>{primaryStatus?.online ? (vi ? 'MQTT Online' : 'MQTT Online') : (vi ? 'Ngoại tuyến' : 'Offline')}</span>
+                  </p>
+                  <div className="flex items-center space-x-2 mt-1 text-[11px] text-slate-500 font-mono">
+                    <span>🔋 {primaryStatus?.batteryLevel != null ? `${primaryStatus.batteryLevel}%` : '—'}</span>
+                    <span>•</span>
+                    <span>{primaryRobot?.model || 'HSMIBot'}</span>
                   </div>
                 </div>
-                {onOpenProfile && (
-                  <button
-                    type="button"
-                    onClick={onOpenProfile}
-                    className="px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-lg border border-slate-300 transition cursor-pointer shadow-2xs"
-                  >
-                    {t('settings:openProfile')}
-                  </button>
-                )}
               </div>
             </div>
-          </div>
 
-          <div className="pt-2 text-[11px] text-slate-400 font-mono text-right">
-            Firmware: v2.4.12-LTS • ROS2 Humble
-          </div>
+            {/* Search Box */}
+            <div className="relative">
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                placeholder={vi ? 'Tìm kiếm danh mục cài đặt...' : 'Search settings...'}
+                className="w-full pl-9 pr-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition shadow-2xs"
+              />
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+            </div>
+
+            {/* Nav Menu */}
+            <nav className="bg-white rounded-2xl border border-slate-200/90 p-2 shadow-2xs space-y-1">
+              {filteredCategories.map(item => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveCategory(item.id)}
+                  className={`w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-xs font-bold transition text-left cursor-pointer ${
+                    activeCategory === item.id
+                      ? 'bg-blue-50 text-blue-700 shadow-2xs'
+                      : 'text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="flex items-center space-x-2.5">
+                    <span className="text-base">{item.icon}</span>
+                    <div>
+                      <span className="block leading-tight">{item.label}</span>
+                      <span className="block text-[10px] text-slate-400 font-normal mt-0.5">{item.desc}</span>
+                    </div>
+                  </div>
+                  {item.badge && (
+                    <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold shrink-0 ${
+                      activeCategory === item.id
+                        ? 'bg-blue-100 text-blue-800'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}>
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </nav>
+
+            {/* Read-Only Notice if Member */}
+            {!isOwner && (
+              <div className="p-3 bg-amber-50 rounded-xl border border-amber-200/80 text-[11px] text-amber-800 leading-relaxed flex items-start space-x-2">
+                <Lock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <span>
+                  {vi
+                    ? 'Bạn đang xem với tư cách Thành viên. Chỉ Chủ nhà (OWNER) mới có quyền lưu cấu hình và đồng bộ Robot.'
+                    : 'Viewing as Member. Only the House Owner has permission to update settings.'}
+                </span>
+              </div>
+            )}
+          </aside>
+
+          {/* ========================================================= */}
+          {/* RIGHT DETAIL WORKSPACE (8 cols)                           */}
+          {/* ========================================================= */}
+          <main className="col-span-12 lg:col-span-8 xl:col-span-9 space-y-6">
+
+            {/* --------------------------------------------------------- */}
+            {/* 1. ROBOT & HARDWARE PARAMETERS (REAL)                     */}
+            {/* --------------------------------------------------------- */}
+            {activeCategory === 'robot' && (
+              <div className="space-y-5 animate-in fade-in duration-150">
+                <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-6">
+                  <div className="flex flex-wrap items-center justify-between pb-4 border-b border-slate-100 gap-3">
+                    <div>
+                      <h2 className="text-base font-extrabold text-slate-900 flex items-center space-x-2">
+                        <span>🤖 {vi ? 'Thông Số Kỹ Thuật & Trạng Thái Robot' : 'Robot Hardware & Telemetry'}</span>
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {vi
+                          ? 'Dữ liệu thời gian thực nhận từ MQTT Broker và cơ sở dữ liệu hệ thống (100% dữ liệu thực)'
+                          : 'Live telemetry received from MQTT Broker and system database'}
+                      </p>
+                    </div>
+
+                    {isOwner && (
+                      <button
+                        type="button"
+                        onClick={handleSyncNow}
+                        disabled={isSyncing || !primaryRobot}
+                        className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition flex items-center space-x-1.5 shadow-xs cursor-pointer disabled:opacity-50"
+                      >
+                        {isSyncing ? (
+                          <LoaderCircle className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <RotateCcw className="w-3.5 h-3.5" />
+                        )}
+                        <span>{vi ? 'Đồng bộ cấu hình (Sync Now)' : 'Sync Now'}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {!primaryRobot ? (
+                    <div className="p-8 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-xs text-slate-500">
+                      {vi ? 'Chưa có Robot nào được gán cho ngôi nhà này.' : 'No robot currently assigned to this house.'}
+                    </div>
+                  ) : (
+                    <>
+                      {/* Identity & Network Status */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+                        <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80">
+                          <span className="text-[11px] font-semibold text-slate-400 block">{vi ? 'Tên Robot' : 'Robot Name'}</span>
+                          <span className="text-xs font-extrabold text-slate-800 font-mono mt-1 block truncate">
+                            {primaryRobot.robotName}
+                          </span>
+                        </div>
+
+                        <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80">
+                          <span className="text-[11px] font-semibold text-slate-400 block">{vi ? 'Số Serial' : 'Serial Number'}</span>
+                          <span className="text-xs font-bold text-slate-800 font-mono mt-1 block truncate">
+                            {primaryRobot.serialNumber}
+                          </span>
+                        </div>
+
+                        <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80">
+                          <span className="text-[11px] font-semibold text-slate-400 block">{vi ? 'Trạng thái MQTT' : 'MQTT Status'}</span>
+                          <span className={`text-xs font-extrabold mt-1 inline-flex items-center space-x-1 ${
+                            primaryStatus?.online ? 'text-emerald-600' : 'text-rose-600'
+                          }`}>
+                            <span className={`w-2 h-2 rounded-full ${primaryStatus?.online ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`} />
+                            <span>{primaryStatus?.online ? (vi ? 'ONLINE (Trực tuyến)' : 'ONLINE') : (vi ? 'OFFLINE (Mất kết nối)' : 'OFFLINE')}</span>
+                          </span>
+                        </div>
+
+                        <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80">
+                          <span className="text-[11px] font-semibold text-slate-400 block">{vi ? 'Nguồn dữ liệu' : 'Data Source'}</span>
+                          <span className="text-xs font-extrabold text-slate-800 font-mono mt-1 block">
+                            {primaryStatus?.source || 'DATABASE'}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Battery & Power Readings */}
+                      <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center space-x-2">
+                            <Battery className="w-4 h-4 text-blue-600" />
+                            <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+                              {vi ? 'Điện Áp & Tỷ Lệ Pin Thực Tế' : 'Live Battery Telemetry'}
+                            </h3>
+                          </div>
+                          <span className="font-mono text-sm font-extrabold text-blue-600 bg-white px-2.5 py-0.5 rounded-lg border border-slate-200 shadow-2xs">
+                            {primaryStatus?.batteryLevel != null ? `${primaryStatus.batteryLevel}%` : '—'}
+                          </span>
+                        </div>
+
+                        {/* Battery Progress Visualizer */}
+                        <div className="w-full h-3 bg-slate-200 rounded-full overflow-hidden p-0.5">
+                          <div
+                            className={`h-full rounded-full transition-all duration-500 ${
+                              (primaryStatus?.batteryLevel ?? 0) > 50
+                                ? 'bg-emerald-500'
+                                : (primaryStatus?.batteryLevel ?? 0) > 20
+                                ? 'bg-amber-500'
+                                : 'bg-rose-500'
+                            }`}
+                            style={{ width: `${Math.min(100, Math.max(0, primaryStatus?.batteryLevel ?? 0))}%` }}
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs pt-1">
+                          <div>
+                            <span className="text-[11px] text-slate-400 block">{vi ? 'Điện áp đo được' : 'Voltage'}</span>
+                            <span className="font-bold font-mono text-slate-800">
+                              {primaryStatus?.batteryVoltage != null ? `${primaryStatus.batteryVoltage} V` : '—'}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-[11px] text-slate-400 block">{vi ? 'Điện áp thô' : 'Raw Millivolts'}</span>
+                            <span className="font-bold font-mono text-slate-800">
+                              {primaryStatus?.batteryMillivolts != null ? `${primaryStatus.batteryMillivolts} mV` : '—'}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-[11px] text-slate-400 block">{vi ? 'Tín hiệu gần nhất' : 'Last Reported'}</span>
+                            <span className="font-bold font-mono text-slate-800 truncate block">
+                              {primaryStatus?.lastSeenAt
+                                ? new Date(primaryStatus.lastSeenAt).toLocaleTimeString('vi-VN')
+                                : '—'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Localization & Pose in Map Frame */}
+                      <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-3">
+                        <div className="flex items-center space-x-2">
+                          <Compass className="w-4 h-4 text-indigo-600" />
+                          <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+                            {vi ? 'Tọa Độ Định Vị SLAM (Frame Map)' : 'SLAM Map-Frame Pose'}
+                          </h3>
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                          <div className="p-2.5 bg-white rounded-xl border border-slate-200">
+                            <span className="text-[11px] text-slate-400 block">Tọa độ X</span>
+                            <span className="font-extrabold font-mono text-slate-900 mt-0.5 block">
+                              {primaryStatus?.pose?.x != null ? `${primaryStatus.pose.x.toFixed(3)} m` : '—'}
+                            </span>
+                          </div>
+                          <div className="p-2.5 bg-white rounded-xl border border-slate-200">
+                            <span className="text-[11px] text-slate-400 block">Tọa độ Y</span>
+                            <span className="font-extrabold font-mono text-slate-900 mt-0.5 block">
+                              {primaryStatus?.pose?.y != null ? `${primaryStatus.pose.y.toFixed(3)} m` : '—'}
+                            </span>
+                          </div>
+                          <div className="p-2.5 bg-white rounded-xl border border-slate-200">
+                            <span className="text-[11px] text-slate-400 block">Góc quay Yaw</span>
+                            <span className="font-extrabold font-mono text-slate-900 mt-0.5 block">
+                              {primaryStatus?.pose?.yaw != null
+                                ? `${(primaryStatus.pose.yaw * (180 / Math.PI)).toFixed(1)}°`
+                                : '—'}
+                            </span>
+                          </div>
+                          <div className="p-2.5 bg-white rounded-xl border border-slate-200">
+                            <span className="text-[11px] text-slate-400 block">Độ trễ gói tin</span>
+                            <span className="font-extrabold font-mono text-slate-900 mt-0.5 block">
+                              {primaryStatus?.pose?.ageMs != null ? `${primaryStatus.pose.ageMs} ms` : '—'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* ROS 2 Motor & Graph Status */}
+                      <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-3">
+                        <div className="flex items-center space-x-2">
+                          <Activity className="w-4 h-4 text-emerald-600" />
+                          <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+                            {vi ? 'Trạng Thái Động Cơ & Đồ Thị ROS 2' : 'ROS 2 Graph & Motor State'}
+                          </h3>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                          <div className="p-3 bg-white rounded-xl border border-slate-200 flex items-center justify-between">
+                            <span className="text-slate-600 font-semibold">ROS2 Graph Ready:</span>
+                            <span className={`font-mono font-bold ${primaryStatus?.navigation?.graphReady ? 'text-emerald-600' : 'text-slate-400'}`}>
+                              {primaryStatus?.navigation?.graphReady ? 'SẴN SÀNG' : 'CHỜ'}
+                            </span>
+                          </div>
+
+                          <div className="p-3 bg-white rounded-xl border border-slate-200 flex items-center justify-between">
+                            <span className="text-slate-600 font-semibold">Motor Armed:</span>
+                            <span className="font-mono font-bold text-slate-700">
+                              {primaryStatus?.navigation?.armed ? 'ARMED' : 'IDLE'}
+                            </span>
+                          </div>
+
+                          <div className="p-3 bg-white rounded-xl border border-slate-200 flex items-center justify-between">
+                            <span className="text-slate-600 font-semibold">Motor Faulted:</span>
+                            <span className={`font-mono font-bold ${primaryStatus?.navigation?.faulted ? 'text-rose-600' : 'text-emerald-600'}`}>
+                              {primaryStatus?.navigation?.faulted ? 'LỖI' : 'OK'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Configuration Sync Status */}
+                      {syncStatus && (
+                        <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-3">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center space-x-2">
+                              <RefreshCw className="w-4 h-4 text-blue-600" />
+                              <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+                                {vi ? 'Đồng Bộ Cấu Hình Robot (World Model)' : 'World Model Configuration Sync'}
+                              </h3>
+                            </div>
+                            <span className="text-xs font-extrabold font-mono bg-blue-100 text-blue-800 px-2.5 py-0.5 rounded-lg">
+                              {syncStatus.status}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                            <div>
+                              <span className="text-[11px] text-slate-400 block">{vi ? 'Bản cấu hình Backend' : 'Desired Version'}</span>
+                              <span className="font-bold font-mono text-slate-900">v{syncStatus.desiredVersion}</span>
+                            </div>
+                            <div>
+                              <span className="text-[11px] text-slate-400 block">{vi ? 'Robot đã nạp' : 'Applied Version'}</span>
+                              <span className="font-bold font-mono text-slate-900">v{syncStatus.appliedVersion ?? '—'}</span>
+                            </div>
+                            <div>
+                              <span className="text-[11px] text-slate-400 block">{vi ? 'Đồng bộ lần cuối' : 'Last Synced At'}</span>
+                              <span className="font-bold font-mono text-slate-900 truncate block">
+                                {syncStatus.lastSyncAt ? new Date(syncStatus.lastSyncAt).toLocaleString('vi-VN') : '—'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* --------------------------------------------------------- */}
+            {/* 2. HOUSE PROFILE (REAL)                                   */}
+            {/* --------------------------------------------------------- */}
+            {activeCategory === 'house' && (
+              <div className="space-y-5 animate-in fade-in duration-150">
+                <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-6">
+                  <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+                    <div>
+                      <h2 className="text-base font-extrabold text-slate-900 flex items-center space-x-2">
+                        <span>🏡 {vi ? 'Hồ Sơ Không Gian Ngôi Nhà' : 'House Space Profile'}</span>
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {vi
+                          ? 'Thông tin khuôn viên ngôi nhà được lưu trữ trực tiếp trên cơ sở dữ liệu Backend'
+                          : 'House properties saved directly into the Backend database'}
+                      </p>
+                    </div>
+
+                    {isOwner && (
+                      <button
+                        type="button"
+                        onClick={handleSaveHouse}
+                        disabled={isSavingHouse}
+                        className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition flex items-center space-x-1.5 shadow-xs cursor-pointer disabled:opacity-50"
+                      >
+                        {isSavingHouse ? <LoaderCircle className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                        <span>{vi ? 'Lưu Thông Tin Nhà' : 'Save House'}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="space-y-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                        {vi ? 'Tên ngôi nhà *' : 'House Name *'}
+                      </label>
+                      <input
+                        type="text"
+                        value={houseName}
+                        disabled={!isOwner}
+                        onChange={e => setHouseName(e.target.value)}
+                        placeholder={vi ? 'Nhập tên ngôi nhà...' : 'Enter house name...'}
+                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition disabled:opacity-60"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                        {vi ? 'Địa chỉ' : 'Address'}
+                      </label>
+                      <input
+                        type="text"
+                        value={address}
+                        disabled={!isOwner}
+                        onChange={e => setAddress(e.target.value)}
+                        placeholder={vi ? 'Nhập địa chỉ nhà...' : 'Enter house address...'}
+                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition disabled:opacity-60"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                        {vi ? 'Mô tả không gian' : 'Description'}
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={description}
+                        disabled={!isOwner}
+                        onChange={e => setDescription(e.target.value)}
+                        placeholder={vi ? 'Mô tả ngắn gọn về căn hộ hoặc biệt thự...' : 'Brief description of the space...'}
+                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition disabled:opacity-60"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Switch House Spaces */}
+                  {houses.length > 0 && (
+                    <div className="pt-4 border-t border-slate-100 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-slate-700">
+                          {vi ? `Danh sách các ngôi nhà bạn tham gia (${houses.length})` : `Your Houses (${houses.length})`}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={onOpenCreateHouse}
+                          className="px-3 py-1.5 rounded-lg border border-blue-200 text-blue-700 bg-blue-50 hover:bg-blue-100 text-xs font-bold transition flex items-center space-x-1 cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>{vi ? 'Tạo nhà mới' : 'New House'}</span>
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {houses.map(h => (
+                          <div
+                            key={h.house.houseId}
+                            onClick={() => onSelectHouse(h)}
+                            className={`p-3.5 rounded-xl border transition cursor-pointer flex items-center justify-between ${
+                              h.house.houseId === houseId
+                                ? 'bg-blue-50 border-blue-400 shadow-2xs'
+                                : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
+                            }`}
+                          >
+                            <div className="flex items-center space-x-2.5 min-w-0">
+                              <span className="text-base">🏡</span>
+                              <div className="min-w-0">
+                                <h4 className="text-xs font-bold text-slate-900 truncate">{h.house.houseName}</h4>
+                                <p className="text-[10px] text-slate-500 truncate">{h.house.address || (vi ? 'Chưa có địa chỉ' : 'No address')}</p>
+                              </div>
+                            </div>
+                            <span className={`text-[10px] px-2 py-0.5 rounded font-bold ${
+                              h.membership?.role === 'OWNER' ? 'bg-blue-100 text-blue-800' : 'bg-slate-200 text-slate-700'
+                            }`}>
+                              {h.membership?.role === 'OWNER' ? (vi ? 'Chủ nhà' : 'Owner') : (vi ? 'Thành viên' : 'Member')}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* --------------------------------------------------------- */}
+            {/* 3. AWAY MODE (REAL)                                       */}
+            {/* --------------------------------------------------------- */}
+            {activeCategory === 'away' && (
+              <div className="space-y-5 animate-in fade-in duration-150">
+                <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-6">
+                  <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+                    <div>
+                      <h2 className="text-base font-extrabold text-slate-900 flex items-center space-x-2">
+                        <span>🛡️ {vi ? 'Chế Độ Vắng Nhà (Away Mode)' : 'Away Mode Configuration'}</span>
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {vi
+                          ? 'Tự động kích hoạt tuần tra an ninh tăng cường và cảnh báo khi cả gia đình đi vắng'
+                          : 'Automated high-frequency patrol & alerts when house is unoccupied'}
+                      </p>
+                    </div>
+
+                    {isOwner && (
+                      <button
+                        type="button"
+                        onClick={handleSaveAwayMode}
+                        disabled={isSavingAway}
+                        className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition flex items-center space-x-1.5 shadow-xs cursor-pointer disabled:opacity-50"
+                      >
+                        {isSavingAway ? <LoaderCircle className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                        <span>{vi ? 'Lưu Cấu Hình Vắng Nhà' : 'Save Away Mode'}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Master Toggle */}
+                  <div className="p-4 bg-amber-50 rounded-2xl border border-amber-200/80 flex items-center justify-between">
+                    <div>
+                      <h3 className="text-xs font-bold text-amber-950">
+                        {vi ? 'Kích hoạt Chế độ Vắng Nhà' : 'Enable Away Mode'}
+                      </h3>
+                      <p className="text-[11px] text-amber-800 mt-0.5">
+                        {vi
+                          ? 'Khi bật, hệ thống sẽ thực thi các kiểm tra an ninh nghiêm ngặt'
+                          : 'When enabled, high-priority intrusion sensors are armed'}
+                      </p>
+                    </div>
+                    <label className="relative inline-flex items-center cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={awayEnabled}
+                        disabled={!isOwner}
+                        onChange={e => setAwayEnabled(e.target.checked)}
+                        className="sr-only peer"
+                      />
+                      <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-600"></div>
+                    </label>
+                  </div>
+
+                  {/* Active Hours */}
+                  <div className="space-y-3">
+                    <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+                      {vi ? 'Khung Giờ Kích Hoạt Tự Động' : 'Active Time Window'}
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 mb-1">
+                          {vi ? 'Giờ bắt đầu' : 'Start Time'}
+                        </label>
+                        <input
+                          type="time"
+                          value={awayStartTime}
+                          disabled={!isOwner}
+                          onChange={e => setAwayStartTime(e.target.value)}
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold font-mono text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 mb-1">
+                          {vi ? 'Giờ kết thúc' : 'End Time'}
+                        </label>
+                        <input
+                          type="time"
+                          value={awayEndTime}
+                          disabled={!isOwner}
+                          onChange={e => setAwayEndTime(e.target.value)}
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold font-mono text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 4 Security Triggers */}
+                  <div className="space-y-3 pt-3 border-t border-slate-100">
+                    <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+                      {vi ? 'Các Loại Cảnh Báo Kích Hoạt' : 'Armed Alert Triggers'}
+                    </h3>
+
+                    <div className="space-y-2.5">
+                      <label className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200/80 cursor-pointer">
+                        <div>
+                          <span className="text-xs font-bold text-slate-800 block">
+                            {vi ? 'Cảnh báo phát hiện chuyển động' : 'Movement Detection'}
+                          </span>
+                          <span className="text-[11px] text-slate-500 block">
+                            {vi ? 'Phát hiện đối tượng di chuyển bất thường trong các phòng' : 'Alert on unusual movement inside rooms'}
+                          </span>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={awayMoveDetect}
+                          disabled={!isOwner}
+                          onChange={e => setAwayMoveDetect(e.target.checked)}
+                          className="rounded text-blue-600 focus:ring-blue-500 h-4 w-4"
+                        />
+                      </label>
+
+                      <label className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200/80 cursor-pointer">
+                        <div>
+                          <span className="text-xs font-bold text-slate-800 block">
+                            {vi ? 'Cảnh báo xâm nhập vùng cấm' : 'Intrusion Detection'}
+                          </span>
+                          <span className="text-[11px] text-slate-500 block">
+                            {vi ? 'Cảnh báo tức thì khi có người bước vào các phân vùng KEEP_OUT' : 'Immediate alert on KEEP_OUT zone entry'}
+                          </span>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={awayIntrusionDetect}
+                          disabled={!isOwner}
+                          onChange={e => setAwayIntrusionDetect(e.target.checked)}
+                          className="rounded text-blue-600 focus:ring-blue-500 h-4 w-4"
+                        />
+                      </label>
+
+                      <label className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200/80 cursor-pointer">
+                        <div>
+                          <span className="text-xs font-bold text-slate-800 block">
+                            {vi ? 'Cảnh báo cháy & rò rỉ khí độc' : 'Fire & Smoke Detection'}
+                          </span>
+                          <span className="text-[11px] text-slate-500 block">
+                            {vi ? 'Ưu tiên cao nhất khi cảm biến khói/nhiệt/gas vượt ngưỡng' : 'Highest priority alarm on thermal/smoke breach'}
+                          </span>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={awayFireDetect}
+                          disabled={!isOwner}
+                          onChange={e => setAwayFireDetect(e.target.checked)}
+                          className="rounded text-blue-600 focus:ring-blue-500 h-4 w-4"
+                        />
+                      </label>
+
+                      <label className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200/80 cursor-pointer">
+                        <div>
+                          <span className="text-xs font-bold text-slate-800 block">
+                            {vi ? 'Gửi thông báo đẩy đến điện thoại thành viên' : 'Push Notifications to Members'}
+                          </span>
+                          <span className="text-[11px] text-slate-500 block">
+                            {vi ? 'Gửi thông báo tức thì đến ứng dụng di động của tất cả thành viên' : 'Deliver notifications to all member devices'}
+                          </span>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={awayNotification}
+                          disabled={!isOwner}
+                          onChange={e => setAwayNotification(e.target.checked)}
+                          className="rounded text-blue-600 focus:ring-blue-500 h-4 w-4"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* --------------------------------------------------------- */}
+            {/* 4. SENSOR THRESHOLDS (REAL)                                */}
+            {/* --------------------------------------------------------- */}
+            {activeCategory === 'sensors' && (
+              <div className="space-y-5 animate-in fade-in duration-150">
+                <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-6">
+                  <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+                    <div>
+                      <h2 className="text-base font-extrabold text-slate-900 flex items-center space-x-2">
+                        <span>⚠️ {vi ? 'Ngưỡng Cảnh Báo An Toàn Cảm Biến' : 'Sensor Safety Thresholds'}</span>
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {vi
+                          ? 'Thiết lập mức cảnh báo và mức nguy hiểm cho các cảm biến môi trường phần cứng'
+                          : 'Configure warning and critical thresholds for hardware environmental sensors'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {thresholds.length === 0 ? (
+                    <div className="p-8 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-xs text-slate-500">
+                      {vi ? 'Chưa có cấu hình ngưỡng cảm biến nào.' : 'No sensor thresholds configured.'}
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      {thresholds.map(thresh => {
+                        const m = thresh.metricType;
+                        const edit = thresholdEdits[m] || thresh.configuration;
+                        const isSavingThis = savingMetric === m;
+
+                        return (
+                          <div
+                            key={thresh.thresholdId}
+                            className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-3"
+                          >
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center space-x-2.5">
+                                <span className="text-lg">
+                                  {m.includes('GAS') ? '⛽' : m.includes('SMOKE') ? '💨' : m.includes('CO') ? '☣️' : m.includes('TEMP') ? '🌡️' : '💧'}
+                                </span>
+                                <div>
+                                  <h3 className="text-xs font-extrabold text-slate-900 font-mono">{m}</h3>
+                                  <span className="text-[10px] text-slate-500">{vi ? 'Đơn vị đo:' : 'Unit:'} {edit.unit}</span>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center space-x-3">
+                                <label className="flex items-center space-x-1.5 text-xs text-slate-600 font-semibold cursor-pointer">
+                                  <span>{vi ? 'Kích hoạt' : 'Enabled'}</span>
+                                  <input
+                                    type="checkbox"
+                                    checked={edit.enabled}
+                                    disabled={!isOwner}
+                                    onChange={e => {
+                                      setThresholdEdits(prev => ({
+                                        ...prev,
+                                        [m]: { ...edit, enabled: e.target.checked },
+                                      }));
+                                    }}
+                                    className="rounded text-blue-600 focus:ring-blue-500 h-4 w-4"
+                                  />
+                                </label>
+
+                                {isOwner && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSaveThreshold(m)}
+                                    disabled={isSavingThis}
+                                    className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition flex items-center space-x-1 shadow-2xs cursor-pointer disabled:opacity-50"
+                                  >
+                                    {isSavingThis ? <LoaderCircle className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+                                    <span>{vi ? 'Lưu' : 'Save'}</span>
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-1">
+                              <div>
+                                <label className="block text-[11px] font-semibold text-amber-700 mb-1">
+                                  {vi ? 'Ngưỡng cảnh báo (Warning)' : 'Warning Threshold'}
+                                </label>
+                                <div className="flex items-center space-x-2">
+                                  <input
+                                    type="number"
+                                    value={edit.warningThreshold}
+                                    disabled={!isOwner}
+                                    onChange={e => {
+                                      const val = parseFloat(e.target.value) || 0;
+                                      setThresholdEdits(prev => ({
+                                        ...prev,
+                                        [m]: { ...edit, warningThreshold: val },
+                                      }));
+                                    }}
+                                    className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg font-mono font-bold text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                  />
+                                  <span className="font-mono text-xs text-slate-500 font-bold shrink-0">{edit.unit}</span>
+                                </div>
+                              </div>
+
+                              <div>
+                                <label className="block text-[11px] font-semibold text-rose-700 mb-1">
+                                  {vi ? 'Ngưỡng nguy hiểm (Critical)' : 'Critical Threshold'}
+                                </label>
+                                <div className="flex items-center space-x-2">
+                                  <input
+                                    type="number"
+                                    value={edit.criticalThreshold}
+                                    disabled={!isOwner}
+                                    onChange={e => {
+                                      const val = parseFloat(e.target.value) || 0;
+                                      setThresholdEdits(prev => ({
+                                        ...prev,
+                                        [m]: { ...edit, criticalThreshold: val },
+                                      }));
+                                    }}
+                                    className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg font-mono font-bold text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                  />
+                                  <span className="font-mono text-xs text-slate-500 font-bold shrink-0">{edit.unit}</span>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* --------------------------------------------------------- */}
+            {/* 5. MEMBERS & INVITATIONS (REAL)                           */}
+            {/* --------------------------------------------------------- */}
+            {activeCategory === 'members' && (
+              <div className="space-y-5 animate-in fade-in duration-150">
+                <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-6">
+                  <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+                    <div>
+                      <h2 className="text-base font-extrabold text-slate-900 flex items-center space-x-2">
+                        <span>👥 {vi ? 'Thành Viên & Lời Mời Ngôi Nhà' : 'Members & Invitations'}</span>
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {vi
+                          ? 'Quản lý danh sách thành viên được cấp quyền truy cập và gửi lời mời qua email'
+                          : 'Manage authorized house members and send pending invitations'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Invite Form (Owner Only) */}
+                  {isOwner && (
+                    <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-3">
+                      <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+                        {vi ? 'Mời Thành Viên Mới' : 'Invite New Member'}
+                      </h3>
+                      <div className="flex flex-wrap sm:flex-nowrap gap-2">
+                        <input
+                          type="email"
+                          value={inviteEmail}
+                          onChange={e => setInviteEmail(e.target.value)}
+                          placeholder={vi ? 'Nhập email người cần mời...' : 'Enter member email...'}
+                          className="flex-1 px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleInviteMember}
+                          disabled={isInviting || !inviteEmail.trim()}
+                          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition flex items-center space-x-1.5 shadow-xs cursor-pointer disabled:opacity-50 shrink-0"
+                        >
+                          {isInviting ? <LoaderCircle className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />}
+                          <span>{vi ? 'Gửi Lời Mời' : 'Send Invite'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Active Members List */}
+                  <div className="space-y-3">
+                    <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+                      {vi ? `Thành Viên Hiện Tại (${members.length})` : `Active Members (${members.length})`}
+                    </h3>
+                    <div className="space-y-2">
+                      {members.map(mem => (
+                        <div
+                          key={mem.houseMemberId}
+                          className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 flex items-center justify-between"
+                        >
+                          <div className="flex items-center space-x-3 min-w-0">
+                            <div className="w-9 h-9 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-extrabold text-xs">
+                              {mem.displayName ? mem.displayName.charAt(0).toUpperCase() : 'U'}
+                            </div>
+                            <div className="min-w-0">
+                              <h4 className="text-xs font-bold text-slate-900 truncate">{mem.displayName}</h4>
+                              <p className="text-[10px] text-slate-500 font-mono">
+                                {vi ? 'Gia nhập:' : 'Joined:'} {mem.joinedAt ? new Date(mem.joinedAt).toLocaleDateString('vi-VN') : '—'}
+                              </p>
+                            </div>
+                          </div>
+
+                          <span className={`text-[10px] px-2.5 py-1 rounded-full font-bold ${
+                            mem.role === 'OWNER' ? 'bg-blue-100 text-blue-800' : 'bg-slate-200 text-slate-700'
+                          }`}>
+                            {mem.role === 'OWNER' ? (vi ? 'Chủ nhà' : 'Owner') : (vi ? 'Thành viên' : 'Member')}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Pending Invitations */}
+                  {invitations.length > 0 && (
+                    <div className="space-y-3 pt-3 border-t border-slate-100">
+                      <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider text-amber-700">
+                        {vi ? `Lời Mời Đang Chờ (${invitations.length})` : `Pending Invitations (${invitations.length})`}
+                      </h3>
+                      <div className="space-y-2">
+                        {invitations.map(inv => (
+                          <div
+                            key={inv.invitationId}
+                            className="p-3 bg-amber-50/60 rounded-xl border border-amber-200/70 flex items-center justify-between"
+                          >
+                            <div className="min-w-0">
+                              <span className="text-xs font-bold text-slate-800 block truncate">{inv.invitedEmail}</span>
+                              <span className="text-[10px] text-slate-400 block font-mono">
+                                {vi ? 'Hết hạn:' : 'Expires:'} {new Date(inv.expiresAt).toLocaleDateString('vi-VN')}
+                              </span>
+                            </div>
+
+                            {isOwner && (
+                              <button
+                                type="button"
+                                onClick={() => handleRevokeInvite(inv.invitationId)}
+                                className="px-2.5 py-1 rounded-lg border border-red-200 text-red-700 hover:bg-red-50 text-xs font-semibold transition cursor-pointer"
+                              >
+                                {vi ? 'Thu hồi' : 'Revoke'}
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* --------------------------------------------------------- */}
+            {/* 6. ACCOUNT & SECURITY SHORTCUTS                           */}
+            {/* --------------------------------------------------------- */}
+            {activeCategory === 'account' && (
+              <div className="space-y-5 animate-in fade-in duration-150">
+                <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-6">
+                  <div className="pb-4 border-b border-slate-100">
+                    <h2 className="text-base font-extrabold text-slate-900 flex items-center space-x-2">
+                      <span>👤 {vi ? 'Tài Khoản & Bảo Mật Cá Nhân' : 'Account & Security'}</span>
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {vi
+                        ? 'Quản lý thông tin đăng nhập, mật khẩu và phiên làm việc của bạn'
+                        : 'Manage personal login credentials, password and session'}
+                    </p>
+                  </div>
+
+                  <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h3 className="text-xs font-extrabold text-slate-900">
+                          {vi ? 'Hồ sơ người dùng cá nhân' : 'User Profile Details'}
+                        </h3>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          {vi ? 'Cập nhật họ tên, số điện thoại, avatar và đổi mật khẩu' : 'Update name, phone, avatar and password'}
+                        </p>
+                      </div>
+
+                      {onOpenProfile && (
+                        <button
+                          type="button"
+                          onClick={onOpenProfile}
+                          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition flex items-center space-x-1.5 shadow-xs cursor-pointer"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>{vi ? 'Mở Hồ Sơ Cá Nhân' : 'Open Profile'}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-2 text-xs text-slate-600">
+                    <h4 className="font-extrabold text-slate-800">{vi ? 'Thông tin phiên làm việc' : 'Session & System Info'}</h4>
+                    <p className="text-[11px] leading-relaxed">
+                      {vi
+                        ? 'Hệ thống tuân thủ xác thực phân quyền nghiêm ngặt theo mô hình House. Mọi thao tác đều được bảo vệ qua JWT và phiên làm việc an toàn.'
+                        : 'Authenticated via scoped House tokens with zero client-side mock persistence.'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+          </main>
         </div>
-
       </div>
-        </>
-      )}
     </div>
   );
 };
