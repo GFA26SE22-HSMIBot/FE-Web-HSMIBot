@@ -32,7 +32,17 @@ export const useLiveRobotStatus = (houseId: number | null, enabled: boolean): Li
       if (document.visibilityState === 'visible') {
         try {
           const robots = await robotApi.listHouseRobotStatus(houseId, controller.signal);
-          if (!stopped) setLive({ status: pickRobot(robots), error: null });
+          if (!stopped) {
+            const picked = pickRobot(robots);
+            setLive({ status: picked, error: null });
+            if (typeof window !== 'undefined' && picked) {
+              window.dispatchEvent(
+                new CustomEvent('hsmibot:robot-status-updated', {
+                  detail: { houseId, status: picked, robots }
+                })
+              );
+            }
+          }
         } catch (err: any) {
           if (!stopped && err?.name !== 'AbortError') {
             setLive(prev => ({ ...prev, error: err?.message || 'Không tải được trạng thái robot' }));
