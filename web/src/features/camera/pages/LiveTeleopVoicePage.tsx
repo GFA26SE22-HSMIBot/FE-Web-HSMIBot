@@ -7,7 +7,7 @@ import type { Language } from '../../../types';
 import type { HouseDetail } from '../../../services/houseApi';
 import { RobotCameraFeed } from '../components/RobotCameraFeed';
 import { useLiveRobotStatus } from '../../mapping/hooks/useLiveRobotStatus';
-import { sendTeleopCommand } from '../../../services/realtimeClient';
+import { sendTeleopCommand, TeleopError } from '../../../services/realtimeClient';
 
 interface Props {
   lang: Language;
@@ -35,16 +35,38 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null; select
   const reportUnavailable = () => setNotice(unavailable);
 
   const keysPressed = useRef<Set<string>>(new Set());
+  const desiredVelocity = useRef({ linear: 0, angular: 0 });
+  // A zero command is an unconditional STOP that also cancels a running Mission. Only send one when
+  // this page really holds Teleop, or when the operator explicitly asks for an emergency STOP.
+  const holdsTeleop = useRef(false);
+  const teleopSession = useRef(`web-${globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2)}`);
+  const teleopSequence = useRef(0);
   const [driving, setDriving] = useState(false);
 
-  const transmitTeleop = (linear: number, angular: number) => {
+  const dispatchTeleop = (linear: number, angular: number) => {
     if (!houseId) {
       setNotice(vi ? 'Vui lòng chọn một ngôi nhà để điều khiển Robot.' : 'Please select a house to control the Robot.');
       return;
     }
+    if (!status?.online || !status.robotId) {
+      setDriving(false);
+      setNotice(vi ? 'Robot đang offline; lệnh Teleop không được gửi.' : 'Robot is offline; Teleop was not sent.');
+      return;
+    }
     const lx = Number(linear.toFixed(2));
     const az = Number(angular.toFixed(2));
-    sendTeleopCommand(houseId, { linearX: lx, angularZ: az }).catch(() => {});
+    sendTeleopCommand(houseId, { linearX: lx, angularZ: az, robotId: status.robotId,
+      sessionId: teleopSession.current, sequence: ++teleopSequence.current })
+      .then(() => { holdsTeleop.current = lx !== 0 || az !== 0; })
+      .catch(error => {
+        // One sample that lost its race with the 10 Hz stream is already superseded; the next
+        // sample carries a higher sequence. Anything else means control is gone: fail safe.
+        if (error instanceof TeleopError && error.code === 'TELEOP_SEQUENCE_REPLAY') return;
+        holdsTeleop.current = false;
+        desiredVelocity.current = { linear: 0, angular: 0 };
+        setDriving(false);
+        setNotice(error instanceof Error ? error.message : (vi ? 'Teleop không khả dụng.' : 'Teleop unavailable.'));
+      });
     if (lx !== 0 || az !== 0) {
       setDriving(true);
       setNotice(vi ? `Đang lái Robot: Vận tốc tuyến tính ${lx} m/s, Góc xoay ${az} rad/s` : `Driving Robot: Linear ${lx} m/s, Angular ${az} rad/s`);
@@ -53,6 +75,50 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null; select
       setNotice(vi ? 'Robot đã dừng di chuyển.' : 'Robot stopped.');
     }
   };
+
+  /** Holding a control: the Robot keeps this sample only while the 10 Hz stream renews it. */
+  const transmitTeleop = (linear: number, angular: number) => {
+    desiredVelocity.current = { linear, angular };
+    dispatchTeleop(linear, angular);
+  };
+
+  /** Releasing a control, leaving the page or losing focus: stop only what this page is driving. */
+  const releaseTeleop = () => {
+    desiredVelocity.current = { linear: 0, angular: 0 };
+    if (!holdsTeleop.current) {
+      setDriving(false);
+      return;
+    }
+    dispatchTeleop(0, 0);
+  };
+
+  /** The operator asked for an emergency STOP: always sent, Mission running or not. */
+  const emergencyStop = () => {
+    keysPressed.current.clear();
+    desiredVelocity.current = { linear: 0, angular: 0 };
+    dispatchTeleop(0, 0);
+  };
+
+  useEffect(() => {
+    // The Robot's authority window is 350 ms: a held control must be renewed or motion stops.
+    const timer = window.setInterval(() => {
+      const command = desiredVelocity.current;
+      if (command.linear !== 0 || command.angular !== 0) dispatchTeleop(command.linear, command.angular);
+    }, 100);
+    const stop = () => {
+      keysPressed.current.clear();
+      releaseTeleop();
+    };
+    const hidden = () => { if (document.visibilityState !== 'visible') stop(); };
+    window.addEventListener('blur', stop);
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('blur', stop);
+      document.removeEventListener('visibilitychange', hidden);
+      stop();
+    };
+  }, [houseId, status?.online, status?.robotId, vi]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -70,8 +136,7 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null; select
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) {
         event.preventDefault();
         if (key === ' ') {
-          keysPressed.current.clear();
-          transmitTeleop(0, 0);
+          emergencyStop();
           return;
         }
         keysPressed.current.add(key);
@@ -90,7 +155,7 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null; select
       if (keysPressed.current.has(key)) {
         keysPressed.current.delete(key);
         if (keysPressed.current.size === 0) {
-          transmitTeleop(0, 0);
+          releaseTeleop();
         } else {
           let lin = 0;
           let ang = 0;
@@ -227,10 +292,7 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null; select
             {/* Emergency Stop Button */}
             <button
               type="button"
-              onClick={() => {
-                keysPressed.current.clear();
-                transmitTeleop(0, 0);
-              }}
+              onClick={emergencyStop}
               className="flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-black text-white shadow-md shadow-red-500/20 hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-red-600 transition cursor-pointer active:scale-95"
             >
               <Square className="h-3.5 w-3.5 fill-current" />
@@ -252,10 +314,10 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null; select
                   className={driveButton}
                   aria-label={vi ? 'Tiến (W)' : 'Forward (W)'}
                   onMouseDown={() => transmitTeleop(linearSpeed, 0)}
-                  onMouseUp={() => transmitTeleop(0, 0)}
-                  onMouseLeave={() => transmitTeleop(0, 0)}
+                  onMouseUp={releaseTeleop}
+                  onMouseLeave={releaseTeleop}
                   onTouchStart={() => transmitTeleop(linearSpeed, 0)}
-                  onTouchEnd={() => transmitTeleop(0, 0)}
+                  onTouchEnd={releaseTeleop}
                 >
                   <ArrowUp className="h-5 w-5 text-blue-600" />
                   <span className="font-mono text-xs font-bold text-slate-700">W</span>
@@ -269,10 +331,10 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null; select
                   className={driveButton}
                   aria-label={vi ? 'Rẽ trái (A)' : 'Turn left (A)'}
                   onMouseDown={() => transmitTeleop(0, angularSpeed)}
-                  onMouseUp={() => transmitTeleop(0, 0)}
-                  onMouseLeave={() => transmitTeleop(0, 0)}
+                  onMouseUp={releaseTeleop}
+                  onMouseLeave={releaseTeleop}
                   onTouchStart={() => transmitTeleop(0, angularSpeed)}
-                  onTouchEnd={() => transmitTeleop(0, 0)}
+                  onTouchEnd={releaseTeleop}
                 >
                   <ArrowLeft className="h-5 w-5 text-blue-600" />
                   <span className="font-mono text-xs font-bold text-slate-700">A</span>
@@ -280,8 +342,13 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null; select
                 <button
                   type="button"
                   className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl border border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-blue-600 sm:min-h-16 transition cursor-pointer active:scale-95"
-                  aria-label={vi ? 'Xoay 360 độ' : 'Rotate 360 degrees'}
-                  onClick={() => transmitTeleop(0, angularSpeed)}
+                  aria-label={vi ? 'Xoay tại chỗ (giữ để quay)' : 'Rotate in place (hold to turn)'}
+                  title={vi ? 'Giữ để quay tại chỗ; nhả ra là dừng' : 'Hold to rotate in place; release to stop'}
+                  onMouseDown={() => transmitTeleop(0, angularSpeed)}
+                  onMouseUp={releaseTeleop}
+                  onMouseLeave={releaseTeleop}
+                  onTouchStart={() => transmitTeleop(0, angularSpeed)}
+                  onTouchEnd={releaseTeleop}
                 >
                   <RotateCw className="h-5 w-5" />
                   <span className="font-mono text-xs font-bold">360°</span>
@@ -291,10 +358,10 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null; select
                   className={driveButton}
                   aria-label={vi ? 'Rẽ phải (D)' : 'Turn right (D)'}
                   onMouseDown={() => transmitTeleop(0, -angularSpeed)}
-                  onMouseUp={() => transmitTeleop(0, 0)}
-                  onMouseLeave={() => transmitTeleop(0, 0)}
+                  onMouseUp={releaseTeleop}
+                  onMouseLeave={releaseTeleop}
                   onTouchStart={() => transmitTeleop(0, -angularSpeed)}
-                  onTouchEnd={() => transmitTeleop(0, 0)}
+                  onTouchEnd={releaseTeleop}
                 >
                   <ArrowRight className="h-5 w-5 text-blue-600" />
                   <span className="font-mono text-xs font-bold text-slate-700">D</span>
@@ -308,10 +375,10 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null; select
                   className={driveButton}
                   aria-label={vi ? 'Lùi (S)' : 'Backward (S)'}
                   onMouseDown={() => transmitTeleop(-linearSpeed, 0)}
-                  onMouseUp={() => transmitTeleop(0, 0)}
-                  onMouseLeave={() => transmitTeleop(0, 0)}
+                  onMouseUp={releaseTeleop}
+                  onMouseLeave={releaseTeleop}
                   onTouchStart={() => transmitTeleop(-linearSpeed, 0)}
-                  onTouchEnd={() => transmitTeleop(0, 0)}
+                  onTouchEnd={releaseTeleop}
                 >
                   <ArrowDown className="h-5 w-5 text-blue-600" />
                   <span className="font-mono text-xs font-bold text-slate-700">S</span>
