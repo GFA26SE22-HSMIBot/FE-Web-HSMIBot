@@ -29,6 +29,8 @@ import {
   LoaderCircle,
   Eye,
   Lock,
+  ArrowLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { Language } from '../../../types';
 import { useAppTranslation } from '../../../i18n';
@@ -51,6 +53,7 @@ import {
 
 interface SettingsViewProps {
   lang: Language;
+  onLanguageChange?: (lang: Language) => void;
   onOpenProfile?: () => void;
   houses?: HouseDetail[];
   selectedHouse?: HouseDetail | null;
@@ -61,10 +64,11 @@ interface SettingsViewProps {
   defaultSubTab?: string;
 }
 
-type SettingsCategory = 'robot' | 'house' | 'away' | 'sensors' | 'members' | 'account';
+type SettingsCategory = 'robot' | 'house' | 'away' | 'sensors' | 'members' | 'language' | 'account' | null;
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   lang,
+  onLanguageChange,
   onOpenProfile,
   houses = [],
   selectedHouse = null,
@@ -72,8 +76,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onHouseUpdated = (_updated: HouseDetail) => {},
   onHouseLeft = () => {},
   onOpenCreateHouse = () => {},
+  defaultSubTab,
 }) => {
-  const { isVI } = useAppTranslation();
+  const { isVI, setLanguage, currentLang } = useAppTranslation();
   const vi = isVI;
 
   const houseId = selectedHouse?.house?.houseId ?? (selectedHouse as any)?.houseId ?? null;
@@ -83,8 +88,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     (selectedHouse as any)?.role?.toUpperCase() === 'OWNER' ||
     Boolean(!selectedHouse?.membership);
 
-  // Active category in Left Sidebar
-  const [activeCategory, setActiveCategory] = useState<SettingsCategory>('robot');
+  // Active category: null shows Overview Directory (Windows 11 horizontal cards),
+  // a string value shows the dedicated sub-page for that category.
+  const [activeCategory, setActiveCategory] = useState<SettingsCategory>(
+    defaultSubTab && ['robot', 'house', 'away', 'sensors', 'members', 'language', 'account'].includes(defaultSubTab)
+      ? (defaultSubTab as SettingsCategory)
+      : null
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [toastMessage, setToastMessage] = useState<{ text: string; ok: boolean } | null>(null);
 
@@ -303,6 +313,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
+  const [isSavingAllSensors, setIsSavingAllSensors] = useState(false);
+
+  const handleSaveAllSensors = async () => {
+    if (!houseId || !isOwner) return;
+    setIsSavingAllSensors(true);
+    try {
+      const metrics = Object.keys(thresholdEdits);
+      for (const m of metrics) {
+        const saved = await houseApi.updateSensorThreshold(houseId, m, thresholdEdits[m]);
+        setThresholds(prev => prev.map(t => (t.metricType === m ? saved : t)));
+      }
+      showToast(vi ? 'Đã lưu toàn bộ ngưỡng cảm biến!' : 'All sensor thresholds saved!');
+    } catch (err: any) {
+      showToast(err.message || (vi ? 'Lỗi lưu ngưỡng cảm biến.' : 'Failed to save thresholds.'), false);
+    } finally {
+      setIsSavingAllSensors(false);
+    }
+  };
+
   // =========================================================================
   // 5. MEMBERS & INVITATIONS STATE (REAL)
   // =========================================================================
@@ -413,6 +442,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         desc: vi ? 'Quản lý người trong nhà và gửi lời mời' : 'Manage family members & invitations',
       },
       {
+        id: 'language',
+        label: vi ? 'Ngôn ngữ hiển thị' : 'Display Language',
+        icon: '🌐',
+        badge: (lang || currentLang) === 'vi' ? '🇻🇳 Tiếng Việt' : '🇺🇸 English',
+        desc: vi ? 'Lựa chọn ngôn ngữ giao diện (Tiếng Việt hoặc English)' : 'Interface language (Vietnamese or English)',
+      },
+      {
         id: 'account',
         label: vi ? 'Tài khoản & Bảo mật' : 'Account & Security',
         icon: '👤',
@@ -423,7 +459,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (!searchQuery.trim()) return list;
     const q = searchQuery.toLowerCase();
     return list.filter(item => item.label.toLowerCase().includes(q) || item.desc.toLowerCase().includes(q));
-  }, [vi, primaryStatus?.online, isOwner, awayEnabled, thresholds.length, members.length, searchQuery]);
+  }, [vi, primaryStatus?.online, isOwner, awayEnabled, thresholds.length, members.length, lang, currentLang, searchQuery]);
+
+  const handleSelectLanguage = (newLang: Language) => {
+    setLanguage(newLang);
+    onLanguageChange?.(newLang);
+    showToast(newLang === 'vi' ? 'Đã đổi ngôn ngữ sang Tiếng Việt' : 'Switched language to English');
+  };
+
+  const currentCategoryItem = useMemo(() => {
+    return filteredCategories.find(c => c.id === activeCategory) || null;
+  }, [filteredCategories, activeCategory]);
 
   return (
     <div className="flex-1 min-h-screen bg-slate-50 text-slate-800 antialiased p-4 sm:p-6 pb-24">
@@ -440,145 +486,318 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       )}
 
       <div className="max-w-7xl mx-auto space-y-6">
-        {/* Top Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs">
-          <div className="flex items-center space-x-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-xs text-xl">
-              ⚙️
-            </div>
-            <div>
-              <div className="flex items-center space-x-2.5">
-                <h1 className="text-base font-extrabold text-slate-900">
-                  {vi ? 'Cài Đặt Hệ Thống & Không Gian Nhà' : 'System & House Settings'}
-                </h1>
-                <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${
-                  isOwner ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-purple-50 text-purple-700 border-purple-200'
-                }`}>
-                  {isOwner ? (vi ? 'Chủ Nhà (OWNER)' : 'Owner') : (vi ? 'Thành Viên (MEMBER)' : 'Member')}
-                </span>
+        {/* Top Header - Only displayed on main overview directory */}
+        {activeCategory === null && (
+          <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs">
+            <div className="flex items-center space-x-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-xs text-xl">
+                ⚙️
               </div>
-              <p className="text-xs text-slate-500 mt-0.5 font-medium">
-                {selectedHouse ? selectedHouse.house.houseName : (vi ? 'Chọn ngôi nhà để quản lý' : 'Select a house to manage')} · {vi ? 'Dữ liệu thời gian thực đồng bộ với Robot và Backend' : 'Live telemetry synced with Robot & Backend'}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center space-x-2">
-            <button
-              type="button"
-              onClick={() => {
-                void loadRobots();
-                void loadAwayMode();
-                void loadSensors();
-                void loadMembers();
-                showToast(vi ? 'Đã làm mới dữ liệu cài đặt!' : 'Settings refreshed!');
-              }}
-              className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center space-x-1.5 transition shadow-2xs cursor-pointer"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>{vi ? 'Làm mới' : 'Refresh'}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Master-Detail Grid */}
-        <div className="grid grid-cols-12 gap-6 items-start">
-
-          {/* ========================================================= */}
-          {/* LEFT SIDEBAR: MASTER NAVIGATION (4 cols)                  */}
-          {/* ========================================================= */}
-          <aside className="col-span-12 lg:col-span-4 xl:col-span-3 space-y-4">
-
-            {/* Robot Live Mini Status Card */}
-            <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs">
-              <div className="flex items-center space-x-3">
-                <div className="relative w-12 h-12 rounded-2xl bg-gradient-to-tr from-slate-800 to-slate-950 flex items-center justify-center text-2xl shadow-xs text-white">
-                  🤖
-                  <span className={`absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-white ${
-                    primaryStatus?.online ? 'bg-emerald-500' : 'bg-rose-500'
-                  }`} />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <h3 className="text-xs font-extrabold text-slate-900 truncate">
-                    {primaryRobot?.robotName || (vi ? 'Chưa gán Robot' : 'No robot assigned')}
-                  </h3>
-                  <p className={`text-[11px] font-bold flex items-center space-x-1 mt-0.5 ${
-                    primaryStatus?.online ? 'text-emerald-600' : 'text-slate-400'
+              <div>
+                <div className="flex items-center space-x-2.5">
+                  <h1 className="text-base font-extrabold text-slate-900">
+                    {vi ? 'Cài Đặt Hệ Thống & Không Gian Nhà' : 'System & House Settings'}
+                  </h1>
+                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                    isOwner ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-purple-50 text-purple-700 border-purple-200'
                   }`}>
-                    <span className={`w-1.5 h-1.5 rounded-full ${primaryStatus?.online ? 'bg-emerald-500 animate-pulse' : 'bg-slate-300'}`} />
-                    <span>{primaryStatus?.online ? (vi ? 'MQTT Online' : 'MQTT Online') : (vi ? 'Ngoại tuyến' : 'Offline')}</span>
-                  </p>
-                  <div className="flex items-center space-x-2 mt-1 text-[11px] text-slate-500 font-mono">
-                    <span>🔋 {primaryStatus?.batteryLevel != null ? `${primaryStatus.batteryLevel}%` : '—'}</span>
-                    <span>•</span>
-                    <span>{primaryRobot?.model || 'HSMIBot'}</span>
+                    {isOwner ? (vi ? 'Chủ Nhà (OWNER)' : 'Owner') : (vi ? 'Thành Viên (MEMBER)' : 'Member')}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5 font-medium">
+                  {selectedHouse ? selectedHouse.house.houseName : (vi ? 'Chọn ngôi nhà để quản lý' : 'Select a house to manage')} · {vi ? 'Dữ liệu thời gian thực đồng bộ với Robot và Backend' : 'Live telemetry synced with Robot & Backend'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center space-x-2">
+              <button
+                type="button"
+                onClick={() => {
+                  void loadRobots();
+                  void loadAwayMode();
+                  void loadSensors();
+                  void loadMembers();
+                  showToast(vi ? 'Đã làm mới dữ liệu cài đặt!' : 'Settings refreshed!');
+                }}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center space-x-1.5 transition shadow-2xs cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>{vi ? 'Làm mới' : 'Refresh'}</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {activeCategory === null ? (
+          /* ========================================================= */
+          /* WINDOWS 11 OVERVIEW DIRECTORY (HORIZONTAL CARDS)          */
+          /* ========================================================= */
+          <div className="space-y-6 animate-in fade-in duration-150">
+            {/* Top Search Bar & Info */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
+              <div className="relative flex-1 max-w-xl">
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  placeholder={vi ? 'Tìm kiếm danh mục cài đặt (vd: Robot, Cảm biến, Vắng nhà...)' : 'Find a setting (e.g. Robot, Sensors, Away mode...)'}
+                  className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200/90 rounded-2xl text-xs font-semibold text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition shadow-2xs"
+                />
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+              </div>
+
+              {!isOwner && (
+                <div className="px-3.5 py-2 bg-amber-50 rounded-xl border border-amber-200/80 text-[11px] text-amber-800 font-medium flex items-center space-x-2 self-start sm:self-auto">
+                  <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  <span>{vi ? 'Chế độ xem Thành viên (chỉ đọc)' : 'Member view (read-only)'}</span>
+                </div>
+              )}
+            </div>
+
+            {/* 3 Quick Hero Cards (như 3 ô preview nền themes trong Windows 11) */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {/* Hero 1: Robot */}
+              <div
+                onClick={() => setActiveCategory('robot')}
+                className="p-4 bg-white hover:bg-blue-50/40 rounded-2xl border border-slate-200/90 hover:border-blue-300 transition cursor-pointer shadow-2xs group flex flex-col justify-between"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-xl group-hover:scale-110 transition">
+                    🤖
                   </div>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                    primaryStatus?.online ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'
+                  }`}>
+                    {primaryStatus?.online ? (vi ? 'MQTT Online' : 'MQTT Online') : (vi ? 'Ngoại tuyến' : 'Offline')}
+                  </span>
+                </div>
+                <div className="mt-3">
+                  <h3 className="text-xs font-extrabold text-slate-900 group-hover:text-blue-600 transition">
+                    {primaryRobot?.robotName || (vi ? 'Robot HSMIBot' : 'HSMIBot Robot')}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 font-mono mt-0.5">
+                    🔋 {primaryStatus?.batteryLevel != null ? `${primaryStatus.batteryLevel}%` : '—'} · {primaryStatus?.batteryVoltage != null ? `${primaryStatus.batteryVoltage}V` : '25.2V'}
+                  </p>
+                </div>
+                <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold text-blue-600">
+                  <span>{vi ? 'Xem thông số & đồng bộ' : 'View telemetry & sync'}</span>
+                  <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition" />
+                </div>
+              </div>
+
+              {/* Hero 2: Away Mode */}
+              <div
+                onClick={() => setActiveCategory('away')}
+                className="p-4 bg-white hover:bg-amber-50/40 rounded-2xl border border-slate-200/90 hover:border-amber-300 transition cursor-pointer shadow-2xs group flex flex-col justify-between"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-xl group-hover:scale-110 transition">
+                    🛡️
+                  </div>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                    awayEnabled ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-slate-100 text-slate-500 border-slate-200'
+                  }`}>
+                    {awayEnabled ? (vi ? 'Đang kích hoạt' : 'Armed') : (vi ? 'Đang tắt' : 'Disarmed')}
+                  </span>
+                </div>
+                <div className="mt-3">
+                  <h3 className="text-xs font-extrabold text-slate-900 group-hover:text-amber-700 transition">
+                    {vi ? 'Chế Độ Vắng Nhà' : 'Away Mode'}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    {awayEnabled
+                      ? (vi ? 'Bảo vệ: Khí Gas, Khói, Chuyển động' : 'Active: Gas, Smoke, Motion')
+                      : (vi ? 'Chưa kích hoạt lịch giám sát' : 'No active schedule')}
+                  </p>
+                </div>
+                <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold text-amber-700">
+                  <span>{vi ? 'Cấu hình bảo vệ' : 'Configure security'}</span>
+                  <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition" />
+                </div>
+              </div>
+
+              {/* Hero 3: Sensors */}
+              <div
+                onClick={() => setActiveCategory('sensors')}
+                className="p-4 bg-white hover:bg-rose-50/40 rounded-2xl border border-slate-200/90 hover:border-rose-300 transition cursor-pointer shadow-2xs group flex flex-col justify-between"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center text-xl group-hover:scale-110 transition">
+                    ⚠️
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                    {thresholds.length} {vi ? 'Ngưỡng' : 'Thresholds'}
+                  </span>
+                </div>
+                <div className="mt-3">
+                  <h3 className="text-xs font-extrabold text-slate-900 group-hover:text-rose-700 transition">
+                    {vi ? 'Cảm Biến An Toàn' : 'Safety Sensors'}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                    {vi ? 'Gas (PPM) · Khói (PPM) · CO · Nhiệt độ' : 'Gas (PPM) · Smoke · CO · Temp'}
+                  </p>
+                </div>
+                <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold text-rose-700">
+                  <span>{vi ? 'Chỉnh ngưỡng báo động' : 'Edit alarm thresholds'}</span>
+                  <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition" />
                 </div>
               </div>
             </div>
 
-            {/* Search Box */}
-            <div className="relative">
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                placeholder={vi ? 'Tìm kiếm danh mục cài đặt...' : 'Search settings...'}
-                className="w-full pl-9 pr-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition shadow-2xs"
-              />
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+            {/* Section Title */}
+            <div className="pt-2">
+              <h2 className="text-xs font-extrabold text-slate-400 uppercase tracking-wider px-1">
+                {vi ? 'Tất Cả Danh Mục Cài Đặt (Bấm Để Mở Trang Riêng)' : 'All Settings Categories (Click to Open Dedicated Page)'}
+              </h2>
             </div>
 
-            {/* Nav Menu */}
-            <nav className="bg-white rounded-2xl border border-slate-200/90 p-2 shadow-2xs space-y-1">
+            {/* List of Horizontal Bars / Rows (Windows 11 List Style) */}
+            <div className="space-y-2.5">
               {filteredCategories.map(item => (
-                <button
+                <div
                   key={item.id}
-                  type="button"
-                  onClick={() => setActiveCategory(item.id)}
-                  className={`w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-xs font-bold transition text-left cursor-pointer ${
-                    activeCategory === item.id
-                      ? 'bg-blue-50 text-blue-700 shadow-2xs'
-                      : 'text-slate-600 hover:bg-slate-50'
-                  }`}
+                  onClick={() => setActiveCategory(item.id as SettingsCategory)}
+                  className="w-full bg-white hover:bg-slate-50 border border-slate-200/90 hover:border-blue-400/80 rounded-2xl p-4 sm:p-5 flex items-center justify-between transition cursor-pointer shadow-2xs group"
                 >
-                  <div className="flex items-center space-x-2.5">
-                    <span className="text-base">{item.icon}</span>
-                    <div>
-                      <span className="block leading-tight">{item.label}</span>
-                      <span className="block text-[10px] text-slate-400 font-normal mt-0.5">{item.desc}</span>
+                  <div className="flex items-center space-x-4 min-w-0">
+                    <div className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shrink-0 transition group-hover:scale-105 bg-slate-100 border border-slate-200">
+                      {item.icon}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center space-x-2.5">
+                        <h3 className="text-sm font-extrabold text-slate-900 group-hover:text-blue-600 transition truncate">
+                          {item.label}
+                        </h3>
+                        {item.badge && (
+                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
+                            {item.badge}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-500 mt-1 truncate">
+                        {item.desc}
+                      </p>
                     </div>
                   </div>
-                  {item.badge && (
-                    <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold shrink-0 ${
-                      activeCategory === item.id
-                        ? 'bg-blue-100 text-blue-800'
-                        : 'bg-slate-100 text-slate-600'
-                    }`}>
-                      {item.badge}
+
+                  <div className="flex items-center space-x-2 pl-3 shrink-0">
+                    <span className="text-xs font-bold text-slate-400 group-hover:text-blue-600 transition hidden sm:inline">
+                      {vi ? 'Xem chi tiết' : 'Details'}
                     </span>
-                  )}
-                </button>
+                    <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-blue-600 group-hover:translate-x-1 transition" />
+                  </div>
+                </div>
               ))}
-            </nav>
+            </div>
+          </div>
+        ) : (
+          /* ========================================================= */
+          /* DEDICATED SUB-PAGE (PAGE RIÊNG CHO TỪNG MỤC)               */
+          /* ========================================================= */
+          <div className="space-y-6 animate-in fade-in duration-150">
+            {/* Sub-page Navigation Header (Windows 11 Drill-down Back Bar) */}
+            <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-2xs">
+              <div className="flex items-center space-x-3.5">
+                <button
+                  type="button"
+                  onClick={() => setActiveCategory(null)}
+                  className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 text-xs font-extrabold flex items-center space-x-1.5 transition cursor-pointer border border-slate-200 hover:border-blue-200 shadow-2xs"
+                  title={vi ? 'Quay lại danh sách Cài đặt' : 'Back to Settings list'}
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>{vi ? 'Cài đặt' : 'Settings'}</span>
+                </button>
 
-            {/* Read-Only Notice if Member */}
-            {!isOwner && (
-              <div className="p-3 bg-amber-50 rounded-xl border border-amber-200/80 text-[11px] text-amber-800 leading-relaxed flex items-start space-x-2">
-                <Lock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                <span>
-                  {vi
-                    ? 'Bạn đang xem với tư cách Thành viên. Chỉ Chủ nhà (OWNER) mới có quyền lưu cấu hình và đồng bộ Robot.'
-                    : 'Viewing as Member. Only the House Owner has permission to update settings.'}
-                </span>
+                <span className="text-slate-300 font-bold text-sm">/</span>
+
+                <div>
+                  <h2 className="text-base font-extrabold text-slate-900 flex items-center space-x-2">
+                    <span>{currentCategoryItem?.icon}</span>
+                    <span>{currentCategoryItem?.label}</span>
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {currentCategoryItem?.desc}
+                  </p>
+                </div>
               </div>
-            )}
-          </aside>
 
-          {/* ========================================================= */}
-          {/* RIGHT DETAIL WORKSPACE (8 cols)                           */}
-          {/* ========================================================= */}
-          <main className="col-span-12 lg:col-span-8 xl:col-span-9 space-y-6">
+              <div className="flex flex-wrap items-center gap-2">
+                {activeCategory === 'robot' && isOwner && primaryRobot && (
+                  <button
+                    type="button"
+                    onClick={handleSyncNow}
+                    disabled={isSyncing}
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition flex items-center space-x-1.5 shadow-xs cursor-pointer disabled:opacity-50"
+                  >
+                    {isSyncing ? <LoaderCircle className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
+                    <span>{vi ? 'Đồng bộ (Sync Now)' : 'Sync Now'}</span>
+                  </button>
+                )}
+
+                {activeCategory === 'house' && isOwner && (
+                  <button
+                    type="button"
+                    onClick={handleSaveHouse}
+                    disabled={isSavingHouse}
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition flex items-center space-x-1.5 shadow-xs cursor-pointer disabled:opacity-50"
+                  >
+                    {isSavingHouse ? <LoaderCircle className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                    <span>{isSavingHouse ? (vi ? 'Đang lưu...' : 'Saving...') : (vi ? 'Lưu Thông Tin Nhà' : 'Save House')}</span>
+                  </button>
+                )}
+
+                {activeCategory === 'away' && isOwner && (
+                  <button
+                    type="button"
+                    onClick={handleSaveAwayMode}
+                    disabled={isSavingAway}
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition flex items-center space-x-1.5 shadow-xs cursor-pointer disabled:opacity-50"
+                  >
+                    {isSavingAway ? <LoaderCircle className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                    <span>{isSavingAway ? (vi ? 'Đang lưu...' : 'Saving...') : (vi ? 'Lưu Cài Đặt Vắng Nhà' : 'Save Away Settings')}</span>
+                  </button>
+                )}
+
+                {activeCategory === 'sensors' && isOwner && (
+                  <button
+                    type="button"
+                    onClick={handleSaveAllSensors}
+                    disabled={isSavingAllSensors}
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition flex items-center space-x-1.5 shadow-xs cursor-pointer disabled:opacity-50"
+                  >
+                    {isSavingAllSensors ? <LoaderCircle className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                    <span>{isSavingAllSensors ? (vi ? 'Đang lưu...' : 'Saving...') : (vi ? 'Lưu Toàn Bộ Ngưỡng' : 'Save All Thresholds')}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    void loadRobots();
+                    void loadAwayMode();
+                    void loadSensors();
+                    void loadMembers();
+                    showToast(vi ? 'Đã làm mới dữ liệu!' : 'Refreshed!');
+                  }}
+                  className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center space-x-1.5 transition shadow-2xs cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>{vi ? 'Làm mới' : 'Refresh'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveCategory(null)}
+                  className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition shadow-xs cursor-pointer"
+                >
+                  {vi ? 'Xong & Quay lại' : 'Done & Return'}
+                </button>
+              </div>
+            </div>
+
+            {/* Dedicated Content in 100% Full Width */}
+            <main className="space-y-6">
 
             {/* --------------------------------------------------------- */}
             {/* 1. ROBOT & HARDWARE PARAMETERS (REAL)                     */}
@@ -586,35 +805,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {activeCategory === 'robot' && (
               <div className="space-y-5 animate-in fade-in duration-150">
                 <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-6">
-                  <div className="flex flex-wrap items-center justify-between pb-4 border-b border-slate-100 gap-3">
-                    <div>
-                      <h2 className="text-base font-extrabold text-slate-900 flex items-center space-x-2">
-                        <span>🤖 {vi ? 'Thông Số Kỹ Thuật & Trạng Thái Robot' : 'Robot Hardware & Telemetry'}</span>
-                      </h2>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        {vi
-                          ? 'Dữ liệu thời gian thực nhận từ MQTT Broker và cơ sở dữ liệu hệ thống (100% dữ liệu thực)'
-                          : 'Live telemetry received from MQTT Broker and system database'}
-                      </p>
-                    </div>
-
-                    {isOwner && (
-                      <button
-                        type="button"
-                        onClick={handleSyncNow}
-                        disabled={isSyncing || !primaryRobot}
-                        className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition flex items-center space-x-1.5 shadow-xs cursor-pointer disabled:opacity-50"
-                      >
-                        {isSyncing ? (
-                          <LoaderCircle className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <RotateCcw className="w-3.5 h-3.5" />
-                        )}
-                        <span>{vi ? 'Đồng bộ cấu hình (Sync Now)' : 'Sync Now'}</span>
-                      </button>
-                    )}
-                  </div>
-
                   {!primaryRobot ? (
                     <div className="p-8 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-xs text-slate-500">
                       {vi ? 'Chưa có Robot nào được gán cho ngôi nhà này.' : 'No robot currently assigned to this house.'}
@@ -824,31 +1014,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {activeCategory === 'house' && (
               <div className="space-y-5 animate-in fade-in duration-150">
                 <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-6">
-                  <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                    <div>
-                      <h2 className="text-base font-extrabold text-slate-900 flex items-center space-x-2">
-                        <span>🏡 {vi ? 'Hồ Sơ Không Gian Ngôi Nhà' : 'House Space Profile'}</span>
-                      </h2>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        {vi
-                          ? 'Thông tin khuôn viên ngôi nhà được lưu trữ trực tiếp trên cơ sở dữ liệu Backend'
-                          : 'House properties saved directly into the Backend database'}
-                      </p>
-                    </div>
-
-                    {isOwner && (
-                      <button
-                        type="button"
-                        onClick={handleSaveHouse}
-                        disabled={isSavingHouse}
-                        className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition flex items-center space-x-1.5 shadow-xs cursor-pointer disabled:opacity-50"
-                      >
-                        {isSavingHouse ? <LoaderCircle className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                        <span>{vi ? 'Lưu Thông Tin Nhà' : 'Save House'}</span>
-                      </button>
-                    )}
-                  </div>
-
                   <div className="space-y-4">
                     <div>
                       <label className="block text-xs font-bold text-slate-800 mb-1.5">
@@ -948,31 +1113,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {activeCategory === 'away' && (
               <div className="space-y-5 animate-in fade-in duration-150">
                 <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-6">
-                  <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                    <div>
-                      <h2 className="text-base font-extrabold text-slate-900 flex items-center space-x-2">
-                        <span>🛡️ {vi ? 'Chế Độ Vắng Nhà (Away Mode)' : 'Away Mode Configuration'}</span>
-                      </h2>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        {vi
-                          ? 'Tự động kích hoạt tuần tra an ninh tăng cường và cảnh báo khi cả gia đình đi vắng'
-                          : 'Automated high-frequency patrol & alerts when house is unoccupied'}
-                      </p>
-                    </div>
-
-                    {isOwner && (
-                      <button
-                        type="button"
-                        onClick={handleSaveAwayMode}
-                        disabled={isSavingAway}
-                        className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition flex items-center space-x-1.5 shadow-xs cursor-pointer disabled:opacity-50"
-                      >
-                        {isSavingAway ? <LoaderCircle className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                        <span>{vi ? 'Lưu Cấu Hình Vắng Nhà' : 'Save Away Mode'}</span>
-                      </button>
-                    )}
-                  </div>
-
                   {/* Master Toggle */}
                   <div className="p-4 bg-amber-50 rounded-2xl border border-amber-200/80 flex items-center justify-between">
                     <div>
@@ -1120,19 +1260,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {activeCategory === 'sensors' && (
               <div className="space-y-5 animate-in fade-in duration-150">
                 <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-6">
-                  <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                    <div>
-                      <h2 className="text-base font-extrabold text-slate-900 flex items-center space-x-2">
-                        <span>⚠️ {vi ? 'Ngưỡng Cảnh Báo An Toàn Cảm Biến' : 'Sensor Safety Thresholds'}</span>
-                      </h2>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        {vi
-                          ? 'Thiết lập mức cảnh báo và mức nguy hiểm cho các cảm biến môi trường phần cứng'
-                          : 'Configure warning and critical thresholds for hardware environmental sensors'}
-                      </p>
-                    </div>
-                  </div>
-
                   {thresholds.length === 0 ? (
                     <div className="p-8 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-xs text-slate-500">
                       {vi ? 'Chưa có cấu hình ngưỡng cảm biến nào.' : 'No sensor thresholds configured.'}
@@ -1251,19 +1378,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {activeCategory === 'members' && (
               <div className="space-y-5 animate-in fade-in duration-150">
                 <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-6">
-                  <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                    <div>
-                      <h2 className="text-base font-extrabold text-slate-900 flex items-center space-x-2">
-                        <span>👥 {vi ? 'Thành Viên & Lời Mời Ngôi Nhà' : 'Members & Invitations'}</span>
-                      </h2>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        {vi
-                          ? 'Quản lý danh sách thành viên được cấp quyền truy cập và gửi lời mời qua email'
-                          : 'Manage authorized house members and send pending invitations'}
-                      </p>
-                    </div>
-                  </div>
-
                   {/* Invite Form (Owner Only) */}
                   {isOwner && (
                     <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-3">
@@ -1362,21 +1476,112 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             )}
 
             {/* --------------------------------------------------------- */}
-            {/* 6. ACCOUNT & SECURITY SHORTCUTS                           */}
+            {/* 6. DISPLAY LANGUAGE (I18N)                                */}
+            {/* --------------------------------------------------------- */}
+            {activeCategory === 'language' && (
+              <div className="space-y-5 animate-in fade-in duration-150">
+                <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-6">
+                  <div>
+                    <h3 className="text-sm font-extrabold text-slate-900">
+                      {vi ? 'Chọn Ngôn Ngữ Hệ Thống' : 'Select System Language'}
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {vi
+                        ? 'Ngôn ngữ được lưu và áp dụng ngay lập tức cho toàn bộ giao diện điều khiển HSMIBot OS'
+                        : 'Language preferences are applied immediately across the entire dashboard'}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {/* Option 1: Tiếng Việt */}
+                    <div
+                      onClick={() => handleSelectLanguage('vi')}
+                      className={`p-5 rounded-2xl border-2 transition cursor-pointer flex items-center justify-between shadow-2xs ${
+                        (lang || currentLang) === 'vi'
+                          ? 'bg-blue-50/70 border-blue-500 ring-2 ring-blue-500/20'
+                          : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/60'
+                      }`}
+                    >
+                      <div className="flex items-center space-x-4 min-w-0">
+                        <span className="text-3xl shrink-0 select-none">🇻🇳</span>
+                        <div className="min-w-0">
+                          <div className="flex items-center space-x-2">
+                            <h4 className="text-sm font-extrabold text-slate-900">Tiếng Việt</h4>
+                            <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-blue-100 text-blue-700 font-mono">
+                              VI
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-500 mt-0.5 truncate">
+                            {vi ? 'Giao diện hiển thị toàn bộ bằng Tiếng Việt (mặc định)' : 'Vietnamese interface (default)'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="shrink-0 pl-3">
+                        {(lang || currentLang) === 'vi' ? (
+                          <div className="w-6 h-6 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-bold shadow-xs">
+                            <Check className="w-4 h-4" />
+                          </div>
+                        ) : (
+                          <div className="w-6 h-6 rounded-full border-2 border-slate-300" />
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Option 2: English */}
+                    <div
+                      onClick={() => handleSelectLanguage('en')}
+                      className={`p-5 rounded-2xl border-2 transition cursor-pointer flex items-center justify-between shadow-2xs ${
+                        (lang || currentLang) === 'en'
+                          ? 'bg-blue-50/70 border-blue-500 ring-2 ring-blue-500/20'
+                          : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/60'
+                      }`}
+                    >
+                      <div className="flex items-center space-x-4 min-w-0">
+                        <span className="text-3xl shrink-0 select-none">🇺🇸</span>
+                        <div className="min-w-0">
+                          <div className="flex items-center space-x-2">
+                            <h4 className="text-sm font-extrabold text-slate-900">English</h4>
+                            <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-blue-100 text-blue-700 font-mono">
+                              EN
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-500 mt-0.5 truncate">
+                            {vi ? 'Giao diện hệ thống hiển thị bằng Tiếng Anh' : 'System interface displayed in English'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="shrink-0 pl-3">
+                        {(lang || currentLang) === 'en' ? (
+                          <div className="w-6 h-6 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-bold shadow-xs">
+                            <Check className="w-4 h-4" />
+                          </div>
+                        ) : (
+                          <div className="w-6 h-6 rounded-full border-2 border-slate-300" />
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="p-4 bg-slate-50 rounded-xl border border-slate-200/80 text-xs text-slate-500 flex items-start space-x-2.5">
+                    <span className="text-base shrink-0">💡</span>
+                    <p className="leading-relaxed">
+                      {vi
+                        ? 'Cài đặt ngôn ngữ được ghi nhớ vào bộ nhớ trình duyệt (localStorage: hsmibot_lang) và áp dụng đồng bộ ngay lập tức cho thanh điều hướng, bản đồ SLAM, các thẻ sự kiện và thông báo.'
+                        : 'Language preference is stored in local storage and applied across sidebar, SLAM maps, events and notifications.'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* --------------------------------------------------------- */}
+            {/* 7. ACCOUNT & SECURITY SHORTCUTS                           */}
             {/* --------------------------------------------------------- */}
             {activeCategory === 'account' && (
               <div className="space-y-5 animate-in fade-in duration-150">
                 <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-6">
-                  <div className="pb-4 border-b border-slate-100">
-                    <h2 className="text-base font-extrabold text-slate-900 flex items-center space-x-2">
-                      <span>👤 {vi ? 'Tài Khoản & Bảo Mật Cá Nhân' : 'Account & Security'}</span>
-                    </h2>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      {vi
-                        ? 'Quản lý thông tin đăng nhập, mật khẩu và phiên làm việc của bạn'
-                        : 'Manage personal login credentials, password and session'}
-                    </p>
-                  </div>
 
                   <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-4">
                     <div className="flex items-center justify-between">
@@ -1415,10 +1620,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             )}
 
           </main>
+
         </div>
-      </div>
+      )}
     </div>
-  );
+  </div>
+);
 };
 
 export { SettingsView as SettingsPage };

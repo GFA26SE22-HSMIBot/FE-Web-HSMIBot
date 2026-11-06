@@ -55,6 +55,7 @@ export interface CameraStream {
 export const useRobotCameraStream = (
   robotId: number | null,
   imgRef: RefObject<HTMLImageElement | null>,
+  enabled: boolean = false,
 ): CameraStream => {
   const [state, setState] = useState<CameraStreamState>('idle');
   const [error, setError] = useState<RobotCameraError | null>(null);
@@ -69,8 +70,9 @@ export const useRobotCameraStream = (
   }, []);
 
   useEffect(() => {
-    if (!robotId || !visible) {
+    if (!robotId || !visible || !enabled) {
       setState('idle');
+      setError(null);
       return;
     }
     const controller = new AbortController();
@@ -134,7 +136,7 @@ export const useRobotCameraStream = (
       if (objectUrl) URL.revokeObjectURL(objectUrl);
       setFps(0);
     };
-  }, [robotId, visible, attempt, imgRef]);
+  }, [robotId, visible, attempt, imgRef, enabled]);
 
   return { state, error, fps, retry: () => setAttempt(n => n + 1) };
 };
