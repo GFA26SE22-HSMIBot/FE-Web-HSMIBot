@@ -522,38 +522,29 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
       <ToastViewport toasts={toasts} onDismiss={dismiss} vi={vi} />
 
       <div className="mx-auto max-w-[1440px]">
-        <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <div className="mb-1.5 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-sky-700">
-              <span className="h-1.5 w-1.5 rounded-full bg-sky-500" />
-              {copy.selectedHome}: {selectedHouse?.house.houseName || '—'}
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-[26px]">{sectionTitle}</h1>
-            <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500">{copy.subtitle}</p>
-          </div>
-          <div className="flex items-center gap-2">
-            {activeSection !== 'test' && (
-              <button
-                type="button"
-                onClick={refresh}
-                disabled={loading}
-                className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-60"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> {copy.refresh}
-              </button>
-            )}
+        <span className="sr-only">{sectionTitle}</span>
+        {activeSection !== 'test' && (
+          <header className="mb-4 flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={refresh}
+              disabled={loading}
+              className="inline-flex h-9.5 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-60"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> {copy.refresh}
+            </button>
             {activeSection === 'missions' && (
               <button
                 type="button"
                 onClick={openCreate}
                 disabled={!houseId}
-                className="inline-flex h-10 items-center gap-2 rounded-xl bg-sky-600 px-4 text-xs font-semibold text-white shadow-sm shadow-sky-600/15 transition hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex h-9.5 items-center gap-2 rounded-xl bg-sky-600 px-4 text-xs font-semibold text-white shadow-sm shadow-sky-600/15 transition hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Plus className="h-4 w-4" /> {copy.create}
               </button>
             )}
-          </div>
-        </header>
+          </header>
+        )}
 
         {!houseId ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center text-sm text-slate-500">

@@ -1004,21 +1004,9 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
         </div>
       )}
 
-      {/* Header & Tabs */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 pb-5">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
-            <ShieldAlert className="w-6 h-6 text-blue-600" />
-            <span>{t('incidents:pageTitle')}</span>
-            {selectedHouse && (
-              <span className="ml-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 flex items-center gap-1 shadow-2xs">
-                <span>🏠</span>
-                <span>{selectedHouse.house.houseName}</span>
-              </span>
-            )}
-          </h1>
-          <p className="text-xs text-slate-500 mt-1 font-medium">{t('incidents:pageSubtitle')}</p>
-        </div>
+      {/* Sub-navigation Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="sr-only">{t('incidents:pageTitle')}</h1>
 
         {/* Tab Toggle Buttons */}
         <div className="flex items-center bg-slate-100 p-1.5 rounded-2xl border border-slate-200 shadow-inner">

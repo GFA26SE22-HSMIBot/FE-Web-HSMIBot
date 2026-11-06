@@ -429,13 +429,17 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
       
       {/* TOAST ALERT NOTIFICATION */}
       {toastMessage && (
-        <div className={`fixed top-20 right-8 z-50 text-white px-5 py-3.5 rounded-2xl shadow-2xl border flex items-center space-x-3 text-xs font-bold animate-in fade-in slide-in-from-top-3 ${
-          toastType === 'success' ? 'bg-slate-900 border-slate-700' : 'bg-red-950 border-red-800'
-        }`}>
+        <div
+          className={`fixed bottom-6 right-6 z-50 px-4 py-3 rounded-2xl shadow-2xl border flex items-center space-x-3 text-xs font-bold transition-all duration-300 animate-in fade-in slide-in-from-bottom-3 ${
+            toastType === 'success'
+              ? 'bg-emerald-50 text-emerald-800 border-emerald-200 ring-1 ring-emerald-300'
+              : 'bg-rose-50 text-rose-800 border-rose-200 ring-1 ring-rose-300'
+          }`}
+        >
           {toastType === 'success' ? (
-            <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
           ) : (
-            <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
           )}
           <span>{toastMessage}</span>
         </div>

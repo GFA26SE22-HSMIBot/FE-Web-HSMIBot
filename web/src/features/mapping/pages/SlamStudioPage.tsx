@@ -822,180 +822,70 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
 
   return (
     <div className="flex flex-col h-full w-full bg-[#F8FAFC] text-slate-800 select-none overflow-hidden relative font-sans">
-      <header className="h-16 min-h-[64px] max-h-[64px] bg-white border-b border-slate-200 px-6 flex items-center justify-between shrink-0 z-40 sticky top-0 select-none">
-        {/* Left: Compact Breadcrumbs & Selectors */}
-        <div className="flex items-center gap-2">
-          {/* House Selector */}
-          {houses.length > 0 && (
-            <div className="relative">
-              <button
-                onClick={() => {
-                  setIsHouseDropdownOpen(!isHouseDropdownOpen);
-                  setIsMapDropdownOpen(false);
-                }}
-                className="h-8.5 px-3 bg-slate-50 hover:bg-slate-100 text-slate-700 hover:text-slate-900 border border-slate-200 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
-                title="Chọn ngôi nhà"
-              >
-                <Home className="w-3.5 h-3.5 text-slate-500" />
-                <span className="truncate max-w-[120px]">{effectiveHouse?.house.houseName || 'House A'}</span>
-                <ChevronDown className="w-3 h-3 text-slate-400" />
-              </button>
-
-              {isHouseDropdownOpen && (
-                <div className="absolute left-0 mt-1.5 w-52 bg-white border border-slate-200 rounded-xl shadow-xl py-1 z-50 animate-in fade-in duration-150">
-                  <div className="px-3 py-1 text-[10px] uppercase font-bold text-slate-400 font-mono border-b border-slate-100 mb-1">
-                    Chọn Ngôi Nhà
-                  </div>
-                  {houses.map(h => (
-                    <button
-                      key={h.house.houseId}
-                      onClick={() => {
-                        if (onSelectHouse) onSelectHouse(h);
-                        setIsHouseDropdownOpen(false);
-                      }}
-                      className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between hover:bg-slate-50 transition cursor-pointer ${
-                        effectiveHouseId === h.house.houseId ? 'text-sky-600 font-bold bg-sky-50/50' : 'text-slate-700'
-                      }`}
-                    >
-                      <span className="truncate">{h.house.houseName}</span>
-                      {effectiveHouseId === h.house.houseId && <CheckCircle2 className="w-3.5 h-3.5 text-sky-600" />}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          <ChevronRight className="w-3.5 h-3.5 text-slate-300 shrink-0" />
-
-          {/* Map Selector */}
-          <div className="relative">
-            <button
-              onClick={() => {
-                setIsMapDropdownOpen(!isMapDropdownOpen);
-                setIsHouseDropdownOpen(false);
-              }}
-              className={`h-8.5 px-3 border rounded-lg text-xs font-semibold flex items-center gap-2 transition cursor-pointer ${
-                activeMapKey === 'no_map'
-                  ? 'bg-amber-50/90 hover:bg-amber-100/90 text-amber-900 border-amber-300'
-                  : !isDemoSelected && backendMap
-                  ? 'bg-emerald-50/70 hover:bg-emerald-50 text-emerald-900 border-emerald-200'
-                  : 'bg-sky-50/70 hover:bg-sky-50 text-sky-900 border-sky-200'
-              }`}
-              title="Đổi bản đồ robot trong ngôi nhà"
-            >
-              <div className={`w-2 h-2 rounded-full ${
-                activeMapKey === 'no_map' 
-                  ? 'bg-amber-500' 
-                  : !isDemoSelected && backendMap 
-                  ? 'bg-emerald-500 animate-pulse' 
-                  : 'bg-sky-500'
-              } shrink-0`} />
-              <span className="truncate max-w-[200px] font-bold text-slate-800">
-                {currentMapDisplayName}
-              </span>
-              {activeMapKey === 'no_map' && (
-                <span className="px-1.5 py-0.5 rounded bg-amber-200/70 text-amber-900 text-[10px] font-bold">
-                  EMPTY
-                </span>
-              )}
-              {!isDemoSelected && backendMap && activeMapKey !== 'no_map' && (
-                <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold font-mono">
-                  LIVE
-                </span>
-              )}
-              {isDemoSelected && activeMapKey !== 'no_map' && (
-                <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px] font-bold font-mono">
-                  MẪU
-                </span>
-              )}
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 ml-0.5" />
-            </button>
-
-            {isMapDropdownOpen && (
-              <div className="absolute left-0 mt-1.5 w-84 bg-white border border-slate-200 rounded-xl shadow-xl py-1.5 z-50 animate-in fade-in duration-150">
-                {/* 1. Bản Đồ Của Ngôi Nhà (Đã tải lên / Backend) */}
-                {backendMap && backendMap.mapId ? (
-                  <div>
-                    <div className="px-3 py-1 text-[10px] uppercase font-bold text-slate-400 font-mono border-b border-slate-100 mb-1 flex items-center justify-between">
-                      <span>{isVI ? 'Bản Đồ Của Ngôi Nhà' : 'House Map'}</span>
-                      <span className="text-emerald-700 font-bold text-[9px] px-1.5 py-0.2 rounded bg-emerald-50 border border-emerald-200">
-                        {isVI ? 'Đã lưu trên máy chủ' : 'Server Live'}
-                      </span>
-                    </div>
-
-                    <button
-                      onClick={handleSelectBackendMap}
-                      className={`w-full px-3 py-2.5 text-left text-xs flex items-center justify-between hover:bg-emerald-50/50 transition cursor-pointer ${
-                        !isDemoSelected && activeMapKey !== 'no_map'
-                          ? 'text-emerald-800 font-bold bg-emerald-50/70 border-l-4 border-l-emerald-500'
-                          : 'text-slate-700'
-                      }`}
-                    >
-                      <div className="truncate pr-2">
-                        <div className="font-extrabold truncate text-slate-900 flex items-center gap-1.5">
-                          <Layers className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                          <span>{backendMap.mapName}</span>
-                          <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-100 text-emerald-700 font-mono">
-                            LIVE
-                          </span>
-                        </div>
-                        <div className="text-[10px] text-slate-500 font-mono mt-0.5 pl-5">
-                          {(backendMap.width * backendMap.resolution).toFixed(1)}m × {(backendMap.height * backendMap.resolution).toFixed(1)}m • {backendMap.robotMapKey}
-                        </div>
-                      </div>
-                      {!isDemoSelected && activeMapKey !== 'no_map' && (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                      )}
-                    </button>
-                  </div>
-                ) : (
-                  <div className="px-3 py-2 text-xs text-slate-500 italic border-b border-slate-100">
-                    {isVI ? 'Ngôi nhà này chưa có bản đồ riêng.' : 'This house has no custom map yet.'}
-                  </div>
-                )}
-
-                              </div>
+      <header className="h-16 min-h-[64px] max-h-[64px] bg-white border-b border-slate-200 px-6 flex items-center justify-between gap-4 shrink-0 z-40 sticky top-0 select-none">
+        {/* Left: Option 1 Unified Tab Header + Map Selector */}
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div
+            className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 shadow-2xs ${
+              activeViewMode === 'navigate'
+                ? 'bg-sky-50 border-sky-200/80 text-sky-600'
+                : 'bg-indigo-50 border-indigo-200/80 text-indigo-600'
+            }`}
+          >
+            {activeViewMode === 'navigate' ? (
+              <Navigation className="w-5 h-5" />
+            ) : (
+              <Layers className="w-5 h-5" />
             )}
+          </div>
+
+          <div className="min-w-0">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight truncate leading-tight">
+                {activeViewMode === 'navigate'
+                  ? (isVI ? 'Điều hướng bản đồ' : 'Map Navigation')
+                  : (isVI ? 'Cấu hình bản đồ' : 'Map Configuration')}
+              </h1>
+
+              {/* Map Static Badge */}
+              <div
+                className={`h-6 px-2.5 border rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 ${
+                  activeMapKey === 'no_map'
+                    ? 'bg-amber-50/90 text-amber-900 border-amber-300'
+                    : !isDemoSelected && backendMap
+                    ? 'bg-emerald-50/80 text-emerald-900 border-emerald-200'
+                    : 'bg-sky-50/80 text-sky-900 border-sky-200'
+                }`}
+              >
+                <div className={`w-1.5 h-1.5 rounded-full ${
+                  activeMapKey === 'no_map' 
+                    ? 'bg-amber-500' 
+                    : !isDemoSelected && backendMap 
+                    ? 'bg-emerald-500 animate-pulse' 
+                    : 'bg-sky-500'
+                } shrink-0`} />
+                <span className="truncate max-w-[160px] font-bold text-slate-800">
+                  {currentMapDisplayName}
+                </span>
+                {!isDemoSelected && backendMap && activeMapKey !== 'no_map' && (
+                  <span className="px-1 py-0.2 rounded bg-emerald-100 text-emerald-800 text-[9px] font-bold font-mono">
+                    LIVE
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <p className="text-[11px] text-slate-500 truncate mt-0.5 leading-tight">
+              {effectiveHouse?.house.houseName ? `${effectiveHouse.house.houseName} · ` : ''}
+              {activeViewMode === 'navigate'
+                ? (isVI ? 'Điều khiển vị trí đích và theo dõi lộ trình di chuyển của Robot' : 'Dispatch target poses and monitor live Robot navigation')
+                : (isVI ? 'Thiết lập khu vực (Zones), điểm đích (Endpoints) và trạm sạc trên bản đồ' : 'Configure spatial zones, endpoints, and docking stations on the map')}
+            </p>
           </div>
         </div>
 
-
-
-        {/* Right: Mode-Specific Actions + System Controls */}
-        <div className="flex items-center gap-2">
-          {/* In Navigation mode: Robot Telemetry Pill */}
-          {activeViewMode === 'navigate' && !isNoMap && (
-            <div className="hidden md:flex items-center gap-2 px-3 py-1.5 bg-slate-50 rounded-lg text-xs font-medium text-slate-700 border border-slate-200 shadow-2xs">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="font-semibold text-slate-800">
-                {telemetry?.ros2Connected ? (isVI ? 'ROS2 Sẵn sàng' : 'ROS2 Ready') : (isVI ? 'ROS2 Kết nối' : 'ROS2 Link')}
-              </span>
-              <span className="text-slate-300">|</span>
-              <span className="font-mono text-emerald-700 font-bold">🔋 {isLiveMap ? formatBatteryPercent(liveRobot.status?.batteryLevel) : (telemetry?.battery != null ? `${Math.round(telemetry.battery)}%` : '—')}</span>
-            </div>
-          )}
-
-
-
-          {/* Language Switcher */}
-          {onLanguageChange && (
-            <div className="hidden sm:inline-flex p-0.5 bg-slate-100 rounded-lg border border-slate-200">
-              <button
-                onClick={() => onLanguageChange('vi')}
-                className={`px-1.5 py-1 text-[11px] font-bold rounded-md transition ${lang === 'vi' ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-500'}`}
-              >
-                🇻🇳 VI
-              </button>
-              <button
-                onClick={() => onLanguageChange('en')}
-                className={`px-1.5 py-1 text-[11px] font-bold rounded-md transition ${lang === 'en' ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-500'}`}
-              >
-                🇺🇸 EN
-              </button>
-            </div>
-          )}
-
+        {/* Right: Sync + Robot Status + VI-EN + Bell */}
+        <div className="flex items-center gap-2.5 shrink-0">
           {/* Configuration Sync Popover Button */}
           {isLiveMap && effectiveHouse && liveRobot.status && (
             <ConfigurationSyncPanel
@@ -1006,11 +896,63 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
             />
           )}
 
+          {/* Robot Active Status Pill pushed right next to VI-EN */}
+          <div
+            className={`hidden sm:flex items-center space-x-2 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+              (isLiveMap ? Boolean(liveRobot.status?.online) : Boolean(telemetry?.ros2Connected))
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
+                : 'bg-rose-50 text-rose-700 border-rose-200/80'
+            }`}
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${
+                (isLiveMap ? Boolean(liveRobot.status?.online) : Boolean(telemetry?.ros2Connected))
+                  ? 'bg-emerald-500 animate-pulse'
+                  : 'bg-rose-500'
+              }`}
+            />
+            <span>
+              {(isLiveMap ? Boolean(liveRobot.status?.online) : Boolean(telemetry?.ros2Connected))
+                ? (isVI ? 'ROS2 Active' : 'ROS2 Active')
+                : (isVI ? 'ROS2 Offline' : 'ROS2 Offline')}
+            </span>
+            {activeViewMode === 'navigate' && !isNoMap && (
+              <>
+                <span className="text-slate-300">|</span>
+                <span className="font-mono font-bold">
+                  🔋 {isLiveMap ? formatBatteryPercent(liveRobot.status?.batteryLevel) : (telemetry?.battery != null ? `${Math.round(telemetry.battery)}%` : '—')}
+                </span>
+              </>
+            )}
+          </div>
+
+          {/* Language Switcher */}
+          {onLanguageChange && (
+            <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+              <button
+                onClick={() => onLanguageChange('vi')}
+                className={`px-2 py-1 text-[11px] font-bold rounded-md transition cursor-pointer ${
+                  lang === 'vi' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                🇻🇳 VI
+              </button>
+              <button
+                onClick={() => onLanguageChange('en')}
+                className={`px-2.5 py-1 text-xs font-bold rounded-lg transition cursor-pointer ${
+                  lang === 'en' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                🇺🇸 EN
+              </button>
+            </div>
+          )}
+
           {/* Notifications Button */}
           {onOpenNotifications && (
             <button
               onClick={onOpenNotifications}
-              className="relative h-8.5 w-8.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 hover:text-slate-900 transition cursor-pointer"
+              className="relative p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200/80 text-slate-600 hover:text-slate-900 transition border border-slate-200 cursor-pointer"
               title="Thông báo"
             >
               <Bell className="w-4 h-4" />
@@ -1040,7 +982,13 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
         >
           {/* Toast Alert: nằm ở góc phải bên dưới TRONG BẢN ĐỒ (map canvas) */}
           {toastMsg && (
-            <div className="absolute bottom-6 right-6 z-40 max-w-sm bg-white/95 border border-sky-500 text-slate-900 text-xs font-bold px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 backdrop-blur-md animate-in fade-in slide-in-from-bottom-3 duration-200 pointer-events-auto">
+            <div
+              className={`absolute bottom-6 right-6 z-40 max-w-sm px-4 py-3 rounded-2xl shadow-2xl border flex items-center gap-3 text-xs font-bold transition-all duration-300 animate-in fade-in slide-in-from-bottom-3 pointer-events-auto ${
+                toastMsg.startsWith('❌') || toastMsg.toLowerCase().includes('thất bại') || toastMsg.toLowerCase().includes('failed') || toastMsg.toLowerCase().includes('lỗi')
+                  ? 'bg-rose-50 text-rose-800 border-rose-200 ring-1 ring-rose-300'
+                  : 'bg-emerald-50 text-emerald-800 border-emerald-200 ring-1 ring-emerald-300'
+              }`}
+            >
               <span className="flex-1 leading-snug">{toastMsg}</span>
               <button
                 type="button"

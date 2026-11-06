@@ -3187,16 +3187,10 @@ function PageHeading({
   action?: React.ReactNode;
 }) {
   return (
-    <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <p className="text-[11px] font-bold uppercase tracking-[.16em] text-sky-700">
-            {viOf(lang) ? 'Điều phối nhiệm vụ' : 'MISSION COORDINATION'}
-          </p>
-          {badge}
-        </div>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">{title}</h1>
-        <p className="mt-1 text-xs leading-5 text-slate-500">{subtitle}</p>
+    <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="sr-only">{title}</span>
+        {badge}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <button className={secondary} onClick={onRefresh} disabled={loading}>

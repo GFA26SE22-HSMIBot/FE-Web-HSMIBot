@@ -260,7 +260,13 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
     <div className="flex-1 min-h-screen bg-[#F8FAFC] pb-16">
       {/* Toast Alert */}
       {toastMsg && (
-        <div className="fixed bottom-6 right-6 z-50 max-w-sm bg-white/95 border border-sky-500 text-slate-900 text-xs font-bold px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 backdrop-blur-md animate-in fade-in slide-in-from-bottom-3 duration-200 pointer-events-auto">
+        <div
+          className={`fixed bottom-6 right-6 z-50 max-w-sm px-4 py-3 rounded-2xl shadow-2xl border flex items-center gap-3 text-xs font-bold transition-all duration-300 animate-in fade-in slide-in-from-bottom-3 pointer-events-auto ${
+            toastMsg.startsWith('❌') || toastMsg.toLowerCase().includes('thất bại') || toastMsg.toLowerCase().includes('failed') || toastMsg.toLowerCase().includes('lỗi')
+              ? 'bg-rose-50 text-rose-800 border-rose-200 ring-1 ring-rose-300'
+              : 'bg-emerald-50 text-emerald-800 border-emerald-200 ring-1 ring-emerald-300'
+          }`}
+        >
           <span className="flex-1 leading-snug">{toastMsg}</span>
           <button
             type="button"
@@ -274,30 +280,15 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
 
       {/* Main Content Area */}
       <main className="max-w-7xl mx-auto px-6 py-6 space-y-6">
-        {/* Compact, clean Page Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-200/80">
-          <div className="flex items-center space-x-3">
-            <div className="w-9 h-9 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-center text-sky-600 shadow-2xs shrink-0">
-              <MapIcon className="w-4 h-4" />
-            </div>
-            <div>
-              <div className="flex items-center space-x-2">
-                <h1 className="text-base font-bold text-slate-900">
-                  {isVI ? 'Quản lý bản đồ' : 'Map Management'}
-                </h1>
-                {map && (
-                  <span className="text-[11px] px-2.5 py-0.5 rounded-full font-mono font-bold bg-sky-50 text-sky-700 border border-sky-200">
-                    {map.status}
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-slate-500 mt-0.5">
-                {houseName ? `${houseName} • ` : ''}
-                {isVI
-                  ? 'Xem thông số kỹ thuật, hình ảnh bản đồ SLAM và quản lý vòng đời bản đồ không gian'
-                  : 'Spatial map specifications, SLAM preview, and lifecycle management'}
-              </p>
-            </div>
+        {/* Top Action Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <span className="sr-only">{isVI ? 'Quản lý bản đồ' : 'Map Management'}</span>
+            {map && (
+              <span className="text-[11px] px-2.5 py-1 rounded-full font-mono font-bold bg-sky-50 text-sky-700 border border-sky-200">
+                {isVI ? 'Trạng thái bản đồ:' : 'Map Status:'} {map.status}
+              </span>
+            )}
           </div>
 
           <div className="flex items-center space-x-2.5">

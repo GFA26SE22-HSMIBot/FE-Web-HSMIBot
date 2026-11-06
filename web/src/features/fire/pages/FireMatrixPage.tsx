@@ -431,73 +431,51 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6 select-none animate-in fade-in duration-200">
       
-      {/* TOAST NOTIFICATION - Đặt ở góc dưới bên phải để không bao giờ bị đè lên các nút ở Header */}
+      {/* TOAST NOTIFICATION */}
       {toastMessage && (
-        <div className={`fixed bottom-8 right-8 z-50 px-4 py-3 rounded-2xl shadow-2xl border flex items-center space-x-3 text-xs font-bold animate-in fade-in slide-in-from-bottom-3 duration-200 ${
-          toastMessage.type === 'success' 
-            ? 'bg-slate-900 text-white border-emerald-500/50' 
-            : toastMessage.type === 'error'
-            ? 'bg-red-950 text-white border-red-500/50'
-            : 'bg-slate-900 text-white border-blue-500/50'
-        }`}>
-          {toastMessage.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-          ) : toastMessage.type === 'error' ? (
-            <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
+        <div
+          className={`fixed bottom-6 right-6 z-50 px-4 py-3 rounded-2xl shadow-2xl border flex items-center space-x-3 text-xs font-bold transition-all duration-300 animate-in fade-in slide-in-from-bottom-3 ${
+            toastMessage.type === 'error'
+              ? 'bg-rose-50 text-rose-800 border-rose-200 ring-1 ring-rose-300'
+              : toastMessage.type === 'success'
+              ? 'bg-emerald-50 text-emerald-800 border-emerald-200 ring-1 ring-emerald-300'
+              : 'bg-sky-50 text-sky-800 border-sky-200 ring-1 ring-sky-300'
+          }`}
+        >
+          {toastMessage.type === 'error' ? (
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+          ) : toastMessage.type === 'success' ? (
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
           ) : (
-            <Info className="w-4 h-4 text-blue-400 shrink-0" />
+            <Info className="w-4 h-4 text-sky-600 shrink-0" />
           )}
           <span>{toastMessage.text}</span>
         </div>
       )}
 
-      {/* 1. HEADER BAR */}
-      <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-6 rounded-3xl border border-slate-200/80 shadow-2xs">
-        <div className="flex items-center space-x-4">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-orange-500 to-amber-500 text-white flex items-center justify-center shadow-md shadow-orange-500/20">
-            <Flame className="w-6 h-6" />
-          </div>
-          <div>
-            <div className="flex items-center space-x-2.5">
-              <h1 className="text-lg font-black text-slate-900 tracking-tight">
-                {t('fire:fireHubTitle')}
-              </h1>
-              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${
-                isOwner 
-                  ? 'bg-blue-50 text-blue-700 border-blue-200' 
-                  : 'bg-purple-50 text-purple-700 border-purple-200'
-              }`}>
-                {isOwner ? t('fire:roleOwnerBadge') : t('fire:roleMemberBadge')}
-              </span>
-            </div>
-            <p className="text-xs text-slate-500 mt-1 max-w-2xl font-medium">
-              {t('fire:fireHubSubtitle')}
-            </p>
-          </div>
-        </div>
+      {/* 1. TOP ACTION BAR */}
+      <div className="flex flex-wrap items-center justify-end gap-2.5">
+        <h1 className="sr-only">{t('fire:fireHubTitle')}</h1>
+        <button
+          type="button"
+          onClick={loadSensorData}
+          disabled={isLoading}
+          title={t('fire:btnReload')}
+          className="p-2 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl border border-slate-200 shadow-2xs transition cursor-pointer disabled:opacity-50"
+        >
+          <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+        </button>
 
-        <div className="flex items-center space-x-2.5">
+        {isOwner && (
           <button
             type="button"
-            onClick={loadSensorData}
-            disabled={isLoading}
-            title={t('fire:btnReload')}
-            className="p-2.5 bg-slate-100 hover:bg-slate-200/80 text-slate-700 text-xs font-bold rounded-xl border border-slate-200 transition cursor-pointer disabled:opacity-50"
+            onClick={handleRequestResetDefaults}
+            className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl border border-slate-200 shadow-2xs transition flex items-center space-x-1.5 cursor-pointer"
           >
-            <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>{t('fire:btnResetDefaults')}</span>
           </button>
-
-          {isOwner && (
-            <button
-              type="button"
-              onClick={handleRequestResetDefaults}
-              className="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200/80 text-slate-700 text-xs font-bold rounded-xl border border-slate-200 transition flex items-center space-x-1.5 cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>{t('fire:btnResetDefaults')}</span>
-            </button>
-          )}
-        </div>
+        )}
       </div>
 
       {/* 2. STATS & STATUS SUMMARY CARDS */}

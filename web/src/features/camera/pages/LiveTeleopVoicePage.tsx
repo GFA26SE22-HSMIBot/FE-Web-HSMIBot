@@ -126,37 +126,13 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null; select
 
   return (
     <div className="mx-auto max-w-[1700px] p-4 lg:p-6 space-y-6" data-testid="camera-workspace">
-      {/* Top Header Card */}
-      <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-5 rounded-3xl border border-slate-200/90 shadow-2xs">
-        <div className="flex items-center space-x-3.5">
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-xs text-xl">
-            <Video className="w-6 h-6" />
-          </div>
-          <div>
-            <div className="flex items-center space-x-2.5">
-              <h1 className="text-base font-extrabold text-slate-900">
-                {vi ? 'Camera Giám Sát & Điều Khiển Teleop' : 'Surveillance Camera & Teleop Control'}
-              </h1>
-              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold border ${
-                status?.online ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'
-              }`}>
-                {status?.online ? 'ROBOT ONLINE' : 'ROBOT OFFLINE'}
-              </span>
-            </div>
-            <p className="text-xs text-slate-500 mt-0.5 font-medium">
-              {selectedHouse ? selectedHouse.house.houseName : (vi ? 'Chọn ngôi nhà' : 'Select house')} · {vi ? 'Luồng video thời gian thực (Step: STREAM) và điều khiển chuyển động thủ công' : 'Realtime camera stream and manual motion control'}
-            </p>
-          </div>
+      <h1 className="sr-only">{vi ? 'Camera Giám Sát & Điều Khiển Teleop' : 'Surveillance Camera & Teleop Control'}</h1>
+      {notice && (
+        <div className="px-4 py-2.5 rounded-2xl bg-blue-50 border border-blue-200 text-xs text-blue-800 font-semibold flex items-center space-x-2 animate-in fade-in">
+          <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
+          <span>{notice}</span>
         </div>
-
-        {/* Right Info / Notice Badge */}
-        {notice && (
-          <div className="px-3.5 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-800 font-semibold flex items-center space-x-2 animate-in fade-in">
-            <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
-            <span>{notice}</span>
-          </div>
-        )}
-      </div>
+      )}
 
       {/* Main Two-Column Layout */}
       <div className="grid min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
