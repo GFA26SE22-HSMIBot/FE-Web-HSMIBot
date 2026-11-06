@@ -7,7 +7,7 @@ export function personEvidenceSample(endpointKey: string, vi: boolean): { defini
   return {
     definition: { name: vi ? 'Flow 1 v2 — Tuần tra và ghi nhận người' : 'Flow 1 v2 — Person evidence patrol',
       description: vi ? 'Đến điểm kiểm tra, đọc cảm biến thô và quan sát người. Chỉ chụp/upload khi phát hiện người; BE xét kết quả nhận diện trước khi cảnh báo.' : 'Visit a checkpoint, read raw sensors, and watch for people. Capture/upload only on detection; Backend evaluates recognition before alerting.',
-      template: false, variableContract: {} },
+      workflowType: 'PATROL', template: false, variableContract: {} },
     tasks: [{ name: vi ? 'Tuần tra điểm kiểm tra' : 'Inspect checkpoint', taskType: 'SEQUENCE', description: '', required: true, status: 'ENABLED', steps: [
       stepWrite('MOVE_TO_POINT', 'NAVIGATE', vi ? 'Đi đến điểm kiểm tra' : 'Move to checkpoint', { endpointKey, maxSpeed: 0.15 }, 90),
       stepWrite('READ_ENVIRONMENT', 'SENSE_AND_DETECT', vi ? 'Đọc cảm biến thô' : 'Read raw environment sensors', { sensors: ['SMOKE','TEMPERATURE'], durationSeconds: 3, sampleIntervalMs: 500 }, 8),
