@@ -233,10 +233,24 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     toastTimeoutRef.current = setTimeout(() => setToastMsg(null), 3500);
   }, []);
 
+  const getStoredMapRotation = (houseId: number | string): number => {
+    if (typeof window === "undefined") return 0;
+    try {
+      const raw = localStorage.getItem(`hsmibot_map_rotation_${houseId}`);
+      if (raw !== null) {
+        const parsed = parseInt(raw, 10);
+        if ([0, 90, 180, 270].includes(parsed)) {
+          return parsed;
+        }
+      }
+    } catch {}
+    return 0;
+  };
+
   // Pan & Zoom Viewport
   const [panOffset, setPanOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [zoomLevel, setZoomLevel] = useState<number>(0.9);
-  const [mapRotation, setMapRotation] = useState<number>(0);
+  const [mapRotation, setMapRotation] = useState<number>(() => getStoredMapRotation(effectiveHouseId));
   const viewportRef = useRef<HTMLDivElement>(null);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const dragStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -434,6 +448,8 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     if (effectiveHouseId) {
       localStorage.removeItem('hsmibot_user_selected_demo');
       loadBackendMappingData(effectiveHouseId);
+      const savedRot = getStoredMapRotation(effectiveHouseId);
+      setMapRotation(savedRot);
     }
   }, [effectiveHouseId, loadBackendMappingData]);
 
@@ -757,6 +773,9 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     setPanOffset({ x: 0, y: 0 });
     setZoomLevel(0.9);
     setMapRotation(0);
+    try {
+      localStorage.setItem(`hsmibot_map_rotation_${effectiveHouseId}`, "0");
+    } catch {}
   };
 
   const fitMapToViewport = (rotation = mapRotation) => {
@@ -782,8 +801,21 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   const rotateMapClockwise = () => {
     const nextRotation = (mapRotation + 90) % 360;
     setMapRotation(nextRotation);
+    try {
+      localStorage.setItem(`hsmibot_map_rotation_${effectiveHouseId}`, String(nextRotation));
+    } catch {}
     fitMapToViewport(nextRotation);
   };
+
+  // Tự động căn chỉnh vừa khung nhìn khi vào lại bản đồ nếu có góc xoay đã lưu
+  useEffect(() => {
+    if (mapRotation !== 0) {
+      const timer = setTimeout(() => {
+        fitMapToViewport(mapRotation);
+      }, 150);
+      return () => clearTimeout(timer);
+    }
+  }, [backendMap?.mapId, activeMapKey]);
 
   const hasMap = Boolean(backendMap && (backendMap.status === 'READY' || backendMap.mapId)) || (activeMapKey !== 'no_map' && Boolean(MAPS_CATALOG[activeMapKey]));
   const isNoMap = !hasMap;
@@ -1122,7 +1154,18 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                   >
                     {isVI ? 'Map Robot' : 'Robot SLAM'}
                   </button>
-{/* Tạm ẩn map Đối chiếu theo yêu cầu */}
+                  <button
+                    type="button"
+                    onClick={() => handleSelectMapDisplayMode('overlay')}
+                    className={`px-2.5 py-1 rounded-md text-xs font-bold transition cursor-pointer ${
+                      mapDisplayMode === 'overlay'
+                        ? 'bg-sky-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                    title={isVI ? 'Chế độ Đối chiếu (Kết hợp): Hiển thị lớp phủ bản vẽ 2D lên bản đồ quét SLAM để kiểm tra và định vị di chuyển' : 'Overlay mode: Combined view of 2D floorplan and Robot SLAM occupancy grid'}
+                  >
+                    {isVI ? 'Đối chiếu' : 'Overlay'}
+                  </button>
                 </div>
 
                 <div className="h-5 w-px bg-slate-200 mx-0.5" />
@@ -1274,11 +1317,11 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                   <span className="text-slate-300">|</span>
                   <div className="text-slate-500 text-[11px]">
                     <span>Gốc: </span>
-                    <span className="text-slate-800 font-bold">[{activeCatalog.originX.toFixed(2)}, {activeCatalog.originY.toFixed(2)}]</span>
+                    <span className="text-slate-800 font-bold">[{(backendMap ? Number(backendMap.originX) : activeCatalog.originX).toFixed(2)}, {(backendMap ? Number(backendMap.originY) : activeCatalog.originY).toFixed(2)}]</span>
                   </div>
                   <span className="text-slate-300">|</span>
                   <div className="text-emerald-700 text-[11px] font-bold">
-                    {activeCatalog.resolution * 100}cm/pixel
+                    {((backendMap ? Number(backendMap.resolution) : activeCatalog.resolution) * 100).toFixed(0)}cm/pixel
                   </div>
                 </div>
               </div>}

@@ -51,6 +51,10 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
   const totalWidthM = mapWidth * resolution;
   const totalHeightM = mapHeight * resolution;
 
+  // New SLAM map (73x103) is portrait at 0deg; rotate 2D blueprint 90deg inside viewBox 0..100 so it aligns 1:1 with the SLAM raster
+  const isPortraitMap = mapWidth <= mapHeight;
+  const blueprintTransform = isPortraitMap ? 'translate(100, 0) rotate(90)' : undefined;
+
   // Coordinate mapping from robot metric frame (ROS 2 'map' frame) to SVG % (0-100)
   const metricToPct = (x: number, y: number) => {
     const pctX = ((x - originX) / totalWidthM) * 100;
@@ -79,8 +83,10 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
     }
   };
 
-  const floorFill = isOverlayMode ? 'rgba(255, 255, 255, 0.35)' : '#FFFFFF';
-  const roomSubtleFill = isOverlayMode ? 'rgba(248, 250, 252, 0.25)' : '#F8FAFC';
+  const floorFill = isOverlayMode ? 'rgba(255, 255, 255, 0.18)' : '#FFFFFF';
+  const roomSubtleFill = isOverlayMode ? 'rgba(248, 250, 252, 0.15)' : '#F8FAFC';
+  const furnitureFill = isOverlayMode ? 'rgba(255, 255, 255, 0.62)' : '#FFFFFF';
+  const furnitureSubFill = isOverlayMode ? 'rgba(248, 250, 252, 0.55)' : '#F8FAFC';
 
   return (
     <svg
@@ -106,68 +112,68 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
       </defs>
 
       {!isRobotModeOnly && (
-        <g id="humanArchitecturalBlueprint">
+        <g id="humanArchitecturalBlueprint" transform={blueprintTransform}>
           {/* =========================================================================
-              1. BASE BLUEPRINT CANVAS & WALKABLE FLOOR
+              1. BASE BLUEPRINT CANVAS & WALKABLE FLOOR (SYNCED TO NEW SLAM MAP 73x103)
               ========================================================================= */}
           {!isOverlayMode && (
             <rect x="0" y="0" width="100" height="100" fill="#F1F5F9" rx="2" />
           )}
 
-          {/* Sân Vườn (Left Wing: x 8.5..21.5, y 12.5..94.0) */}
-          <rect x="8.5" y="12.5" width="13" height="81.5" fill={roomSubtleFill} />
-          <rect x="8.5" y="12.5" width="13" height="81.5" fill="url(#clsPatioGrid)" />
+          {/* Sân Vườn (Left Wing: x 2.5..16.2, y 10.5..95.5) */}
+          <rect x="2.5" y="10.5" width="13.7" height="85.0" fill={roomSubtleFill} />
+          <rect x="2.5" y="10.5" width="13.7" height="85.0" fill="url(#clsPatioGrid)" />
 
-          {/* Main Interior Body with full rectangular bottom-right Kitchen corner (x 21.5..96.5, y 8.5..93.5) */}
+          {/* Main Interior Body synced with Bedroom 1, Bedroom 2, WC, Living Room & Kitchen */}
           <polygon
-            points="21.5,10.5 51.0,10.5 51.0,8.5 96.5,8.5 96.5,93.5 21.5,93.5"
+            points="16.2,6.5 49.0,6.5 49.0,3.2 82.8,3.2 82.8,1.5 97.5,1.5 97.5,92.0 64.5,92.0 64.5,94.0 16.2,94.0"
             fill={floorFill}
           />
           {!isOverlayMode && (
             <polygon
-              points="21.5,10.5 51.0,10.5 51.0,8.5 96.5,8.5 96.5,93.5 21.5,93.5"
+              points="16.2,6.5 49.0,6.5 49.0,3.2 82.8,3.2 82.8,1.5 97.5,1.5 97.5,92.0 64.5,92.0 64.5,94.0 16.2,94.0"
               fill="url(#clsFloorGridLight)"
             />
           )}
 
-          {/* WC Subtle Floor Tint (Top-Right: x 83.5..96.5, y 8.5..35.5) */}
+          {/* WC Subtle Floor Tint (Top-Right: x 82.8..97.5, y 1.5..30.2) */}
           <rect
-            x="83.5"
-            y="8.5"
-            width="13.0"
-            height="27.0"
+            x="82.8"
+            y="1.5"
+            width="14.7"
+            height="28.7"
             fill={isOverlayMode ? 'rgba(224, 242, 254, 0.25)' : '#F0F9FF'}
           />
 
           {/* =========================================================================
-              2. 2D CAD FURNITURE & RESTROOM SYMBOLS (NO TEXT LABELS)
+              2. 2D CAD FURNITURE & RESTROOM SYMBOLS (SYNCED TO REAL LIDAR OBSTACLES)
               ========================================================================= */}
           {showFurniture && (
             <g id="architecturalFurniture2D">
-              {/* --- PHÒNG NGỦ 1: GIƯỜNG 1 (Left-to-Right: Headboard at left x=22.3, Foot at right x=35.5) --- */}
+              {/* --- PHÒNG NGỦ 1: GIƯỜNG 1 (x 16.8..27.2, y 7.2..17.8) --- */}
               <g id="bed1Cad">
-                <rect x="22.3" y="11.3" width="13.2" height="9.2" rx="0.6" fill="#FFFFFF" stroke="#1E293B" strokeWidth="0.38" />
+                <rect x="16.8" y="7.2" width="10.4" height="10.6" rx="0.6" fill={furnitureFill} stroke="#1E293B" strokeWidth="0.38" />
                 {/* Headboard against left wall */}
-                <rect x="22.3" y="11.3" width="1.2" height="9.2" fill="#334155" />
+                <rect x="16.8" y="7.2" width="1.1" height="10.6" fill="#334155" />
                 {/* Pillow on the left */}
-                <rect x="24.1" y="12.7" width="2.8" height="6.4" rx="0.45" fill="#F8FAFC" stroke="#334155" strokeWidth="0.28" />
+                <rect x="18.4" y="8.6" width="2.4" height="7.8" rx="0.45" fill={furnitureSubFill} stroke="#334155" strokeWidth="0.28" />
                 {/* Vertical blanket fold line */}
-                <line x1="28.0" y1="11.3" x2="28.0" y2="20.5" stroke="#334155" strokeWidth="0.28" />
+                <line x1="21.8" y1="7.2" x2="21.8" y2="17.8" stroke="#334155" strokeWidth="0.28" />
               </g>
 
-              {/* --- PHÒNG NGỦ 2: GIƯỜNG 2 (Left-to-Right: Headboard at left x=51.8, Foot at right x=65.0) --- */}
+              {/* --- PHÒNG NGỦ 2: GIƯỜNG 2 (x 49.6..63.0, y 3.9..14.0) --- */}
               <g id="bed2Cad">
-                <rect x="51.8" y="9.3" width="13.2" height="9.2" rx="0.6" fill="#FFFFFF" stroke="#1E293B" strokeWidth="0.38" />
+                <rect x="49.6" y="3.9" width="13.4" height="10.1" rx="0.6" fill={furnitureFill} stroke="#1E293B" strokeWidth="0.38" />
                 {/* Headboard against left partition wall */}
-                <rect x="51.8" y="9.3" width="1.2" height="9.2" fill="#334155" />
+                <rect x="49.6" y="3.9" width="1.2" height="10.1" fill="#334155" />
                 {/* Pillow on the left */}
-                <rect x="53.6" y="10.7" width="2.8" height="6.4" rx="0.45" fill="#F8FAFC" stroke="#334155" strokeWidth="0.28" />
+                <rect x="51.4" y="5.3" width="2.8" height="7.3" rx="0.45" fill={furnitureSubFill} stroke="#334155" strokeWidth="0.28" />
                 {/* Vertical blanket fold line */}
-                <line x1="57.5" y1="9.3" x2="57.5" y2="18.5" stroke="#334155" strokeWidth="0.28" />
+                <line x1="55.2" y1="3.9" x2="55.2" y2="14.0" stroke="#334155" strokeWidth="0.28" />
               </g>
 
-              {/* --- NHÀ VỆ SINH (WC: x 83.5..96.5, y 8.5..35.5) --- */}
-              <g id="wcCadSymbol" transform="translate(86.8, 14.5)">
+              {/* --- NHÀ VỆ SINH (WC: x 82.8..97.5, y 1.5..30.2) --- */}
+              <g id="wcCadSymbol" transform="translate(86.8, 10.5)">
                 {/* Male symbol */}
                 <circle cx="1.4" cy="1.2" r="0.95" fill="#1E293B" />
                 <path d="M 0.3 2.6 L 2.5 2.6 L 2.3 6.2 L 1.8 6.2 L 1.8 9.8 L 1.0 9.8 L 1.0 6.2 L 0.5 6.2 Z" fill="#1E293B" />
@@ -178,47 +184,36 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
                 <path d="M 4.1 2.6 L 6.3 2.6 L 6.9 6.8 L 5.7 6.8 L 5.7 9.8 L 4.7 9.8 L 4.7 6.8 L 3.5 6.8 Z" fill="#1E293B" />
               </g>
 
-              {/* --- PHÒNG KHÁCH: BÀN TRUNG TÂM & 2 SOFA (x 21.5..67.5, y 59.5..93.5) --- */}
-              {/* Sofa đơn (Left wall: x 22.3..28.8, y 66.5..78.5) */}
-              <g id="sofaCompactCad">
-                <rect x="22.3" y="66.5" width="6.5" height="12.0" rx="1.2" fill="#FFFFFF" stroke="#1E293B" strokeWidth="0.38" />
-                <rect x="22.3" y="66.5" width="1.6" height="12.0" rx="0.5" fill="#E2E8F0" stroke="#1E293B" strokeWidth="0.32" />
-                <rect x="23.9" y="66.5" width="4.5" height="1.6" rx="0.4" fill="#F1F5F9" stroke="#1E293B" strokeWidth="0.28" />
-                <rect x="23.9" y="76.9" width="4.5" height="1.6" rx="0.4" fill="#F1F5F9" stroke="#1E293B" strokeWidth="0.28" />
-                <line x1="23.9" y1="72.5" x2="28.8" y2="72.5" stroke="#475569" strokeWidth="0.25" />
-              </g>
-
-              {/* Bàn trung tâm (Center of Living Room: x 37.0..51.0, y 66.2..77.2) */}
+              {/* --- PHÒNG KHÁCH: BÀN TRUNG TÂM (x 32.8..47.5, y 54.5..65.0) & SOFA DÀI (x 31.8..52.2, y 83.2..93.2) --- */}
               <g id="livingTableCad">
-                <rect x="37.0" y="66.2" width="14.0" height="11.0" rx="1.2" fill="#FFFFFF" stroke="#1E293B" strokeWidth="0.42" />
-                <rect x="38.2" y="67.2" width="11.6" height="9.0" rx="0.7" fill="#F8FAFC" stroke="#475569" strokeWidth="0.25" />
+                <rect x="32.8" y="54.5" width="14.7" height="10.5" rx="1.2" fill={furnitureFill} stroke="#1E293B" strokeWidth="0.42" />
+                <rect x="34.0" y="55.5" width="12.3" height="8.5" rx="0.7" fill={furnitureSubFill} stroke="#475569" strokeWidth="0.25" />
               </g>
 
-              {/* Sofa dài (Bottom wall: x 34.5..54.5, y 84.5..92.7) */}
               <g id="sofaLongCad">
-                <rect x="34.5" y="84.5" width="20.0" height="8.2" rx="1.2" fill="#FFFFFF" stroke="#1E293B" strokeWidth="0.38" />
-                <rect x="34.5" y="90.7" width="20.0" height="2.0" rx="0.5" fill="#E2E8F0" stroke="#1E293B" strokeWidth="0.32" />
-                <rect x="34.5" y="85.0" width="2.0" height="5.7" rx="0.4" fill="#F1F5F9" stroke="#1E293B" strokeWidth="0.28" />
-                <rect x="52.5" y="85.0" width="2.0" height="5.7" rx="0.4" fill="#F1F5F9" stroke="#1E293B" strokeWidth="0.28" />
-                <line x1="41.8" y1="84.5" x2="41.8" y2="90.7" stroke="#475569" strokeWidth="0.25" />
-                <line x1="47.2" y1="84.5" x2="47.2" y2="90.7" stroke="#475569" strokeWidth="0.25" />
+                <rect x="31.8" y="83.2" width="20.4" height="10.0" rx="1.2" fill={furnitureFill} stroke="#1E293B" strokeWidth="0.38" />
+                <rect x="31.8" y="91.0" width="20.4" height="2.2" rx="0.5" fill="#E2E8F0" stroke="#1E293B" strokeWidth="0.32" />
+                <rect x="31.8" y="83.7" width="2.0" height="7.3" rx="0.4" fill="#F1F5F9" stroke="#1E293B" strokeWidth="0.28" />
+                <rect x="50.2" y="83.7" width="2.0" height="7.3" rx="0.4" fill="#F1F5F9" stroke="#1E293B" strokeWidth="0.28" />
+                <line x1="39.2" y1="83.2" x2="39.2" y2="91.0" stroke="#475569" strokeWidth="0.25" />
+                <line x1="44.8" y1="83.2" x2="44.8" y2="91.0" stroke="#475569" strokeWidth="0.25" />
               </g>
 
-              {/* --- KHU BẾP: TỦ BẾP CHỮ L (Flush with full 90-degree bottom-right corner x=95.7, y=92.7) --- */}
+              {/* --- KHU BẾP: TỦ BẾP CHỮ L (x 80.5..96.8, y 49.5..91.3) --- */}
               <g id="kitchenLCounterCad">
                 <polygon
-                  points="68.3,82.5 83.5,82.5 83.5,53.8 95.7,53.8 95.7,92.7 68.3,92.7"
-                  fill="#FFFFFF"
+                  points="80.5,79.5 92.5,79.5 92.5,49.5 96.8,49.5 96.8,91.3 80.5,91.3"
+                  fill={furnitureFill}
                   stroke="#1E293B"
                   strokeWidth="0.38"
                 />
                 {/* Sink basin on vertical counter */}
-                <rect x="85.8" y="60.0" width="7.4" height="10.5" rx="0.6" fill="#F8FAFC" stroke="#334155" strokeWidth="0.28" />
-                <circle cx="89.5" cy="65.2" r="0.65" fill="none" stroke="#334155" strokeWidth="0.25" />
+                <rect x="93.1" y="56.5" width="3.1" height="10.5" rx="0.5" fill={furnitureSubFill} stroke="#334155" strokeWidth="0.28" />
+                <circle cx="94.65" cy="61.75" r="0.55" fill="none" stroke="#334155" strokeWidth="0.25" />
                 {/* Stovetop burners on bottom counter */}
-                <rect x="71.5" y="84.5" width="10.5" height="6.2" rx="0.5" fill="#F8FAFC" stroke="#334155" strokeWidth="0.28" />
-                <circle cx="74.3" cy="87.6" r="1.5" fill="none" stroke="#1E293B" strokeWidth="0.28" />
-                <circle cx="79.1" cy="87.6" r="1.5" fill="none" stroke="#1E293B" strokeWidth="0.28" />
+                <rect x="82.2" y="82.0" width="9.5" height="6.8" rx="0.5" fill={furnitureSubFill} stroke="#334155" strokeWidth="0.28" />
+                <circle cx="84.8" cy="85.4" r="1.4" fill="none" stroke="#1E293B" strokeWidth="0.28" />
+                <circle cx="89.1" cy="85.4" r="1.4" fill="none" stroke="#1E293B" strokeWidth="0.28" />
               </g>
             </g>
           )}
@@ -227,22 +222,22 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
               3. ARCHITECTURAL DOOR SWING ARCS (CAD QUARTER-CIRCLE ARCS)
               ========================================================================= */}
           <g id="architecturalDoorArcs" stroke="#475569" strokeWidth="0.28" fill="none">
-            {/* Entrance doorway from Sân (Yard) into Central Corridor (x = 21.5, y: 39.5..58.5) */}
-            <line x1="21.5" y1="39.5" x2="29.5" y2="39.5" stroke="#1E293B" strokeWidth="0.35" />
-            <path d="M 29.5 39.5 A 8.0 8.0 0 0 1 21.5 47.5" strokeDasharray="0.9 0.5" />
-            <polygon points="18.2,49.0 21.2,46.8 21.2,51.2" fill="#FFFFFF" stroke="#1E293B" strokeWidth="0.3" />
+            {/* Entrance doorway from Sân (Yard) into Central Corridor (x = 16.2, y: 39.0..58.2) */}
+            <line x1="16.2" y1="39.0" x2="24.2" y2="39.0" stroke="#1E293B" strokeWidth="0.35" />
+            <path d="M 24.2 39.0 A 8.0 8.0 0 0 1 16.2 47.0" strokeDasharray="0.9 0.5" />
+            <polygon points="12.9,48.6 15.9,46.4 15.9,50.8" fill="#FFFFFF" stroke="#1E293B" strokeWidth="0.3" />
 
-            {/* Bedroom 1 Doorway (x: 43.5..51.0, y = 38.5) */}
-            <line x1="51.0" y1="38.5" x2="51.0" y2="31.0" stroke="#1E293B" strokeWidth="0.35" />
-            <path d="M 43.5 38.5 A 7.5 7.5 0 0 1 51.0 31.0" strokeDasharray="0.9 0.5" />
+            {/* Bedroom 1 Doorway (x: 35.0..49.0, y = 37.0) */}
+            <line x1="49.0" y1="37.0" x2="49.0" y2="29.0" stroke="#1E293B" strokeWidth="0.35" />
+            <path d="M 41.0 37.0 A 8.0 8.0 0 0 1 49.0 29.0" strokeDasharray="0.9 0.5" />
 
-            {/* Bedroom 2 Doorway (x: 76.0..83.5, y = 36.5) */}
-            <line x1="83.5" y1="36.5" x2="83.5" y2="29.0" stroke="#1E293B" strokeWidth="0.35" />
-            <path d="M 76.0 36.5 A 7.5 7.5 0 0 1 83.5 29.0" strokeDasharray="0.9 0.5" />
+            {/* Bedroom 2 Doorway (x: 70.5..82.8, y = 32.8) */}
+            <line x1="82.8" y1="32.8" x2="82.8" y2="24.8" stroke="#1E293B" strokeWidth="0.35" />
+            <path d="M 74.8 32.8 A 8.0 8.0 0 0 1 82.8 24.8" strokeDasharray="0.9 0.5" />
 
-            {/* WC Doorway (x: 90.0..96.5, y = 35.5) */}
-            <line x1="90.0" y1="35.5" x2="90.0" y2="29.0" stroke="#1E293B" strokeWidth="0.35" />
-            <path d="M 96.5 35.5 A 6.5 6.5 0 0 0 90.0 29.0" strokeDasharray="0.9 0.5" />
+            {/* WC Doorway (x: 90.8..97.5, y = 30.2) */}
+            <line x1="90.8" y1="30.2" x2="90.8" y2="23.5" stroke="#1E293B" strokeWidth="0.35" />
+            <path d="M 97.5 30.2 A 6.7 6.7 0 0 0 90.8 23.5" strokeDasharray="0.9 0.5" />
           </g>
 
           {/* =========================================================================
@@ -250,42 +245,42 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
               ========================================================================= */}
           <g
             id="architecturalStraightWalls"
-            stroke="#0F172A"
-            strokeWidth="0.85"
+            stroke={isOverlayMode ? '#0284C7' : '#0F172A'}
+            strokeWidth={isOverlayMode ? '0.65' : '0.85'}
             strokeLinecap="square"
             strokeLinejoin="miter"
             fill="none"
           >
-            {/* Outer Yard Perimeter (Sân: x 8.5..21.5, y 12.5..94.0) */}
-            <polyline points="21.5,12.5 8.5,12.5 8.5,94.0 21.5,94.0" />
+            {/* Outer Yard Perimeter (Sân: x 2.5..16.2, y 10.5..95.5) */}
+            <polyline points="16.2,10.5 2.5,10.5 2.5,95.5 16.2,95.5" />
 
-            {/* Wall between Sân and Interior at x = 21.5 (with open doorway y: 39.5..58.5) */}
-            <line x1="21.5" y1="10.5" x2="21.5" y2="39.5" />
-            <line x1="21.5" y1="58.5" x2="21.5" y2="94.0" />
+            {/* Wall between Sân and Interior at x = 16.2 (with open doorway y: 39.0..58.2) */}
+            <line x1="16.2" y1="6.5" x2="16.2" y2="39.0" />
+            <line x1="16.2" y1="58.2" x2="16.2" y2="95.5" />
 
             {/* Top Outer Wall across Bedroom 1, Bedroom 2, and WC */}
-            <polyline points="21.5,10.5 51.0,10.5 51.0,8.5 96.5,8.5" />
+            <polyline points="16.2,6.5 49.0,6.5 49.0,3.2 82.8,3.2 82.8,1.5 97.5,1.5" />
 
-            {/* Right & Bottom Outer Walls: Full 90-degree corner at (96.5, 93.5) */}
-            <polyline points="96.5,8.5 96.5,93.5 21.5,93.5" />
+            {/* Right & Bottom Outer Walls */}
+            <polyline points="97.5,1.5 97.5,92.0 64.5,92.0 64.5,94.0 16.2,94.0" />
 
-            {/* Interior Partition: Between Bedroom 1 & Bedroom 2 (x = 51.0, y: 8.5..38.5) */}
-            <line x1="51.0" y1="8.5" x2="51.0" y2="38.5" />
+            {/* Interior Partition: Between Bedroom 1 & Bedroom 2 (x = 49.0, y: 3.2..37.0) */}
+            <line x1="49.0" y1="3.2" x2="49.0" y2="37.0" />
 
-            {/* Interior Partition: Bedroom 1 Bottom Wall (y = 38.5, x: 21.5..43.5; Door at 43.5..51.0) */}
-            <line x1="21.5" y1="38.5" x2="43.5" y2="38.5" />
+            {/* Interior Partition: Bedroom 1 Bottom Wall (y = 37.0, x: 16.2..35.0; Door at 35.0..49.0) */}
+            <line x1="16.2" y1="37.0" x2="35.0" y2="37.0" />
 
-            {/* Interior Partition: Between Bedroom 2 & WC (x = 83.5, y: 8.5..36.5) */}
-            <line x1="83.5" y1="8.5" x2="83.5" y2="36.5" />
+            {/* Interior Partition: Between Bedroom 2 & WC (x = 82.8, y: 1.5..32.8) */}
+            <line x1="82.8" y1="1.5" x2="82.8" y2="32.8" />
 
-            {/* Interior Partition: Bedroom 2 Bottom Wall (y = 36.5, x: 51.0..76.0; Door at 76.0..83.5) */}
-            <line x1="51.0" y1="36.5" x2="76.0" y2="36.5" />
+            {/* Interior Partition: Bedroom 2 Bottom Wall (y = 32.8, x: 49.0..70.5; Door at 70.5..82.8) */}
+            <line x1="49.0" y1="32.8" x2="70.5" y2="32.8" />
 
-            {/* Interior Partition: WC Bottom Wall (y = 35.5, x: 83.5..90.0; Door at 90.0..96.5) */}
-            <line x1="83.5" y1="35.5" x2="90.0" y2="35.5" />
+            {/* Interior Partition: WC Bottom Wall (y = 30.2, x: 82.8..90.8; Door at 90.8..97.5) */}
+            <line x1="82.8" y1="30.2" x2="90.8" y2="30.2" />
 
-            {/* Interior Partition: Between Living Room & Kitchen (x = 67.5, y: 63.0..93.5) */}
-            <line x1="67.5" y1="63.0" x2="67.5" y2="93.5" />
+            {/* Interior Partition: Between Living Room & Kitchen (x = 64.5, y: 62.0..94.0) */}
+            <line x1="64.5" y1="62.0" x2="64.5" y2="94.0" />
           </g>
         </g>
       )}
@@ -365,8 +360,6 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
         const endpointLabel = ep.endpointType === 'CHARGER' ? 'Trạm sạc' : ep.endpointType === 'PARK' ? 'Điểm đỗ' : 'Điểm đến';
 
         const angleRad = (ep.yaw || 0);
-        const arrowDx = Math.cos(angleRad) * 2.2;
-        const arrowDy = -Math.sin(angleRad) * 2.2;
 
         return (
           <g
@@ -435,27 +428,29 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
           7. ROOM INFORMATION & ARCHITECTURAL DIMENSIONS
           ========================================================================= */}
       {showDimensions && (
-        <>
-          <g id="topDimensionScale" transform="translate(10, 3)" filter="url(#clsCardShadowLight)">
-            <line x1="0" y1="0" x2="80" y2="0" stroke="#64748B" strokeWidth="0.25" strokeDasharray="1 0.5" />
+        <g transform={blueprintTransform}>
+          <g id="topDimensionScale" transform="translate(2.5, 98.0)" filter="url(#clsCardShadowLight)">
+            <line x1="0" y1="0" x2="95" y2="0" stroke="#64748B" strokeWidth="0.25" strokeDasharray="1 0.5" />
             <line x1="0" y1="-1" x2="0" y2="1" stroke="#0284C7" strokeWidth="0.3" />
-            <line x1="80" y1="-1" x2="80" y2="1" stroke="#0284C7" strokeWidth="0.3" />
-            <rect x="30" y="-1.2" width="20" height="2.4" rx="0.3" fill="#FFFFFF" stroke="#0284C7" strokeWidth="0.2" />
-            <text x="40" y="0.4" fill="#0369A1" fontSize="0.75" fontWeight="bold" textAnchor="middle" fontFamily="monospace">
-              {(totalWidthM).toFixed(2)} m (Rộng)
+            <line x1="95" y1="-1" x2="95" y2="1" stroke="#0284C7" strokeWidth="0.3" />
+            <rect x="37.5" y="-1.2" width="20" height="2.4" rx="0.3" fill="#FFFFFF" stroke="#0284C7" strokeWidth="0.2" />
+            <text x="47.5" y="0.4" fill="#0369A1" fontSize="0.75" fontWeight="bold" textAnchor="middle" fontFamily="monospace">
+              {(isPortraitMap ? totalHeightM : totalWidthM).toFixed(2)} m (Dài)
             </text>
           </g>
 
-          <g id="leftDimensionScale" transform="translate(3, 10)" filter="url(#clsCardShadowLight)">
-            <line x1="0" y1="0" x2="0" y2="80" stroke="#64748B" strokeWidth="0.25" strokeDasharray="1 0.5" />
+          <g id="leftDimensionScale" transform="translate(1.0, 6.5)" filter="url(#clsCardShadowLight)">
+            <line x1="0" y1="0" x2="0" y2="89" stroke="#64748B" strokeWidth="0.25" strokeDasharray="1 0.5" />
             <line x1="-1" y1="0" x2="1" y2="0" stroke="#0284C7" strokeWidth="0.3" />
-            <line x1="-1" y1="80" x2="1" y2="80" stroke="#0284C7" strokeWidth="0.3" />
-            <rect x="-10" y="38" width="20" height="2.4" rx="0.3" fill="#FFFFFF" stroke="#0284C7" strokeWidth="0.2" />
-            <text x="0" y="39.6" fill="#0369A1" fontSize="0.75" fontWeight="bold" textAnchor="middle" fontFamily="monospace">
-              {(totalHeightM).toFixed(2)} m (Dài)
-            </text>
+            <line x1="-1" y1="89" x2="1" y2="89" stroke="#0284C7" strokeWidth="0.3" />
+            <g transform="translate(0, 44.5) rotate(-90)">
+              <rect x="-10" y="-1.2" width="20" height="2.4" rx="0.3" fill="#FFFFFF" stroke="#0284C7" strokeWidth="0.2" />
+              <text x="0" y="0.4" fill="#0369A1" fontSize="0.75" fontWeight="bold" textAnchor="middle" fontFamily="monospace">
+                {(isPortraitMap ? totalWidthM : totalHeightM).toFixed(2)} m (Rộng)
+              </text>
+            </g>
           </g>
-        </>
+        </g>
       )}
     </svg>
   );

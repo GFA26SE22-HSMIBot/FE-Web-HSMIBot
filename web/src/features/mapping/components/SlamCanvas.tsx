@@ -337,7 +337,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
       {mapDisplayMode !== 'human' && (
         <div
           className={`absolute inset-0 w-full h-full pointer-events-none select-none z-10 ${
-            mapDisplayMode === 'overlay' ? 'opacity-40' : 'opacity-100'
+            mapDisplayMode === 'overlay' ? 'opacity-55' : 'opacity-100'
           }`}
         >
           {mapRasterUrl ? (
