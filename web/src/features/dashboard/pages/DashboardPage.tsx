@@ -98,6 +98,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       setHouseRobotView(null);
       return;
     }
+    // Tránh polling dư thừa nếu cha (AppLayout) đã đồng bộ status toàn cục
+    if (propLiveRobotStatus !== undefined) return;
+
     let active = true;
     const pollRobot = async () => {
       try {

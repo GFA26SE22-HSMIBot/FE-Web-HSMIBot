@@ -39,6 +39,7 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null; select
   // A zero command is an unconditional STOP that also cancels a running Mission. Only send one when
   // this page really holds Teleop, or when the operator explicitly asks for an emergency STOP.
   const holdsTeleop = useRef(false);
+  const teleopInFlight = useRef(false);
   const teleopSession = useRef(`web-${globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2)}`);
   const teleopSequence = useRef(0);
   const [driving, setDriving] = useState(false);
@@ -55,10 +56,18 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null; select
     }
     const lx = Number(linear.toFixed(2));
     const az = Number(angular.toFixed(2));
+    teleopInFlight.current = lx !== 0 || az !== 0;
     sendTeleopCommand(houseId, { linearX: lx, angularZ: az, robotId: status.robotId,
       sessionId: teleopSession.current, sequence: ++teleopSequence.current })
       .then(() => { holdsTeleop.current = lx !== 0 || az !== 0; })
+      .then(() => {
+        teleopInFlight.current = false;
+        if (holdsTeleop.current && desiredVelocity.current.linear === 0 && desiredVelocity.current.angular === 0) {
+          dispatchTeleop(0, 0);
+        }
+      })
       .catch(error => {
+        teleopInFlight.current = false;
         // One sample that lost its race with the 10 Hz stream is already superseded; the next
         // sample carries a higher sequence. Anything else means control is gone: fail safe.
         if (error instanceof TeleopError && error.code === 'TELEOP_SEQUENCE_REPLAY') return;
@@ -78,7 +87,9 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null; select
 
   /** Holding a control: the Robot keeps this sample only while the 10 Hz stream renews it. */
   const transmitTeleop = (linear: number, angular: number) => {
+    const same = desiredVelocity.current.linear === linear && desiredVelocity.current.angular === angular;
     desiredVelocity.current = { linear, angular };
+    if (same && teleopInFlight.current && (linear !== 0 || angular !== 0)) return;
     dispatchTeleop(linear, angular);
   };
 
@@ -103,7 +114,9 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null; select
     // The Robot's authority window is 350 ms: a held control must be renewed or motion stops.
     const timer = window.setInterval(() => {
       const command = desiredVelocity.current;
-      if (command.linear !== 0 || command.angular !== 0) dispatchTeleop(command.linear, command.angular);
+      if ((command.linear !== 0 || command.angular !== 0) && !teleopInFlight.current) {
+        dispatchTeleop(command.linear, command.angular);
+      }
     }, 100);
     const stop = () => {
       keysPressed.current.clear();
@@ -129,7 +142,7 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null; select
         event.ctrlKey ||
         event.metaKey ||
         event.altKey ||
-        (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, button, a, [role="dialog"]')))
+        (target instanceof HTMLElement && (target.isContentEditable || target.closest('input:not([type="range"]), textarea, select, [role="dialog"]')))
       ) return;
 
       const key = event.key.toLowerCase();
@@ -174,7 +187,7 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null; select
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [houseId, linearSpeed, angularSpeed, vi]);
+  }, [houseId, status?.online, status?.robotId, linearSpeed, angularSpeed, vi]);
 
   const fullScreen = async () => {
     try {

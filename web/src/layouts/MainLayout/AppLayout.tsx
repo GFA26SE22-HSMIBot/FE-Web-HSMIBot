@@ -332,9 +332,18 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
   // Robot live telemetry & primary robot state with local persistence (cache theo houseId để header không nháy offline khi đổi tab/F5)
   const initialRobotCache = useMemo<{ status: RobotStatusResponse | null; robot: RobotView | null }>(() => {
-    if (currentUser.systemRole === 'ADMIN' || !selectedHouse) return { status: null, robot: null };
+    if (currentUser.systemRole === 'ADMIN') return { status: null, robot: null };
+    const houseId = selectedHouse?.house?.houseId ?? (() => {
+      try {
+        const savedIdStr = localStorage.getItem('hsmibot_selected_house_id');
+        return savedIdStr ? parseInt(savedIdStr, 10) : null;
+      } catch {
+        return null;
+      }
+    })();
+    if (!houseId) return { status: null, robot: null };
     try {
-      const cached = localStorage.getItem(`hsmibot_robot_status_${selectedHouse.house.houseId}`);
+      const cached = localStorage.getItem(`hsmibot_robot_status_${houseId}`);
       return cached ? JSON.parse(cached) : { status: null, robot: null };
     } catch {
       return { status: null, robot: null };
@@ -377,59 +386,67 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     };
   });
 
+  // Cập nhật trạng thái robot và telemetry tập trung
+  const applyRobotStatus = useCallback((houseId: number, status: RobotStatusResponse | null, robot: RobotView | null) => {
+    setLiveRobotStatus(status);
+    if (robot) setHouseRobotView(robot);
+
+    try {
+      localStorage.setItem(
+        `hsmibot_robot_status_${houseId}`,
+        JSON.stringify({ status, robot })
+      );
+    } catch {
+      // ignore
+    }
+
+    if (status) {
+      const voltage = status.batteryVoltage;
+      let batteryPct: number | undefined;
+      if (typeof voltage === 'number' && Number.isFinite(voltage)) {
+        if (voltage > 9.0) {
+          batteryPct = Math.max(5, Math.min(100, Math.round(((voltage - 9.6) / (12.6 - 9.6)) * 100)));
+        } else if (voltage > 5.5) {
+          batteryPct = Math.max(5, Math.min(100, Math.round(((voltage - 6.4) / (8.4 - 6.4)) * 100)));
+        }
+      }
+      const poseStr = status.pose && typeof status.pose.x === 'number' && typeof status.pose.y === 'number'
+        ? `(${status.pose.x.toFixed(2)}, ${status.pose.y.toFixed(2)})`
+        : undefined;
+      setTelemetry((prev) => ({
+        ...prev,
+        ros2Connected: Boolean(status.online),
+        cloudSync: true,
+        ...(batteryPct !== undefined ? { battery: batteryPct } : {}),
+        ...(poseStr ? { currentZone: `Pose ${poseStr}` } : {}),
+      }));
+    } else {
+      setTelemetry((prev) => ({
+        ...prev,
+        ros2Connected: false,
+      }));
+    }
+  }, []);
+
   // Global polling & sync trạng thái robot cho toàn bộ ứng dụng (chạy liên tục ở mọi tab)
   const pollRobotStatus = useCallback(async (houseId: number) => {
     try {
-      const [statuses, robots] = await Promise.all([
-        robotApi.listHouseRobotStatus(houseId).catch(() => [] as RobotStatusResponse[]),
-        robotApi.listHouseRobots(houseId).catch(() => [] as RobotView[]),
+      const [statusesRes, robotsRes] = await Promise.allSettled([
+        robotApi.listHouseRobotStatus(houseId),
+        robotApi.listHouseRobots(houseId),
       ]);
-      const primaryStatus = statuses.find((r) => r.online) ?? statuses[0] ?? null;
-      const primaryRobot = robots.find((r) => r.robotId === primaryStatus?.robotId) ?? robots[0] ?? null;
+      const statuses = statusesRes.status === 'fulfilled' ? statusesRes.value : null;
+      const robots = robotsRes.status === 'fulfilled' ? robotsRes.value : null;
 
-      setLiveRobotStatus(primaryStatus);
-      setHouseRobotView(primaryRobot);
-
-      // Lưu cache theo houseId
-      try {
-        localStorage.setItem(
-          `hsmibot_robot_status_${houseId}`,
-          JSON.stringify({ status: primaryStatus, robot: primaryRobot })
-        );
-      } catch {
-        // ignore
-      }
-
-      if (primaryStatus) {
-        const voltage = primaryStatus.batteryVoltage;
-        let batteryPct: number | undefined;
-        if (typeof voltage === 'number' && Number.isFinite(voltage)) {
-          if (voltage > 9.0) {
-            batteryPct = Math.max(5, Math.min(100, Math.round(((voltage - 9.6) / (12.6 - 9.6)) * 100)));
-          } else if (voltage > 5.5) {
-            batteryPct = Math.max(5, Math.min(100, Math.round(((voltage - 6.4) / (8.4 - 6.4)) * 100)));
-          }
-        }
-        const poseStr = primaryStatus.pose && typeof primaryStatus.pose.x === 'number' && typeof primaryStatus.pose.y === 'number'
-          ? `(${primaryStatus.pose.x.toFixed(2)}, ${primaryStatus.pose.y.toFixed(2)})`
-          : undefined;
-        setTelemetry((prev) => ({
-          ...prev,
-          ros2Connected: Boolean(primaryStatus.online),
-          cloudSync: true,
-          ...(batteryPct !== undefined ? { battery: batteryPct } : {}),
-          ...(poseStr ? { currentZone: `Pose ${poseStr}` } : {}),
-        }));
-      } else {
-        setTelemetry((prev) => ({
-          ...prev,
-          ros2Connected: false,
-        }));
+      if (statuses !== null) {
+        const primaryStatus = statuses.find((r) => r.online) ?? statuses[0] ?? null;
+        const primaryRobot = robots?.find((r) => r.robotId === primaryStatus?.robotId) ?? robots?.[0] ?? null;
+        applyRobotStatus(houseId, primaryStatus, primaryRobot);
       }
     } catch {
       // ignore
     }
-  }, []);
+  }, [applyRobotStatus]);
 
   useEffect(() => {
     const houseId = selectedHouse?.house?.houseId;
@@ -474,15 +491,24 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       }
     };
 
+    const handleRobotStatusUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<{ houseId: number; status: RobotStatusResponse | null }>).detail;
+      if (detail && detail.houseId === houseId && detail.status) {
+        applyRobotStatus(houseId, detail.status, null);
+      }
+    };
+
     window.addEventListener(REALTIME_EVENT, handleRealtime);
     window.addEventListener(REALTIME_RESYNC, handleRealtime);
+    window.addEventListener('hsmibot:robot-status-updated', handleRobotStatusUpdated);
 
     return () => {
       clearInterval(interval);
       window.removeEventListener(REALTIME_EVENT, handleRealtime);
       window.removeEventListener(REALTIME_RESYNC, handleRealtime);
+      window.removeEventListener('hsmibot:robot-status-updated', handleRobotStatusUpdated);
     };
-  }, [selectedHouse?.house?.houseId, isSystemAdmin, pollRobotStatus]);
+  }, [selectedHouse?.house?.houseId, isSystemAdmin, pollRobotStatus, applyRobotStatus]);
 
   // Security Incidents state (Real data synchronized with Backend)
   const [incidents, setIncidents] = useState<SecurityIncident[]>([]);
