@@ -39,7 +39,7 @@ import {
 import { Language, UserProfile } from '../../types';
 import { translations } from '../../i18n/translations';
 
-export type NavTabId = 'dashboard' | 'camera' | 'navigation' | 'slam_studio' | 'map_management' | 'mission_list' | 'mission_events' | 'mission_history' | 'mission_test' | 'mission_workflows' | 'mission_schedules' | 'family_members' | 'fire_matrix' | 'incidents' | 'settings' | 'profile' | 'system_admin';
+export type NavTabId = 'dashboard' | 'camera' | 'ai_chat' | 'navigation' | 'slam_studio' | 'map_management' | 'mission_list' | 'mission_events' | 'mission_history' | 'mission_test' | 'mission_workflows' | 'mission_schedules' | 'family_members' | 'fire_matrix' | 'incidents' | 'settings' | 'profile' | 'system_admin';
 export type AdminSection = 'accounts' | 'audit' | 'maintenance';
 
 interface SidebarProps {
@@ -113,6 +113,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: Video,
       badge: 'MJPEG',
       badgeColor: 'bg-emerald-100 text-emerald-800'
+    },
+    {
+      id: 'ai_chat' as NavTabId,
+      label: isVI ? 'Hội Thoại AI' : 'AI Assistant',
+      icon: Sparkles,
+      badge: 'VOICE',
+      badgeColor: 'bg-purple-100 text-purple-800'
     }
   ];
 
