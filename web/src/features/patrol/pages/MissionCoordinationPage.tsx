@@ -154,7 +154,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
     selectMission: vi ? 'Chọn một nhiệm vụ từ bảng để xem lộ trình bước, lịch sử trạng thái và nhật ký.' : 'Select a mission to review steps, status changes, and execution records.',
     selectedHome: vi ? 'Ngôi nhà' : 'Home',
     newTitle: vi ? 'Khởi tạo nhiệm vụ mới' : 'Create a mission',
-    newDescription: vi ? 'Nhiệm vụ mới sẽ được xếp vào hàng đợi (QUEUED) và có thể bấm Bắt đầu ngay từ bảng điều khiển.' : 'The mission will be queued and can be started from the dashboard.',
+    newDescription: vi ? 'Nhiệm vụ mới vào hàng chờ. Robot chạy lần lượt; bấm Bắt đầu chỉ có tác dụng với nhiệm vụ đứng đầu khi robot đang rảnh.' : 'The mission joins the queue. The robot runs one at a time; Start only runs the oldest mission while the robot is idle.',
     name: vi ? 'Tên nhiệm vụ' : 'Mission name',
     robotId: vi ? 'Mã Robot (Robot ID)' : 'Robot ID',
     robotIdHint: vi ? 'Nhập ID của robot đang hoạt động trong ngôi nhà này.' : 'Enter a robot ID assigned to this home.',
