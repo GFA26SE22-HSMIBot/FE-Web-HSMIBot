@@ -58,8 +58,36 @@ test('the Teleop client surfaces the Backend error code, not just a message', ()
   assert.match(client, /sessionId: string; sequence: number/);
 });
 
-test('the speed slider stays at the operating ceiling, not the mechanical one', () => {
-  assert.match(page, /id="teleop-linear-speed"[^>]*min="0\.05" max="0\.20"/);
-  assert.equal(page.includes('max="0.50" step="0.01"'), false);
-  assert.match(page, /useState\(0\.10\)/);
+/** Reads one JSX attribute out of the <input> element carrying the given id, in any formatting. */
+function sliderAttribute(id: string, attribute: string): string | null {
+  const start = page.indexOf(`id="${id}"`);
+  assert.notEqual(start, -1, `${id} slider is missing`);
+  const element = page.slice(start, page.indexOf('/>', start));
+  return new RegExp(`${attribute}="([^"]*)"`).exec(element)?.[1] ?? null;
+}
+
+test('the linear speed slider stays at the 0.20 operating ceiling, never the 0.50 mechanical one', () => {
+  assert.equal(sliderAttribute('teleop-linear-speed', 'max'), '0.20');
+  assert.equal(sliderAttribute('teleop-linear-speed', 'min'), '0.05');
+  assert.equal(sliderAttribute('teleop-angular-speed', 'max'), '0.50');
+  // Whatever default main ships must sit inside the operating ceiling.
+  const initial = Number(/const \[linearSpeed, setLinearSpeed\] = useState\(([\d.]+)\)/.exec(page)?.[1]);
+  assert.ok(initial >= 0.05 && initial <= 0.20, `linear default ${initial} is outside 0.05..0.20`);
+});
+
+/** A single click must never latch a velocity the 10 Hz stream would then renew forever. */
+test('every motion control is hold-to-move, so no click leaves the motors running', () => {
+  const dpad = page.slice(page.indexOf('aria-label="Teleop D-Pad"'), page.indexOf('Sliders for Velocity'));
+  const clicks = dpad.match(/onClick=\{[^}]*\}/g) ?? [];
+  for (const handler of clicks) {
+    assert.match(handler, /reportUnavailable/,
+      `a D-Pad onClick may only report unavailable, found: ${handler}`);
+  }
+  // The rotate control moves the Robot, so it must be press-and-hold like W/A/S/D.
+  const rotate = dpad.slice(dpad.indexOf("'Xoay"));
+  const element = rotate.slice(0, rotate.indexOf('\n                >'));
+  assert.match(element, /onMouseDown=\{\(\) => transmitTeleop\(0, angularSpeed\)\}/);
+  assert.match(element, /onMouseUp=\{releaseTeleop\}/);
+  assert.match(element, /onTouchEnd=\{releaseTeleop\}/);
+  assert.equal(element.includes('onClick'), false, 'rotate must not be a one-shot click');
 });

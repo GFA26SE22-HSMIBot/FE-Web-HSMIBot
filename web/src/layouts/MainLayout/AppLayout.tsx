@@ -12,6 +12,7 @@ import { useHouseRealtime } from '../../features/patrol/useHouseRealtime';
 import { FamilyMembersPage } from '../../features/family';
 import { FireMatrixView } from '../../features/fire';
 import { LiveTeleopVoiceView } from '../../features/camera';
+import { AiAssistantView } from '../../features/ai';
 import { IncidentsView } from '../../features/incidents';
 import { SettingsView } from '../../features/settings';
 import { UserProfileView } from '../../features/profile';
@@ -29,7 +30,7 @@ interface AppLayoutProps {
 }
 
 const VALID_TABS: NavTabId[] = [
-  'dashboard', 'camera', 'navigation', 'slam_studio', 'map_management', 
+  'dashboard', 'camera', 'ai_chat', 'navigation', 'slam_studio', 'map_management', 
   'mission_list', 'mission_events', 'mission_history', 'mission_test', 'mission_workflows', 'mission_schedules', 'family_members', 'fire_matrix', 'incidents',
   'settings', 'profile', 'system_admin'
 ];
@@ -488,6 +489,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         );
       case 'camera':
         return <LiveTeleopVoiceView lang={lang} selectedHouse={selectedHouse} />;
+      case 'ai_chat':
+        return <AiAssistantView lang={lang} selectedHouse={selectedHouse} />;
       case 'navigation':
         return (
           <SlamStudioView
@@ -562,6 +565,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         return (
           <SettingsView
             lang={lang}
+            onLanguageChange={onLanguageChange}
             onOpenProfile={() => handleSelectTab('profile')}
             houses={houses}
             selectedHouse={selectedHouse}
