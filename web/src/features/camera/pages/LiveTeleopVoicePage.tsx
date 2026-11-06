@@ -8,7 +8,7 @@ import type { Language } from '../../../types';
 import type { HouseDetail } from '../../../services/houseApi';
 import { RobotCameraFeed } from '../components/RobotCameraFeed';
 import { useLiveRobotStatus } from '../../mapping/hooks/useLiveRobotStatus';
-import { sendTeleopCommand } from '../../../services/realtimeClient';
+import { sendTeleopCommand, TeleopError } from '../../../services/realtimeClient';
 
 interface Props { lang: Language; selectedHouse?: HouseDetail | null; }
 type DraftMessage = { id: number; text: string; time: string };
@@ -21,7 +21,7 @@ export const LiveTeleopVoiceView: React.FC<Props> = ({ lang, selectedHouse }) =>
 
 const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null }> = ({ lang, houseId }) => {
   const vi = lang === 'vi';
-  const [linearSpeed, setLinearSpeed] = useState(0.15);
+  const [linearSpeed, setLinearSpeed] = useState(0.10);
   const [angularSpeed, setAngularSpeed] = useState(0.35);
   const [zoom, setZoom] = useState(1);
   const [notice, setNotice] = useState('');
@@ -40,16 +40,38 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null }> = ({
   const reportUnavailable = () => setNotice(unavailable);
 
   const keysPressed = useRef<Set<string>>(new Set());
+  const desiredVelocity = useRef({ linear: 0, angular: 0 });
+  // A zero command is an unconditional STOP that also cancels a running Mission. Only send one when
+  // this page really holds Teleop, or when the operator explicitly asks for an emergency STOP.
+  const holdsTeleop = useRef(false);
+  const teleopSession = useRef(`web-${globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2)}`);
+  const teleopSequence = useRef(0);
   const [driving, setDriving] = useState(false);
 
-  const transmitTeleop = (linear: number, angular: number) => {
+  const dispatchTeleop = (linear: number, angular: number) => {
     if (!houseId) {
       setNotice(vi ? 'Vui lòng chọn một ngôi nhà để điều khiển Robot.' : 'Please select a house to control the Robot.');
       return;
     }
+    if (!status?.online || !status.robotId) {
+      setDriving(false);
+      setNotice(vi ? 'Robot đang offline; lệnh Teleop không được gửi.' : 'Robot is offline; Teleop was not sent.');
+      return;
+    }
     const lx = Number(linear.toFixed(2));
     const az = Number(angular.toFixed(2));
-    sendTeleopCommand(houseId, { linearX: lx, angularZ: az }).catch(() => {});
+    sendTeleopCommand(houseId, { linearX: lx, angularZ: az, robotId: status.robotId,
+      sessionId: teleopSession.current, sequence: ++teleopSequence.current })
+      .then(() => { holdsTeleop.current = lx !== 0 || az !== 0; })
+      .catch(error => {
+        // One sample that lost its race with the 10 Hz stream is already superseded; the next
+        // sample carries a higher sequence. Anything else means control is gone: fail safe.
+        if (error instanceof TeleopError && error.code === 'TELEOP_SEQUENCE_REPLAY') return;
+        holdsTeleop.current = false;
+        desiredVelocity.current = { linear: 0, angular: 0 };
+        setDriving(false);
+        setNotice(error instanceof Error ? error.message : (vi ? 'Teleop không khả dụng.' : 'Teleop unavailable.'));
+      });
     if (lx !== 0 || az !== 0) {
       setDriving(true);
       setNotice(vi ? `Đang lái Robot: Vận tốc tuyến tính ${lx} m/s, Góc xoay ${az} rad/s` : `Driving Robot: Linear ${lx} m/s, Angular ${az} rad/s`);
@@ -58,6 +80,48 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null }> = ({
       setNotice(vi ? 'Robot đã dừng di chuyển.' : 'Robot stopped.');
     }
   };
+
+  const transmitTeleop = (linear: number, angular: number) => {
+    desiredVelocity.current = { linear, angular };
+    dispatchTeleop(linear, angular);
+  };
+
+  /** Releasing a control, leaving the page or losing focus: stop only what this page is driving. */
+  const releaseTeleop = () => {
+    desiredVelocity.current = { linear: 0, angular: 0 };
+    if (!holdsTeleop.current) {
+      setDriving(false);
+      return;
+    }
+    dispatchTeleop(0, 0);
+  };
+
+  /** The operator asked for an emergency STOP: always sent, Mission running or not. */
+  const emergencyStop = () => {
+    keysPressed.current.clear();
+    desiredVelocity.current = { linear: 0, angular: 0 };
+    dispatchTeleop(0, 0);
+  };
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const command = desiredVelocity.current;
+      if (command.linear !== 0 || command.angular !== 0) dispatchTeleop(command.linear, command.angular);
+    }, 100);
+    const stop = () => {
+      keysPressed.current.clear();
+      releaseTeleop();
+    };
+    const hidden = () => { if (document.visibilityState !== 'visible') stop(); };
+    window.addEventListener('blur', stop);
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('blur', stop);
+      document.removeEventListener('visibilitychange', hidden);
+      stop();
+    };
+  }, [houseId, status?.online, status?.robotId, vi]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -68,8 +132,7 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null }> = ({
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) {
         event.preventDefault();
         if (key === ' ') {
-          keysPressed.current.clear();
-          transmitTeleop(0, 0);
+          emergencyStop();
           return;
         }
         keysPressed.current.add(key);
@@ -88,7 +151,7 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null }> = ({
       if (keysPressed.current.has(key)) {
         keysPressed.current.delete(key);
         if (keysPressed.current.size === 0) {
-          transmitTeleop(0, 0);
+          releaseTeleop();
         } else {
           let lin = 0;
           let ang = 0;
@@ -172,19 +235,19 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null }> = ({
               <div className="shrink-0 rounded-2xl bg-blue-50 p-2.5 text-blue-600"><SlidersHorizontal className="h-5 w-5" /></div>
               <div><h1 id="teleop-title" className="text-sm font-extrabold text-slate-900">{vi ? 'Bộ Điều Khiển Chuyển Động Robot (Teleop D-Pad)' : 'Robot Motion Controller (Teleop D-Pad)'}</h1><p className="mt-1 text-xs text-slate-400">{vi ? (driving ? '⚡ Đang lái Robot...' : 'Sẵn sàng điều khiển · WASD / Phím mũi tên') : (driving ? '⚡ Driving Robot...' : 'Ready to drive · WASD / Arrow Keys')}</p></div>
             </div>
-            <button type="button" onClick={() => { keysPressed.current.clear(); transmitTeleop(0, 0); }} className="flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-black text-white shadow-md shadow-red-500/20 hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"><Square className="h-3.5 w-3.5 fill-current" />{vi ? 'DỪNG KHẨN CẤP (SPACE)' : 'EMERGENCY STOP (SPACE)'}</button>
+            <button type="button" onClick={emergencyStop} className="flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-black text-white shadow-md shadow-red-500/20 hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"><Square className="h-3.5 w-3.5 fill-current" />{vi ? 'DỪNG KHẨN CẤP (SPACE)' : 'EMERGENCY STOP (SPACE)'}</button>
           </div>
           <div className="grid items-center gap-5 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
             <div role="group" aria-label="Teleop D-Pad" className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
               <div className="mx-auto grid max-w-[230px] grid-cols-3 gap-2.5">
                 <button type="button" className={driveButton} aria-label={vi ? 'Quay camera trái' : 'Pan camera left'} onClick={reportUnavailable}><RotateCcw className="h-4 w-4 text-slate-400" /></button>
-                <button type="button" className={driveButton} aria-label={vi ? 'Tiến (W)' : 'Forward (W)'} onMouseDown={() => transmitTeleop(linearSpeed, 0)} onMouseUp={() => transmitTeleop(0, 0)} onMouseLeave={() => transmitTeleop(0, 0)} onTouchStart={() => transmitTeleop(linearSpeed, 0)} onTouchEnd={() => transmitTeleop(0, 0)}><ArrowUp className="h-5 w-5 text-blue-600" /><span className="font-mono text-xs font-bold">W</span></button>
+                <button type="button" className={driveButton} aria-label={vi ? 'Tiến (W)' : 'Forward (W)'} onMouseDown={() => transmitTeleop(linearSpeed, 0)} onMouseUp={releaseTeleop} onMouseLeave={releaseTeleop} onTouchStart={() => transmitTeleop(linearSpeed, 0)} onTouchEnd={releaseTeleop}><ArrowUp className="h-5 w-5 text-blue-600" /><span className="font-mono text-xs font-bold">W</span></button>
                 <button type="button" className={driveButton} aria-label={vi ? 'Quay camera phải' : 'Pan camera right'} onClick={reportUnavailable}><RotateCw className="h-4 w-4 text-slate-400" /></button>
-                <button type="button" className={driveButton} aria-label={vi ? 'Rẽ trái (A)' : 'Turn left (A)'} onMouseDown={() => transmitTeleop(0, angularSpeed)} onMouseUp={() => transmitTeleop(0, 0)} onMouseLeave={() => transmitTeleop(0, 0)} onTouchStart={() => transmitTeleop(0, angularSpeed)} onTouchEnd={() => transmitTeleop(0, 0)}><ArrowLeft className="h-5 w-5 text-blue-600" /><span className="font-mono text-xs font-bold">A</span></button>
+                <button type="button" className={driveButton} aria-label={vi ? 'Rẽ trái (A)' : 'Turn left (A)'} onMouseDown={() => transmitTeleop(0, angularSpeed)} onMouseUp={releaseTeleop} onMouseLeave={releaseTeleop} onTouchStart={() => transmitTeleop(0, angularSpeed)} onTouchEnd={releaseTeleop}><ArrowLeft className="h-5 w-5 text-blue-600" /><span className="font-mono text-xs font-bold">A</span></button>
                 <button type="button" className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border border-blue-200 bg-blue-50 text-blue-600 hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-blue-600 sm:min-h-16" aria-label={vi ? 'Xoay 360 độ' : 'Rotate 360 degrees'} onClick={() => transmitTeleop(0, angularSpeed)}><RotateCw className="h-5 w-5" /><span className="font-mono text-xs font-bold">360°</span></button>
-                <button type="button" className={driveButton} aria-label={vi ? 'Rẽ phải (D)' : 'Turn right (D)'} onMouseDown={() => transmitTeleop(0, -angularSpeed)} onMouseUp={() => transmitTeleop(0, 0)} onMouseLeave={() => transmitTeleop(0, 0)} onTouchStart={() => transmitTeleop(0, -angularSpeed)} onTouchEnd={() => transmitTeleop(0, 0)}><ArrowRight className="h-5 w-5 text-blue-600" /><span className="font-mono text-xs font-bold">D</span></button>
+                <button type="button" className={driveButton} aria-label={vi ? 'Rẽ phải (D)' : 'Turn right (D)'} onMouseDown={() => transmitTeleop(0, -angularSpeed)} onMouseUp={releaseTeleop} onMouseLeave={releaseTeleop} onTouchStart={() => transmitTeleop(0, -angularSpeed)} onTouchEnd={releaseTeleop}><ArrowRight className="h-5 w-5 text-blue-600" /><span className="font-mono text-xs font-bold">D</span></button>
                 <button type="button" className={driveButton} aria-label={vi ? 'Hạ camera' : 'Tilt camera down'} onClick={reportUnavailable}><span className="font-mono text-xs font-bold">T−</span></button>
-                <button type="button" className={driveButton} aria-label={vi ? 'Lùi (S)' : 'Backward (S)'} onMouseDown={() => transmitTeleop(-linearSpeed, 0)} onMouseUp={() => transmitTeleop(0, 0)} onMouseLeave={() => transmitTeleop(0, 0)} onTouchStart={() => transmitTeleop(-linearSpeed, 0)} onTouchEnd={() => transmitTeleop(0, 0)}><ArrowDown className="h-5 w-5 text-blue-600" /><span className="font-mono text-xs font-bold">S</span></button>
+                <button type="button" className={driveButton} aria-label={vi ? 'Lùi (S)' : 'Backward (S)'} onMouseDown={() => transmitTeleop(-linearSpeed, 0)} onMouseUp={releaseTeleop} onMouseLeave={releaseTeleop} onTouchStart={() => transmitTeleop(-linearSpeed, 0)} onTouchEnd={releaseTeleop}><ArrowDown className="h-5 w-5 text-blue-600" /><span className="font-mono text-xs font-bold">S</span></button>
                 <button type="button" className={driveButton} aria-label={vi ? 'Nâng camera' : 'Tilt camera up'} onClick={reportUnavailable}><span className="font-mono text-xs font-bold">T+</span></button>
               </div>
             </div>
@@ -199,7 +262,7 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null }> = ({
                 <input id="teleop-angular-speed" type="range" min="0.10" max="0.50" step="0.05" value={angularSpeed} onChange={e => setAngularSpeed(Number(e.target.value))} className="h-2 w-full cursor-pointer accent-indigo-600" />
                 <div className="flex justify-between gap-2 font-mono text-[10px] text-slate-400"><span>0.10 rad/s</span><span>0.30 rad/s</span><span>0.50 rad/s (Max)</span></div>
               </div>
-              <p className="text-[11px] leading-relaxed text-slate-500">{vi ? 'Vận tốc cài đặt sẽ được truyền trực tiếp đến Robot khi bấm phím WASD hoặc D-Pad.' : 'Configured velocities are sent directly to the Robot via WASD or D-Pad.'}</p>
+              <p className="text-[11px] leading-relaxed text-slate-500">{vi ? 'Giữ phím để duy trì deadman 10 Hz. Trần vận hành là 0,20 m/s; trần cơ khí 0,50 m/s chỉ mở sau khi kiểm thử phần cứng. Nên bắt đầu ở 0,10 m/s.' : 'Hold a control to maintain the 10 Hz deadman. The operating ceiling is 0.20 m/s; the 0.50 m/s mechanical ceiling stays closed until hardware testing. Start at 0.10 m/s.'}</p>
             </div>
           </div>
           <div className="space-y-3 border-t border-slate-100 pt-4">

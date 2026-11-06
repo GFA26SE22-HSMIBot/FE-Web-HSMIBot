@@ -3,26 +3,27 @@ import { authApi } from './authApi';
 
 let activeHouseClient: { houseId: number; client: Client } | null = null;
 
+/** Carries the Backend error code so the caller can tell a stale command from a lost control path. */
+export class TeleopError extends Error {
+  constructor(message: string, public status: number, public code?: string) {
+    super(message);
+    this.name = 'TeleopError';
+  }
+}
+
 export async function sendTeleopCommand(
   houseId: number,
-  command: { linearX: number; angularZ: number; robotId?: number },
+  command: { linearX: number; angularZ: number; robotId?: number; sessionId: string; sequence: number },
 ): Promise<void> {
-  if (activeHouseClient && activeHouseClient.houseId === houseId && activeHouseClient.client.connected) {
-    try {
-      activeHouseClient.client.publish({
-        destination: `/app/houses/${houseId}/teleop`,
-        body: JSON.stringify(command),
-      });
-      return;
-    } catch {
-      /* fallback to rest */
-    }
-  }
-  await authApi.authFetch(`/api/houses/${houseId}/teleop`, {
+  const response = await authApi.authFetch(`/api/houses/${houseId}/teleop`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(command),
   });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new TeleopError(body.message || `Teleop unavailable (${response.status})`, response.status, body.code);
+  }
 }
 
 export interface RealtimeEvent {
