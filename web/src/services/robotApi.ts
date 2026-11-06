@@ -1,132 +1,180 @@
-import { authApi } from './authApi';
-
-export interface RobotPose {
-  frameId: string;
-  x: number;
-  y: number;
-  yaw: number;
-  theta?: number;
-  ageMs: number | null;
-}
-
-export interface RobotNavigationState {
-  armed: boolean;
-  faulted: boolean;
-  graphReady: boolean;
-}
-
-export interface RobotPlan {
-  frameId: string;
-  ageMs: number;
-  points: { x: number; y: number }[];
-}
-
-export interface RobotStatus {
-  robotId: number;
-  online: boolean;
-  status?: string;
-  currentMapId?: number | null;
-  source: 'MQTT' | 'DATABASE';
-  lastSeenAt: string | null;
-  sentAt: string | null;
-  pose: RobotPose | null;
-  batteryMillivolts: number | null;
-  batteryVoltage: number | null;
-  batteryLevel: number | null;
-  navigation: RobotNavigationState | null;
-  // Absent on Backends that predate the Nav2 plan in telemetry.
-  plan?: RobotPlan | null;
-}
-
-export class RobotCameraError extends Error {
-  constructor(message: string, public status: number, public code?: string) {
-    super(message);
-    this.name = 'RobotCameraError';
-  }
-
-  /** Camera offline/timeout and server errors may recover; auth, policy, config and busy do not. */
-  get retryable(): boolean {
-    return this.status >= 500 && !['CAMERA_BUSY', 'CAMERA_NOT_CONFIGURED'].includes(this.code ?? '');
-  }
-}
-
-export type RobotStatusResponse = RobotStatus;
-
-export interface RobotView {
-  robotId: number;
-  houseId: number;
-  robotName: string;
-  serialNumber: string;
-  model: string | null;
-  status: string;
-  currentMapId: number | null;
-  lastSeenAt: string | null;
-}
-
-export interface RobotCreateRequest {
-  robotName: string;
-  serialNumber: string;
-  model?: string | null;
-}
-
-export const robotApi = {
-  /**
-   * Opens the Backend MJPEG relay with the Bearer header (an <img src> cannot send it).
-   * The browser never contacts the robot; abort the signal to close the stream.
-   */
-  async openCameraStream(robotId: number, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
-    const res = await authApi.authFetch(`/api/robots/${robotId}/camera/stream`, {
-      signal,
-      headers: { Accept: 'multipart/x-mixed-replace' },
-    });
-    if (!res.ok || !res.body) {
-      const err = await res.json().catch(() => ({}));
-      throw new RobotCameraError(err.message || `Lỗi mở camera robot (${res.status})`, res.status, err.code);
-    }
-    return res.body;
-  },
-
-  async listHouseRobots(houseId: number, signal?: AbortSignal): Promise<RobotView[]> {
-    const res = await authApi.authFetch(`/api/houses/${houseId}/robots`, { signal });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || `Lỗi tải danh sách robot (${res.status})`);
-    }
-    const json = await res.json();
-    return json.data || [];
-  },
-
-  async createHouseRobot(houseId: number, body: RobotCreateRequest): Promise<RobotView> {
-    const res = await authApi.authFetch(`/api/houses/${houseId}/robots`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || `Không thể đăng ký robot (${res.status})`);
-    }
-    const json = await res.json();
-    return json.data;
-  },
-
-  async getRobotStatus(robotId: number, signal?: AbortSignal): Promise<RobotStatus> {
-    const res = await authApi.authFetch(`/api/robots/${robotId}/status`, { signal });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || `Lỗi tải trạng thái robot #${robotId} (${res.status})`);
-    }
-    const json = await res.json();
-    return json.data;
-  },
-
-  async listHouseRobotStatus(houseId: number, signal?: AbortSignal): Promise<RobotStatus[]> {
-    const res = await authApi.authFetch(`/api/houses/${houseId}/robots/status`, { signal });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || `Lỗi tải trạng thái robot (${res.status})`);
-    }
-    const json = await res.json();
-    return json.data || [];
-  }
-};
+import { parseMultipartBoundary } from "../features/camera/utils/mjpeg";
+import { authApi } from './authApi';
+
+export interface RobotPose {
+  frameId: string;
+  x: number;
+  y: number;
+  yaw: number;
+  theta?: number;
+  ageMs: number | null;
+}
+
+export interface RobotNavigationState {
+  armed: boolean;
+  faulted: boolean;
+  graphReady: boolean;
+}
+
+export interface RobotPlan {
+  frameId: string;
+  ageMs: number;
+  points: { x: number; y: number }[];
+}
+
+export interface RobotStatus {
+  robotId: number;
+  online: boolean;
+  status?: string;
+  currentMapId?: number | null;
+  source: 'MQTT' | 'DATABASE';
+  lastSeenAt: string | null;
+  sentAt: string | null;
+  pose: RobotPose | null;
+  batteryMillivolts: number | null;
+  batteryVoltage: number | null;
+  batteryLevel: number | null;
+  navigation: RobotNavigationState | null;
+  // Absent on Backends that predate the Nav2 plan in telemetry.
+  plan?: RobotPlan | null;
+}
+
+export interface RobotCameraStatus {
+  robotId: number;
+  status: 'AVAILABLE' | 'STREAM_UNAVAILABLE' | 'CAMERA_DISCONNECTED' | string;
+  cameraConnected: boolean;
+  streamAvailable: boolean;
+  lastFrameAgeMs?: number | null;
+}
+
+export class RobotCameraError extends Error {
+  constructor(message: string, public status: number, public code?: string) {
+    super(message);
+    this.name = 'RobotCameraError';
+  }
+
+  /** Camera offline/timeout and server errors may recover; auth, policy, config and busy do not. */
+  get retryable(): boolean {
+    return this.status >= 500 && !['CAMERA_BUSY', 'CAMERA_NOT_CONFIGURED'].includes(this.code ?? '');
+  }
+}
+
+export type RobotStatusResponse = RobotStatus;
+
+export interface RobotView {
+  robotId: number;
+  houseId: number;
+  robotName: string;
+  serialNumber: string;
+  model: string | null;
+  status: string;
+  currentMapId: number | null;
+  lastSeenAt: string | null;
+}
+
+export interface RobotCreateRequest {
+  robotName: string;
+  serialNumber: string;
+  model?: string | null;
+}
+
+export const robotApi = {
+  /**
+   * Opens the Backend MJPEG relay with the Bearer header (an <img src> cannot send it).
+   * The browser never contacts the robot; abort the signal to close the stream.
+   */
+  async openCameraStream(robotId: number, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+    const res = await authApi.authFetch(`/api/robots/${robotId}/camera/stream`, {
+      signal,
+      headers: { Accept: 'multipart/x-mixed-replace' },
+    });
+    if (!res.ok || !res.body) {
+      const err = await res.json().catch(() => ({}));
+      throw new RobotCameraError(err.message || `Lỗi mở camera robot (${res.status})`, res.status, err.code);
+    }
+    return res.body;
+  },
+
+  /**
+   * Connects to the Backend MJPEG camera relay and returns stream body with parsed multipart boundary.
+   */
+  async connectRobotCameraStream(robotId: number, signal?: AbortSignal): Promise<{ body: ReadableStream<Uint8Array>; boundary: string | null }> {
+    const res = await authApi.authFetch(`/api/robots/${robotId}/camera/stream`, {
+      signal,
+      headers: { Accept: 'multipart/x-mixed-replace' },
+    });
+    if (!res.ok || !res.body) {
+      const err = await res.json().catch(() => ({}));
+      throw new RobotCameraError(err.message || `Lỗi mở camera robot (${res.status})`, res.status, err.code);
+    }
+    const contentType = res.headers.get('content-type');
+    const boundary = parseMultipartBoundary(contentType);
+    return { body: res.body, boundary };
+  },
+
+  /**
+   * Reads health and connection status of the Robot's camera.
+   */
+  async getRobotCameraStatus(robotId: number, signal?: AbortSignal): Promise<RobotCameraStatus> {
+    const res = await authApi.authFetch(`/api/robots/${robotId}/camera/status`, { signal });
+    if (!res.ok) {
+      if (res.status === 404) {
+        return {
+          robotId,
+          status: 'AVAILABLE',
+          cameraConnected: true,
+          streamAvailable: true,
+          lastFrameAgeMs: null,
+        };
+      }
+      const err = await res.json().catch(() => ({}));
+      throw new RobotCameraError(err.message || `Lỗi tải trạng thái camera (${res.status})`, res.status, err.code);
+    }
+    const json = await res.json();
+    return (json?.data || json) as RobotCameraStatus;
+  },
+
+  async listHouseRobots(houseId: number, signal?: AbortSignal): Promise<RobotView[]> {
+    const res = await authApi.authFetch(`/api/houses/${houseId}/robots`, { signal });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Lỗi tải danh sách robot (${res.status})`);
+    }
+    const json = await res.json();
+    return json.data || [];
+  },
+
+  async createHouseRobot(houseId: number, body: RobotCreateRequest): Promise<RobotView> {
+    const res = await authApi.authFetch(`/api/houses/${houseId}/robots`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Không thể đăng ký robot (${res.status})`);
+    }
+    const json = await res.json();
+    return json.data;
+  },
+
+  async getRobotStatus(robotId: number, signal?: AbortSignal): Promise<RobotStatus> {
+    const res = await authApi.authFetch(`/api/robots/${robotId}/status`, { signal });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Lỗi tải trạng thái robot #${robotId} (${res.status})`);
+    }
+    const json = await res.json();
+    return json.data;
+  },
+
+  async listHouseRobotStatus(houseId: number, signal?: AbortSignal): Promise<RobotStatus[]> {
+    const res = await authApi.authFetch(`/api/houses/${houseId}/robots/status`, { signal });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || `Lỗi tải trạng thái robot (${res.status})`);
+    }
+    const json = await res.json();
+    return json.data || [];
+  }
+};
