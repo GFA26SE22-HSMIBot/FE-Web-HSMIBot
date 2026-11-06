@@ -43,6 +43,8 @@ interface DashboardViewProps {
   onOpenIncident: (incident: SecurityIncident) => void;
   incidents?: SecurityIncident[];
   onNavigateTab?: (tab: string) => void;
+  liveRobotStatus?: RobotStatusResponse | null;
+  houseRobotView?: RobotView | null;
   // Extensible props for Phase 2 Backend / ROS2 streaming
   cameraData?: DashboardCameraPreviewData;
   lidarData?: DashboardLidarOverviewData;
@@ -57,6 +59,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onOpenIncident,
   incidents = [],
   onNavigateTab,
+  liveRobotStatus: propLiveRobotStatus,
+  houseRobotView: propHouseRobotView,
   cameraData,
   lidarData,
   quickRoutes
@@ -76,8 +80,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [overviewTab, setOverviewTab] = useState<'alerts' | 'sensors' | 'schedule'>('alerts');
   const [eStopActive, setEStopActive] = useState<boolean>(false);
   const [feedbackToast, setFeedbackToast] = useState<string | null>(null);
-  const [liveRobotStatus, setLiveRobotStatus] = useState<RobotStatusResponse | null>(null);
-  const [houseRobotView, setHouseRobotView] = useState<RobotView | null>(null);
+  const [liveRobotStatus, setLiveRobotStatus] = useState<RobotStatusResponse | null>(() => propLiveRobotStatus ?? null);
+  const [houseRobotView, setHouseRobotView] = useState<RobotView | null>(() => propHouseRobotView ?? null);
+
+  useEffect(() => {
+    if (propLiveRobotStatus !== undefined) setLiveRobotStatus(propLiveRobotStatus);
+  }, [propLiveRobotStatus]);
+
+  useEffect(() => {
+    if (propHouseRobotView !== undefined) setHouseRobotView(propHouseRobotView);
+  }, [propHouseRobotView]);
 
   useEffect(() => {
     const houseId = selectedHouse?.house?.houseId;
@@ -100,7 +112,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         setHouseRobotView(primaryRobot);
         if (primaryStatus) {
           const voltage = primaryStatus.batteryVoltage;
-          // Estimate 3S LiPo (9.6V..12.6V) or 2S (6.6V..8.4V) percentage if voltage is reported
           let batteryPct: number | undefined;
           if (typeof voltage === 'number' && Number.isFinite(voltage)) {
             if (voltage > 9.0) {
@@ -125,7 +136,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       }
     };
     void pollRobot();
-    const id = window.setInterval(pollRobot, 3000);
+    const id = window.setInterval(pollRobot, 4000);
     return () => {
       active = false;
       window.clearInterval(id);
