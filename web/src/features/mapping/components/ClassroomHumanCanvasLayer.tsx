@@ -223,21 +223,20 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
               ========================================================================= */}
           <g id="architecturalDoorArcs" stroke="#475569" strokeWidth="0.28" fill="none">
             {/* Entrance doorway from Sân (Yard) into Central Corridor (x = 16.2, y: 39.0..58.2) */}
-            <line x1="16.2" y1="39.0" x2="24.2" y2="39.0" stroke="#1E293B" strokeWidth="0.35" />
-            <path d="M 24.2 39.0 A 8.0 8.0 0 0 1 16.2 47.0" strokeDasharray="0.9 0.5" />
-            <polygon points="12.9,48.6 15.9,46.4 15.9,50.8" fill="#FFFFFF" stroke="#1E293B" strokeWidth="0.3" />
+            <line x1="16.2" y1="39.4" x2="29.2" y2="39.4" stroke="#1E293B" strokeWidth="0.35" />
+            <path d="M 29.2 39.4 A 13.0 18.4 0 0 1 16.2 57.8" strokeDasharray="0.9 0.5" />
 
             {/* Bedroom 1 Doorway (x: 35.0..49.0, y = 37.0) */}
-            <line x1="49.0" y1="37.0" x2="49.0" y2="29.0" stroke="#1E293B" strokeWidth="0.35" />
-            <path d="M 41.0 37.0 A 8.0 8.0 0 0 1 49.0 29.0" strokeDasharray="0.9 0.5" />
+            <line x1="35.4" y1="37.0" x2="35.4" y2="20.5" stroke="#1E293B" strokeWidth="0.35" />
+            <path d="M 35.4 20.5 A 13.2 16.5 0 0 1 48.6 37.0" strokeDasharray="0.9 0.5" />
 
             {/* Bedroom 2 Doorway (x: 70.5..82.8, y = 32.8) */}
-            <line x1="82.8" y1="32.8" x2="82.8" y2="24.8" stroke="#1E293B" strokeWidth="0.35" />
-            <path d="M 74.8 32.8 A 8.0 8.0 0 0 1 82.8 24.8" strokeDasharray="0.9 0.5" />
+            <line x1="70.9" y1="32.8" x2="70.9" y2="17.3" stroke="#1E293B" strokeWidth="0.35" />
+            <path d="M 70.9 17.3 A 11.5 15.5 0 0 1 82.4 32.8" strokeDasharray="0.9 0.5" />
 
             {/* WC Doorway (x: 90.8..97.5, y = 30.2) */}
-            <line x1="90.8" y1="30.2" x2="90.8" y2="23.5" stroke="#1E293B" strokeWidth="0.35" />
-            <path d="M 97.5 30.2 A 6.7 6.7 0 0 0 90.8 23.5" strokeDasharray="0.9 0.5" />
+            <line x1="91.2" y1="30.2" x2="91.2" y2="21.8" stroke="#1E293B" strokeWidth="0.35" />
+            <path d="M 91.2 21.8 A 5.9 8.4 0 0 1 97.1 30.2" strokeDasharray="0.9 0.5" />
           </g>
 
           {/* =========================================================================

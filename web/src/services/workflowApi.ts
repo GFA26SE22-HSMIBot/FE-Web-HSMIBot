@@ -57,9 +57,31 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 const json = (method: string, body?: unknown): RequestInit => ({ method, ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) });
 const q = (values: Record<string, string | number | undefined>) => { const p = new URLSearchParams(); Object.entries(values).forEach(([k,v]) => { if (v !== undefined) p.set(k, String(v)); }); return p.toString(); };
 
+let cachedStepTypes: StepTypeCatalogItem[] | null = null;
+let stepTypesPromise: Promise<StepTypeCatalogItem[]> | null = null;
+let cachedCapabilities: Record<string, unknown> | null = null;
+let capabilitiesPromise: Promise<Record<string, unknown>> | null = null;
+
 export const workflowApi = {
-  stepTypes: async () => normalizeStepCatalog(await request<StepTypeCatalogItem[]>('/api/step-types')),
-  stepType: async (stepType: string) => normalizeStepCatalog([await request<StepTypeCatalogItem>(`/api/step-types/${encodeURIComponent(stepType)}`)])[0],
+  stepTypes: async () => {
+    if (cachedStepTypes) return cachedStepTypes;
+    if (!stepTypesPromise) {
+      stepTypesPromise = request<StepTypeCatalogItem[]>('/api/step-types')
+        .then(res => {
+          cachedStepTypes = normalizeStepCatalog(res);
+          return cachedStepTypes;
+        })
+        .finally(() => { stepTypesPromise = null; });
+    }
+    return stepTypesPromise;
+  },
+  stepType: async (stepType: string) => {
+    if (cachedStepTypes) {
+      const found = cachedStepTypes.find(s => s.stepType === stepType);
+      if (found && found.actions && found.actions.length > 0) return found;
+    }
+    return normalizeStepCatalog([await request<StepTypeCatalogItem>(`/api/step-types/${encodeURIComponent(stepType)}`)])[0];
+  },
   list: (houseId: number, page = 0, size = 20, status?: string, workflowType?: string, search?: string) => request<ApiPage<WorkflowDefinition>>(`/api/houses/${houseId}/workflows?${q({ page, size, status, workflowType: workflowType || undefined, search: search?.trim() || undefined })}`),
   get: (houseId: number, id: number) => request<WorkflowDefinition>(`/api/houses/${houseId}/workflows/${id}`),
   create: (houseId: number, body: WorkflowWrite) => request<WorkflowDefinition>(`/api/houses/${houseId}/workflows`, json('POST', body)),
@@ -193,7 +215,18 @@ export const workflowApi = {
   updateStep: (houseId: number, workflowId: number, taskId: number, stepId: number, body: WorkflowStepWrite) => request<WorkflowStep>(`/api/houses/${houseId}/workflows/${workflowId}/tasks/${taskId}/steps/${stepId}`, json('PUT', body)),
   deleteStep: (houseId: number, workflowId: number, taskId: number, stepId: number) => request<{ id: number }>(`/api/houses/${houseId}/workflows/${workflowId}/tasks/${taskId}/steps/${stepId}`, json('DELETE')),
   reorderSteps: (houseId: number, workflowId: number, taskId: number, ids: number[]) => request<WorkflowDefinition>(`/api/houses/${houseId}/workflows/${workflowId}/tasks/${taskId}/steps/order`, json('PUT', { ids })),
-  capabilities: () => request<Record<string, unknown>>('/api/workflow-capabilities'),
+  capabilities: async () => {
+    if (cachedCapabilities) return cachedCapabilities;
+    if (!capabilitiesPromise) {
+      capabilitiesPromise = request<Record<string, unknown>>('/api/workflow-capabilities')
+        .then(res => {
+          cachedCapabilities = res;
+          return cachedCapabilities;
+        })
+        .finally(() => { capabilitiesPromise = null; });
+    }
+    return capabilitiesPromise;
+  },
 
   async streamEvents(
     houseId: number,
