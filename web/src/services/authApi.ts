@@ -67,6 +67,15 @@ export const authApi = {
     localStorage.removeItem(USER_KEY);
     localStorage.removeItem('hsmibot_selected_house_id');
     localStorage.removeItem('hsmibot_houses_cache');
+    try {
+      Object.keys(localStorage).forEach((key) => {
+        if (key.startsWith('hsmibot_robot_status_')) {
+          localStorage.removeItem(key);
+        }
+      });
+    } catch {
+      // ignore
+    }
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('hsmibot:session-expired'));
     }

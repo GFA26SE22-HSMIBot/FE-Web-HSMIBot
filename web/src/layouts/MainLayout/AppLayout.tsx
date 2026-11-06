@@ -1,5 +1,5 @@
 import { useAppTranslation } from '../../i18n';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Language, UserProfile, RobotTelemetry, SecurityIncident } from '../../types';
 import { AdminSection, Sidebar, NavTabId } from './Sidebar';
 import { Header } from './Header';
@@ -16,8 +16,9 @@ import { AiAssistantView } from '../../features/ai';
 import { IncidentsView } from '../../features/incidents';
 import { SettingsView } from '../../features/settings';
 import { UserProfileView } from '../../features/profile';
-import { houseApi, HouseDetail, alertApi } from '../../services';
+import { houseApi, HouseDetail, alertApi, RobotStatusResponse, RobotView } from '../../services';
 import { robotApi } from '../../services/robotApi';
+import { REALTIME_EVENT, REALTIME_RESYNC, RealtimeEvent } from '../../services/realtimeClient';
 import { CreateHouseModal, InvitationsModal, HouseOnboardingView, HouseSettingsModal } from '../../features/house';
 
 const SystemAdminPage = React.lazy(() => import('../../features/admin').then((module) => ({ default: module.SystemAdminPage })));
@@ -329,25 +330,159 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     await loadHouses();
   };
 
-  // Robot live telemetry state
-  const [telemetry, setTelemetry] = useState<RobotTelemetry>({
-    battery: 88,
-    isCharging: false,
-    isDocked: false,
-    ros2Connected: false,
-    cloudSync: true,
-    mode: 'patrol',
-    currentZone: t('common:livingRoomZoneA'),
-    speed: 0.35,
-    fps: 30,
-    lidarPoints: 18400,
-    temperature: 34.2,
-    signalStrength: 96,
-    cpuUsage: 28,
-    ramUsage: 45,
-    activeNodeCount: 16,
-    odometryDistance: 42.84
+  // Robot live telemetry & primary robot state with local persistence (cache theo houseId để header không nháy offline khi đổi tab/F5)
+  const initialRobotCache = useMemo<{ status: RobotStatusResponse | null; robot: RobotView | null }>(() => {
+    if (currentUser.systemRole === 'ADMIN' || !selectedHouse) return { status: null, robot: null };
+    try {
+      const cached = localStorage.getItem(`hsmibot_robot_status_${selectedHouse.house.houseId}`);
+      return cached ? JSON.parse(cached) : { status: null, robot: null };
+    } catch {
+      return { status: null, robot: null };
+    }
+  }, [currentUser.systemRole, selectedHouse?.house.houseId]);
+
+  const [liveRobotStatus, setLiveRobotStatus] = useState<RobotStatusResponse | null>(() => initialRobotCache.status);
+  const [houseRobotView, setHouseRobotView] = useState<RobotView | null>(() => initialRobotCache.robot);
+
+  const [telemetry, setTelemetry] = useState<RobotTelemetry>(() => {
+    const isOnline = Boolean(initialRobotCache.status?.online);
+    let cachedBattery: number | undefined;
+    const voltage = initialRobotCache.status?.batteryVoltage;
+    if (typeof voltage === 'number' && Number.isFinite(voltage)) {
+      if (voltage > 9.0) cachedBattery = Math.max(5, Math.min(100, Math.round(((voltage - 9.6) / (12.6 - 9.6)) * 100)));
+      else if (voltage > 5.5) cachedBattery = Math.max(5, Math.min(100, Math.round(((voltage - 6.4) / (8.4 - 6.4)) * 100)));
+    }
+    const pose = initialRobotCache.status?.pose;
+    const poseStr = pose && typeof pose.x === 'number' && typeof pose.y === 'number'
+      ? `Pose (${pose.x.toFixed(2)}, ${pose.y.toFixed(2)})`
+      : undefined;
+
+    return {
+      battery: cachedBattery ?? 88,
+      isCharging: false,
+      isDocked: false,
+      ros2Connected: isOnline,
+      cloudSync: true,
+      mode: 'patrol',
+      currentZone: poseStr ?? t('common:livingRoomZoneA'),
+      speed: 0.35,
+      fps: 30,
+      lidarPoints: 18400,
+      temperature: 34.2,
+      signalStrength: 96,
+      cpuUsage: 28,
+      ramUsage: 45,
+      activeNodeCount: 16,
+      odometryDistance: 42.84
+    };
   });
+
+  // Global polling & sync trạng thái robot cho toàn bộ ứng dụng (chạy liên tục ở mọi tab)
+  const pollRobotStatus = useCallback(async (houseId: number) => {
+    try {
+      const [statuses, robots] = await Promise.all([
+        robotApi.listHouseRobotStatus(houseId).catch(() => [] as RobotStatusResponse[]),
+        robotApi.listHouseRobots(houseId).catch(() => [] as RobotView[]),
+      ]);
+      const primaryStatus = statuses.find((r) => r.online) ?? statuses[0] ?? null;
+      const primaryRobot = robots.find((r) => r.robotId === primaryStatus?.robotId) ?? robots[0] ?? null;
+
+      setLiveRobotStatus(primaryStatus);
+      setHouseRobotView(primaryRobot);
+
+      // Lưu cache theo houseId
+      try {
+        localStorage.setItem(
+          `hsmibot_robot_status_${houseId}`,
+          JSON.stringify({ status: primaryStatus, robot: primaryRobot })
+        );
+      } catch {
+        // ignore
+      }
+
+      if (primaryStatus) {
+        const voltage = primaryStatus.batteryVoltage;
+        let batteryPct: number | undefined;
+        if (typeof voltage === 'number' && Number.isFinite(voltage)) {
+          if (voltage > 9.0) {
+            batteryPct = Math.max(5, Math.min(100, Math.round(((voltage - 9.6) / (12.6 - 9.6)) * 100)));
+          } else if (voltage > 5.5) {
+            batteryPct = Math.max(5, Math.min(100, Math.round(((voltage - 6.4) / (8.4 - 6.4)) * 100)));
+          }
+        }
+        const poseStr = primaryStatus.pose && typeof primaryStatus.pose.x === 'number' && typeof primaryStatus.pose.y === 'number'
+          ? `(${primaryStatus.pose.x.toFixed(2)}, ${primaryStatus.pose.y.toFixed(2)})`
+          : undefined;
+        setTelemetry((prev) => ({
+          ...prev,
+          ros2Connected: Boolean(primaryStatus.online),
+          cloudSync: true,
+          ...(batteryPct !== undefined ? { battery: batteryPct } : {}),
+          ...(poseStr ? { currentZone: `Pose ${poseStr}` } : {}),
+        }));
+      } else {
+        setTelemetry((prev) => ({
+          ...prev,
+          ros2Connected: false,
+        }));
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    const houseId = selectedHouse?.house?.houseId;
+    if (!houseId || isSystemAdmin) {
+      setLiveRobotStatus(null);
+      setHouseRobotView(null);
+      setTelemetry((prev) => ({ ...prev, ros2Connected: false }));
+      return;
+    }
+
+    // Đọc cache ngay khi chuyển đổi ngôi nhà
+    try {
+      const cachedStr = localStorage.getItem(`hsmibot_robot_status_${houseId}`);
+      if (cachedStr) {
+        const cached = JSON.parse(cachedStr);
+        setLiveRobotStatus(cached.status);
+        setHouseRobotView(cached.robot);
+        if (cached.status) {
+          setTelemetry((prev) => ({
+            ...prev,
+            ros2Connected: Boolean(cached.status.online),
+          }));
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    void pollRobotStatus(houseId);
+
+    // Poll định kỳ mỗi 3.5s để đồng bộ trạng thái online/offline thực tế
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void pollRobotStatus(houseId);
+      }
+    }, 3500);
+
+    const handleRealtime = (event: Event) => {
+      const detail = (event as CustomEvent<RealtimeEvent>).detail;
+      if (detail?.houseId === houseId) {
+        void pollRobotStatus(houseId);
+      }
+    };
+
+    window.addEventListener(REALTIME_EVENT, handleRealtime);
+    window.addEventListener(REALTIME_RESYNC, handleRealtime);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener(REALTIME_EVENT, handleRealtime);
+      window.removeEventListener(REALTIME_RESYNC, handleRealtime);
+    };
+  }, [selectedHouse?.house?.houseId, isSystemAdmin, pollRobotStatus]);
 
   // Security Incidents state (Real data synchronized with Backend)
   const [incidents, setIncidents] = useState<SecurityIncident[]>([]);
@@ -485,6 +620,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             onOpenIncident={handleDispatchRobot}
             incidents={incidents}
             onNavigateTab={handleSelectTab}
+            liveRobotStatus={liveRobotStatus}
+            houseRobotView={houseRobotView}
           />
         );
       case 'camera':
