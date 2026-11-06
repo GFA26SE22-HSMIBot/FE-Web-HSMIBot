@@ -202,17 +202,7 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
   return (
     <div className="min-h-full bg-[#f6f8fc] px-4 py-6 md:px-8 md:py-9">
       <div className="mx-auto max-w-6xl">
-        <div className="mb-7 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
-          <div>
-            <p className="mb-2 text-[11px] font-bold tracking-[0.18em] text-blue-600">{copy.eyebrow}</p>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 md:text-3xl">{copy.title}</h1>
-            <p className="mt-2 max-w-xl text-sm leading-6 text-slate-500">{copy.subtitle}</p>
-          </div>
-          <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600"><House className="h-5 w-5"/></span>
-            <div><p className="text-[11px] font-medium text-slate-500">{copy.home}</p><p className="max-w-56 truncate text-sm font-semibold text-slate-800">{selectedHouse.house.houseName}</p></div>
-          </div>
-        </div>
+        <h1 className="sr-only">{copy.title}</h1>
 
         {notice && <div role="status" className={`mb-5 flex items-center justify-between rounded-xl border px-4 py-3 text-sm ${notice.type === 'error' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}><span>{notice.text}</span><button aria-label="Dismiss" onClick={() => setNotice(null)}><X className="h-4 w-4"/></button></div>}
 

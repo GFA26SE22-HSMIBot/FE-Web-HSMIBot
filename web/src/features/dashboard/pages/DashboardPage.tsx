@@ -68,7 +68,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const lidar = lidarData || DEFAULT_LIDAR_OVERVIEW;
   const routes = quickRoutes || DEFAULT_QUICK_ROUTES;
   const scheduleOverview = DEFAULT_SCHEDULE_OVERVIEW;
-  const displayIncidents: SecurityIncident[] = incidents.length > 0 ? incidents.slice(0, 3) : DEFAULT_DASHBOARD_INCIDENTS;
+  const displayIncidents: SecurityIncident[] = incidents;
 
   // Local UI View State
   const [activePreset, setActivePreset] = useState<string>('living_room');
@@ -290,62 +290,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
 
-        {/* Right 1 Col: LiDAR Mini-Radar & General Overview Widget Hub */}
+        {/* Right 1 Col: General Overview Widget Hub */}
         <div className="space-y-6">
-          {/* 1. LiDAR Radar Widget */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs flex flex-col items-center">
-            <div className="w-full flex items-center justify-between mb-3">
-              <div className="flex items-center space-x-2">
-                <Radar className="w-4 h-4 text-sky-600" />
-                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                  {t('common:lidar360RadarField')}
-                </h3>
-              </div>
-              <span className="text-[10px] font-mono font-bold text-sky-600 bg-sky-50 px-2 py-0.5 rounded">
-                {lidar.scanFrequencyHz} Hz
-              </span>
-            </div>
-
-            {/* Radar Circular Sweep Screen */}
-            <div className="relative w-44 h-44 bg-slate-950 rounded-full border-2 border-slate-800 flex items-center justify-center overflow-hidden shadow-inner my-1">
-              <div className="absolute inset-4 rounded-full border border-sky-500/20" />
-              <div className="absolute inset-10 rounded-full border border-sky-500/30" />
-              <div className="absolute inset-16 rounded-full border border-sky-500/40" />
-
-              {/* Crosshair grid lines */}
-              <div className="absolute w-full h-[1px] bg-sky-500/30" />
-              <div className="absolute h-full w-[1px] bg-sky-500/30" />
-
-              {/* Rotating Sweep Beam */}
-              <div className="absolute inset-0 rounded-full animate-radar pointer-events-none">
-                <div 
-                  className="w-1/2 h-1/2 origin-bottom-right"
-                  style={{
-                    background: 'conic-gradient(from 0deg, rgba(56, 189, 248, 0.4) 0deg, transparent 60deg)',
-                    clipPath: 'polygon(0 0, 100% 0, 100% 100%, 0 100%)'
-                  }}
-                />
-              </div>
-
-              {/* Robot Center Marker */}
-              <div className="relative z-10 w-4 h-4 bg-blue-600 rounded-full border-2 border-white flex items-center justify-center shadow-md">
-                <div className="w-1 h-1 bg-white rounded-full" />
-              </div>
-
-              {/* Target obstacles */}
-              <span className="absolute top-8 left-12 w-2 h-2 bg-emerald-400 rounded-full animate-ping" />
-              <span className="absolute bottom-10 right-10 w-2 h-2 bg-amber-400 rounded-full" />
-            </div>
-
-            <div className="w-full flex justify-between text-[11px] font-semibold text-slate-500 pt-2 border-t border-slate-100">
-              <span>{t('common:nearestObstacle')}</span>
-              <span className="font-mono text-emerald-700 font-bold">
-                {lidar.nearestObstacleDistanceM.toFixed(2)} m ({t('common:safe')})
-              </span>
-            </div>
-          </div>
-
-          {/* 2. Overview Hub: Recent Incidents / Sensors & MQ-2 / Patrol Schedule */}
+          {/* Overview Hub: Recent Incidents / Sensors & MQ-2 / Patrol Schedule */}
           <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
             
             {/* Widget Header with Segmented Tabs */}
@@ -430,7 +377,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             {/* TAB CONTENT 1: RECENT SECURITY ALERTS / INCIDENTS */}
             {overviewTab === 'alerts' && (
               <div className="space-y-2.5">
-                {displayIncidents.map((incident) => {
+                {displayIncidents.length === 0 ? (
+                  <div className="py-8 text-center text-slate-400">
+                    <CheckCircle2 className="w-8 h-8 mx-auto mb-2 text-emerald-500" />
+                    <p className="text-xs font-semibold text-slate-700">{isVI ? 'Không có sự cố nào' : 'No security incidents'}</p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">{isVI ? 'Tất cả hệ thống đang hoạt động an toàn' : 'All systems operating normally'}</p>
+                  </div>
+                ) : (
+                  displayIncidents.slice(0, 5).map((incident) => {
                   const isDanger = incident.severity === 'danger';
                   const isWarning = incident.severity === 'warning';
                   const title = incident.title || (lang === 'vi' ? incident.titleVI : incident.titleEN);
@@ -496,7 +450,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       </div>
                     </div>
                   );
-                })}
+                }))}
               </div>
             )}
 

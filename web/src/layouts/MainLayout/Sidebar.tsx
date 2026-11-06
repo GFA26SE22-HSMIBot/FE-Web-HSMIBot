@@ -39,7 +39,7 @@ import {
 import { Language, UserProfile } from '../../types';
 import { translations } from '../../i18n/translations';
 
-export type NavTabId = 'dashboard' | 'camera' | 'navigation' | 'slam_studio' | 'map_management' | 'mission_list' | 'mission_events' | 'mission_history' | 'mission_test' | 'mission_workflows' | 'mission_schedules' | 'mission_live' | 'family_members' | 'fire_matrix' | 'incidents' | 'settings' | 'profile' | 'system_admin';
+export type NavTabId = 'dashboard' | 'camera' | 'ai_chat' | 'navigation' | 'slam_studio' | 'map_management' | 'mission_list' | 'mission_events' | 'mission_history' | 'mission_test' | 'mission_workflows' | 'mission_schedules' | 'family_members' | 'fire_matrix' | 'incidents' | 'settings' | 'profile' | 'system_admin';
 export type AdminSection = 'accounts' | 'audit' | 'maintenance';
 
 interface SidebarProps {
@@ -79,7 +79,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const isMapActive = currentTab === 'navigation' || currentTab === 'slam_studio' || currentTab === 'map_management';
   const [isMapExpanded, setIsMapExpanded] = useState<boolean>(true);
-  const isMissionActive = currentTab === 'mission_list' || currentTab === 'mission_events' || currentTab === 'mission_history' || currentTab === 'mission_test' || currentTab === 'mission_workflows' || currentTab === 'mission_schedules' || currentTab === 'mission_live';
+  const isMissionActive = currentTab === 'mission_list' || currentTab === 'mission_events' || currentTab === 'mission_history' || currentTab === 'mission_test' || currentTab === 'mission_workflows' || currentTab === 'mission_schedules';
   const [isMissionExpanded, setIsMissionExpanded] = useState<boolean>(true);
 
   useEffect(() => {
@@ -113,6 +113,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: Video,
       badge: 'MJPEG',
       badgeColor: 'bg-emerald-100 text-emerald-800'
+    },
+    {
+      id: 'ai_chat' as NavTabId,
+      label: isVI ? 'Hội Thoại AI' : 'AI Assistant',
+      icon: Sparkles,
+      badge: 'VOICE',
+      badgeColor: 'bg-purple-100 text-purple-800'
     }
   ];
 
@@ -358,12 +365,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* 2. Ở giữa: Menu điều hướng các màn hình chức năng */}
       <div className={`flex-1 py-3 space-y-1 overflow-y-auto ${isCollapsed ? 'px-2' : 'px-3'}`}>
-        {!isCollapsed && (
-          <div className="px-3 pb-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-            {currentUser.systemRole === 'ADMIN' ? (isVI ? 'Bảng điều khiển quản trị' : 'Admin console') : t('common:systemNavigation')}
-          </div>
-        )}
-
         {currentUser.systemRole === 'ADMIN' ? (
           <div className="space-y-3">
             {!isCollapsed && <div className="mx-1 rounded-2xl border border-violet-100 bg-gradient-to-br from-violet-50 via-white to-sky-50 p-3.5">
@@ -564,7 +565,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   ['mission_list', isVI ? 'Nhiệm vụ' : 'Missions', ClipboardList],
 
                   ['mission_test', isVI ? 'Mô phỏng' : 'Simulation', FlaskConical],
-                  ['mission_live', isVI ? 'Realtime' : 'Live events', RadioTower],
+
                   ['mission_events', isVI ? 'Sự kiện' : 'Events', Radio],
                   ['mission_history', isVI ? 'Lịch sử' : 'History', History],
                 ] as const).map(([id, label, Icon]) => {

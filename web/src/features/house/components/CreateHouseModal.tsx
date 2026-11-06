@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Home, MapPin, AlignLeft, CheckCircle2, Loader2, Sparkles } from 'lucide-react';
 import { houseApi, HouseDetail } from '../../../services';
+import { useAppTranslation } from '../../../i18n';
 
 interface CreateHouseModalProps {
   isOpen: boolean;
@@ -18,6 +19,7 @@ export const CreateHouseModal: React.FC<CreateHouseModalProps> = ({
   const [description, setDescription] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const { isVI } = useAppTranslation();
 
   if (!isOpen) return null;
 
@@ -25,7 +27,7 @@ export const CreateHouseModal: React.FC<CreateHouseModalProps> = ({
     e.preventDefault();
     const cleanName = houseName.trim();
     if (!cleanName) {
-      setErrorMsg('Vui lòng nhập tên ngôi nhà.');
+      setErrorMsg(isVI ? 'Vui lòng nhập tên ngôi nhà.' : 'Please enter a home name.');
       return;
     }
 
@@ -46,7 +48,7 @@ export const CreateHouseModal: React.FC<CreateHouseModalProps> = ({
       onCreatedSuccess(created);
       onClose();
     } catch (err: any) {
-      setErrorMsg(err.message || 'Không thể tạo ngôi nhà. Vui lòng thử lại.');
+      setErrorMsg(err.message || (isVI ? 'Không thể tạo ngôi nhà. Vui lòng thử lại.' : 'Failed to create home. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -65,8 +67,8 @@ export const CreateHouseModal: React.FC<CreateHouseModalProps> = ({
               <Home className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900">Thiết lập ngôi nhà của bạn</h3>
-              <p className="text-xs text-slate-500">Tạo không gian để bắt đầu quản lý robot và các thiết bị</p>
+              <h3 className="text-base font-bold text-slate-900">{isVI ? 'Thiết lập ngôi nhà của bạn' : 'Set up your home'}</h3>
+              <p className="text-xs text-slate-500">{isVI ? 'Tạo không gian để bắt đầu quản lý robot và các thiết bị' : 'Create a space to manage robots and devices'}</p>
             </div>
           </div>
           <button
@@ -89,7 +91,7 @@ export const CreateHouseModal: React.FC<CreateHouseModalProps> = ({
           {/* Tên nhà */}
           <div>
             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-              Tên ngôi nhà <span className="text-red-500">*</span>
+              {isVI ? 'Tên ngôi nhà' : 'Home name'} <span className="text-red-500">*</span>
             </label>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -102,7 +104,7 @@ export const CreateHouseModal: React.FC<CreateHouseModalProps> = ({
                 disabled={loading}
                 value={houseName}
                 onChange={(e) => setHouseName(e.target.value)}
-                placeholder="VD: Căn hộ 1204 Masteri, Nhà riêng Q.7..."
+                placeholder={isVI ? "VD: Căn hộ 1204 Masteri, Nhà riêng Q.7..." : "e.g. Apt 1204 Masteri, Private House..."}
                 className="w-full pl-10 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-slate-900 transition font-medium"
               />
             </div>
@@ -111,7 +113,7 @@ export const CreateHouseModal: React.FC<CreateHouseModalProps> = ({
           {/* Địa chỉ */}
           <div>
             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-              Địa chỉ nhà <span className="text-slate-400 font-normal lowercase">(tùy chọn)</span>
+              {isVI ? 'Địa chỉ nhà' : 'Address'} <span className="text-slate-400 font-normal lowercase">{isVI ? '(tùy chọn)' : '(optional)'}</span>
             </label>
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -123,7 +125,7 @@ export const CreateHouseModal: React.FC<CreateHouseModalProps> = ({
                 disabled={loading}
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                placeholder="VD: Số 123 Đường Nguyễn Huệ, Phường Bến Nghé, Quận 1"
+                placeholder={isVI ? "VD: Số 123 Đường Nguyễn Huệ, Phường Bến Nghé, Quận 1" : "e.g. 123 Nguyen Hue Street, District 1"}
                 className="w-full pl-10 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-slate-900 transition font-medium"
               />
             </div>
@@ -132,7 +134,7 @@ export const CreateHouseModal: React.FC<CreateHouseModalProps> = ({
           {/* Mô tả */}
           <div>
             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-              Mô tả ngôi nhà <span className="text-slate-400 font-normal lowercase">(tùy chọn)</span>
+              {isVI ? 'Mô tả ngôi nhà' : 'Description'} <span className="text-slate-400 font-normal lowercase">{isVI ? '(tùy chọn)' : '(optional)'}</span>
             </label>
             <div className="relative">
               <div className="absolute top-3 left-3.5 pointer-events-none text-slate-400">
@@ -144,7 +146,7 @@ export const CreateHouseModal: React.FC<CreateHouseModalProps> = ({
                 disabled={loading}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="VD: Nhà 2 tầng gồm 3 phòng ngủ, có nuôi thú cưng..."
+                placeholder={isVI ? "VD: Nhà 2 tầng gồm 3 phòng ngủ, có nuôi thú cưng..." : "e.g. 2-story home with 3 bedrooms, domestic pets..."}
                 className="w-full pl-10 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-slate-900 transition font-medium resize-none"
               />
             </div>
@@ -158,7 +160,7 @@ export const CreateHouseModal: React.FC<CreateHouseModalProps> = ({
               disabled={loading}
               className="px-4 py-2.5 text-xs font-bold text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition cursor-pointer"
             >
-              Hủy
+              {isVI ? 'Hủy' : 'Cancel'}
             </button>
             <button
               type="submit"
@@ -168,12 +170,12 @@ export const CreateHouseModal: React.FC<CreateHouseModalProps> = ({
               {loading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Đang thiết lập...</span>
+                  <span>{isVI ? 'Đang thiết lập...' : 'Setting up...'}</span>
                 </>
               ) : (
                 <>
                   <Sparkles className="w-4 h-4" />
-                  <span>Tạo ngôi nhà</span>
+                  <span>{isVI ? 'Tạo ngôi nhà' : 'Create home'}</span>
                 </>
               )}
             </button>

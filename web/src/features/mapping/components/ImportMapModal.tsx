@@ -6,7 +6,6 @@ import {
   FileImage, 
   CheckCircle2, 
   AlertCircle, 
-  Sparkles, 
   ArrowRight,
   FolderOpen,
   Info
@@ -122,16 +121,6 @@ export const ImportMapModal: React.FC<ImportMapModalProps> = ({
     }
   };
 
-  // Nạp nhanh file mẫu có sẵn
-  const handleQuickLoadSample = () => {
-    setMapName(isVI ? 'Lớp học mẫu' : 'Sample Classroom');
-    const dummyYaml = new File([`image: map_classroom.pgm\nresolution: 0.05\norigin: [-10.0, -10.0, 0.0]\nnegate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.25\nmode: trinary\n`], 'map_classroom.yaml', { type: 'text/yaml' });
-    const dummyPgm = new File(['P2\n2 2\n255\n0 255\n255 0\n'], 'map_classroom.pgm', { type: 'text/plain' });
-    setYamlFile(dummyYaml);
-    setPgmFile(dummyPgm);
-    setErrorMsg(null);
-  };
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs select-none">
       <div className="relative w-full max-w-lg bg-white rounded-3xl border border-slate-200 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
@@ -147,7 +136,7 @@ export const ImportMapModal: React.FC<ImportMapModalProps> = ({
                 {isVI ? 'Tải lên bản đồ từ máy tính' : 'Import Map from Computer'}
               </h3>
               <p className="text-xs text-slate-500 font-medium">
-                {houseName} (ID: {houseId})
+                {houseName}
               </p>
             </div>
           </div>
@@ -226,23 +215,6 @@ export const ImportMapModal: React.FC<ImportMapModalProps> = ({
               </span>
             </div>
 
-          </div>
-
-          {/* Quick Sample Filler Button */}
-          <div className="p-3 rounded-xl bg-blue-50/80 border border-blue-100 flex items-center justify-between text-xs text-blue-900">
-            <div className="flex items-center space-x-2">
-              <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
-              <span className="font-medium text-[11px]">
-                {isVI ? 'Chưa chuẩn bị file? Nạp nhanh dữ liệu mẫu:' : 'No files ready? Quick load sample:'}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={handleQuickLoadSample}
-              className="px-2.5 py-1 rounded-lg bg-blue-600 text-white font-bold text-[11px] hover:bg-blue-700 transition cursor-pointer"
-            >
-              Classroom 1
-            </button>
           </div>
 
           {/* Error Message */}

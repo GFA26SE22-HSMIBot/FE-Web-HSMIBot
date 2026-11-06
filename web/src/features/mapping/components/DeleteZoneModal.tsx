@@ -10,6 +10,7 @@ import {
   Check 
 } from 'lucide-react';
 import { ZoneView } from '../../../services/mappingApi';
+import { useAppTranslation } from '../../../i18n';
 
 interface DeleteZoneModalProps {
   isOpen: boolean;
@@ -28,6 +29,7 @@ export const DeleteZoneModal: React.FC<DeleteZoneModalProps> = ({
 }) => {
   const [isDeleting, setIsDeleting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const { isVI } = useAppTranslation();
 
   if (!isOpen || !zone) return null;
 
@@ -81,7 +83,7 @@ export const DeleteZoneModal: React.FC<DeleteZoneModalProps> = ({
             onClick={onClose}
             disabled={isDeleting}
             className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition cursor-pointer"
-            title="Đóng"
+            title={isVI ? "Đóng" : "Close"}
           >
             <X className="w-4 h-4" />
           </button>
@@ -123,11 +125,11 @@ export const DeleteZoneModal: React.FC<DeleteZoneModalProps> = ({
                 </span>
               </div>
               <div className="bg-white p-2 rounded-lg border border-slate-200">
-                <span className="text-[10px] text-slate-400 block font-mono">Số đỉnh đa giác:</span>
+                <span className="text-[10px] text-slate-400 block font-mono">{isVI ? 'Số đỉnh đa giác:' : 'Polygon vertices:'}</span>
                 <span className="font-bold text-slate-800 text-xs">{zone.polygon?.length || 0} đỉnh [map]</span>
               </div>
               <div className="bg-white p-2 rounded-lg border border-slate-200">
-                <span className="text-[10px] text-slate-400 block font-mono">Ngôi nhà:</span>
+                <span className="text-[10px] text-slate-400 block font-mono">{isVI ? 'Ngôi nhà:' : 'Home:'}</span>
                 <span className="font-bold text-slate-800 text-xs truncate block">{houseName}</span>
               </div>
             </div>
@@ -137,7 +139,7 @@ export const DeleteZoneModal: React.FC<DeleteZoneModalProps> = ({
           <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-2.5 text-xs text-amber-800">
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <div className="space-y-0.5">
-              <span className="font-bold block text-amber-900">Cảnh báo hệ thống:</span>
+              <span className="font-bold block text-amber-900">{isVI ? 'Cảnh báo hệ thống:' : 'System Notice:'}</span>
               <p className="text-[11px] leading-relaxed text-amber-800">
                 Khu vực này sẽ bị xóa khỏi hệ thống. Nếu có lịch tuần tra hoặc nhiệm vụ robot đang gán cho vùng này, robot sẽ không thể tuần tra khu vực này nữa.
               </p>
@@ -149,7 +151,7 @@ export const DeleteZoneModal: React.FC<DeleteZoneModalProps> = ({
             <div className="bg-red-50 border border-red-200 rounded-xl p-3 flex items-start gap-2 text-xs text-red-700 animate-in fade-in">
               <ShieldAlert className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
               <div className="space-y-0.5">
-                <span className="font-bold block">Thao tác xóa thất bại:</span>
+                <span className="font-bold block">{isVI ? 'Thao tác xóa thất bại:' : 'Deletion failed:'}</span>
                 <p className="text-[11px]">{errorMsg}</p>
               </div>
             </div>
@@ -164,7 +166,7 @@ export const DeleteZoneModal: React.FC<DeleteZoneModalProps> = ({
             disabled={isDeleting}
             className="px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition cursor-pointer disabled:opacity-50"
           >
-            Hủy Bỏ
+            {isVI ? 'Hủy Bỏ' : 'Cancel'}
           </button>
           <button
             type="button"
@@ -175,7 +177,7 @@ export const DeleteZoneModal: React.FC<DeleteZoneModalProps> = ({
             {isDeleting ? (
               <>
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>Đang xóa...</span>
+                <span>{isVI ? 'Đang xóa...' : 'Deleting...'}</span>
               </>
             ) : (
               <>

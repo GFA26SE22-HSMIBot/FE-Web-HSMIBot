@@ -409,24 +409,9 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
       )}
 
       <div className="mx-auto max-w-6xl space-y-6">
-        {/* Header Ribbon */}
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
-                <CalendarClock className="h-4 w-4" />
-              </span>
-              <h1 className="text-xl font-bold tracking-tight text-slate-900 md:text-2xl">
-                {vi ? 'Lịch trình tự động' : 'Automated Schedules'}
-              </h1>
-            </div>
-            <p className="mt-1 text-xs text-slate-500">
-              {vi
-                ? 'Thiết lập thời gian biểu và chu kỳ kích hoạt các quy trình tuần tra hoặc nhiệm vụ an ninh cho robot.'
-                : 'Configure cron schedules and recurrence intervals for robot patrol workflows and missions.'}
-            </p>
-          </div>
-
+        {/* Top Action Ribbon */}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <span className="sr-only">{vi ? 'Lịch trình tự động' : 'Automated Schedules'}</span>
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => void loadData()}

@@ -8,6 +8,7 @@ import {
   ShieldAlert 
 } from 'lucide-react';
 import { EndpointView } from '../../../services/mappingApi';
+import { useAppTranslation } from '../../../i18n';
 
 interface DeleteEndpointModalProps {
   isOpen: boolean;
@@ -26,6 +27,7 @@ export const DeleteEndpointModal: React.FC<DeleteEndpointModalProps> = ({
 }) => {
   const [isDeleting, setIsDeleting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const { isVI } = useAppTranslation();
 
   if (!isOpen || !endpoint) return null;
 
@@ -59,8 +61,8 @@ export const DeleteEndpointModal: React.FC<DeleteEndpointModalProps> = ({
               <Trash2 className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900">Xác Nhận Xóa Điểm Đến</h3>
-              <p className="text-xs text-slate-500">Xóa vĩnh viễn tọa độ điểm khỏi hệ thống</p>
+              <h3 className="text-base font-bold text-slate-900">{isVI ? 'Xác Nhận Xóa Điểm Đến' : 'Confirm Delete Endpoint'}</h3>
+              <p className="text-xs text-slate-500">{isVI ? 'Xóa vĩnh viễn tọa độ điểm khỏi hệ thống' : 'Permanently remove endpoint coordinate from system'}</p>
             </div>
           </div>
           <button 
@@ -68,7 +70,7 @@ export const DeleteEndpointModal: React.FC<DeleteEndpointModalProps> = ({
             onClick={onClose}
             disabled={isDeleting}
             className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition cursor-pointer"
-            title="Đóng"
+            title={isVI ? "Đóng" : "Close"}
           >
             <X className="w-4 h-4" />
           </button>
@@ -79,7 +81,7 @@ export const DeleteEndpointModal: React.FC<DeleteEndpointModalProps> = ({
           {/* Endpoint Detail Info Card */}
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase text-slate-500 font-mono">Thông tin điểm đến:</span>
+              <span className="text-[11px] font-bold uppercase text-slate-500 font-mono">{isVI ? 'Thông tin điểm đến:' : 'Endpoint details:'}</span>
               <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-sky-100 text-sky-700 border border-sky-200">
                 ID: #{endpoint.endpointId}
               </span>
@@ -91,7 +93,7 @@ export const DeleteEndpointModal: React.FC<DeleteEndpointModalProps> = ({
                 <span>{endpoint.name}</span>
               </div>
               <div className="text-xs font-mono text-slate-500 mt-0.5 flex items-center gap-1">
-                <span>Mã định danh:</span>
+                <span>{isVI ? 'Mã định danh:' : 'Identifier key:'}</span>
                 <span className="font-bold text-slate-700 bg-white px-1.5 py-0.5 rounded border border-slate-200">
                   {endpoint.endpointKey}
                 </span>
@@ -100,17 +102,17 @@ export const DeleteEndpointModal: React.FC<DeleteEndpointModalProps> = ({
 
             <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200 text-xs">
               <div className="bg-white p-2 rounded-lg border border-slate-200">
-                <span className="text-[10px] text-slate-400 block font-mono">Tọa độ [map]:</span>
+                <span className="text-[10px] text-slate-400 block font-mono">{isVI ? 'Tọa độ [map]:' : 'Coordinates [map]:'}</span>
                 <span className="font-bold text-slate-800 text-xs font-mono">
                   [{endpoint.x.toFixed(2)}m, {endpoint.y.toFixed(2)}m]
                 </span>
               </div>
               <div className="bg-white p-2 rounded-lg border border-slate-200">
-                <span className="text-[10px] text-slate-400 block font-mono">Góc quay (Yaw):</span>
+                <span className="text-[10px] text-slate-400 block font-mono">{isVI ? 'Góc quay (Yaw):' : 'Orientation (Yaw):'}</span>
                 <span className="font-bold text-slate-800 text-xs font-mono">{endpoint.yaw.toFixed(2)} rad</span>
               </div>
               <div className="bg-white p-2 rounded-lg border border-slate-200 col-span-2">
-                <span className="text-[10px] text-slate-400 block font-mono">Ngôi nhà:</span>
+                <span className="text-[10px] text-slate-400 block font-mono">{isVI ? 'Ngôi nhà:' : 'Home:'}</span>
                 <span className="font-bold text-slate-800 text-xs truncate block">{houseName}</span>
               </div>
             </div>
@@ -120,9 +122,9 @@ export const DeleteEndpointModal: React.FC<DeleteEndpointModalProps> = ({
           <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-2.5 text-xs text-amber-800">
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <div className="space-y-0.5">
-              <span className="font-bold block text-amber-900">Cảnh báo hệ thống:</span>
+              <span className="font-bold block text-amber-900">{isVI ? 'Cảnh báo hệ thống:' : 'System Notice:'}</span>
               <p className="text-[11px] leading-relaxed text-amber-800">
-                Điểm đến này sẽ bị xóa khỏi hệ thống. Nếu điểm này nằm trong danh sách nhóm trạm tuần tra (Endpoint Group), nó cũng sẽ bị loại khỏi lộ trình của robot.
+                {isVI ? 'Điểm đến này sẽ bị xóa khỏi hệ thống. Nếu điểm này nằm trong danh sách nhóm trạm tuần tra (Endpoint Group), nó cũng sẽ bị loại khỏi lộ trình của robot.' : 'This endpoint will be deleted. If included in an Endpoint Group, it will also be excluded from robot patrol routes.'}
               </p>
             </div>
           </div>
@@ -132,7 +134,7 @@ export const DeleteEndpointModal: React.FC<DeleteEndpointModalProps> = ({
             <div className="bg-red-50 border border-red-200 rounded-xl p-3 flex items-start gap-2 text-xs text-red-700 animate-in fade-in">
               <ShieldAlert className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
               <div className="space-y-0.5">
-                <span className="font-bold block">Thao tác xóa thất bại:</span>
+                <span className="font-bold block">{isVI ? 'Thao tác xóa thất bại:' : 'Deletion failed:'}</span>
                 <p className="text-[11px]">{errorMsg}</p>
               </div>
             </div>
@@ -147,7 +149,7 @@ export const DeleteEndpointModal: React.FC<DeleteEndpointModalProps> = ({
             disabled={isDeleting}
             className="px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition cursor-pointer disabled:opacity-50"
           >
-            Hủy Bỏ
+            {isVI ? 'Hủy Bỏ' : 'Cancel'}
           </button>
           <button
             type="button"
@@ -158,12 +160,12 @@ export const DeleteEndpointModal: React.FC<DeleteEndpointModalProps> = ({
             {isDeleting ? (
               <>
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>Đang xóa...</span>
+                <span>{isVI ? 'Đang xóa...' : 'Deleting...'}</span>
               </>
             ) : (
               <>
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Xác Nhận Xóa Điểm Đến</span>
+                <span>{isVI ? 'Xác Nhận Xóa Điểm Đến' : 'Confirm Delete'}</span>
               </>
             )}
           </button>
