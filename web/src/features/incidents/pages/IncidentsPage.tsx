@@ -1777,8 +1777,8 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
                   }
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-700 focus:bg-white focus:outline-hidden"
                 >
-                  <option value="IMAGE">Ảnh Chụp (IMAGE)</option>
-                  <option value="VIDEO">Video Clip (VIDEO)</option>
+                  <option value="IMAGE">{isVI ? 'Ảnh chụp' : 'Photo'}</option>
+                  <option value="VIDEO">{isVI ? 'Video clip' : 'Video clip'}</option>
                 </select>
               </div>
 

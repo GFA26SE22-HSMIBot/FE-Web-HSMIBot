@@ -102,6 +102,10 @@ function parseDetails(details?: string | null) {
   }
 }
 
+
+const missionPageCache = new Map<string, MissionPage<MissionView>>();
+const eventPageCache = new Map<string, MissionPage<MissionEventView>>();
+
 const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, selectedHouse, activeSection }) => {
   const vi = lang === 'vi';
   const houseId = selectedHouse?.house.houseId;
@@ -170,7 +174,11 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
     noMore: vi ? 'Không còn dữ liệu' : 'No more records',
   };
 
-  const [missionPage, setMissionPage] = useState<MissionPage<MissionView> | null>(null);
+  const [missionPage, setMissionPage] = useState<MissionPage<MissionView> | null>(() => {
+    if (!houseId) return null;
+    const initialKey = `${houseId}_${activeSection}_0___`;
+    return missionPageCache.get(initialKey) || null;
+  });
   const [eventPage, setEventPage] = useState<MissionPage<MissionEventView> | null>(null);
   const [page, setPage] = useState(0);
   const [eventListPage, setEventListPage] = useState(0);
@@ -224,7 +232,10 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
   useEffect(() => {
     if (!houseId || activeSection === 'events' || activeSection === 'test') return;
     let current = true;
-    setLoading(true);
+    const cacheKey = `${houseId}_${activeSection}_${page}_${statusFilter}_${historyClientStatus}_${query}`;
+    if (!missionPageCache.has(cacheKey)) {
+      setLoading(true);
+    }
     setError('');
     const effectiveStatus = activeSection === 'missions'
       ? (statusFilter || undefined)
@@ -237,7 +248,10 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
       status: effectiveStatus,
       search: !isNumericIdSearch && trimmedQuery ? trimmedQuery : undefined,
     }).then((result) => {
-      if (current) setMissionPage(result);
+      if (current) {
+        setMissionPage(result);
+        missionPageCache.set(cacheKey, result);
+      }
     }).catch((cause: unknown) => {
       if (current) setError(cause instanceof Error ? cause.message : copy.loadError);
     }).finally(() => {
@@ -249,10 +263,18 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
   useEffect(() => {
     if (!houseId || activeSection !== 'events') return;
     let current = true;
-    setLoading(true);
+    const cacheKey = `${houseId}_${eventListPage}_${eventTypeFilter.trim()}_${eventSeverityFilter}`;
+    if (!eventPageCache.has(cacheKey)) {
+      setLoading(true);
+    }
     setError('');
     missionApi.listEvents(houseId, eventListPage, 30, eventTypeFilter.trim() || undefined, eventSeverityFilter || undefined)
-      .then((result) => { if (current) setEventPage(result); })
+      .then((result) => {
+        if (current) {
+          setEventPage(result);
+          eventPageCache.set(cacheKey, result);
+        }
+      })
       .catch((cause: unknown) => { if (current) setError(cause instanceof Error ? cause.message : copy.loadError); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };

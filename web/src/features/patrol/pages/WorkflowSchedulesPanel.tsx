@@ -20,6 +20,13 @@ interface WorkflowSchedulesPanelProps {
 
 type Notice = { ok: boolean; text: string };
 const SCHEDULE_ROBOT_ID = 9;
+interface ScheduleMemoryCache {
+  schedules: ScheduleView[];
+  workflows: WorkflowDefinition[];
+  robots: HouseRobotSummary[];
+}
+const scheduleMemoryCache = new Map<number, ScheduleMemoryCache>();
+
 
 const CRON_PRESETS = [
   { labelVI: 'Mỗi ngày lúc 07:00 sáng', labelEN: 'Daily at 07:00 AM', expr: '0 0 7 * * *' },
@@ -117,11 +124,13 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
 }) => {
   const vi = lang === 'vi';
 
+  const cached = houseId ? scheduleMemoryCache.get(houseId) : undefined;
+
   // Data states
-  const [schedules, setSchedules] = useState<ScheduleView[]>([]);
-  const [workflows, setWorkflows] = useState<WorkflowDefinition[]>([]);
-  const [robots, setRobots] = useState<HouseRobotSummary[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [schedules, setSchedules] = useState<ScheduleView[]>(() => cached?.schedules || []);
+  const [workflows, setWorkflows] = useState<WorkflowDefinition[]>(() => cached?.workflows || []);
+  const [robots, setRobots] = useState<HouseRobotSummary[]>(() => cached?.robots || []);
+  const [loading, setLoading] = useState(() => !cached || cached.schedules.length === 0);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'PAUSED'>('ALL');
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -171,16 +180,26 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
   // Load schedules, workflows, and robots
   const loadData = useCallback(async () => {
     if (!houseId) return;
-    setLoading(true);
+    if (!scheduleMemoryCache.has(houseId)) {
+      setLoading(true);
+    }
     try {
       const [schedPage, wfPage, robotList] = await Promise.all([
         scheduleApi.list(houseId, 0, 100),
         workflowApi.list(houseId, 0, 100, 'ACTIVE').catch(() => ({ items: [], content: [] })),
         missionApi.listRobots(houseId).catch(() => []),
       ]);
-      setSchedules(schedPage.content || []);
-      setWorkflows(wfPage.items || wfPage.content || []);
-      setRobots(robotList || []);
+      const nextS = schedPage.content || [];
+      const nextW = wfPage.items || wfPage.content || [];
+      const nextR = robotList || [];
+      setSchedules(nextS);
+      setWorkflows(nextW);
+      setRobots(nextR);
+      scheduleMemoryCache.set(houseId, {
+        schedules: nextS,
+        workflows: nextW,
+        robots: nextR,
+      });
     } catch (err: unknown) {
       showToast(false, err instanceof Error ? err.message : (vi ? 'Không thể tải lịch trình.' : 'Failed to load schedules.'));
     } finally {

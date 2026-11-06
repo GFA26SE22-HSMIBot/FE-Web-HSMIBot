@@ -174,7 +174,7 @@ type StepEditorDraft = {
   audioMode: 'TTS';
   audioContent: string;
   // EXECUTE_ACTION / CAPTURE_MEDIA
-  captureMode: 'SNAPSHOT' | 'VIDEO';
+  captureMode: 'SNAPSHOT' | 'VIDEO' | 'STREAM';
   captureDurationSeconds: number;
   // NOTIFY / LOG_EVENT
   eventType: string;
@@ -403,14 +403,30 @@ function StatusBadge({ status, vi }: { status: string; vi: boolean }) {
 // ============================================================================
 // 1. WORKFLOW DEFINITIONS PANEL
 // ============================================================================
+
+interface WorkflowPanelMemoryCache {
+  items: WorkflowDefinition[];
+  selectedId: number | null;
+  detailMap: Map<number, WorkflowDefinition>;
+}
+const workflowPanelMemoryCache = new Map<number, WorkflowPanelMemoryCache>();
+
 export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwner }) => {
   const vi = viOf(lang);
   const { toasts, dismiss, setNotice, act } = useNotice();
   const { confirm, prompt } = useAppDialog();
 
-  const [items, setItems] = useState<WorkflowDefinition[]>([]);
-  const [selected, setSelected] = useState<WorkflowDefinition | null>(null);
-  const [loading, setLoading] = useState(false);
+  const cachedPanel = houseId ? workflowPanelMemoryCache.get(houseId) : undefined;
+
+  const [items, setItems] = useState<WorkflowDefinition[]>(() => cachedPanel?.items || []);
+  const [selected, setSelected] = useState<WorkflowDefinition | null>(() => {
+    if (!cachedPanel) return null;
+    if (cachedPanel.selectedId && cachedPanel.detailMap.has(cachedPanel.selectedId)) {
+      return cachedPanel.detailMap.get(cachedPanel.selectedId)!;
+    }
+    return cachedPanel.items[0] || null;
+  });
+  const [loading, setLoading] = useState(() => !cachedPanel || cachedPanel.items.length === 0);
   const [form, setForm] = useState<WorkflowWrite>(emptyWorkflow);
   const [editingWorkflowTarget, setEditingWorkflowTarget] = useState<'new' | 'edit' | null>(null);
   const [pageView, setPageView] = useState<'list' | 'create' | 'edit'>('list');
@@ -452,13 +468,19 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
   const selectWorkflow = useCallback(async (workflow: WorkflowDefinition) => {
     const selectionVersion = ++selectionVersionRef.current;
     selectedIdRef.current = workflow.workflowId;
-    setSelected(workflow);
+    const cachedDetail = houseId ? workflowPanelMemoryCache.get(houseId)?.detailMap.get(workflow.workflowId) : undefined;
+    setSelected(cachedDetail || workflow);
     setValidation(null);
     if (!houseId) return;
     try {
       const detail = await workflowApi.get(houseId, workflow.workflowId);
       if (selectionVersionRef.current === selectionVersion && selectedIdRef.current === workflow.workflowId) {
         setSelected(detail);
+        const panelData = workflowPanelMemoryCache.get(houseId);
+        if (panelData) {
+          panelData.selectedId = workflow.workflowId;
+          panelData.detailMap.set(workflow.workflowId, detail);
+        }
       }
     } catch (e) {
       if (selectionVersionRef.current === selectionVersion) {
@@ -487,7 +509,9 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
     if (!houseId) return;
     const requestVersion = ++refreshVersionRef.current;
     const selectionVersion = selectionVersionRef.current;
-    setLoading(true);
+    if (!houseId || !workflowPanelMemoryCache.has(houseId)) {
+      setLoading(true);
+    }
     try {
       const page = await workflowApi.list(houseId, 0, 100);
       if (refreshVersionRef.current !== requestVersion) return;
@@ -502,6 +526,10 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
         return;
       }
       selectedIdRef.current = match.workflowId;
+      const cachedDetail = workflowPanelMemoryCache.get(houseId)?.detailMap.get(match.workflowId);
+      if (cachedDetail) {
+        setSelected(cachedDetail);
+      }
       const detail = await workflowApi.get(houseId, match.workflowId);
       if (
         refreshVersionRef.current === requestVersion &&
@@ -509,6 +537,16 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
         selectedIdRef.current === match.workflowId
       ) {
         setSelected(detail);
+        if (houseId) {
+          let panelData = workflowPanelMemoryCache.get(houseId);
+          if (!panelData) {
+            panelData = { items: rows, selectedId: match.workflowId, detailMap: new Map() };
+            workflowPanelMemoryCache.set(houseId, panelData);
+          }
+          panelData.items = rows;
+          panelData.selectedId = match.workflowId;
+          panelData.detailMap.set(match.workflowId, detail);
+        }
       }
     } catch (e) {
       if (refreshVersionRef.current === requestVersion) {

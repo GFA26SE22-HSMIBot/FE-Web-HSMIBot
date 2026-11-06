@@ -61,7 +61,8 @@ interface UIWorkflowStep {
   zoneKey?: string;
   maxSpeed: number;
   timeoutSeconds: number;
-  captureMode: 'SNAPSHOT' | 'VIDEO';
+  captureMode: 'SNAPSHOT' | 'VIDEO' | 'STREAM';
+  captureDurationSeconds?: number;
   audioContent: string;
   sensors: string[];
   description: string;
@@ -112,7 +113,8 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           zoneKey: String(c.zoneKey || zones[0]?.zoneKey || ''),
           maxSpeed: Number(c.maxSpeed ?? 0.15),
           timeoutSeconds: s.timeoutSeconds ?? 60,
-          captureMode: c.mode === 'VIDEO' ? 'VIDEO' : 'SNAPSHOT',
+          captureMode: c.mode === 'VIDEO' ? 'VIDEO' : (c.mode === 'STREAM' ? 'STREAM' : 'SNAPSHOT'),
+          captureDurationSeconds: Number(c.durationSeconds ?? c.duration_seconds ?? 5),
           audioContent: String(c.content ?? ''),
           sensors: Array.isArray(c.sensors) ? c.sensors.map(String) : ['SMOKE', 'TEMPERATURE'],
           description: s.description || ''
@@ -144,6 +146,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           maxSpeed: 0.15,
           timeoutSeconds: 60,
           captureMode: 'SNAPSHOT',
+        captureDurationSeconds: 5,
           audioContent: '',
           sensors: ['SMOKE', 'TEMPERATURE'],
           description: vi ? 'Kiểm tra chốt cửa' : 'Check door entrance'
@@ -156,6 +159,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           maxSpeed: 0.15,
           timeoutSeconds: 30,
           captureMode: 'SNAPSHOT',
+        captureDurationSeconds: 5,
           audioContent: '',
           sensors: [],
           description: vi ? 'Ghi nhận hiện trạng cửa' : 'Record entrance status'
@@ -182,6 +186,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           maxSpeed: 0.15,
           timeoutSeconds: 90,
           captureMode: 'SNAPSHOT',
+        captureDurationSeconds: 5,
           audioContent: '',
           sensors: [],
           description: vi ? 'Sạc pin sau hành trình' : 'Dock after patrol'
@@ -200,6 +205,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           maxSpeed: 0.15,
           timeoutSeconds: 60,
           captureMode: 'SNAPSHOT',
+        captureDurationSeconds: 5,
           audioContent: '',
           sensors: [],
           description: ''
@@ -212,6 +218,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           maxSpeed: 0.15,
           timeoutSeconds: 15,
           captureMode: 'SNAPSHOT',
+        captureDurationSeconds: 5,
           audioContent: '',
           sensors: ['SMOKE', 'TEMPERATURE', 'AIR_QUALITY'],
           description: vi ? 'Quét nồng độ khói và nhiệt độ' : 'Check smoke and temp'
@@ -225,6 +232,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           maxSpeed: 0.15,
           timeoutSeconds: 90,
           captureMode: 'SNAPSHOT',
+        captureDurationSeconds: 5,
           audioContent: '',
           sensors: [],
           description: ''
@@ -243,6 +251,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           maxSpeed: 0.15,
           timeoutSeconds: 60,
           captureMode: 'SNAPSHOT',
+        captureDurationSeconds: 5,
           audioContent: '',
           sensors: [],
           description: ''
@@ -255,6 +264,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           maxSpeed: 0.15,
           timeoutSeconds: 15,
           captureMode: 'SNAPSHOT',
+        captureDurationSeconds: 5,
           audioContent: vi ? 'Chào buổi sáng! Robot HSMIBot chúc cả nhà một ngày nhiều niềm vui.' : 'Good morning! Have a wonderful day.',
           sensors: [],
           description: ''
@@ -268,6 +278,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           maxSpeed: 0.15,
           timeoutSeconds: 90,
           captureMode: 'SNAPSHOT',
+        captureDurationSeconds: 5,
           audioContent: '',
           sensors: [],
           description: ''
@@ -291,6 +302,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
         maxSpeed: 0.15,
         timeoutSeconds: 60,
         captureMode: 'SNAPSHOT',
+        captureDurationSeconds: 5,
         audioContent: '',
         sensors: [],
         description: ''
@@ -305,6 +317,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
         maxSpeed: 0.15,
         timeoutSeconds: 90,
         captureMode: 'SNAPSHOT',
+        captureDurationSeconds: 5,
         audioContent: '',
         sensors: ['SMOKE', 'TEMPERATURE'],
         description: ''
@@ -318,6 +331,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
         maxSpeed: 0.15,
         timeoutSeconds: 30,
         captureMode: 'SNAPSHOT',
+        captureDurationSeconds: 5,
         audioContent: '',
         sensors: [],
         description: ''
@@ -331,6 +345,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
         maxSpeed: 0.15,
         timeoutSeconds: 15,
         captureMode: 'SNAPSHOT',
+        captureDurationSeconds: 5,
         audioContent: '',
         sensors: ['SMOKE', 'TEMPERATURE'],
         description: ''
@@ -344,6 +359,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
         maxSpeed: 0.15,
         timeoutSeconds: 15,
         captureMode: 'SNAPSHOT',
+        captureDurationSeconds: 5,
         audioContent: vi ? 'Robot đã hoàn thành kiểm tra khu vực.' : 'Check complete.',
         sensors: [],
         description: ''
@@ -358,6 +374,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
         maxSpeed: 0.15,
         timeoutSeconds: 90,
         captureMode: 'SNAPSHOT',
+        captureDurationSeconds: 5,
         audioContent: '',
         sensors: [],
         description: ''
@@ -439,10 +456,20 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           maxSpeed: speed
         };
       } else if (s.action === 'CAPTURE_MEDIA') {
-        staticConfig = {
-          schemaVersion: 1,
-          mode: s.captureMode || 'SNAPSHOT'
-        };
+        const mode = s.captureMode || 'SNAPSHOT';
+        if (mode === 'VIDEO') {
+          const dur = Math.max(1, Math.min(60, Number(s.captureDurationSeconds) || 5));
+          staticConfig = {
+            schemaVersion: 1,
+            mode: 'VIDEO',
+            durationSeconds: dur
+          };
+        } else {
+          staticConfig = {
+            schemaVersion: 1,
+            mode
+          };
+        }
       } else if (s.action === 'READ_ENVIRONMENT') {
         staticConfig = {
           schemaVersion: 1,

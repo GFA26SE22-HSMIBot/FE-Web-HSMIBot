@@ -2,6 +2,16 @@
 const MAX_FRAME_BYTES = 4 * 1024 * 1024;
 const MAX_HEADER_BYTES = 2048;
 
+/**
+ * Extracts multipart boundary from Content-Type header.
+ * Supports both quoted (e.g. boundary="hsmibotframe") and unquoted (boundary=hsmibotframe).
+ */
+export function parseMultipartBoundary(contentType: string | null | undefined): string | null {
+  if (!contentType) return null;
+  const match = /boundary=(?:["']([^"']+)["']|([^;\s]+))/i.exec(contentType);
+  return match ? (match[1] || match[2] || null) : null;
+}
+
 const concat = (a: Uint8Array, b: Uint8Array): Uint8Array => {
   const out = new Uint8Array(a.length + b.length);
   out.set(a, 0);
