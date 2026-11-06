@@ -63,7 +63,8 @@ interface UIWorkflowStep {
   zoneKey?: string;
   maxSpeed: number;
   timeoutSeconds: number;
-  captureMode: 'SNAPSHOT' | 'VIDEO';
+  captureMode: 'SNAPSHOT' | 'VIDEO' | 'STREAM';
+  captureDurationSeconds?: number;
   audioContent: string;
   sensors: string[];
   description: string;
@@ -117,7 +118,8 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           zoneKey: String(c.zoneKey || zones[0]?.zoneKey || ''),
           maxSpeed: Number(c.maxSpeed ?? 0.15),
           timeoutSeconds: s.timeoutSeconds ?? 60,
-          captureMode: c.mode === 'VIDEO' ? 'VIDEO' : 'SNAPSHOT',
+          captureMode: c.mode === 'VIDEO' ? 'VIDEO' : (c.mode === 'STREAM' ? 'STREAM' : 'SNAPSHOT'),
+          captureDurationSeconds: Number(c.durationSeconds ?? c.duration_seconds ?? 5),
           audioContent: String(c.content ?? ''),
           sensors: Array.isArray(c.sensors) ? c.sensors.map(String) : ['SMOKE', 'TEMPERATURE'],
           description: s.description || ''
@@ -326,6 +328,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
         maxSpeed: 0.15,
         timeoutSeconds: 30,
         captureMode: 'SNAPSHOT',
+        captureDurationSeconds: 5,
         audioContent: '',
         sensors: [],
         description: ''
@@ -447,10 +450,20 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           maxSpeed: speed
         };
       } else if (s.action === 'CAPTURE_MEDIA') {
-        staticConfig = {
-          schemaVersion: 1,
-          mode: s.captureMode || 'SNAPSHOT'
-        };
+        const mode = s.captureMode || 'SNAPSHOT';
+        if (mode === 'VIDEO') {
+          const dur = Math.max(1, Math.min(60, Number(s.captureDurationSeconds) || 5));
+          staticConfig = {
+            schemaVersion: 1,
+            mode: 'VIDEO',
+            durationSeconds: dur
+          };
+        } else {
+          staticConfig = {
+            schemaVersion: 1,
+            mode
+          };
+        }
       } else if (s.action === 'READ_ENVIRONMENT') {
         staticConfig = {
           schemaVersion: 1,
@@ -595,15 +608,12 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           {/* TIMELINE LIST */}
           <div className="space-y-3">
             {steps.length === 0 ? (
-              <div className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-white p-10 text-center shadow-2xs">
-                <div className="grid h-12 w-12 place-items-center rounded-2xl bg-sky-50 text-sky-600 shadow-2xs">
-                  <Navigation className="h-6 w-6" />
-                </div>
-                <p className="mt-3 text-sm font-bold text-slate-800">
+              <div className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-white p-8 text-center shadow-2xs">
+                <p className="text-sm font-semibold text-slate-700">
                   {vi ? 'Chưa có bước nào trong lộ trình' : 'No steps in route yet'}
                 </p>
-                <p className="mt-1 text-xs text-slate-500 max-w-sm">
-                  {vi ? 'Bấm vào các nút bên dưới để chọn điểm đến hoặc hành động đầu tiên cho robot.' : 'Click quick action buttons below to add steps.'}
+                <p className="mt-1 text-xs text-slate-400 max-w-sm">
+                  {vi ? 'Chọn một hành động bên dưới để thêm bước đầu tiên cho robot.' : 'Select an action below to add the first step.'}
                 </p>
               </div>
             ) : (
@@ -627,13 +637,19 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                           onChange={e => updateStep(step.id, { name: e.target.value })}
                           className="font-bold text-sm text-slate-900 bg-transparent hover:bg-slate-100/70 focus:bg-white rounded-lg px-2 py-0.5 outline-none border border-transparent focus:border-sky-300 transition"
                         />
-                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
-                          {step.action === 'MOVE_TO_POINT' && (vi ? '📍 Đi đến điểm' : '📍 Waypoint')}
-                          {step.action === 'PATROL_ZONE' && (vi ? '🔄 Tuần tra khu vực' : '🔄 Patrol Zone')}
-                          {step.action === 'CAPTURE_MEDIA' && (vi ? '📸 Chụp ảnh' : '📸 Snapshot')}
-                          {step.action === 'READ_ENVIRONMENT' && (vi ? '🌡️ Quét cảm biến' : '🌡️ Environment')}
-                          {step.action === 'PLAY_AUDIO' && (vi ? '🔊 Phát giọng nói' : '🔊 Voice')}
-                          {step.action === 'DOCK' && (vi ? '🔌 Về trạm sạc' : '🔌 Dock')}
+                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                          {step.action === 'MOVE_TO_POINT' && (vi ? 'Đi đến điểm' : 'Waypoint')}
+                          {step.action === 'PATROL_ZONE' && (vi ? 'Tuần tra khu vực' : 'Patrol Zone')}
+                          {step.action === 'CAPTURE_MEDIA' && (
+                            step.captureMode === 'VIDEO'
+                              ? (vi ? 'Quay video' : 'Video Clip')
+                              : step.captureMode === 'STREAM'
+                              ? (vi ? 'Phát trực tiếp' : 'Live Stream')
+                              : (vi ? 'Chụp ảnh' : 'Snapshot')
+                          )}
+                          {step.action === 'READ_ENVIRONMENT' && (vi ? 'Quét cảm biến' : 'Environment')}
+                          {step.action === 'PLAY_AUDIO' && (vi ? 'Phát giọng nói' : 'Voice')}
+                          {step.action === 'DOCK' && (vi ? 'Về trạm sạc' : 'Dock')}
                         </span>
                       </div>
 
@@ -683,7 +699,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                             >
                               {endpoints.map(ep => (
                                 <option key={ep.endpointKey} value={ep.endpointKey}>
-                                  📍 {ep.name || ep.endpointKey} ({ep.endpointKey})
+                                  {ep.name || ep.endpointKey}
                                 </option>
                               ))}
                             </select>
@@ -697,9 +713,9 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                               onChange={e => updateStep(step.id, { maxSpeed: Number(e.target.value) })}
                               className="h-8.5 w-full rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 text-xs text-slate-700"
                             >
-                              <option value={0.1}>0.10 m/s ({vi ? 'Cẩn thận' : 'Slow'})</option>
-                              <option value={0.15}>0.15 m/s ({vi ? 'Tiêu chuẩn' : 'Normal'})</option>
-                              <option value={0.2}>0.20 m/s ({vi ? 'Nhanh' : 'Fast'})</option>
+                              <option value={0.1}>{vi ? 'Chậm (0.10 m/s)' : 'Slow (0.10 m/s)'}</option>
+                              <option value={0.15}>{vi ? 'Tiêu chuẩn (0.15 m/s)' : 'Normal (0.15 m/s)'}</option>
+                              <option value={0.2}>{vi ? 'Nhanh (0.20 m/s)' : 'Fast (0.20 m/s)'}</option>
                             </select>
                           </div>
                           <div className="space-y-1">
@@ -731,7 +747,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                             >
                               {zones.map(z => (
                                 <option key={z.zoneKey} value={z.zoneKey}>
-                                  🔄 {z.name || z.zoneKey}
+                                  {z.name || z.zoneKey}
                                 </option>
                               ))}
                             </select>
@@ -787,7 +803,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                           >
                             {endpoints.map(ep => (
                               <option key={ep.endpointKey} value={ep.endpointKey}>
-                                🔌 {ep.name || ep.endpointKey}
+                                {ep.name || ep.endpointKey}
                               </option>
                             ))}
                           </select>
@@ -795,21 +811,57 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                       )}
 
                       {step.action === 'CAPTURE_MEDIA' && (
-                        <div className="space-y-1.5 sm:col-span-2">
-                          <label className="text-xs font-semibold text-slate-700">
-                            {vi ? 'Chế độ chụp ảnh' : 'Capture Mode'}
-                          </label>
-                          <div className="flex gap-4">
-                            <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
-                              <input
-                                type="radio"
-                                checked={step.captureMode === 'SNAPSHOT'}
-                                onChange={() => updateStep(step.id, { captureMode: 'SNAPSHOT' })}
-                                className="text-sky-600"
-                              />
-                              📸 {vi ? 'Chụp ảnh đơn (Snapshot góc rộng)' : 'Single Photo'}
-                            </label>
+                        <div className="space-y-3 sm:col-span-2">
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <div className="space-y-1.5">
+                              <label className="text-xs font-semibold text-slate-700">
+                                {vi ? 'Phương thức ghi hình' : 'Capture Mode'}
+                              </label>
+                              <select
+                                value={step.captureMode || 'SNAPSHOT'}
+                                onChange={e => {
+                                  const m = e.target.value as 'SNAPSHOT' | 'VIDEO' | 'STREAM';
+                                  updateStep(step.id, {
+                                    captureMode: m,
+                                    name: m === 'VIDEO'
+                                      ? (vi ? 'Quay video kiểm tra' : 'Record Video Clip')
+                                      : m === 'STREAM'
+                                      ? (vi ? 'Phát trực tiếp camera' : 'Stream Live Video')
+                                      : (vi ? 'Chụp ảnh kiểm tra' : 'Capture Photo')
+                                  });
+                                }}
+                                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 bg-white focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                              >
+                                <option value="SNAPSHOT">{vi ? 'Chụp ảnh' : 'Snapshot'}</option>
+                                <option value="VIDEO">{vi ? 'Quay video' : 'Video clip'}</option>
+                                <option value="STREAM">{vi ? 'Phát trực tiếp' : 'Live stream'}</option>
+                              </select>
+                            </div>
+
+                            {step.captureMode === 'VIDEO' && (
+                              <div className="space-y-1.5">
+                                <label className="text-xs font-semibold text-slate-700">
+                                  {vi ? 'Thời lượng video (giây)' : 'Duration (seconds)'}
+                                </label>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={60}
+                                  value={step.captureDurationSeconds || 5}
+                                  onChange={e => updateStep(step.id, { captureDurationSeconds: Math.max(1, Math.min(60, Number(e.target.value) || 5)) })}
+                                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 bg-white focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                                />
+                              </div>
+                            )}
                           </div>
+
+                          <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                            {step.captureMode === 'VIDEO'
+                              ? (vi ? 'Quay video hiện trường (từ 1 - 15 giây) và tải lên lưu trữ đám mây an toàn.' : 'Record high-definition video clip and archive safely.')
+                              : step.captureMode === 'STREAM'
+                              ? (vi ? 'Yêu cầu mở luồng truyền hình ảnh trực tiếp (Live Stream) từ camera robot.' : 'Request live camera video stream from robot.')
+                              : (vi ? 'Chụp ảnh hiện trường góc rộng (Snapshot) và lưu trữ tự động vào nhật ký an ninh.' : 'Capture wide-angle snapshot and archive automatically.')}
+                          </p>
                         </div>
                       )}
 
@@ -873,57 +925,51 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           </div>
 
           {/* QUICK ACTION DOCK */}
-          <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs space-y-2.5">
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
-              {vi ? '+ Thêm nhanh hành động vào lộ trình' : '+ Add Step to Route'}
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs space-y-2.5">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              {vi ? 'Thêm hành động vào lộ trình' : 'Add Step to Route'}
             </p>
-            <div className="flex flex-wrap gap-2.5">
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => addQuickStep('MOVE_TO_POINT')}
-                className="inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50/60 px-3.5 py-2 text-xs font-bold text-sky-800 shadow-2xs hover:bg-sky-100 hover:border-sky-300 transition"
+                className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-white hover:border-sky-300 hover:text-sky-700 transition"
               >
-                <MapPin className="h-4 w-4 text-sky-600" />
                 {vi ? 'Đi đến điểm' : 'Waypoint'}
               </button>
               <button
                 type="button"
                 onClick={() => addQuickStep('PATROL_ZONE')}
-                className="inline-flex items-center gap-2 rounded-xl border border-teal-200 bg-teal-50/60 px-3.5 py-2 text-xs font-bold text-teal-800 shadow-2xs hover:bg-teal-100 hover:border-teal-300 transition"
+                className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-white hover:border-sky-300 hover:text-sky-700 transition"
               >
-                <Compass className="h-4 w-4 text-teal-600" />
                 {vi ? 'Tuần tra khu vực' : 'Patrol Zone'}
               </button>
               <button
                 type="button"
                 onClick={() => addQuickStep('CAPTURE_MEDIA')}
-                className="inline-flex items-center gap-2 rounded-xl border border-violet-200 bg-violet-50/60 px-3.5 py-2 text-xs font-bold text-violet-800 shadow-2xs hover:bg-violet-100 hover:border-violet-300 transition"
+                className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-white hover:border-sky-300 hover:text-sky-700 transition"
               >
-                <Camera className="h-4 w-4 text-violet-600" />
                 {vi ? 'Chụp ảnh' : 'Snapshot'}
               </button>
               <button
                 type="button"
                 onClick={() => addQuickStep('READ_ENVIRONMENT')}
-                className="inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/60 px-3.5 py-2 text-xs font-bold text-amber-900 shadow-2xs hover:bg-amber-100 hover:border-amber-300 transition"
+                className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-white hover:border-sky-300 hover:text-sky-700 transition"
               >
-                <Thermometer className="h-4 w-4 text-amber-600" />
                 {vi ? 'Đo cảm biến' : 'Sensors'}
               </button>
               <button
                 type="button"
                 onClick={() => addQuickStep('PLAY_AUDIO')}
-                className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/60 px-3.5 py-2 text-xs font-bold text-indigo-800 shadow-2xs hover:bg-indigo-100 hover:border-indigo-300 transition"
+                className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-white hover:border-sky-300 hover:text-sky-700 transition"
               >
-                <Volume2 className="h-4 w-4 text-indigo-600" />
                 {vi ? 'Phát giọng nói' : 'Voice TTS'}
               </button>
               <button
                 type="button"
                 onClick={() => addQuickStep('DOCK')}
-                className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 px-3.5 py-2 text-xs font-bold text-emerald-900 shadow-2xs hover:bg-emerald-100 hover:border-emerald-300 transition"
+                className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-white hover:border-sky-300 hover:text-sky-700 transition"
               >
-                <Bot className="h-4 w-4 text-emerald-600" />
                 {vi ? 'Về trạm sạc' : 'Return to Dock'}
               </button>
             </div>
@@ -938,34 +984,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
               {vi ? 'Thông tin kịch bản' : 'Workflow Info'}
             </h4>
 
-            {mode === 'create' && (
-              <div className="space-y-2 border-b border-slate-100 pb-3">
-                <span className="text-[11px] font-semibold text-slate-500">{vi ? 'Chọn kịch bản mẫu nhanh:' : 'Quick Presets:'}</span>
-                <div className="flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => applyTemplate('NIGHT_PATROL')}
-                    className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-100 transition"
-                  >
-                    🛡️ {vi ? 'Tuần tra đêm' : 'Night Patrol'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyTemplate('FIRE_SCAN')}
-                    className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 transition"
-                  >
-                    🔥 {vi ? 'PCCC & Khói' : 'Fire Scan'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyTemplate('MORNING_CHECK')}
-                    className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 transition"
-                  >
-                    ☀️ {vi ? 'Chào buổi sáng' : 'Morning'}
-                  </button>
-                </div>
-              </div>
-            )}
+
 
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-slate-700">
@@ -984,44 +1003,15 @@ export const WorkflowEditorPage: React.FC<Props> = ({
               <label className="text-xs font-semibold text-slate-700">
                 {vi ? 'Loại kịch bản' : 'Type'}
               </label>
-              <div className="grid grid-cols-1 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setWorkflowType('PATROL')}
-                  className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition ${
-                    workflowType === 'PATROL'
-                      ? 'border-sky-500 bg-sky-50 text-sky-900 ring-2 ring-sky-500/10 font-bold'
-                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
-                  }`}
-                >
-                  <Shield className="h-4 w-4 text-sky-600 shrink-0" />
-                  <span className="text-xs">{vi ? 'Tuần tra định kỳ' : 'Patrol'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setWorkflowType('NAVIGATION')}
-                  className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition ${
-                    workflowType === 'NAVIGATION'
-                      ? 'border-indigo-500 bg-indigo-50 text-indigo-900 ring-2 ring-indigo-500/10 font-bold'
-                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
-                  }`}
-                >
-                  <Compass className="h-4 w-4 text-indigo-600 shrink-0" />
-                  <span className="text-xs">{vi ? 'Điều hướng di chuyển' : 'Navigation'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setWorkflowType('SECURITY_FIRE_PATROL')}
-                  className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition ${
-                    workflowType === 'SECURITY_FIRE_PATROL'
-                      ? 'border-amber-500 bg-amber-50 text-amber-900 ring-2 ring-amber-500/10 font-bold'
-                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
-                  }`}
-                >
-                  <Flame className="h-4 w-4 text-amber-600 shrink-0" />
-                  <span className="text-xs">{vi ? 'An ninh & PCCC' : 'Security & Fire'}</span>
-                </button>
-              </div>
+              <select
+                value={workflowType}
+                onChange={e => setWorkflowType(e.target.value as any)}
+                className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/10"
+              >
+                <option value="PATROL">{vi ? 'Tuần tra định kỳ' : 'Patrol'}</option>
+                <option value="NAVIGATION">{vi ? 'Điều hướng di chuyển' : 'Navigation'}</option>
+                <option value="SECURITY_FIRE_PATROL">{vi ? 'An ninh & PCCC' : 'Security & Fire'}</option>
+              </select>
             </div>
 
             <div className="space-y-1.5">
