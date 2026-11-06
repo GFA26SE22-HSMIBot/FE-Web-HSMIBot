@@ -17,8 +17,8 @@ export interface MissionView {
   houseId: number;
   robotId: number;
   name: string;
-  type?: string;
-  priority?: number;
+  type: string;
+  priority: number;
   status: MissionStatus;
   triggerType: string;
   createdAt: string;
@@ -142,7 +142,7 @@ export interface MissionExecutionHistoryView {
 export interface CreateMissionRequest {
   robotId: number;
   name: string;
-  type?: string;
+  type: string;
   priority?: number;
   triggerType?: string;
   targetX?: number | null;
@@ -209,7 +209,7 @@ export const missionApi = {
     return response.json() as Promise<MissionPage<MissionView>>;
   },
 
-  async listRobots(houseId: number, bypassCache = false): Promise<HouseRobotSummary[]> {
+    async listRobots(houseId: number, bypassCache = false): Promise<HouseRobotSummary[]> {
     if (!bypassCache) {
       const cached = robotsMemoryCache.get(houseId);
       if (cached && Date.now() - cached.timestamp < 30_000) {
@@ -233,14 +233,14 @@ export const missionApi = {
   },
 
   async create(houseId: number, data: CreateMissionRequest, idempotencyKey = `web-${crypto.randomUUID()}`): Promise<MissionView> {
-    const payload: any = {
+    const payload = {
       robotId: data.robotId,
       name: data.name,
+      type: data.type,
+      priority: data.priority,
       triggerType: data.triggerType,
       workflowId: data.workflowId ?? data.bindingId,
     };
-    if (data.type) payload.type = data.type;
-    if (data.priority !== undefined) payload.priority = data.priority;
     const response = await authApi.authFetch(`/api/houses/${houseId}/missions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },

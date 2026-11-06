@@ -193,6 +193,8 @@ export const SimulationWorkspacePanel: React.FC<{
       const created = await missionApi.create(houseId, {
         robotId,
         name: missionName.trim() || (vi ? 'Tuần tra mô phỏng' : 'Simulation patrol'),
+        type: selectedWorkflow.workflowType || 'PATROL',
+        priority: 50,
         triggerType: 'MANUAL',
         workflowId: selectedWorkflow.workflowId,
       });
