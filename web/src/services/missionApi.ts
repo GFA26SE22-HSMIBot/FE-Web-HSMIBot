@@ -17,7 +17,8 @@ export interface MissionView {
   houseId: number;
   robotId: number;
   name: string;
-  type: string;
+  type?: string;
+  priority?: number;
   priority: number;
   status: MissionStatus;
   triggerType: string;
@@ -142,7 +143,7 @@ export interface MissionExecutionHistoryView {
 export interface CreateMissionRequest {
   robotId: number;
   name: string;
-  type: string;
+  type?: string;
   priority?: number;
   triggerType?: string;
   targetX?: number | null;
@@ -167,7 +168,9 @@ const MISSION_ERROR_MESSAGES: Record<string, string> = {
   ROBOT_EXECUTION_UNAVAILABLE: 'Không thể kết nối đến Robot qua kênh điều khiển MQTT.',
   WORKFLOW_ENDPOINT_NOT_FOUND: 'Không tìm thấy Endpoint ACTIVE trên bản đồ của nhà. Hãy kiểm tra endpointKey trong Workflow.',
   MAP_MISMATCH: 'Bản đồ trên Robot không khớp với bản đồ nhiệm vụ. Vui lòng kiểm tra lại cấu hình.',
-  MISSION_PAUSE_UNSUPPORTED: 'Tính năng tạm dừng/tiếp tục nhiệm vụ hiện chưa được hỗ trợ trên Robot runtime v2.'
+  MISSION_PAUSE_UNSUPPORTED: 'Tính năng tạm dừng/tiếp tục nhiệm vụ hiện chưa được hỗ trợ trên Robot runtime v2.',
+  MISSION_QUEUE_BLOCKED: 'Nhiệm vụ này đang trong hàng đợi và chưa tới lượt chạy. Vui lòng đợi nhiệm vụ trước hoàn thành.',
+  ROBOT_BUSY: 'Robot đang thực thi một nhiệm vụ khác. Nhiệm vụ mới sẽ được xếp vào hàng đợi.'
 };
 
 const errorMessage = async (response: Response, fallback: string): Promise<string> => {
@@ -233,14 +236,14 @@ export const missionApi = {
   },
 
   async create(houseId: number, data: CreateMissionRequest, idempotencyKey = `web-${crypto.randomUUID()}`): Promise<MissionView> {
-    const payload = {
-      robotId: data.robotId,
-      name: data.name,
-      type: data.type,
-      priority: data.priority,
-      triggerType: data.triggerType,
-      workflowId: data.workflowId ?? data.bindingId,
-    };
+    const payload: Record<string, unknown> = {
+      robotId: data.robotId,
+      name: data.name,
+      triggerType: data.triggerType,
+      workflowId: data.workflowId ?? data.bindingId,
+    };
+    if (data.type !== undefined) payload.type = data.type;
+    if (data.priority !== undefined) payload.priority = data.priority;
     const response = await authApi.authFetch(`/api/houses/${houseId}/missions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
