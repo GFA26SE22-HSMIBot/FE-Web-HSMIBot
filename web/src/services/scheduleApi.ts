@@ -4,7 +4,7 @@ export interface ScheduleWrite {
   name: string;
   description?: string;
   workflowId: number;
-  robotSelection?: 'FIXED' | 'ANY_ONLINE';
+  robotSelection?: 'FIXED';
   robotId?: number | null;
   scheduleType: 'CRON' | 'INTERVAL';
   cronExpression?: string;
@@ -25,7 +25,7 @@ export interface ScheduleView {
   name: string;
   description?: string | null;
   scheduleType: 'CRON' | 'INTERVAL';
-  robotSelection: 'FIXED' | 'ANY_ONLINE';
+  robotSelection: 'FIXED' | string;
   timezone: string;
   startAt?: string | null;
   endAt?: string | null;

@@ -15,11 +15,11 @@ export interface WorkflowTask {
 }
 export interface WorkflowDefinition {
   workflowId: number; houseId: number; workflowKey: string; versionNo: number; previousWorkflowId?: number | null;
-  name: string; description?: string | null; workflowType: string; status: WorkflowStatus; template: boolean;
+  name: string; description?: string | null; workflowType?: string | null; status: WorkflowStatus; template: boolean;
   variableContract: Record<string, unknown>; createdAt: string; updatedAt: string; tasks: WorkflowTask[];
 }
 export interface ApiPage<T> { items?: T[]; content?: T[]; page?: number; number?: number; size: number; totalElements: number; totalPages: number; }
-export interface WorkflowWrite { name: string; description: string; workflowType: string; template: boolean; variableContract: Record<string, unknown>; }
+export interface WorkflowWrite { name: string; description: string; workflowType?: string; template: boolean; variableContract: Record<string, unknown>; }
 export interface WorkflowTaskWrite { name: string; taskType: string; description: string; required: boolean; status: 'ENABLED' | 'DISABLED'; }
 export interface WorkflowStepWrite {
   name: string; stepType: string; action: string; description: string; timeoutSeconds: number | null;
@@ -31,7 +31,7 @@ export interface CompositeTaskWrite {
   steps: WorkflowStepWrite[];
 }
 export interface WorkflowCompositeWrite {
-  name: string; description?: string; workflowType: string; template?: boolean; activateNow?: boolean;
+  name: string; description?: string; workflowType?: string; template?: boolean; activateNow?: boolean;
   variableContract?: Record<string, unknown>; tasks?: CompositeTaskWrite[]; steps?: WorkflowStepWrite[];
 }
 export interface StepTypeField {
@@ -82,7 +82,7 @@ export const workflowApi = {
     }
     return normalizeStepCatalog([await request<StepTypeCatalogItem>(`/api/step-types/${encodeURIComponent(stepType)}`)])[0];
   },
-  list: (houseId: number, page = 0, size = 20, status?: string, workflowType?: string, search?: string) => request<ApiPage<WorkflowDefinition>>(`/api/houses/${houseId}/workflows?${q({ page, size, status, workflowType: workflowType || undefined, search: search?.trim() || undefined })}`),
+  list: (houseId: number, page = 0, size = 20, status?: string, workflowType?: string, search?: string) => request<ApiPage<WorkflowDefinition>>(`/api/houses/${houseId}/workflows?${q({ page, size, status, search: search?.trim() || undefined })}`),
   get: (houseId: number, id: number) => request<WorkflowDefinition>(`/api/houses/${houseId}/workflows/${id}`),
   create: (houseId: number, body: WorkflowWrite) => request<WorkflowDefinition>(`/api/houses/${houseId}/workflows`, json('POST', body)),
   createComposite: async (houseId: number, body: WorkflowCompositeWrite): Promise<WorkflowDefinition> => {

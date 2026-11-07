@@ -2970,7 +2970,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
                           <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${wfType?.color || 'bg-slate-100 text-slate-600 ring-slate-200'}`}>
 
-                            {wfType ? (vi ? wfType.vi : wfType.en) : selected.workflowType}
+                            {wfType ? (vi ? wfType.vi : wfType.en) : (selected.workflowType || (vi ? 'Tùy chỉnh' : 'Custom'))}
 
                           </span>
 
@@ -4372,31 +4372,7 @@ function WorkflowMetadataDialog({
 
           </label>
 
-          <label className="block text-xs font-semibold text-slate-700">
-
-            {vi ? 'Loại quy trình' : 'Workflow type'}
-
-            <select
-
-              className={`${field} mt-1.5`}
-
-              value={form.workflowType}
-
-              disabled={saving}
-
-              onChange={e => onChange({ ...form, workflowType: e.target.value })}
-
-            >
-
-              <option value="PATROL">{vi ? 'Tuần tra' : 'Patrol'}</option>
-
-              <option value="NAVIGATION">{vi ? 'Điều hướng' : 'Navigation'}</option>
-
-              <option value="INSPECTION">{vi ? 'Kiểm tra' : 'Inspection'}</option>
-
-            </select>
-
-          </label>
+          
 
           <label className="block text-xs font-semibold text-slate-700">
 

@@ -149,7 +149,7 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
     name: '',
     description: '',
     workflowId: 0,
-    robotSelection: 'ANY_ONLINE',
+    robotSelection: 'FIXED',
     robotId: null,
     scheduleType: 'CRON',
     cronExpression: '0 0 7 * * *',
@@ -247,7 +247,7 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
       name: '',
       description: '',
       workflowId: workflows[0]?.workflowId || 0,
-      robotSelection: 'ANY_ONLINE',
+      robotSelection: 'FIXED',
       robotId: null,
       scheduleType: 'CRON',
       cronExpression: '0 0 7 * * *',
@@ -280,7 +280,7 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
       name: schedule.name,
       description: schedule.description || '',
       workflowId: schedule.workflowId,
-      robotSelection: schedule.robotSelection || 'ANY_ONLINE',
+      robotSelection: 'FIXED',
       robotId: schedule.robotId || null,
       scheduleType: schedule.scheduleType,
       cronExpression: schedule.cronExpression || '0 0 7 * * *',
@@ -305,10 +305,13 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
       showToast(false, vi ? 'Vui lòng chọn quy trình cần chạy.' : 'Please select a workflow.');
       return;
     }
-    let payload: ScheduleWrite = { ...formData, timezone: formData.timezone || 'Asia/Ho_Chi_Minh', misfirePolicy: 'FIRE_NOW' };
-    if (robots.length === 1) {
-      payload = { ...payload, robotSelection: 'FIXED', robotId: robots[0].robotId };
-    }
+        let payload: ScheduleWrite = {
+      ...formData,
+      robotSelection: 'FIXED',
+      robotId: robots[0]?.robotId || formData.robotId || null,
+      timezone: formData.timezone || 'Asia/Ho_Chi_Minh',
+      misfirePolicy: 'FIRE_NOW',
+    };
     if (repeatMode === 'DAILY' || repeatMode === 'WEEKLY') {
       const cron = buildPatrolCron(repeatMode, times, weekdays);
       if (!cron) {
@@ -604,9 +607,9 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                       <div className="flex items-center gap-2 text-[11px] text-slate-500">
                         <Bot className="h-3.5 w-3.5 text-slate-400" />
                         <span>
-                          {schedule.robotSelection === 'FIXED' && schedule.robotId
+                          {schedule.robotId
                             ? vi ? `Chỉ định Robot #${schedule.robotId}` : `Assigned to Robot #${schedule.robotId}`
-                            : vi ? 'Robot khả dụng bất kỳ (ANY_ONLINE)' : 'Any online robot'}
+                            : vi ? 'Chưa chỉ định robot' : 'No robot assigned'}
                         </span>
                       </div>
 
@@ -716,7 +719,7 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                       : vi ? 'Chỉnh sửa lịch trình' : 'Edit Schedule'}
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    {vi ? 'Điền thông tin quy trình, mốc thời gian kích hoạt và robot thực thi' : 'Set up workflow, trigger schedule and target robot'}
+                    {vi ? 'Điền thông tin quy trình và mốc thời gian kích hoạt' : 'Set up workflow and trigger schedule'}
                   </p>
                 </div>
               </div>
@@ -735,7 +738,7 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                   {/* Left Column: General & Workflow & Robot info */}
                   <div className="space-y-4">
                     <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                      {vi ? '1. Thông tin quy trình & Robot' : '1. Workflow & Robot'}
+                      {vi ? '1. Thông tin quy trình' : '1. Workflow info'}
                     </div>
 
                     {/* Name */}
@@ -770,7 +773,7 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                         </option>
                         {workflows.map((wf) => (
                           <option key={wf.workflowId} value={wf.workflowId}>
-                            {wf.name} (v{wf.versionNo} - {wf.workflowType})
+                            {wf.name} (v{wf.versionNo})
                           </option>
                         ))}
                       </select>
@@ -780,50 +783,7 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                         </p>
                       )}
                     </div>
-
-                    {/* Robot Selection */}
-                    <div>
-                      <label className="text-xs font-bold text-slate-700 block mb-1">
-                        {vi ? 'Chọn robot thực thi' : 'Robot selection'}
-                      </label>
-                      <select
-                        value={formData.robotSelection}
-                        onChange={(e) => {
-                          const val = e.target.value as 'ANY_ONLINE' | 'FIXED';
-                          setFormData({
-                            ...formData,
-                            robotSelection: val,
-                            robotId: val === 'FIXED' ? (robots[0]?.robotId || null) : null,
-                          });
-                        }}
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs outline-none focus:border-blue-500"
-                      >
-                        <option value="ANY_ONLINE">
-                          {vi ? 'Robot trực tuyến bất kỳ (Khuyên dùng)' : 'Any online robot (Recommended)'}
-                        </option>
-                        <option value="FIXED">
-                          {vi ? 'Chỉ định robot cụ thể' : 'Specific robot only'}
-                        </option>
-                      </select>
-
-                      {formData.robotSelection === 'FIXED' && (
-                        <div className="mt-2">
-                          <select
-                            value={formData.robotId || ''}
-                            onChange={(e) => setFormData({ ...formData, robotId: Number(e.target.value) })}
-                            className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs outline-none focus:border-blue-500"
-                          >
-                            {robots.map((r) => (
-                              <option key={r.robotId} value={r.robotId}>
-                                {r.robotName || `Robot #${r.robotId}`}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Description */}
+{/* Description */}
                     <div>
                       <label className="text-xs font-bold text-slate-700 block mb-1">
                         {vi ? 'Mô tả (tùy chọn)' : 'Description (optional)'}
@@ -920,8 +880,7 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                             {vi ? 'Thêm' : 'Add'}
                           </button>
                         </div>
-                        <p className="text-[10px] text-slate-400">{vi ? 'Các giờ phải cùng phút. Bấm một giờ để bỏ.' : 'Times must share the same minute. Click a time to remove it.'}</p>
-                        <div className="grid grid-cols-2 gap-2">
+                                                <div className="grid grid-cols-2 gap-2">
                           <label className="text-[11px] text-slate-600">{vi ? 'Ngày bắt đầu' : 'Start date'}
                             <input type="date" value={startDate} onChange={event => setStartDate(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs" />
                           </label>
@@ -929,8 +888,7 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                             <input type="date" value={endDate} onChange={event => setEndDate(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs" />
                           </label>
                         </div>
-                        <p className="text-[10px] text-slate-500">{vi ? 'Múi giờ Asia/Ho_Chi_Minh. Robot rảnh thì chạy bù trong 5 phút; quá hạn hoặc robot bận/offline thì bỏ mốc đó.' : 'Asia/Ho_Chi_Minh. An idle robot catches up for 5 minutes; a late, busy, or offline robot skips that slot.'}</p>
-                      </div>
+                                              </div>
                     )}
 
                     {repeatMode === 'RAW' && (

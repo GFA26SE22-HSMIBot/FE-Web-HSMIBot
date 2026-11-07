@@ -176,7 +176,14 @@ function StatusBadge({ status, vi }: { status: string; vi: boolean }) {
 
 }
 
-function PriorityBadge({ priority, vi }: { priority: number; vi: boolean }) {
+function PriorityBadge({ priority, vi }: { priority?: number | null; vi: boolean }) {
+  if (typeof priority !== 'number' || Number.isNaN(priority)) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+        {vi ? 'Tiêu chuẩn' : 'Standard'}
+      </span>
+    );
+  }
 
   if (priority >= 75) {
 
@@ -1406,7 +1413,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
                         {filteredMissions.map((mission) => {
 
-                          const mType = missionTypeLabels[mission.type]?.[vi ? 'vi' : 'en'] || mission.type;
+                          const mType = (mission.type && missionTypeLabels[mission.type]?.[vi ? 'vi' : 'en']) || mission.type || (vi ? 'Tuần tra' : 'Patrol');
 
                           const trigType = triggerTypeLabels[mission.triggerType]?.[vi ? 'vi' : 'en'] || mission.triggerType;
 
@@ -2910,7 +2917,7 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
               <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-3 rounded-xl border border-slate-100 bg-slate-50/80 p-3.5 text-xs">
 
-                <DetailField label={copy.type} value={missionTypeLabels[mission.type]?.[vi ? 'vi' : 'en'] || mission.type} />
+                <DetailField label={copy.type} value={(mission.type && (missionTypeLabels[mission.type]?.[vi ? 'vi' : 'en'] || mission.type)) || (vi ? 'Tuần tra' : 'Patrol')} />
 
                 <DetailField label={copy.source} value={triggerTypeLabels[mission.triggerType]?.[vi ? 'vi' : 'en'] || mission.triggerType} />
 
@@ -3544,73 +3551,8 @@ function CreateMissionModal({ form, setForm, workflows, houseRobots, bindingsLoa
 
             )}
 
-          </div>
-
-          {/* Mức độ ưu tiên */}
-
-          <div className="space-y-1.5">
-
-            <label className="block text-xs font-semibold text-slate-700">
-
-              {vi ? 'Mức độ ưu tiên' : 'Priority Level'}
-
-            </label>
-
-            <div className="grid grid-cols-3 gap-2.5">
-
-              {[
-
-                { label: vi ? 'Thấp' : 'Low', val: '10', desc: vi ? 'Tuần tra định kỳ' : 'Standard cycle' },
-
-                { label: vi ? 'Tiêu chuẩn' : 'Normal', val: '50', desc: vi ? 'Khuyên dùng' : 'Recommended' },
-
-                { label: vi ? 'Khẩn cấp' : 'High', val: '85', desc: vi ? 'Xử lý ngay' : 'Immediate' },
-
-              ].map((p) => {
-
-                const active = form.priority === p.val;
-
-                return (
-
-                  <button
-
-                    key={p.val}
-
-                    type="button"
-
-                    onClick={() => setForm((prev) => ({ ...prev, priority: p.val }))}
-
-                    className={`flex flex-col items-center justify-center rounded-xl border p-2.5 text-center transition ${
-
-                      active
-
-                        ? 'border-sky-500 bg-sky-50/80 text-sky-900 shadow-2xs ring-1 ring-sky-500/30'
-
-                        : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50/50'
-
-                    }`}
-
-                  >
-
-                    <span className="text-xs font-bold">{p.label}</span>
-
-                    <span className={`text-[10px] mt-0.5 ${active ? 'text-sky-700 font-medium' : 'text-slate-400'}`}>
-
-                      {p.desc}
-
-                    </span>
-
-                  </button>
-
-                );
-
-              })}
-
-            </div>
-
-          </div>
-
-          {/* Error notice */}
+          </div>
+{/* Error notice */}
 
           {error && (
 
