@@ -137,7 +137,7 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null; select
   }, [houseId, queue]);
 
   useEffect(() => {
-    if (!houseId || (phase !== 'WAITING_ACK' && phase !== 'SENDING' && phase !== 'STOPPING')) return;
+    if (!houseId || phase !== 'WAITING_ACK') return;
     let stopped = false;
     const poll = () => {
       if (isHouseRealtimeConnected(houseId)) return;
