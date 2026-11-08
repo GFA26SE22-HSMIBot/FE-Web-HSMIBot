@@ -39,11 +39,9 @@ export function formatBatteryPercent(level: number | null | undefined): string {
   return `${Math.round(Number(level))}%`;
 }
 
-/** Fresh MQTT telemetry is enough to start a mission. graphReady is display-only; a motor fault still blocks. */
+/** Same signal as the header ROS2 Active badge: the robot is online. */
 export function gatewayReady(status: RobotStatus | null): boolean {
-  return !!status?.online
-    && status.source === 'MQTT'
-    && !status.navigation?.faulted;
+  return !!status?.online;
 }
 
 export function canvasPose(status: RobotStatus | null): { x: number; y: number; heading: number; speed: number } | null {
