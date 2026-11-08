@@ -3,6 +3,7 @@ import {
   Flame, 
   Thermometer, 
   Wind, 
+  Droplets,
   ShieldCheck, 
   AlertTriangle, 
   CheckCircle2, 
@@ -21,7 +22,11 @@ import {
   Sparkles,
   ArrowRight,
   X,
-  AlertCircle
+  AlertCircle,
+  ChevronDown,
+  ChevronUp,
+  Terminal,
+  Cpu
 } from 'lucide-react';
 import { useAppTranslation } from '../../../i18n';
 import { Language } from '../../../types';
@@ -30,12 +35,25 @@ import {
   SensorMetric, 
   SensorThresholdView, 
   SensorThresholdWrite, 
-  houseApi 
+  houseApi,
+  RobotView,
+  RobotStatusResponse,
+  robotApi
 } from '../../../services';
+import { useLiveEnvironment } from '../../dashboard/useLiveEnvironment';
+import { useEnvironmentMeasurement } from '../../dashboard/useEnvironmentMeasurement';
+import {
+  LiveEnvironmentCards,
+  LiveEnvironmentStatus,
+  EnvironmentMeasurementStatus,
+} from '../../dashboard/components/EnvironmentSensors';
+import { LiveSensorKey, SensorStatus } from '../../dashboard/liveEnvironment';
 
 interface FireMatrixViewProps {
   lang: Language;
   selectedHouse?: HouseDetail | null;
+  houseRobotView?: RobotView | null;
+  liveRobotStatus?: RobotStatusResponse | null;
 }
 
 interface LocalSensorItem {
@@ -57,7 +75,9 @@ interface LocalSensorItem {
   isCustomFromBackend?: boolean;
 }
 
-// Danh mục cảm biến tiêu chuẩn khi backend chưa cung cấp hoặc dùng làm mẫu
+// Danh mục 4 chỉ số cảm biến phần cứng thực tế trên Robot (DHT22, MQ-2, MQ-135)
+export const HARDWARE_METRICS = ['TEMPERATURE', 'SMOKE', 'HUMIDITY', 'AIR_QUALITY'] as const;
+
 const DEFAULT_STANDARD_SENSORS: LocalSensorItem[] = [
   {
     metricType: 'TEMPERATURE',
@@ -73,61 +93,102 @@ const DEFAULT_STANDARD_SENSORS: LocalSensorItem[] = [
     maximum: 150,
     warningThreshold: 45,
     criticalThreshold: 60,
-    enabled: false,
+    enabled: true,
   },
   {
     metricType: 'SMOKE',
     nameKey: 'fire:sensorSmokeName',
     descKey: 'fire:sensorSmokeDesc',
-    icon: Wind,
-    iconBg: 'bg-sky-50',
-    iconColor: 'text-sky-600',
-    badgeColor: 'bg-sky-100 text-sky-800 border-sky-300',
+    icon: Flame,
+    iconBg: 'bg-rose-50',
+    iconColor: 'text-rose-600',
+    badgeColor: 'bg-rose-100 text-rose-800 border-rose-300',
     unit: 'ADC_COUNT',
     sensorType: 'MQ2',
     minimum: 0,
     maximum: 1023,
     warningThreshold: 200,
     criticalThreshold: 500,
-    enabled: false,
-  },
-  {
-    metricType: 'FLAME',
-    nameKey: 'fire:sensorFlameName',
-    descKey: 'fire:sensorFlameDesc',
-    icon: Flame,
-    iconBg: 'bg-red-50',
-    iconColor: 'text-red-600',
-    badgeColor: 'bg-red-100 text-red-800 border-red-300',
-    unit: 'LUX',
-    sensorType: 'OPTICAL_FLAME',
-    minimum: 0,
-    maximum: 1000,
-    warningThreshold: 100,
-    criticalThreshold: 300,
     enabled: true,
   },
   {
-    metricType: 'GAS_CO',
-    nameKey: 'fire:sensorGasCoName',
-    descKey: 'fire:sensorGasCoDesc',
-    icon: AlertTriangle,
-    iconBg: 'bg-purple-50',
-    iconColor: 'text-purple-600',
-    badgeColor: 'bg-purple-100 text-purple-800 border-purple-300',
-    unit: 'PPM',
-    sensorType: 'MQ7_CO',
+    metricType: 'HUMIDITY',
+    nameKey: 'fire:sensorHumidityName',
+    descKey: 'fire:sensorHumidityDesc',
+    icon: Droplets,
+    iconBg: 'bg-blue-50',
+    iconColor: 'text-blue-600',
+    badgeColor: 'bg-blue-100 text-blue-800 border-blue-300',
+    unit: 'PERCENT',
+    sensorType: 'DHT22',
     minimum: 0,
-    maximum: 1000,
-    warningThreshold: 30,
-    criticalThreshold: 70,
+    maximum: 100,
+    warningThreshold: 70,
+    criticalThreshold: 85,
     enabled: true,
-  }
+  },
+  {
+    metricType: 'AIR_QUALITY',
+    nameKey: 'fire:sensorAirQualityName',
+    descKey: 'fire:sensorAirQualityDesc',
+    icon: Wind,
+    iconBg: 'bg-teal-50',
+    iconColor: 'text-teal-600',
+    badgeColor: 'bg-teal-100 text-teal-800 border-teal-300',
+    unit: 'ADC_COUNT',
+    sensorType: 'MQ135',
+    minimum: 0,
+    maximum: 1023,
+    warningThreshold: 300,
+    criticalThreshold: 600,
+    enabled: true,
+  },
 ];
 
-export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHouse }) => {
-  const { t } = useAppTranslation();
+export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
+  lang,
+  selectedHouse,
+  houseRobotView: propHouseRobotView,
+  liveRobotStatus: _propLiveRobotStatus,
+}) => {
+  const { t, isVI } = useAppTranslation();
   const isOwner = selectedHouse?.membership.role === 'OWNER';
+
+  const houseId = selectedHouse?.house.houseId ?? null;
+  const [houseRobotView, setHouseRobotView] = useState<RobotView | null>(propHouseRobotView ?? null);
+
+  useEffect(() => {
+    if (propHouseRobotView) { setHouseRobotView(propHouseRobotView); return; }
+    if (!houseId) { setHouseRobotView(null); return; }
+    let active = true;
+    robotApi.listHouseRobots(houseId).then(robots => {
+      if (active && robots && robots.length > 0) setHouseRobotView(robots[0]);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [houseId, propHouseRobotView]);
+
+  const sensorRobotId = houseRobotView?.houseId === houseId ? houseRobotView.robotId : null;
+  const liveEnvironment = useLiveEnvironment(houseId, sensorRobotId);
+  const environment = useEnvironmentMeasurement(houseId, sensorRobotId);
+
+  const [showDebugPanel, setShowDebugPanel] = useState<boolean>(false);
+
+  const getLiveSensorReading = (metricType: string): { value: number | null; unit: string; status: SensorStatus } | null => {
+    const readings = liveEnvironment.view.environment?.readings;
+    if (!readings) return null;
+    switch (metricType) {
+      case 'TEMPERATURE':
+        return readings.temperatureC ? { value: readings.temperatureC.value, unit: '°C', status: readings.temperatureC.status } : null;
+      case 'SMOKE':
+        return readings.mq2RawAdc ? { value: readings.mq2RawAdc.value, unit: 'ADC', status: readings.mq2RawAdc.status } : null;
+      case 'AIR_QUALITY':
+        return readings.mq135RawAdc ? { value: readings.mq135RawAdc.value, unit: 'ADC', status: readings.mq135RawAdc.status } : null;
+      case 'HUMIDITY':
+        return readings.humidityPct ? { value: readings.humidityPct.value, unit: '%', status: readings.humidityPct.status } : null;
+      default:
+        return null;
+    }
+  };
 
   // State
   const [sensors, setSensors] = useState<LocalSensorItem[]>(DEFAULT_STANDARD_SENSORS);
@@ -147,7 +208,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
     }, 4500);
   };
 
-  // Tải dữ liệu từ BE: Sensor Metrics & Saved Thresholds
+  // Tải dữ liệu từ BE: Sensor Metrics & Saved Thresholds (chỉ nạp 4 cảm biến phần cứng thật)
   const loadSensorData = useCallback(async () => {
     if (!selectedHouse) return;
     setIsLoading(true);
@@ -170,7 +231,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
       setHasHardwareCatalog(metricsCount > 0);
 
       // Xây dựng danh sách cảm biến hiển thị
-      // 1. Khởi tạo từ danh mục tiêu chuẩn
+      // 1. Khởi tạo từ danh mục 4 cảm biến phần cứng chuẩn
       let mergedList: LocalSensorItem[] = DEFAULT_STANDARD_SENSORS.map(std => {
         const beMeta = beMetrics[std.metricType];
         return {
@@ -182,31 +243,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
         };
       });
 
-      // 2. Nếu BE có thêm các metric khác không nằm trong danh mục mặc định
-      Object.entries(beMetrics).forEach(([key, meta]) => {
-        const found = mergedList.find(s => s.metricType === key);
-        if (!found) {
-          mergedList.push({
-            metricType: key,
-            nameKey: key,
-            descKey: 'fire:sensorDefaultDesc',
-            icon: Activity,
-            iconBg: 'bg-slate-50',
-            iconColor: 'text-slate-600',
-            badgeColor: 'bg-slate-100 text-slate-800 border-slate-300',
-            unit: meta.unit,
-            sensorType: meta.sensorType,
-            minimum: Number(meta.minimum),
-            maximum: Number(meta.maximum),
-            warningThreshold: Math.round(Number(meta.minimum) + (Number(meta.maximum) - Number(meta.minimum)) * 0.4),
-            criticalThreshold: Math.round(Number(meta.minimum) + (Number(meta.maximum) - Number(meta.minimum)) * 0.7),
-            enabled: false,
-            isCustomFromBackend: true,
-          });
-        }
-      });
-
-      // 3. Gắn các ngưỡng đã lưu từ backend (nếu có)
+      // 2. Gắn các ngưỡng đã lưu từ backend (nếu có)
       beThresholds.forEach(tView => {
         const match = mergedList.find(s => s.metricType === tView.metricType);
         if (match && tView.configuration) {
@@ -218,7 +255,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
         }
       });
 
-      // 4. Nạp cấu hình lưu thử nghiệm (drafts) nếu có
+      // 3. Nạp cấu hình lưu thử nghiệm (drafts) nếu có
       try {
         const draftStr = localStorage.getItem(`hsmibot_sensor_drafts_${selectedHouse.house.houseId}`);
         if (draftStr) {
@@ -235,8 +272,11 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
         // ignore
       }
 
-      setSensors(mergedList);
-      setOriginalSensors(JSON.parse(JSON.stringify(mergedList)));
+      // 4. Lọc nghiêm ngặt: chỉ giữ 4 cảm biến phần cứng thực tế
+      const filteredSensors = mergedList.filter(s => (HARDWARE_METRICS as readonly string[]).includes(s.metricType));
+
+      setSensors(filteredSensors);
+      setOriginalSensors(JSON.parse(JSON.stringify(filteredSensors)));
     } catch (err: any) {
       console.warn('Lỗi tải dữ liệu cảm biến:', err);
     } finally {
@@ -453,89 +493,115 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
         </div>
       )}
 
-      {/* 1. TOP ACTION BAR */}
-      <div className="flex flex-wrap items-center justify-end gap-2.5">
-        <h1 className="sr-only">{t('fire:fireHubTitle')}</h1>
-        <button
-          type="button"
-          onClick={loadSensorData}
-          disabled={isLoading}
-          title={t('fire:btnReload')}
-          className="p-2 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl border border-slate-200 shadow-2xs transition cursor-pointer disabled:opacity-50"
-        >
-          <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-        </button>
+      {/* KHỐI GIÁM SÁT CẢM BIẾN AN TOÀN GIA ĐÌNH (THỜI GIAN THỰC) */}
+      <div className="space-y-4 bg-white p-6 rounded-3xl border border-slate-200/90 shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center space-x-3">
+            <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center space-x-2">
+                <h2 className="text-base font-extrabold text-slate-900 leading-tight">
+                  {isVI ? 'Cảm biến an toàn & Môi trường gia đình' : 'Home Safety & Environment Sensors'}
+                </h2>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  {isVI ? 'Đang theo dõi trực tiếp' : 'Live monitoring'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 font-medium mt-0.5">
+                {isVI
+                  ? `Chỉ số khói, gas, nhiệt độ và độ ẩm được Robot ${houseRobotView?.robotName ? `(${houseRobotView.robotName})` : ''} cập nhật liên tục.`
+                  : `Real-time smoke, gas, temperature, and humidity readings from Robot ${houseRobotView?.robotName ? `(${houseRobotView.robotName})` : ''}.`}
+              </p>
+            </div>
+          </div>
 
-        {isOwner && (
-          <button
-            type="button"
-            onClick={handleRequestResetDefaults}
-            className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl border border-slate-200 shadow-2xs transition flex items-center space-x-1.5 cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>{t('fire:btnResetDefaults')}</span>
-          </button>
+          <div className="flex items-center space-x-2">
+            <button
+              type="button"
+              onClick={() => liveEnvironment.refresh()}
+              title={isVI ? 'Cập nhật lại số đo' : 'Refresh readings'}
+              className="p-2 bg-slate-50 hover:bg-slate-100 text-slate-600 rounded-xl border border-slate-200 transition cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowDebugPanel(prev => !prev)}
+              className="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-600 transition flex items-center space-x-1.5 cursor-pointer shadow-2xs"
+            >
+              <Sliders className="w-3.5 h-3.5 text-slate-500" />
+              <span>{showDebugPanel ? (isVI ? 'Ẩn thông tin kỹ thuật' : 'Hide tech details') : (isVI ? 'Thông tin kỹ thuật' : 'Technical details')}</span>
+              {showDebugPanel ? <ChevronUp className="w-3 h-3 text-slate-400" /> : <ChevronDown className="w-3 h-3 text-slate-400" />}
+            </button>
+          </div>
+        </div>
+
+        {/* 4 Thẻ cảm biến hiển thị trực quan */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <LiveEnvironmentCards view={liveEnvironment.view} vi={isVI} />
+        </div>
+
+        {/* Thanh ghi chú thân thiện cho khách hàng */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs text-slate-500">
+          <span className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+            {isVI
+              ? 'Hệ thống tự động gửi thông báo khẩn cấp khi các chỉ số khói, gas hoặc nhiệt độ vượt mức an toàn.'
+              : 'The system automatically sends urgent alerts if smoke, gas, or temperature exceeds safe limits.'}
+          </span>
+          {liveEnvironment.view.environment?.receivedAt && (
+            <span className="text-[11px] text-slate-400 font-medium">
+              {isVI ? 'Cập nhật lần cuối: ' : 'Last updated: '}
+              {new Intl.DateTimeFormat(isVI ? 'vi-VN' : 'en-GB', {
+                timeStyle: 'medium', timeZone: 'Asia/Ho_Chi_Minh',
+              }).format(new Date(liveEnvironment.view.environment.receivedAt))}
+            </span>
+          )}
+        </div>
+
+        {/* Phần thông tin kỹ thuật gộp chung (Mặc định đóng) */}
+        {showDebugPanel && (
+          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 animate-in fade-in duration-200 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="p-3 bg-white rounded-xl border border-slate-200/80">
+                <span className="text-slate-400 text-[10px] font-bold uppercase block">{isVI ? 'Tình trạng kết nối' : 'Connection Status'}</span>
+                <span className="font-bold text-slate-800">
+                  {liveEnvironment.view.connected ? (isVI ? 'Kết nối trực tiếp ổn định' : 'Direct connection active') : (isVI ? 'Tạm mất kết nối' : 'Disconnected')}
+                </span>
+              </div>
+              <div className="p-3 bg-white rounded-xl border border-slate-200/80">
+                <span className="text-slate-400 text-[10px] font-bold uppercase block">{isVI ? 'Thời gian máy chủ ghi nhận' : 'Server Timestamp'}</span>
+                <span className="font-mono text-slate-800 text-[11px]">
+                  {liveEnvironment.view.environment?.receivedAt ? new Date(liveEnvironment.view.environment.receivedAt).toLocaleString(isVI ? 'vi-VN' : 'en-GB', { timeZone: 'Asia/Ho_Chi_Minh' }) : '—'}
+                </span>
+              </div>
+              <div className="p-3 bg-white rounded-xl border border-slate-200/80">
+                <span className="text-slate-400 text-[10px] font-bold uppercase block">{isVI ? 'Thiết bị đo' : 'Measurement Device'}</span>
+                <span className="font-bold text-slate-800">
+                  {houseRobotView?.robotName || 'Robot tuần tra'} #{sensorRobotId ?? '—'}
+                </span>
+              </div>
+            </div>
+
+            {/* Lịch sử lần kiểm tra tuần tra gần nhất */}
+            {environment.view.measurement && (
+              <div className="p-3 bg-white rounded-xl border border-slate-200/80 space-y-1">
+                <span className="text-[10px] font-bold text-slate-400 uppercase block">
+                  {isVI ? 'Kết quả kiểm tra trong chuyến tuần tra gần nhất' : 'Last Patrol Inspection Snapshot'}
+                </span>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-slate-700 font-mono text-[11px]">
+                  {environment.view.measurement.temperature != null && <span>Nhiệt độ: <strong>{environment.view.measurement.temperature}°C</strong></span>}
+                  {environment.view.measurement.smoke != null && <span>Khói (MQ-2): <strong>{environment.view.measurement.smoke} ADC</strong></span>}
+                  {environment.view.measurement.humidity != null && <span>Độ ẩm: <strong>{environment.view.measurement.humidity}%</strong></span>}
+                  {environment.view.measurement.air_quality_raw != null && <span>Không khí (MQ-135): <strong>{environment.view.measurement.air_quality_raw} ADC</strong></span>}
+                </div>
+              </div>
+            )}
+          </div>
         )}
-      </div>
-
-      {/* 2. STATS & STATUS SUMMARY CARDS */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        
-        {/* Card 1: Safe Status */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs flex items-center space-x-4">
-          <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center shrink-0">
-            <ShieldCheck className="w-6 h-6" />
-          </div>
-          <div>
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-              {t('fire:monitoringStatus')}
-            </span>
-            <span className="text-base font-black text-slate-900 block leading-tight">
-              {t('fire:systemStatusNormal')}
-            </span>
-            <span className="text-[11px] text-emerald-600 font-semibold mt-0.5 block">
-              {t('fire:systemStatusNormalDesc')}
-            </span>
-          </div>
-        </div>
-
-        {/* Card 2: Active Sensors */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs flex items-center space-x-4">
-          <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center shrink-0">
-            <Sliders className="w-6 h-6" />
-          </div>
-          <div>
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-              {t('fire:activeSensors')}
-            </span>
-            <span className="text-base font-black text-slate-900 block leading-tight">
-              {activeCount} / {sensors.length} {t('fire:totalSensors').toLowerCase()}
-            </span>
-            <span className="text-[11px] text-slate-500 font-medium mt-0.5 block">
-              {activeCount === sensors.length 
-                ? t('fire:allSensorsActive') 
-                : t('fire:sensorsInactiveCount', { count: sensors.length - activeCount })}
-            </span>
-          </div>
-        </div>
-
-        {/* Card 3: Hardware Catalog Status */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs flex items-center space-x-4">
-          <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 border border-amber-100 flex items-center justify-center shrink-0">
-            <Layers className="w-6 h-6" />
-          </div>
-          <div>
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-              {t('fire:hardwareCatalog')}
-            </span>
-            <span className="text-base font-black text-slate-900 block leading-tight">
-              {hasHardwareCatalog ? t('fire:hardwareConfirmed') : t('fire:hardwareUnconfirmed')}
-            </span>
-            <span className="text-[11px] text-slate-500 font-medium mt-0.5 block">
-              {hasHardwareCatalog ? t('fire:hardwareLinkedDesc') : t('fire:standardCatalogDesc')}
-            </span>
-          </div>
-        </div>
       </div>
 
       {/* BANNER THÔNG BÁO CHO MEMBER */}
@@ -546,7 +612,6 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
         </div>
       )}
 
-      {/* 3. SENSOR THRESHOLD CONFIGURATION CARDS */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {sensors.map((item) => {
           const IconComponent = item.icon;
@@ -563,6 +628,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
           const displayDesc = t(item.descKey) !== item.descKey ? t(item.descKey) : '';
 
           const orig = originalSensors.find(s => s.metricType === item.metricType);
+          const liveReading = getLiveSensorReading(item.metricType);
           const hasChanges = Boolean(
             orig && (
               orig.warningThreshold !== item.warningThreshold ||
@@ -613,11 +679,31 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({ lang, selectedHo
                   </label>
                 </div>
 
-                {/* Dải đo phần cứng & Đơn vị */}
+                {/* Phạm vi đo & Đơn vị */}
                 <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 bg-slate-50 px-3.5 py-2 rounded-xl border border-slate-100">
-                  <span>{t('fire:hardwareRange')}: <strong className="text-slate-800 font-bold">{item.minimum} - {item.maximum} {item.unit}</strong></span>
-                  <span>{t('fire:measurementUnit')}: <strong className="text-slate-800 font-bold">{item.unit}</strong></span>
+                  <span>{isVI ? 'Phạm vi đo:' : `${t('fire:hardwareRange')}:`} <strong className="text-slate-800 font-bold">{item.minimum} - {item.maximum} {item.unit}</strong></span>
+                  <span>{isVI ? 'Đơn vị đo:' : `${t('fire:measurementUnit')}:`} <strong className="text-slate-800 font-bold">{item.unit}</strong></span>
                 </div>
+
+                {/* Số đo thực tế hiện tại từ Robot */}
+                {liveReading && liveReading.value != null && (
+                  <div className="flex items-center justify-between text-xs px-3.5 py-2 rounded-xl border bg-slate-50/80 border-slate-200">
+                    <span className="flex items-center gap-1.5 text-slate-600 font-semibold">
+                      <span className={`w-2 h-2 rounded-full ${liveReading.status === 'LIVE' ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
+                      <span>{isVI ? 'Chỉ số đo hiện tại:' : 'Live current reading:'}</span>
+                    </span>
+                    <span className={`font-mono font-black ${
+                      liveReading.value >= item.criticalThreshold ? 'text-rose-600' :
+                      liveReading.value >= item.warningThreshold ? 'text-amber-600' :
+                      'text-emerald-700'
+                    }`}>
+                      {liveReading.value} {liveReading.unit}
+                      {liveReading.value >= item.criticalThreshold ? ` (${isVI ? 'Nguy hiểm' : 'Critical'})` :
+                       liveReading.value >= item.warningThreshold ? ` (${isVI ? 'Cảnh báo' : 'Warning'})` :
+                       ` (${isVI ? 'An toàn' : 'Safe'})`}
+                    </span>
+                  </div>
+                )}
 
                 {/* THANH ĐO TRỰC QUAN (VISUAL GAUGE BAR) */}
                 <div className="space-y-1.5 pt-1">

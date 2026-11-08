@@ -84,8 +84,8 @@ export function LiveEnvironmentCards({ view, vi, compact = false }: {
 }
 
 /** Connection, snapshot phase and the Backend's own freshness window — not a safety verdict. */
-export function LiveEnvironmentStatus({ view, vi, refresh }: {
-  view: LiveEnvironmentView; vi: boolean; refresh: () => void;
+export function LiveEnvironmentStatus({ view, vi, refresh, onViewDetails }: {
+  view: LiveEnvironmentView; vi: boolean; refresh: () => void; onViewDetails?: () => void;
 }) {
   const { environment, phase, connected } = view;
   const live = hasLiveReading(environment);
@@ -101,29 +101,43 @@ export function LiveEnvironmentStatus({ view, vi, refresh }: {
   const failed = ['unauthorized', 'forbidden', 'error'].includes(phase);
   return <div data-testid="dashboard-live-environment-status" data-phase={phase}
     data-connected={connected ? 'true' : 'false'} data-live={live ? 'true' : 'false'}
-    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs">
-    <div role={failed ? 'alert' : 'status'} className="space-y-1 text-slate-600">
-      <p className="font-semibold">{vi ? 'Môi trường trực tiếp (telemetry)' : 'Live environment (telemetry)'}</p>
-      {messages[phase] && <p>{messages[phase]}</p>}
-      {!connected && <p className="font-semibold text-amber-700">
+    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-slate-50/70 px-4 py-2.5 text-xs shadow-2xs">
+    <div role={failed ? 'alert' : 'status'} className="space-y-0.5 text-slate-600">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+        <span className="flex items-center gap-1.5 font-bold text-slate-800">
+          <span className={`w-2 h-2 rounded-full ${connected && live ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
+          {vi ? 'Môi trường trực tiếp (telemetry)' : 'Live environment (telemetry)'}
+        </span>
+        {environment?.receivedAt && <span className="text-slate-500 font-medium">
+          • {vi ? 'Backend nhận: ' : 'Received by Backend: '}
+          <time dateTime={environment.receivedAt}>{new Intl.DateTimeFormat(vi ? 'vi-VN' : 'en-GB', {
+            dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Ho_Chi_Minh',
+          }).format(new Date(environment.receivedAt))} (UTC+7)</time>
+        </span>}
+        <span className="text-slate-400 font-medium hidden md:inline">
+          • {vi ? `Ngưỡng dữ liệu cũ: ${STALE_THRESHOLD_MS / 1000} giây. ` : `Stale window: ${STALE_THRESHOLD_MS / 1000} s. `}
+          {vi ? 'Trạng thái cảm biến không phải trạng thái an toàn; cảnh báo bất thường do Backend quyết định.'
+            : 'Sensor state is not a safety verdict; anomalies are decided by the Backend.'}
+        </span>
+      </div>
+      {messages[phase] && <p className="text-slate-500 text-[11px]">{messages[phase]}</p>}
+      {!connected && <p className="font-semibold text-amber-700 text-[11px]">
         {vi ? 'Mất kết nối realtime; số đo sẽ chuyển sang dữ liệu cũ.' : 'Realtime disconnected; readings will age into stale.'}
       </p>}
-      {environment?.receivedAt && <p>
-        {vi ? 'Backend nhận: ' : 'Received by Backend: '}
-        <time dateTime={environment.receivedAt}>{new Intl.DateTimeFormat(vi ? 'vi-VN' : 'en-GB', {
-          dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Ho_Chi_Minh',
-        }).format(new Date(environment.receivedAt))} (UTC+7)</time>
-      </p>}
-      <p className="text-slate-500">
-        {vi ? `Ngưỡng dữ liệu cũ: ${STALE_THRESHOLD_MS / 1000} giây. ` : `Stale window: ${STALE_THRESHOLD_MS / 1000} s. `}
-        {vi ? 'Trạng thái cảm biến không phải trạng thái an toàn; cảnh báo bất thường do Backend quyết định.'
-          : 'Sensor state is not a safety verdict; anomalies are decided by the Backend.'}
-      </p>
     </div>
-    <button type="button" onClick={refresh} disabled={phase === 'idle'}
-      className="rounded-lg border border-slate-200 bg-white px-3 py-2 font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-50">
-      {vi ? 'Đọc lại snapshot' : 'Reload snapshot'}
-    </button>
+    <div className="flex items-center gap-2 shrink-0">
+      {onViewDetails && (
+        <button type="button" onClick={onViewDetails}
+          className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 font-bold text-slate-700 hover:bg-slate-100 hover:border-slate-300 transition-colors shadow-2xs cursor-pointer flex items-center gap-1 text-[11px]">
+          <span>{vi ? 'Chi tiết tại Cảm biến an toàn' : 'View in Safety Sensors'}</span>
+          <span aria-hidden="true">&rarr;</span>
+        </button>
+      )}
+      <button type="button" onClick={refresh} disabled={phase === 'idle'}
+        className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 font-bold text-slate-600 hover:bg-slate-100 disabled:opacity-50 transition-colors shadow-2xs cursor-pointer text-[11px]">
+        {vi ? 'Đọc lại snapshot' : 'Reload snapshot'}
+      </button>
+    </div>
   </div>;
 }
 

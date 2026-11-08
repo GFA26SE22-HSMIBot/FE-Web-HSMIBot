@@ -30,6 +30,8 @@
   "sensorGasLpgDesc": "Monitors flammable gas leak concentrations around the kitchen or gas canisters.",
   "sensorHumidityName": "Humidity Sensor",
   "sensorHumidityDesc": "Monitors indoor relative humidity to maintain healthy living conditions.",
+  "sensorAirQualityName": "Air Quality Sensor (MQ-135)",
+  "sensorAirQualityDesc": "Monitors ambient air quality, smoke, and hazardous airborne pollutants.",
   "sensorDefaultName": "Sensor",
   "sensorDefaultDesc": "Environmental safety monitoring sensor for your home.",
   "warningThresholdLabel": "Early Warning Threshold",

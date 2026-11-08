@@ -1,9 +1,8 @@
 import { RobotCameraFeed } from '../../camera/components/RobotCameraFeed';
 import {
-  EnvironmentAlertSummary, EnvironmentMeasurementStatus, EnvironmentSensorCards,
-  LiveEnvironmentCards, LiveEnvironmentStatus,
+  EnvironmentAlertSummary,
+  LiveEnvironmentCards,
 } from '../components/EnvironmentSensors';
-import { useEnvironmentMeasurement } from '../useEnvironmentMeasurement';
 import { useLiveEnvironment } from '../useLiveEnvironment';
 import { ENVIRONMENT_ALERT_METRICS, isEnvironmentAlertType } from '../liveEnvironment';
 import React, { useState, useEffect } from 'react';
@@ -153,10 +152,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const houseId = selectedHouse?.house.houseId ?? null;
   const sensorRobotId = houseRobotView?.houseId === houseId ? houseRobotView.robotId : null;
-  // Two distinct sources, deliberately not merged: continuous MQTT telemetry (live, independent of
-  // any Mission) and the historical READ_ENVIRONMENT step results of past Workflow runs.
+  // Continuous MQTT telemetry (live, independent of any Mission)
   const liveEnvironment = useLiveEnvironment(houseId, sensorRobotId);
-  const environment = useEnvironmentMeasurement(houseId, sensorRobotId);
   const environmentAlerts = React.useMemo(() => displayIncidents
     .filter(incident => isEnvironmentAlertType(incident.alertType))
     .slice(0, 5)
@@ -262,20 +259,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         <LiveEnvironmentCards view={liveEnvironment.view} vi={isVI} />
       </div>
-      <LiveEnvironmentStatus view={liveEnvironment.view} vi={isVI} refresh={liveEnvironment.refresh} />
       <EnvironmentAlertSummary alerts={environmentAlerts} vi={isVI} />
-
-      {/* Historical READ_ENVIRONMENT step results. Kept as its own labelled section so it is never
-          confused with the continuous telemetry above. */}
-      <div className="space-y-3">
-        <h2 className="text-sm font-bold text-slate-900">
-          {isVI ? 'Lịch sử đo của Workflow' : 'Workflow measurement history'}
-        </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <EnvironmentSensorCards measurement={environment.view.measurement} vi={isVI} />
-        </div>
-        <EnvironmentMeasurementStatus view={environment.view} now={environment.now} vi={isVI} refresh={environment.refresh} />
-      </div>
 
       {/* 2. Main Live Vision Patrol & Overview Hub Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -511,17 +495,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   {isVI ? 'Cập nhật liên tục từ telemetry MQTT, không phụ thuộc Mission/Workflow.'
                     : 'Continuously updated from MQTT telemetry, independent of any Mission or Workflow.'}
                 </p>
-
-                <div className="pt-2 border-t border-slate-100 space-y-2.5">
-                  <p className="text-xs font-semibold text-slate-700">{isVI ? 'Lịch sử đo Workflow' : 'Workflow measurement history'}</p>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <EnvironmentSensorCards measurement={environment.view.measurement} vi={isVI} compact />
-                  </div>
-                  <p className="text-xs text-slate-500">
-                    {isVI ? 'Kết quả bước READ_ENVIRONMENT của các lần chạy Workflow trước — dữ liệu lịch sử, không phải số đo trực tiếp.'
-                      : 'READ_ENVIRONMENT step results from past Workflow runs — history, not the live reading.'}
-                  </p>
-                </div>
 
                 {onNavigateTab && (
                   <button

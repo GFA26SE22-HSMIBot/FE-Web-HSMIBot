@@ -740,7 +740,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       case 'family_members':
         return <FamilyMembersPage lang={lang} selectedHouse={selectedHouse} onHouseLeft={handleHouseLeft} />;
       case 'fire_matrix':
-        return <FireMatrixView lang={lang} selectedHouse={selectedHouse} />;
+        return (
+          <FireMatrixView
+            lang={lang}
+            selectedHouse={selectedHouse}
+            houseRobotView={houseRobotView}
+            liveRobotStatus={liveRobotStatus}
+          />
+        );
       case 'incidents':
         return (
           <IncidentsView
