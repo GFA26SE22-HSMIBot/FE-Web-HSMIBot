@@ -357,9 +357,7 @@ export const SimulationWorkspacePanel: React.FC<{
             </div>
             {!ready && (
               <p className="mt-2 text-[11px] text-amber-800">
-                {status?.navigation?.faulted
-                  ? (vi ? 'Robot đang faulted, chưa bắt đầu được.' : 'The robot is faulted, so a mission cannot start.')
-                  : (vi ? 'Chờ robot online qua MQTT (không giả lập chuyển động trên Web).' : 'Wait until the robot is online over MQTT (the web app does not animate the robot).')}
+                {vi ? 'Chờ robot online (ROS2 Active).' : 'Wait until the robot is online (ROS2 Active).'}
               </p>
             )}
           </section>
