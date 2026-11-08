@@ -17,9 +17,8 @@ export interface MissionView {
   houseId: number;
   robotId: number;
   name: string;
-  type?: string;
-  priority?: number;
-  priority: number;
+  type?: string | null;
+  priority?: number | null;
   status: MissionStatus;
   triggerType: string;
   createdAt: string;
