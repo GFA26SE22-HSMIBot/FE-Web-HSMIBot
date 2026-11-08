@@ -1,6 +1,10 @@
 import { RobotCameraFeed } from '../../camera/components/RobotCameraFeed';
-import { EnvironmentMeasurementStatus, EnvironmentSensorCards } from '../components/EnvironmentSensors';
-import { useEnvironmentMeasurement } from '../useEnvironmentMeasurement';
+import {
+  EnvironmentAlertSummary,
+  LiveEnvironmentCards,
+} from '../components/EnvironmentSensors';
+import { useLiveEnvironment } from '../useLiveEnvironment';
+import { ENVIRONMENT_ALERT_METRICS, isEnvironmentAlertType } from '../liveEnvironment';
 import React, { useState, useEffect } from 'react';
 import { 
   Play, 
@@ -148,7 +152,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const houseId = selectedHouse?.house.houseId ?? null;
   const sensorRobotId = houseRobotView?.houseId === houseId ? houseRobotView.robotId : null;
-  const environment = useEnvironmentMeasurement(houseId, sensorRobotId);
+  // Continuous MQTT telemetry (live, independent of any Mission)
+  const liveEnvironment = useLiveEnvironment(houseId, sensorRobotId);
+  const environmentAlerts = React.useMemo(() => displayIncidents
+    .filter(incident => isEnvironmentAlertType(incident.alertType))
+    .slice(0, 5)
+    .map(incident => ({
+      id: incident.id,
+      metric: ENVIRONMENT_ALERT_METRICS[incident.alertType as string] ?? null,
+      type: incident.alertType as string,
+      severity: incident.alertSeverity ?? incident.severity.toUpperCase(),
+      status: incident.alertStatus ?? (incident.resolved ? 'RESOLVED' : 'OPEN'),
+      title: incident.title ?? (isVI ? incident.titleVI : incident.titleEN),
+    })), [displayIncidents, isVI]);
 
   const handleResumeEStop = () => setEStopActive(false);
 
@@ -241,9 +257,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
 
-        <EnvironmentSensorCards measurement={environment.view.measurement} vi={isVI} />
+        <LiveEnvironmentCards view={liveEnvironment.view} vi={isVI} />
       </div>
-      <EnvironmentMeasurementStatus view={environment.view} now={environment.now} vi={isVI} refresh={environment.refresh} />
+      <EnvironmentAlertSummary alerts={environmentAlerts} vi={isVI} />
 
       {/* 2. Main Live Vision Patrol & Overview Hub Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -471,10 +487,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             {/* TAB CONTENT 2: ENVIRONMENT & SAFETY SENSORS (GAS MQ-2 & THERMAL) */}
             {overviewTab === 'sensors' && (
               <div className="space-y-3">
+                <p className="text-xs font-semibold text-slate-700">{isVI ? 'Telemetry trực tiếp' : 'Live telemetry'}</p>
                 <div className="grid grid-cols-2 gap-2.5">
-                  <EnvironmentSensorCards measurement={environment.view.measurement} vi={isVI} compact />
+                  <LiveEnvironmentCards view={liveEnvironment.view} vi={isVI} compact />
                 </div>
-                <p className="text-xs text-slate-500">{isVI ? 'Dữ liệu từ lần đo Workflow ghi nhận ở trên.' : 'Values from the Workflow measurement recorded above.'}</p>
+                <p className="text-xs text-slate-500">
+                  {isVI ? 'Cập nhật liên tục từ telemetry MQTT, không phụ thuộc Mission/Workflow.'
+                    : 'Continuously updated from MQTT telemetry, independent of any Mission or Workflow.'}
+                </p>
 
                 {onNavigateTab && (
                   <button

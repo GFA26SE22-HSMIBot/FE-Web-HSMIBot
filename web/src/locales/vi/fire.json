@@ -30,6 +30,8 @@
   "sensorGasLpgDesc": "Giám sát nồng độ khí ga đốt rò rỉ trong không gian bếp hoặc bình ga.",
   "sensorHumidityName": "Cảm biến Độ ẩm",
   "sensorHumidityDesc": "Giám sát độ ẩm không khí trong nhà để duy trì môi trường sống lý tưởng.",
+  "sensorAirQualityName": "Cảm biến Không khí (MQ-135)",
+  "sensorAirQualityDesc": "Giám sát chất lượng không khí, phát hiện khói và khí thải độc hại trong nhà.",
   "sensorDefaultName": "Cảm biến",
   "sensorDefaultDesc": "Chỉ số giám sát an toàn môi trường của ngôi nhà.",
   "warningThresholdLabel": "Ngưỡng Cảnh Báo Sớm",

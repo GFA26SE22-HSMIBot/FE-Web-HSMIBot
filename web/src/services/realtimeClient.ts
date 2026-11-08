@@ -36,6 +36,18 @@ export interface RealtimeEvent {
   data?: Record<string, unknown>;
 }
 
+/**
+ * Robot events the Backend pushes at telemetry rate (about once per second). They already carry the
+ * full robot status payload, so a consumer must read them from the event and never answer one with a
+ * REST request. `robot.status.changed` is deliberately absent: it fires only on the first telemetry,
+ * a navigation change or an offline transition, which is exactly when re-reading REST is useful.
+ */
+export const TELEMETRY_EVENTS = new Set([
+  'robot.telemetry.updated',
+  'robot.position.updated',
+  'robot.environment.updated',
+]);
+
 export const REALTIME_EVENT = 'hsmibot:realtime';
 export const REALTIME_RESYNC = 'hsmibot:realtime-resync';
 export const REALTIME_STATE = 'hsmibot:realtime-state';
