@@ -1,5 +1,5 @@
 import { useAppTranslation } from '../../i18n';
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Language, UserProfile, RobotTelemetry, SecurityIncident } from '../../types';
 import { AdminSection, Sidebar, NavTabId } from './Sidebar';
 import { Header } from './Header';
@@ -18,7 +18,8 @@ import { SettingsView } from '../../features/settings';
 import { UserProfileView } from '../../features/profile';
 import { houseApi, HouseDetail, alertApi, RobotStatusResponse, RobotView } from '../../services';
 import { robotApi } from '../../services/robotApi';
-import { REALTIME_EVENT, REALTIME_RESYNC, RealtimeEvent } from '../../services/realtimeClient';
+import { REALTIME_EVENT, REALTIME_RESYNC, RealtimeEvent, TELEMETRY_EVENTS } from '../../services/realtimeClient';
+import { incidentSeverity } from '../../services/alertSeverity';
 import { CreateHouseModal, InvitationsModal, HouseOnboardingView, HouseSettingsModal } from '../../features/house';
 
 const SystemAdminPage = React.lazy(() => import('../../features/admin').then((module) => ({ default: module.SystemAdminPage })));
@@ -486,9 +487,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
     const handleRealtime = (event: Event) => {
       const detail = (event as CustomEvent<RealtimeEvent>).detail;
-      if (detail?.houseId === houseId) {
-        void pollRobotStatus(houseId);
-      }
+      if (detail?.houseId !== houseId) return;
+      // The whole telemetry stream arrives about once per second and already carries the robot
+      // status payload, so none of it may trigger a REST poll of its own. State-change events
+      // (robot.status.changed, mission.*, alert.created) and reconnect resyncs still poll, and the
+      // bounded 3.5 s interval below remains the fallback.
+      if (TELEMETRY_EVENTS.has(detail.eventType)) return;
+      void pollRobotStatus(houseId);
     };
 
     const handleRobotStatusUpdated = (event: Event) => {
@@ -512,6 +517,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
   // Security Incidents state (Real data synchronized with Backend)
   const [incidents, setIncidents] = useState<SecurityIncident[]>([]);
+  /** Alert/event IDs already acted on, so a replayed realtime event refreshes nothing twice. */
+  const seenAlertKeys = useRef<Set<string>>(new Set());
 
   // Tải danh sách cảnh báo thực tế từ Backend của ngôi nhà
   const fetchHouseAlerts = useCallback(async (houseId: number) => {
@@ -525,12 +532,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       }
       if (alertPage.status === 'fulfilled' && alertPage.value?.content) {
         const mapped: SecurityIncident[] = alertPage.value.content.map(alert => {
-          const sevMap: Record<string, 'danger' | 'warning' | 'info' | 'safe'> = {
-            CRITICAL: 'danger',
-            WARNING: 'warning',
-            INFO: 'info',
-          };
-          const sev = sevMap[alert.severity?.toUpperCase()] || 'info';
+          // HIGH is a real Backend severity (EnvironmentMonitoringService emits HIGH and CRITICAL),
+          // so it must present as a warning, never as information. The stored value is untouched.
+          const sev = incidentSeverity(alert.severity);
           const timeStr = alert.createdAt ? new Date(alert.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
           return {
             id: String(alert.id),
@@ -548,6 +552,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             zoneEN: alert.source || 'Robot',
             snapshotType: 'system',
             resolved: alert.status === 'RESOLVED' || alert.readAt !== null,
+            // Backend values kept verbatim so views can group alerts without re-deriving them.
+            alertType: alert.type,
+            alertStatus: alert.status,
+            alertSeverity: alert.severity,
           };
         });
         setIncidents(mapped);
@@ -569,7 +577,26 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         fetchHouseAlerts(houseId);
       }
     }, 15000);
-    return () => clearInterval(interval);
+    /**
+     * `alert.created` refreshes the list and the unread badge immediately. Each alert is handled at
+     * most once per session, so a reconnect that replays an event, or a Backend dedupe that
+     * re-announces the same alert, cannot double-count or re-notify. There is no toast on this path:
+     * environment telemetry updates must never produce notifications, only Backend alerts do.
+     */
+    const handleAlertEvent = (event: Event) => {
+      const detail = (event as CustomEvent<RealtimeEvent>).detail;
+      if (detail?.houseId !== houseId || detail.eventType !== 'alert.created') return;
+      const alertId = detail.data?.alertId;
+      const key = alertId === undefined || alertId === null ? `event:${detail.eventId}` : `alert:${alertId}`;
+      if (seenAlertKeys.current.has(key)) return;
+      seenAlertKeys.current.add(key);
+      void fetchHouseAlerts(houseId);
+    };
+    window.addEventListener(REALTIME_EVENT, handleAlertEvent);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener(REALTIME_EVENT, handleAlertEvent);
+    };
   }, [selectedHouse?.house.houseId, fetchHouseAlerts]);
 
   const hasHouses = houses.length > 0;

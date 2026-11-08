@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { Language, SecurityIncident } from '../../types';
 import { alertApi, AlertResponse } from '../../services/alertApi';
+import { alertSeverityTone } from '../../services/alertSeverity';
 
 interface NotificationsDrawerProps {
   isOpen: boolean;
@@ -105,15 +106,16 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   };
 
   const getSeverityBadge = (severity: string) => {
-    const s = (severity || '').toUpperCase();
-    if (s === 'CRITICAL' || s === 'DANGER') {
+    // HIGH and MEDIUM come from the Backend's environment alerts; both read as a warning, not info.
+    const tone = alertSeverityTone(severity);
+    if (tone === 'critical') {
       return (
         <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-red-100 text-red-700 border border-red-200">
           {isVI ? 'Khẩn cấp' : 'Critical'}
         </span>
       );
     }
-    if (s === 'WARNING') {
+    if (tone === 'warning') {
       return (
         <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-800 border border-amber-200">
           {isVI ? 'Cảnh báo' : 'Warning'}
@@ -225,9 +227,9 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                     className={`pt-3 first:pt-0 p-3.5 rounded-xl border transition-all ${
                       alert.readAt
                         ? 'bg-slate-50/60 border-slate-200 opacity-70'
-                        : alert.severity === 'CRITICAL'
+                        : alertSeverityTone(alert.severity) === 'critical'
                         ? 'bg-red-50/50 border-red-200 shadow-2xs'
-                        : alert.severity === 'WARNING'
+                        : alertSeverityTone(alert.severity) === 'warning'
                         ? 'bg-amber-50/50 border-amber-200 shadow-2xs'
                         : 'bg-white border-slate-200 shadow-2xs'
                     }`}

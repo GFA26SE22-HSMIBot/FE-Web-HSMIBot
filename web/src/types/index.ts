@@ -82,6 +82,12 @@ export interface SecurityIncident {
   zoneEN: string;
   snapshotType: 'person' | 'fire' | 'pet' | 'door' | 'system';
   eventType?: 'fire_heat' | 'intruder' | 'patrol' | 'system_obstacle' | 'door_window';
+  /** Backend `Alert.alertType` kept verbatim, so the UI can group alerts without re-deriving them. */
+  alertType?: string;
+  /** Backend `Alert.status` (OPEN | RESOLVED | …) kept verbatim; `resolved` above is a UI rollup. */
+  alertStatus?: string;
+  /** Backend `Alert.severity` kept verbatim, before it is mapped to a UI severity. */
+  alertSeverity?: string;
   snapshotUrl?: string;
   videoClipUrl?: string;
   videoDurationSec?: number;
