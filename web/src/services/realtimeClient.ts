@@ -11,19 +11,50 @@ export class TeleopError extends Error {
   }
 }
 
+/** POST /teleop only means the Backend queued the sample. It is not the Gateway ACK. */
+export type TeleopQueued = {
+  queued: boolean;
+  robotId: number;
+  sessionId: string;
+  sequence: number;
+  linearX: number;
+  angularZ: number;
+};
+
+export type TeleopGatewayStatus = {
+  sessionId: string;
+  sequence: number;
+  accepted: boolean;
+  status: string;
+  observedAt?: string;
+};
+
 export async function sendTeleopCommand(
   houseId: number,
   command: { linearX: number; angularZ: number; robotId?: number; sessionId: string; sequence: number },
-): Promise<void> {
+): Promise<TeleopQueued> {
   const response = await authApi.authFetch(`/api/houses/${houseId}/teleop`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(command),
   });
+  const body = await response.json().catch(() => ({}));
+  // #region agent log
+  fetch('http://127.0.0.1:7555/ingest/ca619402-5016-4e61-81e8-895a829502e1', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': '085236' }, body: JSON.stringify({ sessionId: '085236', location: 'realtimeClient.ts:sendTeleopCommand', message: 'http result', hypothesisId: 'H3', data: { httpStatus: response.status, ok: response.ok, code: body.code ?? '', sequence: command.sequence, linearX: command.linearX, angularZ: command.angularZ }, timestamp: Date.now() }) }).catch(() => {});
+  // #endregion
   if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
     throw new TeleopError(body.message || `Teleop unavailable (${response.status})`, response.status, body.code);
   }
+  return body.data as TeleopQueued;
+}
+
+export async function getTeleopStatus(houseId: number, sessionId: string): Promise<TeleopGatewayStatus> {
+  const response = await authApi.authFetch(`/api/houses/${houseId}/teleop/status?sessionId=${encodeURIComponent(sessionId)}`);
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new TeleopError(body.message || `Teleop status unavailable (${response.status})`, response.status, body.code);
+  }
+  return body.data as TeleopGatewayStatus;
 }
 
 export interface RealtimeEvent {
