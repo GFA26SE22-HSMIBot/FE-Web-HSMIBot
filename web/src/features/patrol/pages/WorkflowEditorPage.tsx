@@ -713,7 +713,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                           </div>
                           <div className="space-y-1">
                             <label className="text-[11px] font-medium text-slate-500">
-                              {vi ? 'Thời gian tối đa (giây)' : 'Timeout (seconds)'}
+                              {vi ? 'Giá trị tương thích (giây)' : 'Compatibility value (seconds)'}
                             </label>
                             <input
                               type="number"
@@ -723,6 +723,11 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                               onChange={e => updateStep(step.id, { timeoutSeconds: Number(e.target.value) })}
                               className="h-8.5 w-full rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 text-xs text-slate-700"
                             />
+                            <p className="text-[10px] leading-4 text-slate-500">
+                              {vi
+                                ? 'Thời gian di chuyển không bị giới hạn bởi số này. Giá trị chỉ giữ để workflow cũ vẫn hợp lệ.'
+                                : 'Travel time is not limited by this number. It stays so older workflows remain valid.'}
+                            </p>
                           </div>
                         </>
                       )}
