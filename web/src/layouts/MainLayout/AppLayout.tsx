@@ -492,7 +492,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       // status payload, so none of it may trigger a REST poll of its own. State-change events
       // (robot.status.changed, mission.*, alert.created) and reconnect resyncs still poll, and the
       // bounded 3.5 s interval below remains the fallback.
-      if (TELEMETRY_EVENTS.has(detail.eventType)) return;
+      if (TELEMETRY_EVENTS.has(detail.eventType) || detail.eventType === 'robot.teleop.ack') return;
       void pollRobotStatus(houseId);
     };
 

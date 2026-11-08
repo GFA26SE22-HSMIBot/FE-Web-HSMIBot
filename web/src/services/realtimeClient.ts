@@ -11,19 +11,66 @@ export class TeleopError extends Error {
   }
 }
 
+/** POST /teleop only means the Backend queued the sample. It is not the Gateway ACK. */
+export type TeleopQueued = {
+  queued: boolean;
+  robotId: number;
+  sessionId: string;
+  sequence: number;
+  linearX: number;
+  angularZ: number;
+};
+
+export type TeleopGatewayStatus = {
+  sessionId: string;
+  sequence: number;
+  accepted: boolean;
+  status: string;
+  observedAt?: string;
+};
+
+export function isHouseRealtimeConnected(houseId: number | null): boolean {
+  return Boolean(houseId && activeHouseClient?.houseId === houseId && activeHouseClient.client.connected);
+}
+
 export async function sendTeleopCommand(
   houseId: number,
   command: { linearX: number; angularZ: number; robotId?: number; sessionId: string; sequence: number },
-): Promise<void> {
+): Promise<TeleopQueued> {
+  if (activeHouseClient && activeHouseClient.houseId === houseId && activeHouseClient.client.connected) {
+    activeHouseClient.client.publish({
+      destination: `/app/houses/${houseId}/teleop`,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(command),
+    });
+    return {
+      queued: true,
+      robotId: command.robotId ?? 0,
+      sessionId: command.sessionId,
+      sequence: command.sequence,
+      linearX: command.linearX,
+      angularZ: command.angularZ,
+    };
+  }
   const response = await authApi.authFetch(`/api/houses/${houseId}/teleop`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(command),
   });
+  const body = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
     throw new TeleopError(body.message || `Teleop unavailable (${response.status})`, response.status, body.code);
   }
+  return body.data as TeleopQueued;
+}
+
+export async function getTeleopStatus(houseId: number, sessionId: string): Promise<TeleopGatewayStatus> {
+  const response = await authApi.authFetch(`/api/houses/${houseId}/teleop/status?sessionId=${encodeURIComponent(sessionId)}`);
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new TeleopError(body.message || `Teleop status unavailable (${response.status})`, response.status, body.code);
+  }
+  return body.data as TeleopGatewayStatus;
 }
 
 export interface RealtimeEvent {
