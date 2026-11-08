@@ -357,7 +357,9 @@ export const SimulationWorkspacePanel: React.FC<{
             </div>
             {!ready && (
               <p className="mt-2 text-[11px] text-amber-800">
-                {vi ? 'Chờ MQTT online và graphReady từ telemetry (không giả lập chuyển động trên Web).' : 'Wait for MQTT online and graphReady from telemetry (the web app does not animate the robot).'}
+                {status?.navigation?.faulted
+                  ? (vi ? 'Robot đang faulted, chưa bắt đầu được.' : 'The robot is faulted, so a mission cannot start.')
+                  : (vi ? 'Chờ robot online qua MQTT (không giả lập chuyển động trên Web).' : 'Wait until the robot is online over MQTT (the web app does not animate the robot).')}
               </p>
             )}
           </section>

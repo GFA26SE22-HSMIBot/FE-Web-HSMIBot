@@ -39,12 +39,11 @@ export function formatBatteryPercent(level: number | null | undefined): string {
   return `${Math.round(Number(level))}%`;
 }
 
-/** MQTT telemetry is fresh enough to accept a Backend Mission (same gate for SIM and REAL). */
+/** Fresh MQTT telemetry is enough to start a mission. graphReady is display-only; a motor fault still blocks. */
 export function gatewayReady(status: RobotStatus | null): boolean {
   return !!status?.online
     && status.source === 'MQTT'
-    && !!status.navigation?.graphReady
-    && !status.navigation.faulted;
+    && !status.navigation?.faulted;
 }
 
 export function canvasPose(status: RobotStatus | null): { x: number; y: number; heading: number; speed: number } | null {
