@@ -29,19 +29,35 @@ export type TeleopGatewayStatus = {
   observedAt?: string;
 };
 
+export function isHouseRealtimeConnected(houseId: number | null): boolean {
+  return Boolean(houseId && activeHouseClient?.houseId === houseId && activeHouseClient.client.connected);
+}
+
 export async function sendTeleopCommand(
   houseId: number,
   command: { linearX: number; angularZ: number; robotId?: number; sessionId: string; sequence: number },
 ): Promise<TeleopQueued> {
+  if (activeHouseClient && activeHouseClient.houseId === houseId && activeHouseClient.client.connected) {
+    activeHouseClient.client.publish({
+      destination: `/app/houses/${houseId}/teleop`,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(command),
+    });
+    return {
+      queued: true,
+      robotId: command.robotId ?? 0,
+      sessionId: command.sessionId,
+      sequence: command.sequence,
+      linearX: command.linearX,
+      angularZ: command.angularZ,
+    };
+  }
   const response = await authApi.authFetch(`/api/houses/${houseId}/teleop`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(command),
   });
   const body = await response.json().catch(() => ({}));
-  // #region agent log
-  fetch('http://127.0.0.1:7555/ingest/ca619402-5016-4e61-81e8-895a829502e1', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': '085236' }, body: JSON.stringify({ sessionId: '085236', location: 'realtimeClient.ts:sendTeleopCommand', message: 'http result', hypothesisId: 'H3', data: { httpStatus: response.status, ok: response.ok, code: body.code ?? '', sequence: command.sequence, linearX: command.linearX, angularZ: command.angularZ }, timestamp: Date.now() }) }).catch(() => {});
-  // #endregion
   if (!response.ok) {
     throw new TeleopError(body.message || `Teleop unavailable (${response.status})`, response.status, body.code);
   }
