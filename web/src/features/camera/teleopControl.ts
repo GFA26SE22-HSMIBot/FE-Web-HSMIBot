@@ -20,11 +20,6 @@ const SESSION_KEY = 'hsmibot.teleop.session';
 const RENEW_MS = 100;
 const LEASE_MS = 350;
 
-// #region agent log
-function dbg(location: string, message: string, hypothesisId: string, data: Record<string, unknown>) {
-  fetch('http://127.0.0.1:7555/ingest/ca619402-5016-4e61-81e8-895a829502e1', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': '085236' }, body: JSON.stringify({ sessionId: '085236', location, message, hypothesisId, data, timestamp: Date.now() }) }).catch(() => {});
-}
-// #endregion
 const ZERO: TeleopVelocity = { linearX: 0, angularZ: 0 };
 
 export function axisFromKey(key: string): TeleopSource | null {
@@ -132,9 +127,6 @@ export class TeleopCommandQueue {
   /** Drop every held input. Send 0 only after the Gateway has accepted this session. */
   release() {
     this.desired = ZERO;
-    // #region agent log
-    dbg('teleopControl.ts:release', 'release', 'H2', { accepted: this.accepted, inFlight: this.inFlight !== null, pendingStop: this.pending?.stop === true, phase: this.phase });
-    // #endregion
     if (!this.accepted) {
       if (this.pending && !this.pending.stop) this.pending = null;
       if (!this.inFlight) this.phase = this.phase === 'ERROR' ? 'ERROR' : 'IDLE';
@@ -159,9 +151,6 @@ export class TeleopCommandQueue {
 
   /** Apply a Gateway ACK. An older sequence cannot change the current phase. */
   noteAck(ack: TeleopAck) {
-    // #region agent log
-    dbg('teleopControl.ts:noteAck', 'gateway ack', ack.accepted ? 'H5' : 'H4', { ackSequence: ack.sequence, accepted: ack.accepted, status: ack.status ?? '', latestStarted: this.latestStarted, linearX: this.desired.linearX, angularZ: this.desired.angularZ, phase: this.phase });
-    // #endregion
     if (ack.sequence < this.latestStarted) return;
     if (ack.accepted) {
       this.accepted = true;
@@ -175,6 +164,19 @@ export class TeleopCommandQueue {
       return;
     }
     if (this.phase === 'ACTIVE') this.phase = 'WAITING_ACK';
+  }
+
+  noteError(sequence: number, code: string, message: string) {
+    if (sequence < this.latestStarted) return;
+    if (code === 'TELEOP_SEQUENCE_REPLAY') {
+      this.kick();
+      return;
+    }
+    this.accepted = false;
+    this.desired = ZERO;
+    this.pending = null;
+    this.phase = 'ERROR';
+    this.errorMessage = message || 'Teleop unavailable.';
   }
 
   private armStop() {
@@ -198,9 +200,6 @@ export class TeleopCommandQueue {
     this.lastSent = next.velocity;
     this.lastSentAt = this.now();
     this.phase = next.stop ? 'STOPPING' : 'SENDING';
-    // #region agent log
-    dbg('teleopControl.ts:kick', 'sample started', 'H1', { sequence, stop: next.stop, linearX: next.velocity.linearX, angularZ: next.velocity.angularZ, gapMs, leaseOverrun: this.leaseOverrun, phase: this.phase });
-    // #endregion
     try {
       this.sender({ ...next.velocity, sessionId: this.session.sessionId, sequence })
         .then(() => this.settle(sequence, true))
@@ -214,9 +213,6 @@ export class TeleopCommandQueue {
     if (!this.inFlight || this.inFlight.sequence !== sequence || sequence < this.latestStarted) return;
     const wasStop = this.inFlight.stop;
     this.inFlight = null;
-    // #region agent log
-    dbg('teleopControl.ts:settle', 'post finished', 'H3', { sequence, ok, wasStop, code: typeof error === 'object' && error && 'code' in error ? String((error as { code?: unknown }).code ?? '') : '', phase: this.phase });
-    // #endregion
     if (!ok) {
       const code = typeof error === 'object' && error && 'code' in error ? String(error.code) : '';
       if (code === 'TELEOP_SEQUENCE_REPLAY') {

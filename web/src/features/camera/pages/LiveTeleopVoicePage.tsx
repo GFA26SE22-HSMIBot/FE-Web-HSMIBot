@@ -7,7 +7,14 @@ import type { Language } from '../../../types';
 import type { HouseDetail } from '../../../services/houseApi';
 import { RobotCameraFeed } from '../components/RobotCameraFeed';
 import { useLiveRobotStatus } from '../../mapping/hooks/useLiveRobotStatus';
-import { getTeleopStatus, sendTeleopCommand, TeleopError } from '../../../services/realtimeClient';
+import {
+  getTeleopStatus,
+  isHouseRealtimeConnected,
+  REALTIME_EVENT,
+  RealtimeEvent,
+  sendTeleopCommand,
+  TeleopError,
+} from '../../../services/realtimeClient';
 import {
   TeleopPhase, TeleopSource, axisFromKey, calculateTeleopVelocity, sharedTeleopQueue,
 } from '../teleopControl';
@@ -105,9 +112,35 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null; select
   }, [queue]);
 
   useEffect(() => {
+    if (!houseId) return;
+    const onRealtime = (event: Event) => {
+      const detail = (event as CustomEvent<RealtimeEvent>).detail;
+      if (detail?.houseId !== houseId || detail.eventType !== 'robot.teleop.ack') return;
+      const data = detail.data;
+      if (!data || data.sessionId !== queue.session.sessionId) return;
+      const sequence = Number(data.sequence ?? -1);
+      if (!Number.isFinite(sequence) || sequence < 0) return;
+      const errorCode = typeof data.errorCode === 'string' ? data.errorCode : '';
+      if (errorCode) {
+        queue.noteError(sequence, errorCode, typeof data.message === 'string' ? data.message : '');
+      } else {
+        queue.noteAck({
+          sequence,
+          accepted: Boolean(data.accepted),
+          status: typeof data.status === 'string' ? data.status : '',
+        });
+      }
+      sync();
+    };
+    window.addEventListener(REALTIME_EVENT, onRealtime);
+    return () => window.removeEventListener(REALTIME_EVENT, onRealtime);
+  }, [houseId, queue]);
+
+  useEffect(() => {
     if (!houseId || (phase !== 'WAITING_ACK' && phase !== 'SENDING' && phase !== 'STOPPING')) return;
     let stopped = false;
     const poll = () => {
+      if (isHouseRealtimeConnected(houseId)) return;
       getTeleopStatus(houseId, queue.session.sessionId)
         .then(ack => { if (!stopped) { queue.noteAck(ack); sync(); } })
         .catch(() => { /* status can lag the first queued command */ });
