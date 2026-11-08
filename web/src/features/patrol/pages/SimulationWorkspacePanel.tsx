@@ -357,7 +357,7 @@ export const SimulationWorkspacePanel: React.FC<{
             </div>
             {!ready && (
               <p className="mt-2 text-[11px] text-amber-800">
-                {vi ? 'Chờ MQTT online và graphReady từ telemetry (không giả lập chuyển động trên Web).' : 'Wait for MQTT online and graphReady from telemetry (the web app does not animate the robot).'}
+                {vi ? 'Chờ robot online (ROS2 Active).' : 'Wait until the robot is online (ROS2 Active).'}
               </p>
             )}
           </section>

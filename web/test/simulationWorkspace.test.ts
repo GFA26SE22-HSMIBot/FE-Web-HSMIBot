@@ -30,12 +30,10 @@ test('battery stays empty when telemetry has no millivolts', () => {
   assert.equal(formatBatteryPercent(87.4), '87%');
 });
 
-test('gateway ready requires MQTT, graphReady and no fault', () => {
+test('gateway ready matches the ROS2 Active badge', () => {
   assert.equal(gatewayReady(online), true);
   assert.equal(gatewayReady({ ...online, online: false }), false);
-  assert.equal(gatewayReady({ ...online, source: 'DATABASE' }), false);
-  assert.equal(gatewayReady({ ...online, navigation: { armed: false, faulted: true, graphReady: true } }), false);
-  assert.equal(gatewayReady({ ...online, navigation: { armed: false, faulted: false, graphReady: false } }), false);
+  assert.equal(gatewayReady({ ...online, source: 'DATABASE', navigation: { armed: false, faulted: true, graphReady: false } }), true);
   assert.equal(gatewayReady(null), false);
 });
 
