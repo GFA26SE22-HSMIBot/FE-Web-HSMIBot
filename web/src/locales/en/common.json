@@ -528,6 +528,7 @@
   "cameraDenied": "You do not have permission to view this House's live camera.",
   "cameraNotConfigured": "This robot has no live camera configured.",
   "cameraBusy": "Too many people are watching this camera. Try again later.",
+  "cameraDisconnected": "Camera disconnected. The robot stopped sending frames.",
   "cameraNoRobot": "No robot in this House yet.",
   "cameraRetry": "Retry"
 }

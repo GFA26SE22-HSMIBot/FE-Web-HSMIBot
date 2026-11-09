@@ -70,6 +70,17 @@ export interface RobotCameraStatus {
   lastFrameAgeMs?: number | null;
 }
 
+/**
+ * Server-side conditions that a retry cannot change: the viewer limit, a robot without a camera
+ * configured, live view switched off on the Backend, and a Backend whose key the Robot rejects.
+ */
+const NON_RETRYABLE_CAMERA_CODES = [
+  'CAMERA_BUSY',
+  'CAMERA_NOT_CONFIGURED',
+  'CAMERA_DISABLED',
+  'CAMERA_UPSTREAM_UNAUTHORIZED',
+];
+
 export class RobotCameraError extends Error {
   constructor(message: string, public status: number, public code?: string) {
     super(message);
@@ -78,7 +89,7 @@ export class RobotCameraError extends Error {
 
   /** Camera offline/timeout and server errors may recover; auth, policy, config and busy do not. */
   get retryable(): boolean {
-    return this.status >= 500 && !['CAMERA_BUSY', 'CAMERA_NOT_CONFIGURED'].includes(this.code ?? '');
+    return this.status >= 500 && !NON_RETRYABLE_CAMERA_CODES.includes(this.code ?? '');
   }
 }
 
@@ -136,20 +147,13 @@ export const robotApi = {
   },
 
   /**
-   * Reads health and connection status of the Robot's camera.
+   * Reads health and connection status of the Robot's camera. Every failure is surfaced as a
+   * RobotCameraError: a 404 (ROBOT_NOT_FOUND / CAMERA_NOT_CONFIGURED) is never reported as an
+   * available camera, so the UI cannot show a camera the Backend does not have.
    */
   async getRobotCameraStatus(robotId: number, signal?: AbortSignal): Promise<RobotCameraStatus> {
     const res = await authApi.authFetch(`/api/robots/${robotId}/camera/status`, { signal });
     if (!res.ok) {
-      if (res.status === 404) {
-        return {
-          robotId,
-          status: 'AVAILABLE',
-          cameraConnected: true,
-          streamAvailable: true,
-          lastFrameAgeMs: null,
-        };
-      }
       const err = await res.json().catch(() => ({}));
       throw new RobotCameraError(err.message || `Lỗi tải trạng thái camera (${res.status})`, res.status, err.code);
     }

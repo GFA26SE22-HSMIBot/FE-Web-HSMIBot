@@ -152,3 +152,54 @@ test('connectRobotCameraStream and getRobotCameraStatus API contracts', async ()
   assert.equal(typeof robotApi.connectRobotCameraStream, 'function');
   assert.equal(typeof robotApi.getRobotCameraStatus, 'function');
 });
+
+test('CAMERA_DISABLED and CAMERA_UPSTREAM_UNAUTHORIZED are not retried', () => {
+  assert.equal(new RobotCameraError('Live view off', 503, 'CAMERA_DISABLED').retryable, false);
+  assert.equal(new RobotCameraError('Robot rejected the key', 502, 'CAMERA_UPSTREAM_UNAUTHORIZED').retryable, false);
+  // A plain upstream timeout or outage still retries.
+  assert.equal(new RobotCameraError('Camera timeout', 504, 'CAMERA_TIMEOUT').retryable, true);
+});
+
+test('getRobotCameraStatus never turns an error into an available camera', async () => {
+  const authApi = (await import('../src/services/authApi')).authApi as { authFetch: unknown };
+  const original = authApi.authFetch;
+  const reply = (status: number, body: unknown) =>
+    Promise.resolve({ ok: false, status, json: async () => body } as Response);
+  try {
+    for (const [status, code] of [[404, 'CAMERA_NOT_CONFIGURED'], [404, 'ROBOT_NOT_FOUND'],
+      [403, 'HOUSE_POLICY_DENIED'], [503, 'CAMERA_DISABLED']] as [number, string][]) {
+      authApi.authFetch = () => reply(status, { code, message: code });
+      await assert.rejects(
+        () => robotApi.getRobotCameraStatus(7),
+        (err: unknown) => err instanceof RobotCameraError && err.status === status && err.code === code,
+      );
+    }
+    // A real 200 is passed through unchanged, including an honest disconnected report.
+    const disconnected: RobotCameraStatus = {
+      robotId: 7, status: 'CAMERA_DISCONNECTED', cameraConnected: false, streamAvailable: false, lastFrameAgeMs: null,
+    };
+    authApi.authFetch = () => Promise.resolve({ ok: true, status: 200, json: async () => ({ data: disconnected }) } as Response);
+    assert.deepEqual(await robotApi.getRobotCameraStatus(7), disconnected);
+  } finally {
+    authApi.authFetch = original;
+  }
+});
+
+test('readMjpegFrames releases the stream reader when the consumer throws', async () => {
+  const encoder = new TextEncoder();
+  const jpeg = new Uint8Array([0xFF, 0xD8, 0xFF, 0xD9]);
+  const header = `--hsmibotframe\r\nContent-Length: ${jpeg.length}\r\n\r\n`;
+  const chunk = new Uint8Array(header.length + jpeg.length + 2);
+  chunk.set(encoder.encode(header), 0);
+  chunk.set(jpeg, header.length);
+  chunk.set(encoder.encode('\r\n'), header.length + jpeg.length);
+
+  let cancelled = false;
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) { controller.enqueue(chunk); },
+    cancel() { cancelled = true; },
+  });
+
+  await assert.rejects(() => readMjpegFrames(stream, () => { throw new Error('viewer stopped'); }), /viewer stopped/);
+  assert.equal(cancelled, true);
+});

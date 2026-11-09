@@ -80,6 +80,7 @@ export const useRobotCameraStream = (
     let objectUrl: string | null = null;
     let frames = 0;
     let failures = 0;
+    let everLive = false;
     const fpsTimer = setInterval(() => {
       setFps(frames);
       frames = 0;
@@ -102,6 +103,7 @@ export const useRobotCameraStream = (
         await readMjpegFrames(body, jpeg => {
           if (!received) {
             received = true;
+            everLive = true;
             failures = 0;
             setError(null);
             setState('live');
@@ -120,7 +122,10 @@ export const useRobotCameraStream = (
       if (controller.signal.aborted) return;
       if (!received) failures++;
       if (failures >= MAX_FAILED_ATTEMPTS) {
-        setError(failure ?? new RobotCameraError('Camera stream ended', 0));
+        // A stream that was live and then stopped is a disconnect, not a camera that never worked.
+        setError(failure ?? (everLive
+          ? new RobotCameraError('Camera stream disconnected', 0, 'CAMERA_DISCONNECTED')
+          : new RobotCameraError('Camera stream ended', 0)));
         setState('error');
         return;
       }
@@ -130,10 +135,14 @@ export const useRobotCameraStream = (
     connect();
 
     return () => {
+      // Stop, unmount and a hidden tab all land here: abort the fetch, stop the retry timer and
+      // release the last object URL and the decoded frame so nothing keeps the connection alive.
       controller.abort();
       if (timer) clearTimeout(timer);
       clearInterval(fpsTimer);
+      if (imgRef.current) imgRef.current.removeAttribute('src');
       if (objectUrl) URL.revokeObjectURL(objectUrl);
+      objectUrl = null;
       setFps(0);
     };
   }, [robotId, visible, attempt, imgRef, enabled]);

@@ -528,6 +528,7 @@
   "cameraDenied": "Bạn không có quyền xem camera trực tiếp của nhà này.",
   "cameraNotConfigured": "Robot này chưa được cấu hình camera trực tiếp.",
   "cameraBusy": "Đã đủ số người xem camera. Vui lòng thử lại sau.",
+  "cameraDisconnected": "Mất kết nối camera. Robot đã ngừng gửi hình ảnh.",
   "cameraNoRobot": "Nhà này chưa có robot.",
   "cameraRetry": "Thử lại"
 }

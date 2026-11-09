@@ -13,9 +13,11 @@ interface RobotCameraFeedProps {
 }
 
 const errorKey = (code?: string): string => {
-  if (code === 'HOUSE_POLICY_DENIED' || code === 'HOUSE_ACCESS_DENIED' || code === 'ADMIN_HOUSE_ACCESS_DENIED') return 'cameraDenied';
-  if (code === 'CAMERA_NOT_CONFIGURED' || code === 'ROBOT_NOT_FOUND') return 'cameraNotConfigured';
+  if (code === 'HOUSE_POLICY_DENIED' || code === 'HOUSE_ACCESS_DENIED' || code === 'ADMIN_HOUSE_ACCESS_DENIED'
+    || code === 'UNAUTHORIZED') return 'cameraDenied';
+  if (code === 'CAMERA_NOT_CONFIGURED' || code === 'ROBOT_NOT_FOUND' || code === 'CAMERA_DISABLED') return 'cameraNotConfigured';
   if (code === 'CAMERA_BUSY') return 'cameraBusy';
+  if (code === 'CAMERA_DISCONNECTED') return 'cameraDisconnected';
   return 'cameraUnavailable';
 };
 
