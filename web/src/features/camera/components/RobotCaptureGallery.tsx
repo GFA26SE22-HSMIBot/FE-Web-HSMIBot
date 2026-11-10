@@ -6,6 +6,7 @@ import {
   ChevronsLeft, ChevronsRight, Sparkles, Copy, Check, FilterX
 } from 'lucide-react';
 import type { Language } from '../../../types';
+import { robotApi } from '../../../services/robotApi';
 import {
   captureApi,
   CaptureView,
@@ -23,6 +24,21 @@ interface Props {
 
 export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, isOwner }) => {
   const vi = lang === 'vi';
+  const [autoRobotId, setAutoRobotId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!robotId && houseId) {
+      robotApi.listHouseRobots(houseId)
+        .then(robots => {
+          if (robots && robots.length > 0) {
+            setAutoRobotId(robots[0].robotId);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [houseId, robotId]);
+
+  const effectiveRobotId = robotId || autoRobotId;
   const [captures, setCaptures] = useState<CaptureView[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,9 +50,9 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
   const [useMock, setUseMock] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem('hsmibot_mock_captures');
-      return saved !== null ? saved === 'true' : true;
+      return saved !== null ? saved === 'true' : false;
     } catch {
-      return true;
+      return false;
     }
   });
 
@@ -169,14 +185,36 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
     return filteredMockItems.slice(start, start + pageSize);
   }, [filteredMockItems, page, pageSize]);
 
+  const getItemLocation = useCallback((item: CaptureView): string => {
+    if ((item as MockCaptureItem).locationName) return (item as MockCaptureItem).locationName;
+    const fn = item.media?.fileName?.toLowerCase() || '';
+    if (fn.includes('livingroom')) return vi ? 'Phòng khách (Zone A)' : 'Living Room (Zone A)';
+    if (fn.includes('kitchen')) return vi ? 'Khu vực bếp & phòng ăn' : 'Kitchen & Dining Area';
+    if (fn.includes('entrance') || fn.includes('door')) return vi ? 'Cửa ra vào chính (Entrance)' : 'Main Entrance';
+    if (fn.includes('clip') || item.mode === 'VIDEO') return vi ? 'Video tuần tra an ninh' : 'Patrol Video Recording';
+    return vi ? `Bản ghi Robot #${item.requestId.slice(0, 8)}` : `Capture #${item.requestId.slice(0, 8)}`;
+  }, [vi]);
+
+  const getItemMediaUrl = useCallback((item: CaptureView): string => {
+    if ((item as MockCaptureItem).previewUrl) return (item as MockCaptureItem).previewUrl;
+    if (item.media?.id && blobCache[item.media.id]) return blobCache[item.media.id];
+    if (item.media?.storageUrl) return item.media.storageUrl;
+    const fn = (item.media?.fileName || '').toLowerCase();
+    if (fn.includes('livingroom')) return '/media/captures/sample_livingroom.jpg';
+    if (fn.includes('kitchen')) return '/media/captures/sample_kitchen.jpg';
+    if (fn.includes('entrance') || fn.includes('door')) return '/media/captures/sample_entrance.jpg';
+    if (fn.includes('clip') || item.mode === 'VIDEO') return '/media/captures/sample_patrol_clip.mp4';
+    return item.media?.filePath || '/media/captures/sample_livingroom.jpg';
+  }, [blobCache]);
+
   // Load real captures from Backend API
   const loadCaptures = useCallback(async (targetPage = page, quiet = false) => {
-    if (!houseId || !robotId || useMock) return;
+    if (!houseId || !effectiveRobotId || useMock) return;
     if (!quiet) setLoading(true);
     setError(null);
     try {
       const { from, to } = getDateRange();
-      const res = await captureApi.listCaptures(houseId, robotId, {
+      const res = await captureApi.listCaptures(houseId, effectiveRobotId, {
         page: targetPage,
         size: pageSize,
         mode: filterMode !== 'ALL' ? filterMode : undefined,
@@ -207,18 +245,18 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
     } finally {
       if (!quiet) setLoading(false);
     }
-  }, [houseId, robotId, useMock, page, pageSize, filterMode, filterStatus, getDateRange, debouncedSearch, vi]);
+  }, [houseId, effectiveRobotId, useMock, page, pageSize, filterMode, filterStatus, getDateRange, debouncedSearch, vi]);
 
   useEffect(() => {
-    if (!useMock) {
+    if (!useMock && effectiveRobotId) {
       setPage(0);
       loadCaptures(0);
     }
-  }, [houseId, robotId, useMock, pageSize, filterMode, filterStatus, datePreset, fromDate, toDate, debouncedSearch]);
+  }, [houseId, effectiveRobotId, useMock, pageSize, filterMode, filterStatus, datePreset, fromDate, toDate, debouncedSearch]);
 
   // Auto-poll when there are in-flight captures in real mode
   useEffect(() => {
-    if (useMock || !houseId || !robotId) return;
+    if (useMock || !houseId || !effectiveRobotId) return;
     const hasInFlight = captures.some(c =>
       c.captureStatus === 'QUEUED' ||
       c.captureStatus === 'CAPTURING' ||
@@ -247,10 +285,10 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
       showToast(vi ? 'Đã hủy yêu cầu capture (Mock).' : 'Canceled capture request (Mock).');
       return;
     }
-    if (!houseId || !robotId) return;
+    if (!houseId || !effectiveRobotId) return;
     setActionInProgress(item.requestId);
     try {
-      await captureApi.cancelCapture(houseId, robotId, item.requestId);
+      await captureApi.cancelCapture(houseId, effectiveRobotId, item.requestId);
       showToast(vi ? 'Đã gửi yêu cầu hủy capture.' : 'Cancel request sent.');
       await loadCaptures(page, true);
     } catch (err: unknown) {
@@ -285,27 +323,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
   };
 
   const handleOpenViewer = async (item: CaptureView) => {
-    if (useMock) {
-      const mockItem = item as MockCaptureItem;
-      setSelectedItem({ view: item, url: mockItem.previewUrl || '' });
-      return;
-    }
-    const mediaId = item.media?.id;
-    if (!mediaId) return;
-    let url = blobCache[mediaId];
-    if (!url) {
-      try {
-        setActionInProgress(item.requestId);
-        url = await captureApi.fetchMediaContentBlobUrl(mediaId);
-        setBlobCache(prev => ({ ...prev, [mediaId]: url }));
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : (vi ? 'Không thể mở nội dung media.' : 'Unable to view media content.');
-        showToast(msg);
-        return;
-      } finally {
-        setActionInProgress(null);
-      }
-    }
+    const url = getItemMediaUrl(item);
     setSelectedItem({ view: item, url });
   };
 
@@ -324,9 +342,9 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
       return;
     }
     const mediaId = item.media?.id;
-    if (!mediaId) return;
-    let url = blobCache[mediaId];
-    if (!url) {
+    const directUrl = item.media?.storageUrl || item.media?.filePath;
+    let url = (mediaId ? blobCache[mediaId] : null) || directUrl;
+    if (!url && mediaId) {
       try {
         setActionInProgress(item.requestId);
         url = await captureApi.fetchMediaContentBlobUrl(mediaId);
@@ -800,9 +818,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
             const mediaId = item.media?.id;
             const isAvailableOnVps = item.media?.uploadStatus === 'AVAILABLE';
             const isLocalReadyOnRobot = item.captureStatus === 'LOCAL_READY';
-            const mockPreview = (item as MockCaptureItem).previewUrl;
-            const cachedUrl = mediaId ? blobCache[mediaId] : null;
-            const thumbnailSrc = mockPreview || cachedUrl;
+            const thumbnailSrc = getItemMediaUrl(item);
             const isActing = actionInProgress === item.requestId;
 
             return (
@@ -863,7 +879,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
 
                     {/* Location Name or Media ID */}
                     <p className="text-xs font-bold text-slate-800 line-clamp-1" title={item.requestId}>
-                      {(item as MockCaptureItem).locationName || (item.media?.fileName || `Media #${item.media?.id ?? 'N/A'}`)}
+                      {getItemLocation(item)}
                     </p>
 
                     {/* Dual Statuses: Robot & VPS */}
@@ -963,9 +979,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
                 {displayItems.map((item) => {
                   const isVideo = item.mode === 'VIDEO';
                   const isAvailableOnVps = item.media?.uploadStatus === 'AVAILABLE';
-                  const mockPreview = (item as MockCaptureItem).previewUrl;
-                  const cachedUrl = item.media?.id ? blobCache[item.media.id] : null;
-                  const thumbnailSrc = mockPreview || cachedUrl;
+                  const thumbnailSrc = getItemMediaUrl(item);
                   const isActing = actionInProgress === item.requestId;
 
                   return (
@@ -1003,7 +1017,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
                       <td className="px-4 py-3">
                         <div className="flex flex-col">
                           <span className="font-bold text-slate-800">
-                            {(item as MockCaptureItem).locationName || (item.media?.fileName || `Capture #${item.requestId.slice(0, 8)}`)}
+                            {getItemLocation(item)}
                           </span>
                           <span className="text-[10px] text-slate-400">
                             {item.origin === 'ROBOT' ? (vi ? 'Robot tuần tra' : 'Robot autonomous') : (vi ? 'Người dùng yêu cầu' : 'User requested')}
