@@ -59,6 +59,23 @@ export function captureOnlyMode(workflow: WorkflowDefinition): 'SNAPSHOT' | 'VID
   return mode === 'SNAPSHOT' || mode === 'VIDEO' ? mode : null;
 }
 
+/** MOVE_TO_POINT timeout is the Nav2 execution deadline of one goal; PATROL_ZONE timeout bounds each leg. */
+export const MOVE_TO_POINT_MAX_TIMEOUT_SECONDS = 600;
+export const MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS = 600;
+export const PATROL_ZONE_MAX_TIMEOUT_SECONDS = 120;
+/** The Robot WAIT contract is exactly one second; longer waits repeat the step. */
+export const WAIT_DURATION_SECONDS = 1;
+
+export function maxTimeoutSeconds(action: string): number {
+  if (action === 'MOVE_TO_POINT') return MOVE_TO_POINT_MAX_TIMEOUT_SECONDS;
+  if (action === 'PATROL_ZONE') return PATROL_ZONE_MAX_TIMEOUT_SECONDS;
+  return action === 'ANALYZE_VISION' ? 30 : 86400;
+}
+
+export function waitStepWrite(name = 'Chờ 1 giây'): WorkflowStepWrite {
+  return stepWrite('WAIT', 'CONDITION', name, { durationSeconds: WAIT_DURATION_SECONDS }, 10);
+}
+
 export function stepWrite(action: string, stepType: string, name: string, config: Record<string, unknown>, timeoutSeconds = 30): WorkflowStepWrite {
   return { name, stepType, action, description: '', timeoutSeconds, retryCount: 0, retryDelaySeconds: 0, status: 'ENABLED',
     staticConfig: { schemaVersion: 1, ...config }, inputContract: {}, outputMapping: {} };
@@ -69,7 +86,7 @@ export function validateStepWrite(step: WorkflowStepWrite): string[] {
   const integer = (key: string, min: number, max: number) => { if (!integerInRange(Number(c[key]), min, max)) errors.push(`${key}: ${min}..${max} (integer)`); };
   const text = (key: string, max: number) => { if (typeof c[key] !== 'string' || !c[key].trim() || c[key].length > max) errors.push(`${key}: 1..${max}`); };
   if (!EDITABLE_ACTIONS.has(step.action)) errors.push('Action chưa được editor hỗ trợ / Unsupported action');
-  if (!integerInRange(step.timeoutSeconds ?? 120, 1, ['MOVE_TO_POINT','PATROL_ZONE'].includes(step.action) ? 120 : step.action === 'ANALYZE_VISION' ? 30 : 86400)) errors.push('timeoutSeconds không hợp lệ / Invalid timeout');
+  if (!integerInRange(step.timeoutSeconds ?? maxTimeoutSeconds(step.action), 1, maxTimeoutSeconds(step.action))) errors.push('timeoutSeconds không hợp lệ / Invalid timeout');
   if (step.retryCount !== 0 || step.retryDelaySeconds !== 0) errors.push('Automatic step retry is unavailable');
   if (Object.keys(step.inputContract).length || Object.keys(step.outputMapping).length) errors.push('Input/output mapping is unavailable');
   if (step.action === 'MOVE_TO_POINT' || step.action === 'PATROL_ZONE') {

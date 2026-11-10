@@ -34,6 +34,12 @@ import { REALTIME_EVENT, REALTIME_RESYNC } from '../../../services/realtimeClien
 
 import { WorkflowSchedulesPanel } from './WorkflowSchedulesPanel';
 
+import { QuickNavigationMissionModal } from '../components/QuickNavigationMissionModal';
+
+import { missionProgress, stepStatusLabel } from '../missionLabels';
+
+import { describeError } from '../../../services/apiErrors';
+
 import {
 
   ToastViewport, useNotice,
@@ -430,6 +436,8 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
   const [busyAction, setBusyAction] = useState<'start' | 'pause' | 'resume' | 'cancel' | 'event' | null>(null);
 
   const [showCreate, setShowCreate] = useState(false);
+
+  const [showQuickNav, setShowQuickNav] = useState(false);
 
   const [workflows, setWorkflows] = useState<WorkflowDefinition[]>([]);
 
@@ -919,7 +927,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
         resume: vi ? 'Đã gửi yêu cầu tiếp tục.' : 'Resume request sent.',
 
-        cancel: vi ? 'Đã gửi yêu cầu hủy nhiệm vụ.' : 'Mission cancellation requested.',
+        cancel: vi ? 'Đã gửi yêu cầu hủy (Đang yêu cầu hủy). Robot chỉ thực sự dừng khi trạng thái chuyển sang Đã hủy.' : 'Cancel requested. The robot has only stopped once the status becomes Cancelled.',
 
       };
 
@@ -1056,6 +1064,16 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> {copy.refresh}
 
             </button>
+
+            {activeSection === 'missions' && (
+
+              <button type="button" onClick={() => setShowQuickNav(true)} disabled={!houseId} className="inline-flex h-9.5 items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3.5 text-xs font-semibold text-sky-700 shadow-2xs transition hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50">
+
+                <Compass className="h-4 w-4" /> {vi ? 'Tạo Mission Navigation nhanh' : 'Quick navigation mission'}
+
+              </button>
+
+            )}
 
             {activeSection === 'missions' && (
 
@@ -1578,6 +1596,22 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
         )}
 
       </div>
+
+      {showQuickNav && houseId && (
+
+        <QuickNavigationMissionModal
+
+          houseId={houseId}
+
+          vi={vi}
+
+          onClose={() => { setShowQuickNav(false); refresh(); }}
+
+          onMissionReady={(created) => { setStatusFilter(''); setQuery(''); setPage(0); setSelectedMissionId(created.id); refresh(); }}
+
+        />
+
+      )}
 
       {showCreate && (
 
@@ -2619,13 +2653,11 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
   const canStart = mission?.status === 'QUEUED';
 
-  const canCancel = !!mission && !terminalStatuses.has(mission.status);
+  const canCancel = !!mission && !terminalStatuses.has(mission.status) && mission.status !== 'CANCEL_REQUESTED';
 
-  const totalSteps = execution?.steps.length ?? 0;
+  const missionError = describeError(mission?.errorMessage);
 
-  const completedSteps = execution?.steps.filter((step) => ['SUCCESS', 'SUCCEEDED', 'COMPLETED', 'SKIPPED'].includes(step.status)).length ?? 0;
-
-  const progressPercent = totalSteps ? Math.round((completedSteps / totalSteps) * 100) : 0;
+  const { done: completedSteps, total: totalSteps, percent: progressPercent } = missionProgress(execution?.steps);
 
   return (
 
@@ -2725,7 +2757,7 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
             <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs leading-5 text-rose-700">
 
-              {mission.errorMessage}
+              {missionError?.message}{missionError?.code && <span className="ml-1 font-mono text-[10px] text-rose-500">({missionError.code})</span>}
 
             </p>
 
@@ -2769,7 +2801,7 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
               <p className="mt-1 text-[11px] font-medium text-rose-700">
 
-                {mission.errorMessage || (vi ? 'Robot gặp sự cố điều hướng, mất kết nối hoặc lệch tọa độ tuần tra.' : 'Robot navigation error, lost telemetry connection, or off inspection course.')}
+                {missionError?.message || (vi ? 'Robot gặp sự cố điều hướng, mất kết nối hoặc lệch tọa độ tuần tra.' : 'Robot navigation error, lost telemetry connection, or off inspection course.')}
 
               </p>
 
@@ -2797,11 +2829,33 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
               <p className="mt-1 text-[11px] text-slate-600">
 
-                {mission.errorMessage || (vi ? 'Nhiệm vụ bị dừng chủ động bởi người vận hành hoặc hệ thống can thiệp an toàn.' : 'Mission stopped proactively by operator command or safety override.')}
+                {missionError?.message || (vi ? 'Nhiệm vụ bị dừng chủ động bởi người vận hành hoặc hệ thống can thiệp an toàn.' : 'Mission stopped proactively by operator command or safety override.')}
 
               </p>
 
             </div>
+
+          )}
+
+          {mission.status === 'CANCEL_REQUESTED' && (
+
+            <p className="mt-3 flex items-start gap-2 rounded-xl border border-orange-200 bg-orange-50 px-3 py-2.5 text-[11px] leading-5 text-orange-800">
+
+              <LoaderCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin" />
+
+              {vi ? 'Đã gửi yêu cầu hủy. Đang chờ Robot xác nhận dừng — chưa được coi là đã hủy cho tới khi trạng thái chuyển sang "Đã hủy".' : 'Cancel requested. Waiting for the robot to confirm it stopped; not cancelled until the status becomes Cancelled.'}
+
+            </p>
+
+          )}
+
+          {mission.status === 'RECONCILING' && (
+
+            <p className="mt-3 rounded-xl border border-violet-200 bg-violet-50 px-3 py-2.5 text-[11px] leading-5 text-violet-800">
+
+              {vi ? 'Chưa rõ kết quả thực tế trên Robot (đang đối soát). Không coi là thành công hay đã dừng; hãy kiểm tra Robot trực tiếp.' : 'The physical outcome on the robot is unknown (reconciling). Do not treat it as success or stopped; check the robot.'}
+
+            </p>
 
           )}
 
@@ -2941,7 +2995,7 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
                     <span className="font-mono text-xs font-bold text-slate-700">
 
-                      {completedSteps}/{totalSteps} ({progressPercent}%)
+                      {completedSteps}/{totalSteps} {vi ? 'bước' : 'steps'} ({progressPercent}%)
 
                     </span>
 
@@ -3035,7 +3089,7 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
                               <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600 ring-1 ring-slate-200">
 
-                                {step.status}
+                                {stepStatusLabel(step.status, vi)} <span className="text-slate-400">· {step.status}</span>
 
                               </span>
 
@@ -3053,7 +3107,7 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
                             <StepOutputPreview action={step.action} outputData={step.outputData} vi={vi} />
 
-                            {step.errorMessage && <p className="mt-1 text-[10px] text-rose-600">{step.errorMessage}</p>}
+                            {(() => { const stepError = describeError(step.errorMessage); return stepError && <p className="mt-1 text-[10px] text-rose-600">{stepError.message}{stepError.code && <span className="ml-1 font-mono text-rose-400">({stepError.code})</span>}</p>; })()}
 
                           </div>
 

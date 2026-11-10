@@ -33,6 +33,7 @@ import {
   WorkflowStepWrite,
   workflowApi
 } from '../../../services/workflowApi';
+import { MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS, MOVE_TO_POINT_MAX_TIMEOUT_SECONDS, WAIT_DURATION_SECONDS } from '../workflowContract';
 
 interface Props {
   lang: Language;
@@ -52,6 +53,7 @@ export type QuickStepType =
   | 'CAPTURE_MEDIA'
   | 'READ_ENVIRONMENT'
   | 'PLAY_AUDIO'
+  | 'WAIT'
   | 'DOCK';
 
 interface UIWorkflowStep {
@@ -102,6 +104,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           'CAPTURE_MEDIA',
           'READ_ENVIRONMENT',
           'PLAY_AUDIO',
+          'WAIT',
           'DOCK'
         ];
         const safeAction = validActions.includes(action) ? action : 'MOVE_TO_POINT';
@@ -114,7 +117,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           endpointKey: String(c.endpointKey || c.dockEndpointKey || endpoints[0]?.endpointKey || ''),
           zoneKey: String(c.zoneKey || zones[0]?.zoneKey || ''),
           maxSpeed: Number(c.maxSpeed ?? 0.15),
-          timeoutSeconds: s.timeoutSeconds ?? 60,
+          timeoutSeconds: s.timeoutSeconds ?? (safeAction === 'MOVE_TO_POINT' ? MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS : 60),
           captureMode: c.mode === 'VIDEO' ? 'VIDEO' : (c.mode === 'STREAM' ? 'STREAM' : 'SNAPSHOT'),
           captureDurationSeconds: Number(c.durationSeconds ?? c.duration_seconds ?? 5),
           audioContent: String(c.content ?? ''),
@@ -146,7 +149,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           stepType: 'NAVIGATE',
           endpointKey: firstEp,
           maxSpeed: 0.15,
-          timeoutSeconds: 60,
+          timeoutSeconds: MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS,
           captureMode: 'SNAPSHOT',
           audioContent: '',
           sensors: ['SMOKE', 'TEMPERATURE'],
@@ -202,7 +205,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           stepType: 'NAVIGATE',
           endpointKey: firstEp,
           maxSpeed: 0.15,
-          timeoutSeconds: 60,
+          timeoutSeconds: MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS,
           captureMode: 'SNAPSHOT',
           audioContent: '',
           sensors: [],
@@ -245,7 +248,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           stepType: 'NAVIGATE',
           endpointKey: secondEp,
           maxSpeed: 0.15,
-          timeoutSeconds: 60,
+          timeoutSeconds: MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS,
           captureMode: 'SNAPSHOT',
           audioContent: '',
           sensors: [],
@@ -293,7 +296,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
         stepType: 'NAVIGATE',
         endpointKey: firstEp,
         maxSpeed: 0.15,
-        timeoutSeconds: 60,
+        timeoutSeconds: MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS,
         captureMode: 'SNAPSHOT',
         audioContent: '',
         sensors: [],
@@ -338,6 +341,19 @@ export const WorkflowEditorPage: React.FC<Props> = ({
         captureMode: 'SNAPSHOT',
         audioContent: '',
         sensors: ['SMOKE', 'TEMPERATURE'],
+        description: ''
+      };
+    } else if (action === 'WAIT') {
+      newStep = {
+        id: Math.random().toString(),
+        name: vi ? 'Chờ 1 giây' : 'Wait 1 second',
+        action: 'WAIT',
+        stepType: 'CONDITION',
+        maxSpeed: 0.15,
+        timeoutSeconds: 10,
+        captureMode: 'SNAPSHOT',
+        audioContent: '',
+        sensors: [],
         description: ''
       };
     } else if (action === 'PLAY_AUDIO') {
@@ -417,6 +433,10 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           setErrorMsg(vi ? `Bước ${i + 1} (${s.name}): Chưa chọn điểm đến trên bản đồ.` : `Step ${i + 1}: No destination selected.`);
           return;
         }
+        if (!Number.isInteger(s.timeoutSeconds) || s.timeoutSeconds < 1 || s.timeoutSeconds > MOVE_TO_POINT_MAX_TIMEOUT_SECONDS) {
+          setErrorMsg(vi ? `Bước ${i + 1} (${s.name}): Thời hạn Nav2 phải là số nguyên 1–${MOVE_TO_POINT_MAX_TIMEOUT_SECONDS} giây.` : `Step ${i + 1}: Nav2 deadline must be an integer 1–${MOVE_TO_POINT_MAX_TIMEOUT_SECONDS} s.`);
+          return;
+        }
         staticConfig = {
           schemaVersion: 1,
           endpointKey: s.endpointKey,
@@ -464,6 +484,11 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           sensors: s.sensors && s.sensors.length ? s.sensors : ['SMOKE', 'TEMPERATURE'],
           durationSeconds: 5,
           sampleIntervalMs: 500
+        };
+      } else if (s.action === 'WAIT') {
+        staticConfig = {
+          schemaVersion: 1,
+          durationSeconds: WAIT_DURATION_SECONDS
         };
       } else if (s.action === 'PLAY_AUDIO') {
         staticConfig = {
@@ -642,6 +667,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                           )}
                           {step.action === 'READ_ENVIRONMENT' && (vi ? 'Quét cảm biến' : 'Environment')}
                           {step.action === 'PLAY_AUDIO' && (vi ? 'Phát giọng nói' : 'Voice')}
+                          {step.action === 'WAIT' && (vi ? 'Chờ 1 giây' : 'Wait 1 s')}
                           {step.action === 'DOCK' && (vi ? 'Về trạm sạc' : 'Dock')}
                         </span>
                       </div>
@@ -713,20 +739,21 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                           </div>
                           <div className="space-y-1">
                             <label className="text-[11px] font-medium text-slate-500">
-                              {vi ? 'Giá trị tương thích (giây)' : 'Compatibility value (seconds)'}
+                              {vi ? 'Thời hạn thực thi Nav2 (giây)' : 'Nav2 execution deadline (seconds)'}
                             </label>
                             <input
                               type="number"
-                              min={10}
-                              max={120}
+                              min={1}
+                              max={MOVE_TO_POINT_MAX_TIMEOUT_SECONDS}
+                              step={1}
                               value={step.timeoutSeconds}
                               onChange={e => updateStep(step.id, { timeoutSeconds: Number(e.target.value) })}
                               className="h-8.5 w-full rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 text-xs text-slate-700"
                             />
                             <p className="text-[10px] leading-4 text-slate-500">
                               {vi
-                                ? 'Thời gian di chuyển không bị giới hạn bởi số này. Giá trị chỉ giữ để workflow cũ vẫn hợp lệ.'
-                                : 'Travel time is not limited by this number. It stays so older workflows remain valid.'}
+                                ? `1–${MOVE_TO_POINT_MAX_TIMEOUT_SECONDS} giây, mặc định ${MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS}. Robot hủy mục tiêu nếu chưa tới đích sau thời hạn này, tính từ khi Nav2 chấp nhận mục tiêu.`
+                                : `1–${MOVE_TO_POINT_MAX_TIMEOUT_SECONDS} s, default ${MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS}. The robot cancels the goal if not arrived within this deadline, measured from Nav2 goal acceptance.`}
                             </p>
                           </div>
                         </>
@@ -901,6 +928,14 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                         </div>
                       )}
 
+                      {step.action === 'WAIT' && (
+                        <p className="sm:col-span-2 text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                          {vi
+                            ? 'Robot dừng tại chỗ đúng 1 giây. Thời lượng này cố định theo hợp đồng Robot và không chỉnh được; muốn chờ lâu hơn hãy thêm nhiều bước "Chờ 1 giây" liên tiếp.'
+                            : 'The robot holds position for exactly 1 second. The duration is fixed by the robot contract; add several "Wait 1 second" steps to wait longer.'}
+                        </p>
+                      )}
+
                       {step.action === 'PLAY_AUDIO' && (
                         <div className="space-y-1.5 sm:col-span-2">
                           <label className="text-xs font-semibold text-slate-700">
@@ -955,6 +990,13 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                 className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-white hover:border-sky-300 hover:text-sky-700 transition"
               >
                 {vi ? 'Phát giọng nói' : 'Voice TTS'}
+              </button>
+              <button
+                type="button"
+                onClick={() => addQuickStep('WAIT')}
+                className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-white hover:border-sky-300 hover:text-sky-700 transition"
+              >
+                {vi ? 'Chờ 1 giây' : 'Wait 1 second'}
               </button>
               <button
                 type="button"

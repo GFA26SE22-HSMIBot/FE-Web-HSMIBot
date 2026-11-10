@@ -28,7 +28,7 @@ import {
 
 import { EndpointView, ZoneView, mappingApi } from '../../../services/mappingApi';
 
-import { detectionMode, EDITABLE_ACTIONS, validateStepWrite, visionConfig } from '../workflowContract';
+import { detectionMode, EDITABLE_ACTIONS, maxTimeoutSeconds, MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS, MOVE_TO_POINT_MAX_TIMEOUT_SECONDS, PATROL_ZONE_MAX_TIMEOUT_SECONDS, validateStepWrite, visionConfig } from '../workflowContract';
 
 import { personEvidenceSample } from '../workflowSamples';
 
@@ -374,7 +374,7 @@ const newStepDraft = (taskId: number, endpointKey = ''): StepEditorDraft => ({
 
   maxSpeed: 0.15,
 
-  timeoutSeconds: 90,
+  timeoutSeconds: MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS,
 
   retryCount: 0,
 
@@ -1944,7 +1944,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
       maxSpeed: Number(config.maxSpeed ?? config.max_speed ?? 0.15),
 
-      timeoutSeconds: step.timeoutSeconds ?? (step.action === 'ANALYZE_VISION' ? 15 : 60),
+      timeoutSeconds: step.timeoutSeconds ?? (step.action === 'ANALYZE_VISION' ? 15 : step.action === 'MOVE_TO_POINT' ? MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS : 60),
 
       retryCount: step.retryCount ?? 0,
 
@@ -2054,7 +2054,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
       if (draft.action === 'MOVE_TO_POINT') {
 
-        timeoutSeconds = Math.min(timeoutSeconds, 120);
+        timeoutSeconds = Math.min(timeoutSeconds, MOVE_TO_POINT_MAX_TIMEOUT_SECONDS);
 
         staticConfig = { schemaVersion: 1, endpointKey: draft.endpointKey, maxSpeed: draft.maxSpeed };
 
@@ -2064,7 +2064,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
       } else {
 
-        timeoutSeconds = Math.min(timeoutSeconds, 120);
+        timeoutSeconds = Math.min(timeoutSeconds, PATROL_ZONE_MAX_TIMEOUT_SECONDS);
 
         staticConfig = { schemaVersion: 1, zoneKey: draft.zoneKey, maxSpeed: draft.maxSpeed, sensors: draft.sensors };
 
@@ -3546,11 +3546,11 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
                                           {step.action === 'MOVE_TO_POINT' ? (
 
-                                            <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600" title={vi ? `Giá trị tương thích timeout_seconds=${step.timeoutSeconds ?? '—'} không cắt điều hướng.` : `Compatibility timeout_seconds=${step.timeoutSeconds ?? '—'} does not cut navigation.`}>
+                                            <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600" title={vi ? `Thời hạn thực thi Nav2 tính từ khi goal được chấp nhận.` : `Nav2 execution deadline measured from goal acceptance.`}>
 
                                               <Clock className="h-2.5 w-2.5 text-slate-400" />
 
-                                              {vi ? 'Không giới hạn thời gian di chuyển' : 'Travel time is not limited'}
+                                              {vi ? `Thời hạn Nav2: ${step.timeoutSeconds ?? MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS} giây` : `Nav2 deadline: ${step.timeoutSeconds ?? MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS}s`}
 
                                             </span>
 
@@ -4578,7 +4578,7 @@ function StepEditorDialog({
 
       : preferredAction === 'CAPTURE_MEDIA' ? 45
 
-      : preferredAction === 'MOVE_TO_POINT' ? 90
+      : preferredAction === 'MOVE_TO_POINT' ? MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS
 
       : 30;
 
@@ -4608,7 +4608,7 @@ function StepEditorDialog({
 
       : nextAction === 'CAPTURE_MEDIA' ? 45
 
-      : nextAction === 'MOVE_TO_POINT' ? 90
+      : nextAction === 'MOVE_TO_POINT' ? MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS
 
       : 30;
 
@@ -4986,7 +4986,7 @@ function StepEditorDialog({
 
               <label className="text-xs font-semibold text-slate-700">
 
-                {vi ? draft.action === 'PATROL_ZONE' ? 'Timeout mỗi chặng (giây)' : draft.action === 'MOVE_TO_POINT' ? 'Giá trị tương thích (giây)' : 'Thời gian chờ tối đa (giây)' : draft.action === 'PATROL_ZONE' ? 'Timeout per leg (seconds)' : draft.action === 'MOVE_TO_POINT' ? 'Compatibility value (seconds)' : 'Timeout (seconds)'}
+                {vi ? draft.action === 'PATROL_ZONE' ? 'Timeout mỗi chặng (giây)' : draft.action === 'MOVE_TO_POINT' ? 'Thời hạn thực thi Nav2 (1–600 giây)' : 'Thời gian chờ tối đa (giây)' : draft.action === 'PATROL_ZONE' ? 'Timeout per leg (seconds)' : draft.action === 'MOVE_TO_POINT' ? 'Nav2 execution deadline (1–600 s)' : 'Timeout (seconds)'}
 
                 <input
 
@@ -4996,7 +4996,7 @@ function StepEditorDialog({
 
                   min="1"
 
-                  max={['MOVE_TO_POINT','PATROL_ZONE'].includes(draft.action) ? 120 : 86400}
+                  max={maxTimeoutSeconds(draft.action)}
 
                   step="1"
 
@@ -5010,7 +5010,7 @@ function StepEditorDialog({
 
                   <span className="mt-1 block text-[10px] text-slate-500">
 
-                    {vi ? `Thời gian di chuyển không bị giới hạn bởi timeout_seconds. Giá trị ${draft.timeoutSeconds} giây chỉ giữ để workflow cũ vẫn hợp lệ, robot không dừng sau số giây này.` : `Travel time is not limited by timeout_seconds. The stored ${draft.timeoutSeconds}s value stays for older workflows; the robot does not stop after it.`}
+                    {vi ? `Robot hủy mục tiêu Nav2 nếu chưa tới đích sau ${draft.timeoutSeconds} giây kể từ khi goal được chấp nhận (mặc định 600). Không tính thời gian chờ COMMAND_ACK.` : `The robot cancels the Nav2 goal if it has not arrived ${draft.timeoutSeconds}s after goal acceptance (default 600). The COMMAND_ACK wait is not included.`}
 
                   </span>
 
