@@ -1,0 +1,374 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { AlertCircle, ChevronDown, ChevronUp, Crosshair, LoaderCircle, LocateFixed, Navigation, ShieldCheck, X } from 'lucide-react';
+import type { MapView } from '../../../services/mappingApi';
+import type { RobotStatus } from '../../../services/robotApi';
+import { MissionView, missionApi } from '../../../services/missionApi';
+import { ApiCodeError, codeMessage } from '../../../services/apiErrors';
+import { REALTIME_EVENT, RealtimeEvent } from '../../../services/realtimeClient';
+import {
+  buildPoseBody, DirectGoalView, GOAL_STATUS_LABELS, LOCALIZATION_REQUEST_LABELS, LocalizationRequestView,
+  navigationApi, TERMINAL_GOAL_STATUSES,
+} from '../../../services/navigationApi';
+import { MapGeometry, poseProblem } from '../mapGeometry';
+import { AMCL_LABELS, SIGMA_XY_LIMIT_M, SIGMA_YAW_LIMIT_RAD, START_POSE_LABELS, summarizeLocalization } from '../localizationStatus';
+import type { PickedPose, PoseTool } from './SlamCanvas';
+
+const POLL_MS = 1000;
+const MISSION_POLL_MS = 5000;
+const ACTIVE_MISSION_STATUSES = new Set(['QUEUED', 'RUNNING', 'PAUSED', 'CANCEL_REQUESTED', 'RECONCILING']);
+
+interface Props {
+  isVI: boolean;
+  houseId: number;
+  robot: RobotStatus | null;
+  map: MapView | null;
+  /** House role when known; MEMBER cannot send localization operations. */
+  role?: string | null;
+  tool: PoseTool;
+  onToolChange: (tool: PoseTool) => void;
+  draftPose: PickedPose | null;
+  onDraftPoseChange: (pose: PickedPose | null) => void;
+  onActiveGoalChange: (pose: PickedPose | null) => void;
+}
+
+type Failure = { message: string; code?: string };
+const failure = (cause: unknown): Failure => cause instanceof ApiCodeError
+  ? { message: cause.message, code: cause.code }
+  : { message: cause instanceof Error ? cause.message : String(cause) };
+
+const goalTone: Record<string, string> = {
+  PENDING: 'bg-amber-50 text-amber-800 border-amber-200',
+  RUNNING: 'bg-sky-50 text-sky-800 border-sky-200',
+  CANCELING: 'bg-orange-50 text-orange-800 border-orange-200',
+  RECONCILING: 'bg-violet-50 text-violet-800 border-violet-200',
+  SUCCEEDED: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  FAILED: 'bg-rose-50 text-rose-800 border-rose-200',
+  CANCELED: 'bg-slate-100 text-slate-700 border-slate-200',
+};
+
+const ErrorBox: React.FC<{ error: Failure | null }> = ({ error }) => error ? (
+  <p role="alert" className="flex items-start gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-[11px] leading-4 text-rose-700">
+    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+    <span>{error.message}{error.code && <span className="ml-1 font-mono text-[10px] text-rose-500">({error.code})</span>}</span>
+  </p>
+) : null;
+
+export const NavigationOpsPanel: React.FC<Props> = ({
+  isVI, houseId, robot, map, role, tool, onToolChange, draftPose, onDraftPoseChange, onActiveGoalChange,
+}) => {
+  const robotId = robot?.robotId ?? null;
+  const [collapsed, setCollapsed] = useState(false);
+  const [goal, setGoal] = useState<DirectGoalView | null>(null);
+  const [goalBusy, setGoalBusy] = useState<'send' | 'cancel' | null>(null);
+  const [goalError, setGoalError] = useState<Failure | null>(null);
+  const [otherMission, setOtherMission] = useState<MissionView | null>(null);
+  const [locRequest, setLocRequest] = useState<LocalizationRequestView | null>(null);
+  const [locBusy, setLocBusy] = useState(false);
+  const [locError, setLocError] = useState<Failure | null>(null);
+  const [saveAsStart, setSaveAsStart] = useState(false);
+
+  const geometry = useMemo<(MapGeometry & { mapId: number }) | null>(() => map ? {
+    mapId: map.mapId, resolution: Number(map.resolution), originX: Number(map.originX), originY: Number(map.originY),
+    width: Number(map.width), height: Number(map.height), originYaw: Number(map.originYaw ?? 0),
+  } : null, [map]);
+
+  const goalActive = !!goal && !TERMINAL_GOAL_STATUSES.has(goal.goalStatus);
+  const missionActive = !!otherMission;
+  const robotOnline = !!robot?.online;
+  const isMember = role === 'MEMBER';
+  const locPending = locRequest?.status === 'SENT';
+
+  const refreshGoal = useCallback(async (signal?: AbortSignal) => {
+    if (!robotId) return;
+    try {
+      setGoal(await navigationApi.currentGoal(houseId, robotId, signal));
+    } catch (cause) {
+      if ((cause as Error)?.name !== 'AbortError') setGoalError(failure(cause));
+    }
+  }, [houseId, robotId]);
+
+  const refreshMissions = useCallback(async () => {
+    if (!robotId) return;
+    try {
+      const page = await missionApi.list(houseId, { page: 0, size: 20, robotId });
+      setOtherMission(page.content.find(m => ACTIVE_MISSION_STATUSES.has(m.status) && m.id !== goal?.missionId) ?? null);
+    } catch {
+      setOtherMission(null);
+    }
+  }, [houseId, robotId, goal?.missionId]);
+
+  useEffect(() => {
+    setGoal(null);
+    setLocRequest(null);
+    setGoalError(null);
+    setLocError(null);
+    if (!robotId) return;
+    const controller = new AbortController();
+    navigationApi.currentGoal(houseId, robotId, controller.signal).then(setGoal).catch(cause => {
+      if ((cause as Error)?.name !== 'AbortError') setGoalError(failure(cause));
+    });
+    return () => controller.abort();
+  }, [houseId, robotId]);
+
+  useEffect(() => {
+    refreshMissions();
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') refreshMissions(); }, MISSION_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [refreshMissions]);
+
+  useEffect(() => {
+    if (!goalActive) return;
+    const controller = new AbortController();
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') refreshGoal(controller.signal); }, POLL_MS);
+    return () => { window.clearInterval(timer); controller.abort(); };
+  }, [goalActive, refreshGoal]);
+
+  useEffect(() => {
+    if (!robotId || !locRequest || !locPending) return;
+    const controller = new AbortController();
+    const timer = window.setInterval(() => {
+      navigationApi.getLocalizationRequest(houseId, robotId, locRequest.requestId, controller.signal).then(setLocRequest).catch(cause => {
+        if ((cause as Error)?.name !== 'AbortError') setLocError(failure(cause));
+      });
+    }, POLL_MS);
+    return () => { window.clearInterval(timer); controller.abort(); };
+  }, [houseId, robotId, locRequest?.requestId, locPending]);
+
+  useEffect(() => {
+    const onRealtime = (event: Event) => {
+      const detail = (event as CustomEvent<RealtimeEvent>).detail;
+      if (!detail || (detail.robotId != null && robotId != null && detail.robotId !== robotId)) return;
+      if (detail.eventType?.startsWith('mission.')) { refreshGoal(); refreshMissions(); }
+      if (detail.eventType === 'robot.operation.ack' && robotId && locRequest
+        && (!detail.data?.requestId || detail.data.requestId === locRequest.requestId)) {
+        navigationApi.getLocalizationRequest(houseId, robotId, locRequest.requestId).then(setLocRequest).catch(() => {});
+      }
+    };
+    window.addEventListener(REALTIME_EVENT, onRealtime as EventListener);
+    return () => window.removeEventListener(REALTIME_EVENT, onRealtime as EventListener);
+  }, [houseId, robotId, locRequest?.requestId, refreshGoal, refreshMissions]);
+
+  useEffect(() => {
+    onActiveGoalChange(goal && goalActive ? { x: Number(goal.x), y: Number(goal.y), yaw: Number(goal.yaw) } : null);
+  }, [goal?.missionId, goal?.x, goal?.y, goal?.yaw, goalActive]);
+
+  const problem = poseProblem(geometry, draftPose);
+  const blockedReason = !robot ? (isVI ? 'Nhà chưa có Robot.' : 'No robot in this house.')
+    : !robotOnline ? (isVI ? 'Robot đang offline.' : 'Robot is offline.')
+    : goalActive ? (isVI ? 'Đang có mục tiêu điều hướng chưa kết thúc.' : 'A navigation goal is still active.')
+    : missionActive ? (isVI ? `Robot đang có Mission #${otherMission!.id} chưa kết thúc.` : `Robot has unfinished mission #${otherMission!.id}.`)
+    : null;
+
+  const selectTool = (next: PoseTool) => {
+    onToolChange(tool === next ? 'none' : next);
+    onDraftPoseChange(null);
+    setGoalError(null);
+    setLocError(null);
+  };
+
+  const sendGoal = async () => {
+    if (!robotId || blockedReason) return;
+    setGoalError(null);
+    let body;
+    try { body = buildPoseBody(geometry, draftPose); } catch (cause) { setGoalError(failure(cause)); return; }
+    setGoalBusy('send');
+    try {
+      const created = await navigationApi.createGoal(houseId, robotId, body);
+      setGoal(created);
+      onToolChange('none');
+      onDraftPoseChange(null);
+    } catch (cause) {
+      setGoalError(failure(cause));
+    } finally {
+      setGoalBusy(null);
+    }
+  };
+
+  const cancelGoal = async () => {
+    if (!robotId || !goal) return;
+    setGoalError(null);
+    setGoalBusy('cancel');
+    try {
+      await navigationApi.cancelGoal(houseId, robotId, goal.missionId);
+      setGoal(await navigationApi.getGoal(houseId, robotId, goal.missionId));
+    } catch (cause) {
+      setGoalError(failure(cause));
+    } finally {
+      setGoalBusy(null);
+    }
+  };
+
+  const sendInitialPose = async () => {
+    if (!robotId || blockedReason || isMember) return;
+    setLocError(null);
+    let body;
+    try { body = buildPoseBody(geometry, draftPose); } catch (cause) { setLocError(failure(cause)); return; }
+    setLocBusy(true);
+    try {
+      setLocRequest(await navigationApi.setInitialPose(houseId, robotId, { ...body, saveAsStart }));
+      onToolChange('none');
+      onDraftPoseChange(null);
+      setSaveAsStart(false);
+    } catch (cause) {
+      setLocError(failure(cause));
+    } finally {
+      setLocBusy(false);
+    }
+  };
+
+  const confirmLocalization = async () => {
+    if (!robotId || blockedReason || isMember) return;
+    setLocError(null);
+    setLocBusy(true);
+    try {
+      setLocRequest(await navigationApi.confirmLocalization(houseId, robotId));
+    } catch (cause) {
+      setLocError(failure(cause));
+    } finally {
+      setLocBusy(false);
+    }
+  };
+
+  const loc = summarizeLocalization(robot?.localization);
+  const locDetail = robot?.localization ?? null;
+  const toolButton = (key: PoseTool, icon: React.ReactNode, label: string, disabled: boolean) => (
+    <button type="button" onClick={() => selectTool(key)} disabled={disabled}
+      className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${
+        tool === key ? 'border-sky-500 bg-sky-600 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-sky-300'}`}>
+      {icon}{label}
+    </button>
+  );
+
+  const goalStatus = goal?.goalStatus;
+  const goalErrorText = goal?.errorCode ? codeMessage(goal.errorCode) ?? goal.errorMessage : goal?.errorMessage;
+  const sigma = (value: number, limit: number) => (
+    <span className={value <= limit ? 'text-emerald-700' : 'text-rose-600'}>{value.toFixed(2)}</span>
+  );
+
+  return (
+    <div className="absolute left-4 top-4 z-30 w-80 max-h-[calc(100%-5rem)] overflow-y-auto rounded-xl border border-slate-200 bg-white/95 text-xs text-slate-700 shadow-xl backdrop-blur-md"
+      onMouseDown={event => event.stopPropagation()} onWheel={event => event.stopPropagation()}>
+      <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2">
+        <span className="flex items-center gap-1.5 font-bold text-slate-900"><Navigation className="h-4 w-4 text-sky-600" />{isVI ? 'Điều hướng & định vị' : 'Navigation & localization'}</span>
+        <button type="button" onClick={() => setCollapsed(v => !v)} className="rounded p-1 text-slate-400 hover:bg-slate-100" aria-label={collapsed ? (isVI ? 'Mở' : 'Expand') : (isVI ? 'Thu gọn' : 'Collapse')}>
+          {collapsed ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
+        </button>
+      </div>
+
+      {!collapsed && (
+        <div className="space-y-3 p-3">
+          <div className="flex gap-1.5">
+            {toolButton('goal', <Crosshair className="h-3.5 w-3.5" />, isVI ? 'Đi tới điểm' : 'Go to point', !geometry)}
+            {toolButton('initialPose', <LocateFixed className="h-3.5 w-3.5" />, isVI ? 'Đặt vị trí ban đầu' : 'Set initial pose', !geometry || isMember)}
+          </div>
+          {isMember && <p className="text-[10px] text-slate-500">{isVI ? 'Chỉ OWNER được đặt vị trí ban đầu và xác nhận định vị.' : 'Only the OWNER can set the initial pose or confirm localization.'}</p>}
+          {blockedReason && <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800">{blockedReason}</p>}
+
+          {tool !== 'none' && (
+            <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5">
+              <p className="text-[11px] text-slate-600">{isVI ? 'Nhấp lên bản đồ để chọn vị trí, giữ chuột và kéo để chọn hướng (hoặc dùng thanh trượt).' : 'Click the map to pick a position, hold and drag to set the heading (or use the slider).'}</p>
+              <dl className="grid grid-cols-3 gap-1 font-mono text-[11px]">
+                <div><dt className="text-slate-400">x (m)</dt><dd className="font-bold">{draftPose ? draftPose.x.toFixed(3) : '—'}</dd></div>
+                <div><dt className="text-slate-400">y (m)</dt><dd className="font-bold">{draftPose ? draftPose.y.toFixed(3) : '—'}</dd></div>
+                <div><dt className="text-slate-400">yaw</dt><dd className="font-bold">{draftPose ? `${draftPose.yaw.toFixed(2)} rad · ${(draftPose.yaw * 180 / Math.PI).toFixed(0)}°` : '—'}</dd></div>
+              </dl>
+              <label className="block text-[10px] text-slate-500">
+                {isVI ? 'Hướng (độ)' : 'Heading (deg)'}
+                <input type="range" min={-180} max={180} step={1} disabled={!draftPose}
+                  value={draftPose ? Math.round(draftPose.yaw * 180 / Math.PI) : 0}
+                  onChange={event => draftPose && onDraftPoseChange({ ...draftPose, yaw: Number(event.target.value) * Math.PI / 180 })}
+                  className="w-full accent-sky-600" />
+              </label>
+              {draftPose && problem && <p className="text-[11px] font-semibold text-rose-600">{problem}</p>}
+
+              {tool === 'goal' ? (
+                <button type="button" onClick={sendGoal} disabled={!!problem || !!blockedReason || goalBusy !== null}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-sky-600 px-3 py-2 text-xs font-bold text-white hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-40">
+                  {goalBusy === 'send' ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Navigation className="h-3.5 w-3.5" />}
+                  {isVI ? 'Go — gửi mục tiêu' : 'Go — send goal'}
+                </button>
+              ) : (
+                <>
+                  <label className="flex items-start gap-2 text-[11px] text-slate-700">
+                    <input type="checkbox" checked={saveAsStart} onChange={event => setSaveAsStart(event.target.checked)} className="mt-0.5 accent-violet-600" />
+                    <span>{isVI ? 'Lưu làm START pose (ghi đè START của bản đồ đang dùng trên Robot)' : 'Save as START pose (overwrites the START of the active robot map)'}</span>
+                  </label>
+                  <button type="button" onClick={sendInitialPose} disabled={!!problem || !!blockedReason || locBusy || locPending || isMember}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-bold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-40">
+                    {locBusy ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <LocateFixed className="h-3.5 w-3.5" />}
+                    {isVI ? 'Gửi vị trí ban đầu' : 'Send initial pose'}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
+          <ErrorBox error={goalError} />
+
+          {goal && (
+            <section className="space-y-1.5 rounded-lg border border-slate-200 p-2.5">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-800">{isVI ? 'Mục tiêu điều hướng' : 'Navigation goal'} <span className="font-mono text-[10px] text-slate-400">#{goal.missionId}</span></span>
+                <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${goalTone[goal.goalStatus] ?? goalTone.PENDING}`}>
+                  {GOAL_STATUS_LABELS[goal.goalStatus] ?? goal.goalStatus} · {goal.goalStatus}
+                </span>
+              </div>
+              <p className="font-mono text-[10px] text-slate-500">[{Number(goal.x).toFixed(2)}, {Number(goal.y).toFixed(2)}] · {Number(goal.yaw).toFixed(2)} rad</p>
+              {goalStatus === 'CANCELING' && <p className="text-[11px] text-orange-700">{isVI ? 'Đã gửi yêu cầu hủy. Chưa coi là đã dừng cho tới khi trạng thái là "Đã hủy".' : 'Cancel requested. Not stopped until the status is Canceled.'}</p>}
+              {goalStatus === 'RECONCILING' && <p className="text-[11px] text-violet-700">{isVI ? 'Không rõ Robot đã dừng hay tới đích. Hãy kiểm tra Robot trực tiếp.' : 'Unknown whether the robot stopped or arrived. Check the robot.'}</p>}
+              {goalErrorText && <p className="text-[11px] text-rose-700">{goalErrorText}{goal.errorCode && <span className="ml-1 font-mono text-[10px] text-rose-500">({goal.errorCode})</span>}</p>}
+              {goalActive && goalStatus !== 'CANCELING' && (
+                <button type="button" onClick={cancelGoal} disabled={goalBusy !== null}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-40">
+                  {goalBusy === 'cancel' ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <X className="h-3.5 w-3.5" />}
+                  {isVI ? 'Hủy mục tiêu' : 'Cancel goal'}
+                </button>
+              )}
+            </section>
+          )}
+
+          <section className="space-y-1.5 rounded-lg border border-slate-200 p-2.5">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5 font-bold text-slate-800"><ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />{isVI ? 'Định vị Robot' : 'Robot localization'}</span>
+              <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${loc.ready ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
+                {loc.ready ? 'READY' : loc.state === 'UNVERIFIED' ? 'UNVERIFIED' : '—'}
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-600">{loc.label}</p>
+            {locDetail && (
+              <dl className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[11px]">
+                <dt className="text-slate-400">START pose</dt><dd className="font-semibold">{START_POSE_LABELS[locDetail.startPose] ?? locDetail.startPose}</dd>
+                <dt className="text-slate-400">AMCL</dt><dd className="font-semibold">{AMCL_LABELS[locDetail.amcl] ?? locDetail.amcl}</dd>
+                <dt className="text-slate-400">{isVI ? 'Độ mới' : 'Age'}</dt><dd className="font-semibold">{(locDetail.ageMs / 1000).toFixed(1)} s{locDetail.live === false ? (isVI ? ' (cũ)' : ' (stale)') : ''}</dd>
+                <dt className="text-slate-400">σx / σy (m)</dt>
+                <dd className="font-mono font-semibold">{loc.covariance ? <>{sigma(loc.covariance.x, SIGMA_XY_LIMIT_M)} / {sigma(loc.covariance.y, SIGMA_XY_LIMIT_M)}</> : '—'} <span className="text-slate-400">≤ {SIGMA_XY_LIMIT_M}</span></dd>
+                <dt className="text-slate-400">σyaw (rad)</dt>
+                <dd className="font-mono font-semibold">{loc.covariance ? sigma(loc.covariance.yaw, SIGMA_YAW_LIMIT_RAD) : '—'} <span className="text-slate-400">≤ {SIGMA_YAW_LIMIT_RAD}</span></dd>
+              </dl>
+            )}
+            <p className="text-[10px] leading-4 text-slate-500">
+              {isVI
+                ? 'Gửi vị trí ban đầu KHÔNG làm định vị thành READY. Trước khi xác nhận, hãy nhìn Robot thật và kiểm tra biểu tượng Robot trên bản đồ trùng vị trí và hướng thực tế.'
+                : 'Sending an initial pose does NOT make localization READY. Before confirming, look at the real robot and check that the map marker matches its actual position and heading.'}
+            </p>
+            {!isMember && (
+              <button type="button" onClick={confirmLocalization} disabled={!!blockedReason || locBusy || locPending}
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-40">
+                {locBusy ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
+                {isVI ? 'Xác nhận định vị' : 'Confirm localization'}
+              </button>
+            )}
+            {locRequest && (
+              <p className={`rounded-lg px-2.5 py-1.5 text-[11px] ${locRequest.status === 'ACCEPTED' ? 'bg-emerald-50 text-emerald-800' : locRequest.status === 'SENT' ? 'bg-sky-50 text-sky-800' : 'bg-rose-50 text-rose-700'}`}>
+                <span className="font-bold">{locRequest.operation === 'CONFIRM_LOCALIZATION' ? (isVI ? 'Xác nhận định vị' : 'Confirm') : (isVI ? 'Vị trí ban đầu' : 'Initial pose')}: </span>
+                {LOCALIZATION_REQUEST_LABELS[locRequest.status] ?? locRequest.status}
+                {locRequest.code && <> — {codeMessage(locRequest.code) ?? locRequest.code} <span className="font-mono text-[10px] opacity-70">({locRequest.code})</span></>}
+              </p>
+            )}
+            <ErrorBox error={locError} />
+          </section>
+        </div>
+      )}
+    </div>
+  );
+};

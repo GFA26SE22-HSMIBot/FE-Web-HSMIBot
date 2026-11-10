@@ -3,6 +3,10 @@ import { Bot, Target, Compass, MapPin } from 'lucide-react';
 import { MapView, ZoneView, EndpointView } from '../../../services/mappingApi';
 import { ClassroomHumanCanvasLayer } from './ClassroomHumanCanvasLayer';
 import { MapCatalogItem, MAPS_CATALOG, DEFAULT_MAP_KEY } from '../data/mapsCatalog';
+import { arrowRotationDeg, isRotatedMap, MapGeometry, pctToWorld, robotMarkerRotationDeg, worldToPct, yawFromWorldVector } from '../mapGeometry';
+
+export type PoseTool = 'none' | 'goal' | 'initialPose';
+export interface PickedPose { x: number; y: number; yaw: number }
 
 interface SlamCanvasProps {
   mapRasterUrl?: string | null;
@@ -47,6 +51,12 @@ interface SlamCanvasProps {
   onDraftEndpointYawChange?: (yaw: number) => void;
   onRobotPoseChange?: (pose: { x: number; y: number; heading: number; speed?: number }) => void;
   isReadOnly?: boolean;
+  // Navigation pose picker: click sets the position, dragging from it sets the yaw (like RViz 2D Pose Estimate).
+  poseTool?: PoseTool;
+  draftPose?: PickedPose | null;
+  onDraftPoseChange?: (pose: PickedPose) => void;
+  // Direct Goal currently tracked by the Backend; drawn with its heading.
+  activeGoalPose?: PickedPose | null;
 }
 
 type DraftDrag = {
@@ -57,6 +67,8 @@ type DraftDrag = {
 };
 
 type MarkerDrag = { pointerId: number; marker: 'robot' | 'endpoint' | 'endpoint-yaw' };
+
+type PoseDrag = { pointerId: number; start: { x: number; y: number } };
 
 export const SlamCanvas: React.FC<SlamCanvasProps> = ({
   mapRasterUrl = null,
@@ -96,13 +108,18 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
   onDraftEndpointPositionChange,
   onDraftEndpointYawChange,
   onRobotPoseChange,
-  isReadOnly = false
+  isReadOnly = false,
+  poseTool = 'none',
+  draftPose = null,
+  onDraftPoseChange,
+  activeGoalPose = null
 }) => {
   const canvasRef = useRef<HTMLDivElement>(null);
   const coordinateSvgRef = useRef<SVGSVGElement>(null);
   const draftSvgRef = useRef<SVGSVGElement>(null);
   const draftDragRef = useRef<DraftDrag | null>(null);
   const markerDragRef = useRef<MarkerDrag | null>(null);
+  const poseDragRef = useRef<PoseDrag | null>(null);
   const activeCatalog = catalogItem || MAPS_CATALOG[DEFAULT_MAP_KEY];
 
   // Active Map metadata
@@ -112,19 +129,19 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
   const mapWidth = backendMap ? backendMap.width : activeCatalog.width;
   const mapHeight = backendMap ? backendMap.height : activeCatalog.height;
 
+  const geometry = useMemo<MapGeometry>(
+    () => ({ resolution, originX, originY, width: mapWidth, height: mapHeight }),
+    [resolution, originX, originY, mapWidth, mapHeight]
+  );
   const totalWidthM = mapWidth * resolution;
   const totalHeightM = mapHeight * resolution;
-  const hasNonZeroYaw = !!(backendMap?.originYaw && Math.abs(Number(backendMap.originYaw)) > 1e-4);
+  const hasNonZeroYaw = isRotatedMap({ originYaw: backendMap?.originYaw });
 
   const canvasWidth = 600;
   const canvasHeight = Math.round((mapHeight / mapWidth) * canvasWidth);
 
   // Coordinate mapping from metric [map frame] to % (0-100)
-  const metricToPct = useCallback((x: number, y: number) => {
-    const pctX = ((x - originX) / totalWidthM) * 100;
-    const pctY = ((originY + totalHeightM - y) / totalHeightM) * 100;
-    return { x: pctX, y: pctY };
-  }, [originX, originY, totalWidthM, totalHeightM]);
+  const metricToPct = useCallback((x: number, y: number) => worldToPct(geometry, x, y), [geometry]);
 
   const pointerToMetric = useCallback((clientX: number, clientY: number) => {
     const svg = coordinateSvgRef.current;
@@ -134,11 +151,8 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
     point.x = clientX;
     point.y = clientY;
     const local = point.matrixTransform(matrix.inverse());
-    return {
-      x: originX + (local.x / 100) * totalWidthM,
-      y: originY + totalHeightM - (local.y / 100) * totalHeightM
-    };
-  }, [originX, totalWidthM, originY, totalHeightM]);
+    return pctToWorld(geometry, local.x, local.y);
+  }, [geometry]);
 
   const startDraftDrag = (event: React.PointerEvent<SVGElement>, mode: DraftDrag['mode'], corner?: number) => {
     if (hasNonZeroYaw || !draftZonePolygon || draftZonePolygon.length !== 4 || !onDraftZonePolygonChange) return;
@@ -227,12 +241,8 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
       if (robotPose) onRobotPoseChange?.({ ...robotPose, x: position.x, y: position.y });
     } else if (drag.marker === 'endpoint-yaw') {
       if (!draftEndpointPosition) return;
-      const dx = pointerPosition.x - draftEndpointPosition.x;
-      const dy = pointerPosition.y - draftEndpointPosition.y;
-      if (Math.hypot(dx, dy) > 0.05) {
-        const newYaw = Math.atan2(dy, dx);
-        onDraftEndpointYawChange?.(Number(newYaw.toFixed(2)));
-      }
+      const newYaw = yawFromWorldVector(pointerPosition.x - draftEndpointPosition.x, pointerPosition.y - draftEndpointPosition.y, 0.05);
+      if (newYaw !== null) onDraftEndpointYawChange?.(Number(newYaw.toFixed(2)));
     } else {
       onDraftEndpointPositionChange?.(position);
     }
@@ -241,6 +251,32 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
   const finishMarkerDrag = (event: React.PointerEvent<HTMLDivElement>) => {
     if (markerDragRef.current?.pointerId !== event.pointerId) return;
     markerDragRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+  };
+
+  const startPoseDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (hasNonZeroYaw || !onDraftPoseChange) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const start = pointerToMetric(event.clientX, event.clientY);
+    if (!start) return;
+    poseDragRef.current = { pointerId: event.pointerId, start };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    onDraftPoseChange({ x: start.x, y: start.y, yaw: draftPose?.yaw ?? 0 });
+  };
+
+  const handlePoseDragMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = poseDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId || !onDraftPoseChange) return;
+    const current = pointerToMetric(event.clientX, event.clientY);
+    if (!current) return;
+    const yaw = yawFromWorldVector(current.x - drag.start.x, current.y - drag.start.y, 0.05);
+    if (yaw !== null) onDraftPoseChange({ x: drag.start.x, y: drag.start.y, yaw });
+  };
+
+  const finishPoseDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (poseDragRef.current?.pointerId !== event.pointerId) return;
+    poseDragRef.current = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   };
 
@@ -386,7 +422,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
           <div
             className="absolute top-1/2 left-1/2 pointer-events-none"
             style={{
-              transform: `rotate(${-draftEndpointYaw * (180 / Math.PI)}deg)`,
+              transform: `rotate(${arrowRotationDeg(draftEndpointYaw)}deg)`,
               transformOrigin: '0 0'
             }}
           >
@@ -613,7 +649,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
           {/* Heading Compass Indicator */}
           <div 
             className="w-8 h-8 rounded-full bg-gradient-to-tr from-sky-600 to-blue-500 p-0.5 shadow-lg shadow-sky-500/30 flex items-center justify-center transition-transform"
-            style={{ transform: `rotate(${90 - robotPose.heading * (180 / Math.PI)}deg)` }}
+            style={{ transform: `rotate(${robotMarkerRotationDeg(robotPose.heading)}deg)` }}
           >
             <div className="w-full h-full bg-white rounded-full flex items-center justify-center relative shadow-inner">
               <Bot className="w-4 h-4 text-sky-600" />
@@ -652,6 +688,31 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
       )}
 
       {/* =========================================================================
+          LAYER 5B: DIRECT GOAL / INITIAL POSE PICKER (POSE + HEADING ARROW)
+          ========================================================================= */}
+      {activeGoalPose && <PoseArrow pose={activeGoalPose} pct={metricToPct(activeGoalPose.x, activeGoalPose.y)} color="#E11D48" label="Mục tiêu đang chạy" />}
+      {poseTool !== 'none' && draftPose && (
+        <PoseArrow
+          pose={draftPose}
+          pct={metricToPct(draftPose.x, draftPose.y)}
+          color={poseTool === 'goal' ? '#0284C7' : '#7C3AED'}
+          label={poseTool === 'goal' ? 'Đích mới' : 'Vị trí ban đầu'}
+        />
+      )}
+      {poseTool !== 'none' && !hasNonZeroYaw && onDraftPoseChange && (
+        <div
+          className="absolute inset-0 z-[55] cursor-crosshair touch-none"
+          onPointerDown={startPoseDrag}
+          onPointerMove={handlePoseDragMove}
+          onPointerUp={finishPoseDrag}
+          onPointerCancel={finishPoseDrag}
+          onMouseDown={event => event.stopPropagation()}
+          onClick={event => event.stopPropagation()}
+          title="Nhấp để chọn vị trí, giữ và kéo để chọn hướng"
+        />
+      )}
+
+      {/* =========================================================================
           LAYER 6: RULER MEASUREMENT LINE
           ========================================================================= */}
       {rulerPoints && rulerPoints.length >= 2 && (
@@ -677,3 +738,16 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
     </div>
   );
 };
+
+const PoseArrow: React.FC<{ pose: PickedPose; pct: { x: number; y: number }; color: string; label: string }> = ({ pose, pct, color, label }) => (
+  <div className="absolute z-[45] pointer-events-none" style={{ left: `${pct.x}%`, top: `${pct.y}%` }}>
+    <div className="absolute left-0 top-0" style={{ transform: `rotate(${arrowRotationDeg(pose.yaw)}deg)`, transformOrigin: '0 0' }}>
+      <div className="absolute left-0 top-0 h-1 rounded-full" style={{ width: '34px', transform: 'translateY(-50%)', background: color }} />
+      <div className="absolute w-0 h-0 border-y-[6px] border-y-transparent border-l-[10px]" style={{ left: '34px', top: 0, transform: 'translateY(-50%)', borderLeftColor: color }} />
+    </div>
+    <span className="absolute block h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow" style={{ background: color }} />
+    <span className="absolute left-0 top-3 -translate-x-1/2 whitespace-nowrap rounded-md border bg-white/95 px-1.5 py-0.5 font-mono text-[10px] font-bold shadow" style={{ borderColor: color, color }}>
+      {label} [{pose.x.toFixed(2)}, {pose.y.toFixed(2)}, {(pose.yaw * 180 / Math.PI).toFixed(0)}°]
+    </span>
+  </div>
+);

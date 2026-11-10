@@ -42,6 +42,18 @@ export interface RobotEnvironment {
   humidityPct: RobotSensorReading;
 }
 
+/** Robot LocalizationGuard view. Display only: it never grants execution authority. */
+export interface RobotLocalization {
+  status: 'READY' | 'UNVERIFIED' | string;
+  startPose: 'CONFIGURED' | 'UNCONFIGURED' | 'INVALID' | string;
+  amcl: 'ACTIVE' | 'INACTIVE' | string;
+  ageMs: number;
+  /** Standard deviations (m, m, rad) from the latest /amcl_pose, or null. */
+  covariance: { x: number; y: number; yaw: number } | null;
+  /** Backend freshness flag for this sample. */
+  live?: boolean;
+}
+
 export interface RobotStatus {
   robotId: number;
   online: boolean;
@@ -60,6 +72,8 @@ export interface RobotStatus {
   // Absent on Backends that predate environment telemetry; null when none was ever received,
   // and always null when source is DATABASE.
   environment?: RobotEnvironment | null;
+  // Absent when the Robot has no localization source (older Gateway); null when no fresh status.
+  localization?: RobotLocalization | null;
 }
 
 export interface RobotCameraStatus {
