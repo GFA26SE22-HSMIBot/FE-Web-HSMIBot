@@ -9,6 +9,7 @@ import {
   storeMapId, workflowMapBlock, workflowMapId, workflowMapName,
 } from '../src/features/mapping/multiMap';
 import type { RobotMode } from '../src/services/robotApi';
+import { buildQuickNavigationComposite } from '../src/features/patrol/quickNavigationMission';
 
 type Call = { path: string; init?: RequestInit };
 const withFetch = async (responder: (call: Call) => Response, run: (calls: Call[]) => Promise<void>) => {
@@ -203,6 +204,13 @@ test('workflows use their own map; Start is blocked when it is not the Active Ma
   assert.equal(workflowMapName({ mapId: 2, mapName: 'Tầng 2' }, []), 'Tầng 2');
   assert.equal(workflowMapName({ mapId: 9 }, []), 'Map #9');
   assert.equal(workflowMapName({ mapId: null }, [item(1)]), null);
+});
+
+test('quick navigation sends the Active Map id only when known', () => {
+  const steps = [{ kind: 'MOVE' as const, endpointKey: 'A' }];
+  assert.equal(buildQuickNavigationComposite('x', steps, { mapId: 7 }).mapId, 7);
+  assert.equal('mapId' in buildQuickNavigationComposite('x', steps), false);
+  assert.equal('mapId' in buildQuickNavigationComposite('x', steps, { mapId: null }), false);
 });
 
 test('endpoint filtering by map and robot catalog name -> House map', () => {

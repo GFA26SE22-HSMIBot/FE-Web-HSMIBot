@@ -35,6 +35,8 @@ import { personEvidenceSample } from '../workflowSamples';
 import { ZoneEndpointOrderPanel } from '../ZoneEndpointOrderPanel';
 
 import { WorkflowEditorPage } from './WorkflowEditorPage';
+import { useHouseMaps } from '../../mapping/hooks/useHouseMaps';
+import { workflowMapBlock, workflowMapId, workflowMapName } from '../../mapping/multiMap';
 
 type Props = { lang: Language; houseId?: number; isOwner?: boolean };
 
@@ -1088,6 +1090,14 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
   useEffect(() => { void loadStepCatalog(); }, [loadStepCatalog]);
 
+  // Endpoints/Zones always come from the workflow's own map (new workflows: the Active Map).
+  const houseMaps = useHouseMaps(houseId ?? null, !!houseId);
+  const resourceMapId = pageView === 'create'
+    ? houseMaps.activeMapId
+    : workflowMapId(pageView === 'edit' ? editingWorkflow : selected, houseMaps.activeMapId);
+  const selectedMapName = workflowMapName(selected, houseMaps.maps);
+  const selectedMapBlock = workflowMapBlock(selected, houseMaps.activeMap, houseMaps.loaded && !houseMaps.error);
+
   useEffect(() => {
 
     if (!houseId) {
@@ -1102,19 +1112,33 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
     let current = true;
 
-    mappingApi.getMap(houseId).then(async map => {
+    setEndpoints([]);
+    setZones([]);
+    setMapId(null);
+
+    // Older Backend without the map list: legacy discovery (returns the Active Map).
+    const mapRequest = resourceMapId != null
+      ? Promise.resolve(resourceMapId)
+      : houseMaps.loaded && houseMaps.error ? mappingApi.getMap(houseId).then(map => map.mapId) : null;
+
+    if (!mapRequest) {
+      if (houseMaps.loaded) setResourceNotice(vi ? 'Nhà chưa có Active Map: kích hoạt một bản đồ trong Quản lý bản đồ trước khi chọn điểm đến.' : 'No Active Map: activate a map in Map Management first.');
+      return () => { current = false; };
+    }
+
+    mapRequest.then(async targetMapId => {
 
       const [nextEndpoints, nextZones] = await Promise.all([
 
-        mappingApi.listEndpoints(map.mapId),
+        mappingApi.listEndpoints(targetMapId),
 
-        mappingApi.listZones(map.mapId)
+        mappingApi.listZones(targetMapId)
 
       ]);
 
       if (!current) return;
 
-      setMapId(map.mapId);
+      setMapId(targetMapId);
 
       setEndpoints(nextEndpoints.filter(item => item.endpointKey));
 
@@ -1134,7 +1158,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
     return () => { current = false; };
 
-  }, [houseId, vi]);
+  }, [houseId, vi, resourceMapId, houseMaps.loaded, houseMaps.error]);
 
   const editable = isOwner && selected?.status === 'DRAFT';
 
@@ -2564,6 +2588,12 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
           zones={zones}
 
+          mapId={mapId}
+
+          mapName={houseMaps.maps.find(item => item.mapId === mapId)?.mapName ?? null}
+
+          activeMapId={houseMaps.activeMapId}
+
           maxSpeedLimit={maxSpeedLimit}
 
           onBack={() => setPageView('list')}
@@ -2984,7 +3014,17 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
                       </span>
 
+                      {selectedMapName && (
+                        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${selectedMapBlock ? 'bg-amber-50 text-amber-800 ring-amber-200' : 'bg-sky-50 text-sky-700 ring-sky-200'}`}>
+                          {vi ? `Bản đồ: ${selectedMapName}` : `Map: ${selectedMapName}`}{selected.mapId === houseMaps.activeMapId ? ' (Active)' : ''}
+                        </span>
+                      )}
+
                     </div>
+
+                    {selectedMapBlock && (
+                      <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] leading-4 text-amber-800">{selectedMapBlock}</p>
+                    )}
 
                     <h2 className="mt-2.5 text-xl font-bold tracking-tight text-slate-900">
 

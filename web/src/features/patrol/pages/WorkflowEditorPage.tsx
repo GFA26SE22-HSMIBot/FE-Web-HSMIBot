@@ -42,6 +42,10 @@ interface Props {
   initialWorkflow?: WorkflowDefinition | null;
   endpoints: EndpointView[];
   zones: ZoneView[];
+  /** Map the endpoints/zones above belong to (workflow map; new workflows: the Active Map). */
+  mapId?: number | null;
+  mapName?: string | null;
+  activeMapId?: number | null;
   maxSpeedLimit: number;
   onBack: () => void;
   onSaved: (workflow: WorkflowDefinition) => void;
@@ -79,6 +83,9 @@ export const WorkflowEditorPage: React.FC<Props> = ({
   initialWorkflow,
   endpoints,
   zones,
+  mapId = null,
+  mapName = null,
+  activeMapId = null,
   maxSpeedLimit,
   onBack,
   onSaved
@@ -519,7 +526,8 @@ export const WorkflowEditorPage: React.FC<Props> = ({
       template: false,
       activateNow,
       variableContract: {},
-      steps: compiledSteps
+      steps: compiledSteps,
+      ...(mapId != null ? { mapId } : {})
     };
 
     setSubmitting(true);
@@ -560,6 +568,12 @@ export const WorkflowEditorPage: React.FC<Props> = ({
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
               {vi ? 'Xây dựng kịch bản di chuyển và các hành động thông minh cho robot trong một form duy nhất.' : 'Configure robot movement route and smart actions.'}
+            </p>
+            <p className="text-[11px] mt-1 font-semibold text-sky-700">
+              {mapId != null
+                ? (vi ? `Bản đồ của quy trình: ${mapName ?? `#${mapId}`}${mapId === activeMapId ? ' (Active Map)' : ' — không phải Active Map, quy trình chưa chạy được cho tới khi bản đồ này được kích hoạt'}`
+                  : `Workflow map: ${mapName ?? `#${mapId}`}${mapId === activeMapId ? ' (Active Map)' : ' — not the Active Map'}`)
+                : (vi ? 'Nhà chưa có Active Map: chỉ chọn được điểm đến sau khi kích hoạt một bản đồ.' : 'No Active Map yet.')}
             </p>
           </div>
         </div>

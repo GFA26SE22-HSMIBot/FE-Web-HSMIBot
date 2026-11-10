@@ -9,6 +9,23 @@ const panel = read('features/mapping/components/NavigationOpsPanel.tsx');
 const lifecycle = read('features/mapping/components/MapLifecyclePanel.tsx');
 const hook = read('features/mapping/hooks/useHouseMaps.ts');
 
+test('workflows pick endpoints/zones of their own map and gate Start on the Active Map', () => {
+  const panels = read('features/patrol/pages/WorkflowPanels.tsx');
+  const editor = read('features/patrol/pages/WorkflowEditorPage.tsx');
+  const quick = read('features/patrol/components/QuickNavigationMissionModal.tsx');
+  const missions = read('features/patrol/pages/MissionCoordinationPage.tsx');
+  assert.match(panels, /workflowMapId\(pageView === 'edit' \? editingWorkflow : selected, houseMaps\.activeMapId\)/);
+  assert.match(panels, /pageView === 'create'\s*\n?\s*\? houseMaps\.activeMapId/);
+  assert.match(panels, /mappingApi\.listEndpoints\(targetMapId\)/);
+  assert.match(panels, /workflowMapBlock\(selected, houseMaps\.activeMap/);
+  assert.match(editor, /\.\.\.\(mapId != null \? \{ mapId \} : \{\}\)/);
+  assert.match(quick, /mappingApi\.getActiveMap\(houseId\)/);
+  assert.match(quick, /buildQuickNavigationComposite\(name, rows\.map\(r => r\.item\), \{ mapId: activeMap\?\.mapId \}\)/);
+  assert.match(quick, /\|\| !!mapBlock \|\| !!modeBlock\}/);
+  assert.match(missions, /disabled=\{busy \|\| bindingsLoading \|\| workflows\.length === 0 \|\| !!mapBlock\}/);
+  assert.match(missions, /workflowMapBlock\(selectedWf, houseMaps\.activeMap/);
+});
+
 test('Map Management lists every House map; selecting never activates', () => {
   assert.match(management, /useHouseMaps\(houseId\)/);
   assert.match(management, /deriveMapRows\(maps, activation, selectedMapId\)/);

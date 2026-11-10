@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowDown, ArrowUp, Check, Clock3, LoaderCircle, MapPin, Navigation, Play, Plus, Trash2, X } from 'lucide-react';
-import { EndpointView, mappingApi } from '../../../services/mappingApi';
+import { EndpointView, MapView, mappingApi } from '../../../services/mappingApi';
+import { codeMessage } from '../../../services/apiErrors';
+import { robotMapMismatch } from '../../mapping/multiMap';
 import { HouseRobotSummary, MissionView, missionApi } from '../../../services/missionApi';
 import { WorkflowDefinition, workflowApi } from '../../../services/workflowApi';
 import { buildQuickNavigationComposite, QuickNavigationItem } from '../quickNavigationMission';
@@ -24,6 +26,8 @@ const rowId = () => Math.random().toString(36).slice(2);
 
 export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionReady }: Props) {
   const [endpoints, setEndpoints] = useState<EndpointView[]>([]);
+  /** Quick missions always use the House Active Map; null = not set (ACTIVE_MAP_NOT_SET). */
+  const [activeMap, setActiveMap] = useState<MapView | null>(null);
   const [robots, setRobots] = useState<HouseRobotSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -41,10 +45,11 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
   useEffect(() => {
     let current = true;
     Promise.all([
-      mappingApi.getMap(houseId).then(map => mappingApi.listEndpoints(map.mapId)),
+      mappingApi.getActiveMap(houseId).then(async map => ({ map, eps: map ? await mappingApi.listEndpoints(map.mapId) : [] })),
       missionApi.listRobots(houseId),
-    ]).then(([eps, rbs]) => {
+    ]).then(([{ map, eps }, rbs]) => {
       if (!current) return;
+      setActiveMap(map);
       setEndpoints(eps);
       setRobots(rbs);
       setPickKey(eps[0]?.endpointKey ?? '');
@@ -57,6 +62,8 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
 
   const live = useLiveRobotStatus(houseId, true);
   const modeBlock = live.status && String(live.status.robotId) === robotId ? navigationModeBlock(live.status.mode) : null;
+  const mapBlock = loading || loadError ? null : !activeMap ? codeMessage('ACTIVE_MAP_NOT_SET')
+    : live.status && String(live.status.robotId) === robotId ? robotMapMismatch(activeMap, live.status.mode) : null;
   const busy = Object.values(phases).includes('busy');
   const started = phases.start === 'done';
   const locked = busy || !!workflowRef.current;
@@ -82,8 +89,9 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
     const robot = Number(robotId);
     if (!Number.isSafeInteger(robot) || robot <= 0) { setError(vi ? 'Vui lòng chọn Robot.' : 'Please select a robot.'); return; }
     if (modeBlock) { setError(modeBlock); return; }
+    if (mapBlock) { setError(mapBlock); return; }
     let composite;
-    try { composite = buildQuickNavigationComposite(name, rows.map(r => r.item)); }
+    try { composite = buildQuickNavigationComposite(name, rows.map(r => r.item), { mapId: activeMap?.mapId }); }
     catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); return; }
 
     let current: Phase = 'workflow';
@@ -159,7 +167,7 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
               </div>
 
               <div className="space-y-2">
-                <p className="font-semibold text-slate-700">{vi ? 'Lộ trình' : 'Route'} <span className="font-normal text-slate-500">({rows.length} {vi ? 'bước' : 'steps'})</span></p>
+                <p className="font-semibold text-slate-700">{vi ? 'Lộ trình' : 'Route'} <span className="font-normal text-slate-500">({rows.length} {vi ? 'bước' : 'steps'}){activeMap ? ` · ${vi ? 'Bản đồ' : 'Map'}: ${activeMap.mapName} (Active Map)` : ''}</span></p>
                 {rows.length === 0 ? (
                   <p className="rounded-xl border border-dashed border-slate-200 px-3 py-4 text-center text-slate-500">{vi ? 'Chưa có bước nào. Chọn Endpoint rồi bấm "Thêm điểm đến".' : 'No steps yet. Choose an endpoint and add it.'}</p>
                 ) : (
@@ -212,6 +220,7 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
               )}
 
               {modeBlock && !started && <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 leading-5 text-amber-800">{modeBlock}</p>}
+              {mapBlock && !started && <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 leading-5 text-amber-800">{mapBlock}</p>}
               {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 leading-5 text-rose-700">{error}</p>}
               {started && (
                 <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 leading-5 text-emerald-800">
@@ -225,7 +234,7 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
         <footer className="flex items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-6 py-4">
           <button type="button" onClick={onClose} disabled={busy} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">{started ? (vi ? 'Đóng & xem tiến trình' : 'Close & view progress') : (vi ? 'Đóng' : 'Close')}</button>
           {!started && (
-            <button type="button" onClick={run} disabled={busy || loading || !!loadError || rows.length === 0 || robots.length === 0 || !!modeBlock}
+            <button type="button" onClick={run} disabled={busy || loading || !!loadError || rows.length === 0 || robots.length === 0 || !!mapBlock || !!modeBlock}
               className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-2xs hover:bg-emerald-700 disabled:opacity-50">
               {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
               {workflowRef.current ? (vi ? 'Thử lại bước lỗi' : 'Retry failed phase') : (vi ? 'Tạo & bắt đầu Mission' : 'Create & start mission')}
