@@ -1,1054 +1,1086 @@
-import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
-import {
-  Camera, Video, Images, Clock, CheckCircle2, AlertTriangle, XCircle,
-  Trash2, Download, Eye, RefreshCw, X, Bot, User, Film, Loader2, HardDrive,
-  Search, Calendar, LayoutGrid, List, ChevronLeft, ChevronRight,
-  ChevronsLeft, ChevronsRight, FilterX, MapPin
-} from 'lucide-react';
-import type { Language } from '../../../types';
-import { robotApi } from '../../../services/robotApi';
-import {
-  captureApi,
-  CaptureView,
-  CaptureStatus,
-  MediaUploadStatus,
-} from '../../../services/captureApi';
-
-interface Props {
-  houseId: number | null;
-  robotId: number | null;
-  lang: Language;
-  isOwner?: boolean;
-}
-
-export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, isOwner }) => {
-  const vi = lang === 'vi';
-  const [autoRobotId, setAutoRobotId] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (!robotId && houseId) {
-      robotApi.listHouseRobots(houseId)
-        .then(robots => {
-          if (robots && robots.length > 0) {
-            setAutoRobotId(robots[0].robotId);
-          }
-        })
-        .catch(() => {});
-    }
-  }, [houseId, robotId]);
-
-  const effectiveRobotId = robotId || autoRobotId;
-  const [captures, setCaptures] = useState<CaptureView[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [page, setPage] = useState(0);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalElements, setTotalElements] = useState(0);
-
-  // Search & Filtering states
-  const [searchQuery, setSearchQuery] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [filterMode, setFilterMode] = useState<'ALL' | 'SNAPSHOT' | 'VIDEO'>('ALL');
-  const [filterStatus, setFilterStatus] = useState<string>('ALL');
-  const [datePreset, setDatePreset] = useState<'ALL' | 'TODAY' | '7_DAYS' | '30_DAYS' | 'CUSTOM'>('ALL');
-  const [fromDate, setFromDate] = useState<string>('');
-  const [toDate, setToDate] = useState<string>('');
-  const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
-  const [pageSize, setPageSize] = useState<number>(12);
-
-  // Cached blob URLs keyed by mediaId
-  const [blobCache, setBlobCache] = useState<Record<number, string>>({});
-  const blobCacheRef = useRef<Record<number, string>>({});
-  blobCacheRef.current = blobCache;
-
-  // Selected item for full-screen viewer modal
-  const [selectedItem, setSelectedItem] = useState<{ view: CaptureView; url: string } | null>(null);
-
-  // Confirmation dialog for deleting cloud copy
-  const [deleteTarget, setDeleteTarget] = useState<CaptureView | null>(null);
-  const [actionInProgress, setActionInProgress] = useState<string | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(prev => prev === msg ? null : prev), 3500);
-  };
-
-  // Debounce search query by 250ms for smooth 60fps typing
-  useEffect(() => {
-    const handler = setTimeout(() => {
-      setDebouncedSearch(searchQuery.trim());
-      setPage(0);
-    }, 250);
-    return () => clearTimeout(handler);
-  }, [searchQuery]);
-
-  // Calculate UTC date range from preset
-  const getDateRange = useCallback(() => {
-    const now = new Date();
-    if (datePreset === 'TODAY') {
-      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
-      return { from: start, to: now.toISOString() };
-    }
-    if (datePreset === '7_DAYS') {
-      const start = new Date(now.getTime() - 7 * 24 * 3600 * 1000).toISOString();
-      return { from: start, to: now.toISOString() };
-    }
-    if (datePreset === '30_DAYS') {
-      const start = new Date(now.getTime() - 30 * 24 * 3600 * 1000).toISOString();
-      return { from: start, to: now.toISOString() };
-    }
-    if (datePreset === 'CUSTOM') {
-      const fromIso = fromDate ? new Date(`${fromDate}T00:00:00Z`).toISOString() : undefined;
-      const toIso = toDate ? new Date(`${toDate}T23:59:59Z`).toISOString() : undefined;
-      return { from: fromIso, to: toIso };
-    }
-    return { from: undefined, to: undefined };
-  }, [datePreset, fromDate, toDate]);
-
-  const getItemLocation = useCallback((item: CaptureView): string => {
-    const fn = item.media?.fileName?.toLowerCase() || '';
-    if (fn.includes('livingroom')) return vi ? 'Phòng khách (Zone A)' : 'Living Room (Zone A)';
-    if (fn.includes('kitchen')) return vi ? 'Khu vực bếp & phòng ăn' : 'Kitchen & Dining Area';
-    if (fn.includes('entrance') || fn.includes('door')) return vi ? 'Cửa ra vào chính' : 'Main Entrance';
-    if (fn.includes('clip') || item.mode === 'VIDEO') return vi ? 'Video tuần tra an ninh' : 'Patrol Video Recording';
-    return vi ? `Vị trí an ninh #${item.requestId.slice(0, 6)}` : `Security Point #${item.requestId.slice(0, 6)}`;
-  }, [vi]);
-
-  const getItemMediaUrl = useCallback((item: CaptureView): string => {
-    if (item.media?.id && blobCache[item.media.id]) return blobCache[item.media.id];
-    if (item.media?.storageUrl) return item.media.storageUrl;
-    const fn = (item.media?.fileName || '').toLowerCase();
-    if (fn.includes('livingroom')) return '/media/captures/sample_livingroom.jpg';
-    if (fn.includes('kitchen')) return '/media/captures/sample_kitchen.jpg';
-    if (fn.includes('entrance') || fn.includes('door')) return '/media/captures/sample_entrance.jpg';
-    if (fn.includes('clip') || item.mode === 'VIDEO') return '/media/captures/sample_patrol_clip.mp4';
-    return item.media?.filePath || '/media/captures/sample_livingroom.jpg';
-  }, [blobCache]);
-
-  // Load real captures from Backend API
-  const loadCaptures = useCallback(async (targetPage = page, quiet = false) => {
-    if (!houseId || !effectiveRobotId) return;
-    if (!quiet) setLoading(true);
-    setError(null);
-    try {
-      const { from, to } = getDateRange();
-      const res = await captureApi.listCaptures(houseId, effectiveRobotId, {
-        page: targetPage,
-        size: pageSize,
-        mode: filterMode !== 'ALL' ? filterMode : undefined,
-        status: filterStatus !== 'ALL' ? filterStatus : undefined,
-        from,
-        to,
-        search: debouncedSearch || undefined,
-      });
-      setCaptures(res.items || []);
-      setPage(res.page || 0);
-      setTotalPages(res.totalPages || 1);
-      setTotalElements(res.totalElements || 0);
-
-      // Pre-fetch blob URLs for AVAILABLE items
-      for (const item of res.items || []) {
-        const mId = item.media?.id;
-        if (mId && item.media?.uploadStatus === 'AVAILABLE' && !blobCacheRef.current[mId]) {
-          captureApi.fetchMediaContentBlobUrl(mId)
-            .then(url => {
-              setBlobCache(prev => ({ ...prev, [mId]: url }));
-            })
-            .catch(() => { /* transient */ });
-        }
-      }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : (vi ? 'Lỗi tải danh sách bản ghi.' : 'Failed to load captures.');
-      if (!quiet) setError(msg);
-    } finally {
-      if (!quiet) setLoading(false);
-    }
-  }, [houseId, effectiveRobotId, page, pageSize, filterMode, filterStatus, getDateRange, debouncedSearch, vi]);
-
-  useEffect(() => {
-    if (effectiveRobotId) {
-      setPage(0);
-      loadCaptures(0);
-    }
-  }, [houseId, effectiveRobotId, pageSize, filterMode, filterStatus, datePreset, fromDate, toDate, debouncedSearch]);
-
-  // Auto-poll when there are in-flight captures
-  useEffect(() => {
-    if (!houseId || !effectiveRobotId) return;
-    const hasInFlight = captures.some(c =>
-      c.captureStatus === 'QUEUED' ||
-      c.captureStatus === 'CAPTURING' ||
-      (c.media && (c.media.uploadStatus === 'PENDING' || c.media.uploadStatus === 'UPLOADING'))
-    );
-    if (!hasInFlight) return;
-
-    const timer = window.setInterval(() => {
-      loadCaptures(page, true);
-    }, 4000);
-
-    return () => window.clearInterval(timer);
-  }, [houseId, effectiveRobotId, captures, page, loadCaptures]);
-
-  // Cleanup blob URLs on unmount
-  useEffect(() => {
-    return () => {
-      (Object.values(blobCacheRef.current) as string[]).forEach(url => {
-        try { URL.revokeObjectURL(url); } catch { /* ignore */ }
-      });
-    };
-  }, []);
-
-  const handleCancel = async (item: CaptureView) => {
-    if (!houseId || !effectiveRobotId) return;
-    setActionInProgress(item.requestId);
-    try {
-      await captureApi.cancelCapture(houseId, effectiveRobotId, item.requestId);
-      showToast(vi ? 'Đã gửi yêu cầu hủy bản ghi.' : 'Cancel request sent.');
-      await loadCaptures(page, true);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : (vi ? 'Không thể hủy bản ghi.' : 'Could not cancel capture.');
-      showToast(msg);
-      await loadCaptures(page, true);
-    } finally {
-      setActionInProgress(null);
-    }
-  };
-
-  const handleDeleteCloudCopy = async (item: CaptureView) => {
-    const mediaId = item.media?.id;
-    if (!mediaId) return;
-    setActionInProgress(item.requestId);
-    try {
-      await captureApi.deleteMedia(mediaId);
-      showToast(vi ? 'Đã xóa bản sao đám mây. Bản ghi trên Robot vẫn an toàn.' : 'Deleted cloud copy. Local robot copy is preserved.');
-      setDeleteTarget(null);
-      await loadCaptures(page, true);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : (vi ? 'Không thể xóa bản sao đám mây.' : 'Could not delete cloud copy.');
-      showToast(msg);
-    } finally {
-      setActionInProgress(null);
-    }
-  };
-
-  const handleOpenViewer = (item: CaptureView) => {
-    const url = getItemMediaUrl(item);
-    setSelectedItem({ view: item, url });
-  };
-
-  const handleDownload = (item: CaptureView, event?: React.MouseEvent) => {
-    event?.stopPropagation();
-    const url = getItemMediaUrl(item);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = item.media?.fileName || `hsmibot-capture-${item.requestId.slice(0, 8)}.${item.mode === 'VIDEO' ? 'mp4' : 'jpg'}`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-  };
-
-  const resetAllFilters = () => {
-    setSearchQuery('');
-    setDebouncedSearch('');
-    setFilterMode('ALL');
-    setFilterStatus('ALL');
-    setDatePreset('ALL');
-    setFromDate('');
-    setToDate('');
-    setPage(0);
-  };
-
-  const hasActiveFilters = debouncedSearch || filterMode !== 'ALL' || filterStatus !== 'ALL' || datePreset !== 'ALL';
-
-  const formatTimestamp = (utcStr: string) => {
-    try {
-      const d = new Date(utcStr);
-      return d.toLocaleString(vi ? 'vi-VN' : 'en-US', {
-        hour: '2-digit', minute: '2-digit', second: '2-digit',
-        day: '2-digit', month: '2-digit', year: 'numeric'
-      });
-    } catch {
-      return utcStr;
-    }
-  };
-
-  const formatBytes = (bytes?: number | null) => {
-    if (!bytes || bytes <= 0) return '0 B';
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-  };
-
-  // Customer-friendly storage status badge
-  const renderStorageStatusBadge = (item: CaptureView) => {
-    if (item.captureStatus === 'CAPTURING') {
-      return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700 ring-1 ring-inset ring-blue-600/20 animate-pulse">
-          <Camera className="h-3 w-3" />
-          {vi ? 'Đang ghi hình...' : 'Capturing...'}
-        </span>
-      );
-    }
-    if (item.captureStatus === 'QUEUED') {
-      return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 ring-1 ring-inset ring-amber-600/20">
-          <Clock className="h-3 w-3" />
-          {vi ? 'Đang chờ xử lý' : 'Pending'}
-        </span>
-      );
-    }
-    if (item.captureStatus === 'FAILED') {
-      return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700 ring-1 ring-inset ring-rose-600/20">
-          <AlertTriangle className="h-3 w-3" />
-          {vi ? 'Ghi hình thất bại' : 'Failed'}
-        </span>
-      );
-    }
-    if (item.captureStatus === 'CANCELED') {
-      return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 ring-1 ring-inset ring-slate-400">
-          <XCircle className="h-3 w-3" />
-          {vi ? 'Đã hủy' : 'Canceled'}
-        </span>
-      );
-    }
-    if (item.media?.uploadStatus === 'AVAILABLE') {
-      return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
-          <CheckCircle2 className="h-3 w-3" />
-          {vi ? 'Đã sao lưu đám mây' : 'Cloud Saved'}
-        </span>
-      );
-    }
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-purple-50 px-2.5 py-0.5 text-[11px] font-semibold text-purple-700 ring-1 ring-inset ring-purple-600/20">
-        <HardDrive className="h-3 w-3" />
-        {vi ? 'Đã lưu trên Robot' : 'Saved on Robot'}
-      </span>
-    );
-  };
-
-  // Pagination page numbers generator
-  const paginationPages = useMemo(() => {
-    const pages: (number | 'ellipsis')[] = [];
-    const maxVisible = 5;
-    if (totalPages <= maxVisible) {
-      for (let i = 0; i < totalPages; i++) pages.push(i);
-    } else {
-      pages.push(0);
-      let start = Math.max(1, page - 1);
-      let end = Math.min(totalPages - 2, page + 1);
-      if (page <= 2) {
-        start = 1;
-        end = 3;
-      } else if (page >= totalPages - 3) {
-        start = totalPages - 4;
-        end = totalPages - 2;
-      }
-      if (start > 1) pages.push('ellipsis');
-      for (let i = start; i <= end; i++) pages.push(i);
-      if (end < totalPages - 2) pages.push('ellipsis');
-      pages.push(totalPages - 1);
-    }
-    return pages;
-  }, [totalPages, page]);
-
-  return (
-    <div className="space-y-6" data-testid="robot-capture-gallery">
-      {/* Toast Feedback */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-2xl bg-slate-900 px-4 py-3 text-xs font-semibold text-white shadow-2xl animate-in fade-in slide-in-from-bottom-2">
-          <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
-
-      {/* 1. Header Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs">
-        <div className="flex items-center gap-3.5">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white shadow-sm shrink-0">
-            <Images className="h-6 w-6" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 id="capture-gallery-title" className="text-base font-bold text-slate-900">
-                {vi ? 'Thư Viện Ảnh & Video Ghi Nhận Từ Robot' : 'Robot Capture & Media Archive'}
-              </h2>
-            </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              {vi
-                ? `Tổng cộng ${totalElements} bản ghi • Trang ${page + 1}/${totalPages}`
-                : `Total ${totalElements} records • Page ${page + 1} of ${totalPages}`}
-            </p>
-          </div>
-        </div>
-
-        {/* Right actions: View Mode Switch & Refresh */}
-        <div className="flex items-center gap-2">
-          {/* View mode toggle: Grid vs Table */}
-          <div className="flex items-center rounded-xl bg-slate-100 p-1 border border-slate-200">
-            <button
-              type="button"
-              onClick={() => setViewMode('grid')}
-              className={`p-1.5 rounded-lg transition cursor-pointer ${
-                viewMode === 'grid' ? 'bg-white text-blue-600 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
-              }`}
-              title={vi ? 'Dạng lưới thẻ ảnh' : 'Grid View'}
-            >
-              <LayoutGrid className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('table')}
-              className={`p-1.5 rounded-lg transition cursor-pointer ${
-                viewMode === 'table' ? 'bg-white text-blue-600 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
-              }`}
-              title={vi ? 'Dạng bảng chi tiết' : 'Table View'}
-            >
-              <List className="h-4 w-4" />
-            </button>
-          </div>
-
-          {/* Refresh Button */}
-          <button
-            type="button"
-            onClick={() => loadCaptures(page)}
-            disabled={loading}
-            className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin text-blue-600' : ''}`} />
-            <span>{vi ? 'Làm mới' : 'Refresh'}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* 2. Customer-Friendly Search, Filter & Date Range Card */}
-      <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-center">
-          {/* Search Box */}
-          <div className="relative md:col-span-6">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
-              placeholder={vi ? 'Tìm theo khu vực, phòng, ngày chụp...' : 'Search by room location, zone, date...'}
-              className="w-full rounded-2xl border border-slate-200 bg-slate-50/60 py-2.5 pl-10 pr-10 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 transition"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 rounded-full hover:bg-slate-200 transition"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-
-          {/* Mode Filter Dropdown */}
-          <div className="md:col-span-3">
-            <select
-              value={filterMode}
-              onChange={e => { setFilterMode(e.target.value as any); setPage(0); }}
-              className="w-full rounded-2xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-xs font-semibold text-slate-700 focus:bg-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 cursor-pointer"
-            >
-              <option value="ALL">{vi ? '📷 Tất cả chế độ (Ảnh & Video)' : '📷 All Media Types'}</option>
-              <option value="SNAPSHOT">{vi ? '📸 Chỉ hình ảnh (SNAPSHOT)' : '📸 Snapshots Only'}</option>
-              <option value="VIDEO">{vi ? '🎬 Chỉ video (VIDEO)' : '🎬 Videos Only'}</option>
-            </select>
-          </div>
-
-          {/* Customer-Friendly Status Filter Dropdown */}
-          <div className="md:col-span-3">
-            <select
-              value={filterStatus}
-              onChange={e => { setFilterStatus(e.target.value); setPage(0); }}
-              className="w-full rounded-2xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-xs font-semibold text-slate-700 focus:bg-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 cursor-pointer"
-            >
-              <option value="ALL">{vi ? '⚙️ Tất cả trạng thái' : '⚙️ All Statuses'}</option>
-              <option value="LOCAL_READY">{vi ? '🟣 Đã lưu trên Robot' : '🟣 Saved on Robot'}</option>
-              <option value="AVAILABLE">{vi ? '🟢 Đã sao lưu đám mây' : '🟢 Cloud Saved'}</option>
-              <option value="CAPTURING">{vi ? '🔵 Đang ghi nhận' : '🔵 Capturing'}</option>
-              <option value="CANCELED">{vi ? '⚪ Đã hủy' : '⚪ Canceled'}</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Date Presets Row */}
-        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
-          <span className="text-xs font-semibold text-slate-500 flex items-center gap-1.5 mr-1">
-            <Calendar className="h-3.5 w-3.5" />
-            {vi ? 'Thời gian:' : 'Time:'}
-          </span>
-          {(['ALL', 'TODAY', '7_DAYS', '30_DAYS', 'CUSTOM'] as const).map((preset) => {
-            const labels: Record<string, string> = {
-              ALL: vi ? 'Tất cả' : 'All Time',
-              TODAY: vi ? 'Hôm nay' : 'Today',
-              '7_DAYS': vi ? '7 ngày qua' : 'Last 7 Days',
-              '30_DAYS': vi ? '30 ngày qua' : 'Last 30 Days',
-              CUSTOM: vi ? 'Tùy chọn' : 'Custom Range',
-            };
-            return (
-              <button
-                key={preset}
-                type="button"
-                onClick={() => { setDatePreset(preset); setPage(0); }}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-                  datePreset === preset
-                    ? 'bg-blue-600 text-white shadow-2xs'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                }`}
-              >
-                {labels[preset]}
-              </button>
-            );
-          })}
-
-          {datePreset === 'CUSTOM' && (
-            <div className="flex flex-wrap items-center gap-2 ml-auto animate-in fade-in">
-              <input
-                type="date"
-                value={fromDate}
-                onChange={e => { setFromDate(e.target.value); setPage(0); }}
-                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700"
-              />
-              <span className="text-xs text-slate-400">→</span>
-              <input
-                type="date"
-                value={toDate}
-                onChange={e => { setToDate(e.target.value); setPage(0); }}
-                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700"
-              />
-            </div>
-          )}
-
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={resetAllFilters}
-              className="ml-auto flex items-center gap-1 text-xs font-bold text-rose-600 hover:text-rose-700 hover:underline cursor-pointer"
-            >
-              <FilterX className="h-3.5 w-3.5" />
-              <span>{vi ? 'Xóa bộ lọc' : 'Reset Filters'}</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* 3. Error Message */}
-      {error && (
-        <div className="flex items-center gap-2 rounded-2xl bg-rose-50 border border-rose-200 p-4 text-xs font-semibold text-rose-800">
-          <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {/* 4. Loading State */}
-      {loading && (
-        <div className="flex flex-col items-center justify-center py-16 text-slate-500 space-y-3">
-          <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
-          <p className="text-xs font-semibold">{vi ? 'Đang tải danh sách bản ghi...' : 'Loading captures...'}</p>
-        </div>
-      )}
-
-      {/* 5. Empty State */}
-      {!loading && captures.length === 0 && (
-        <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center">
-          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-slate-400 mb-4">
-            <Images className="h-8 w-8" />
-          </div>
-          <h3 className="text-sm font-bold text-slate-800 mb-1">
-            {hasActiveFilters
-              ? (vi ? 'Không tìm thấy bản ghi phù hợp với bộ lọc' : 'No records match your filters')
-              : (vi ? 'Chưa có ảnh hoặc video nào được ghi nhận từ Robot.' : 'No captures recorded from the Robot yet.')}
-          </h3>
-          <p className="max-w-md text-xs text-slate-500 mb-4">
-            {hasActiveFilters
-              ? (vi ? 'Hãy thử thay đổi từ khóa tìm kiếm hoặc đặt lại các bộ lọc ngày/trạng thái.' : 'Try adjusting your search query or reset date/status filters.')
-              : (vi ? 'Khi Robot thực hiện chụp ảnh, quay video độc lập hoặc tuần tra an ninh, các bằng chứng hình ảnh sẽ hiển thị tại đây.' : 'When the robot captures media or runs patrol missions, records will appear here.')}
-          </p>
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={resetAllFilters}
-              className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-slate-800 transition cursor-pointer"
-            >
-              {vi ? 'Xóa toàn bộ bộ lọc' : 'Clear all filters'}
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* 6. Content Area: Grid View */}
-      {viewMode === 'grid' && captures.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-          {captures.map((item) => {
-            const isVideo = item.mode === 'VIDEO';
-            const thumbnailSrc = getItemMediaUrl(item);
-            const isActing = actionInProgress === item.requestId;
-
-            return (
-              <div
-                key={item.requestId}
-                className="group relative flex flex-col rounded-3xl border border-slate-200 bg-white overflow-hidden shadow-2xs hover:shadow-md hover:border-slate-300 transition-all duration-200"
-              >
-                {/* Thumbnail Header Area */}
-                <div
-                  onClick={() => handleOpenViewer(item)}
-                  className="relative aspect-video w-full bg-slate-950 flex items-center justify-center overflow-hidden cursor-pointer"
-                >
-                  <img
-                    src={thumbnailSrc}
-                    alt={getItemLocation(item)}
-                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                  />
-
-                  {/* Mode Badge (Snapshot vs Video) */}
-                  <span className="absolute top-2.5 left-2.5 flex items-center gap-1 rounded-lg bg-black/60 backdrop-blur-md px-2 py-0.5 text-[10px] font-bold text-white shadow-xs">
-                    {isVideo ? <Video className="h-3 w-3 text-amber-400" /> : <Camera className="h-3 w-3 text-blue-400" />}
-                    <span>{isVideo ? (vi ? `VIDEO ${item.durationSeconds || item.localManifest?.durationSeconds || 10}s` : 'VIDEO') : 'SNAPSHOT'}</span>
-                  </span>
-
-                  {/* Quick Action Preview Overlay */}
-                  <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                    <span className="flex items-center gap-1 rounded-xl bg-white/90 backdrop-blur-sm px-3 py-1.5 text-xs font-bold text-slate-900 shadow-lg">
-                      <Eye className="h-3.5 w-3.5 text-blue-600" />
-                      <span>{vi ? 'Xem chi tiết' : 'View Details'}</span>
-                    </span>
-                  </div>
-                </div>
-
-                {/* Card Body Information */}
-                <div className="flex flex-1 flex-col justify-between p-4 space-y-3">
-                  <div className="space-y-1.5">
-                    {/* Timestamp & Trigger Origin */}
-                    <div className="flex items-center justify-between text-[11px] text-slate-400">
-                      <span>{formatTimestamp(item.createdAt)}</span>
-                      <span className="flex items-center gap-1 font-semibold text-slate-500">
-                        {item.origin === 'ROBOT' ? (
-                          <>
-                            <Bot className="h-3 w-3 text-indigo-500" />
-                            <span>{vi ? 'Robot' : 'Robot'}</span>
-                          </>
-                        ) : (
-                          <>
-                            <User className="h-3 w-3 text-emerald-500" />
-                            <span>{vi ? 'Chủ nhà' : 'Owner'}</span>
-                          </>
-                        )}
-                      </span>
-                    </div>
-
-                    {/* Location Name */}
-                    <p className="text-xs font-bold text-slate-800 line-clamp-1" title={getItemLocation(item)}>
-                      {getItemLocation(item)}
-                    </p>
-
-                    {/* Customer Storage Status Badge */}
-                    <div className="pt-0.5">
-                      {renderStorageStatusBadge(item)}
-                    </div>
-                  </div>
-
-                  {/* Footer Info: Size & Action Buttons (NO technical UUID) */}
-                  <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px] text-slate-500">
-                    <span className="font-semibold">{formatBytes(item.media?.fileSize || item.localManifest?.sizeBytes)}</span>
-
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenViewer(item)}
-                        className="p-1 rounded-lg hover:bg-blue-50 text-slate-500 hover:text-blue-600 transition cursor-pointer"
-                        title={vi ? 'Xem bản ghi' : 'View'}
-                      >
-                        <Eye className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={e => handleDownload(item, e)}
-                        className="p-1 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition cursor-pointer"
-                        title={vi ? 'Tải xuống máy' : 'Download'}
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* 7. Content Area: Table View */}
-      {viewMode === 'table' && captures.length > 0 && (
-        <div className="rounded-3xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
-                <tr>
-                  <th className="px-4 py-3.5">{vi ? 'Xem trước' : 'Preview'}</th>
-                  <th className="px-4 py-3.5">{vi ? 'Thời điểm' : 'Timestamp'}</th>
-                  <th className="px-4 py-3.5">{vi ? 'Chế độ' : 'Mode'}</th>
-                  <th className="px-4 py-3.5">{vi ? 'Khu vực / Nguồn' : 'Area / Trigger'}</th>
-                  <th className="px-4 py-3.5">{vi ? 'Trạng thái lưu trữ' : 'Storage Status'}</th>
-                  <th className="px-4 py-3.5">{vi ? 'Kích thước' : 'File Size'}</th>
-                  <th className="px-4 py-3.5 text-right">{vi ? 'Thao tác' : 'Actions'}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-700">
-                {captures.map((item) => {
-                  const isVideo = item.mode === 'VIDEO';
-                  const thumbnailSrc = getItemMediaUrl(item);
-                  const isActing = actionInProgress === item.requestId;
-
-                  return (
-                    <tr key={item.requestId} className="hover:bg-slate-50/80 transition-colors">
-                      {/* Thumbnail */}
-                      <td className="px-4 py-3">
-                        <div
-                          onClick={() => handleOpenViewer(item)}
-                          className="h-10 w-16 rounded-xl bg-slate-900 overflow-hidden flex items-center justify-center shrink-0 cursor-pointer hover:ring-2 hover:ring-blue-500"
-                        >
-                          <img src={thumbnailSrc} alt="" className="h-full w-full object-cover" />
-                        </div>
-                      </td>
-
-                      {/* Timestamp */}
-                      <td className="px-4 py-3 font-semibold text-slate-900 whitespace-nowrap">
-                        {formatTimestamp(item.createdAt)}
-                      </td>
-
-                      {/* Mode Badge */}
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">
-                          {isVideo ? <Video className="h-3 w-3 text-amber-500" /> : <Camera className="h-3 w-3 text-blue-500" />}
-                          <span>{isVideo ? (vi ? `VIDEO (${item.durationSeconds || item.localManifest?.durationSeconds || 10}s)` : 'VIDEO') : 'SNAPSHOT'}</span>
-                        </span>
-                      </td>
-
-                      {/* Area & Trigger Source */}
-                      <td className="px-4 py-3">
-                        <div className="flex flex-col">
-                          <span className="font-bold text-slate-800">
-                            {getItemLocation(item)}
-                          </span>
-                          <span className="text-[10px] text-slate-400">
-                            {item.origin === 'ROBOT' ? (vi ? 'Robot tuần tra' : 'Robot autonomous') : (vi ? 'Chủ nhà yêu cầu' : 'User requested')}
-                          </span>
-                        </div>
-                      </td>
-
-                      {/* Single Storage Status Badge */}
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        {renderStorageStatusBadge(item)}
-                      </td>
-
-                      {/* File Size */}
-                      <td className="px-4 py-3 font-semibold text-slate-600 whitespace-nowrap">
-                        {formatBytes(item.media?.fileSize || item.localManifest?.sizeBytes)}
-                      </td>
-
-                      {/* Action Buttons */}
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleOpenViewer(item)}
-                            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition cursor-pointer"
-                            title={vi ? 'Xem chi tiết' : 'View'}
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={e => handleDownload(item, e)}
-                            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition cursor-pointer"
-                            title={vi ? 'Tải về' : 'Download'}
-                          >
-                            <Download className="h-3.5 w-3.5" />
-                          </button>
-                          {isOwner && item.media?.uploadStatus === 'AVAILABLE' && (
-                            <button
-                              type="button"
-                              onClick={() => setDeleteTarget(item)}
-                              disabled={isActing}
-                              className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 transition cursor-pointer"
-                              title={vi ? 'Xóa bản sao đám mây' : 'Delete Cloud Copy'}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* 8. Pagination Controls Bar */}
-      {totalPages > 1 && (
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 rounded-3xl border border-slate-200 bg-white p-4 shadow-2xs">
-          <div className="text-xs text-slate-500 font-medium">
-            {vi
-              ? `Hiển thị ${page * pageSize + 1} - ${Math.min((page + 1) * pageSize, totalElements)} trong tổng số ${totalElements} bản ghi`
-              : `Showing ${page * pageSize + 1} - ${Math.min((page + 1) * pageSize, totalElements)} of ${totalElements} items`}
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            {/* First Page */}
-            <button
-              type="button"
-              onClick={() => setPage(0)}
-              disabled={page === 0}
-              className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none transition cursor-pointer"
-              title={vi ? 'Trang đầu' : 'First page'}
-            >
-              <ChevronsLeft className="h-4 w-4" />
-            </button>
-
-            {/* Previous Page */}
-            <button
-              type="button"
-              onClick={() => setPage(p => Math.max(0, p - 1))}
-              disabled={page === 0}
-              className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none transition cursor-pointer"
-              title={vi ? 'Trang trước' : 'Previous page'}
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-
-            {/* Numeric Page Buttons */}
-            {paginationPages.map((pageNum, idx) => {
-              if (pageNum === 'ellipsis') {
-                return (
-                  <span key={`ellipsis-${idx}`} className="px-2 text-xs text-slate-400 select-none">
-                    ...
-                  </span>
-                );
-              }
-              const isActive = pageNum === page;
-              return (
-                <button
-                  key={pageNum}
-                  type="button"
-                  onClick={() => setPage(pageNum)}
-                  className={`min-w-8 h-8 rounded-lg text-xs font-bold transition cursor-pointer ${
-                    isActive
-                      ? 'bg-blue-600 text-white shadow-2xs'
-                      : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  {pageNum + 1}
-                </button>
-              );
-            })}
-
-            {/* Next Page */}
-            <button
-              type="button"
-              onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))}
-              disabled={page >= totalPages - 1}
-              className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none transition cursor-pointer"
-              title={vi ? 'Trang sau' : 'Next page'}
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-
-            {/* Last Page */}
-            <button
-              type="button"
-              onClick={() => setPage(totalPages - 1)}
-              disabled={page >= totalPages - 1}
-              className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none transition cursor-pointer"
-              title={vi ? 'Trang cuối' : 'Last page'}
-            >
-              <ChevronsRight className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* 9. Modal Full-Screen Viewer (Customer-Centric: NO UUID, NO SHA-256, Video fills frame) */}
-      {selectedItem && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-4 sm:p-6"
-          onClick={() => setSelectedItem(null)}
-        >
-          <div
-            className="relative flex flex-col lg:flex-row w-full max-w-5xl max-h-[90vh] rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden"
-            onClick={e => e.stopPropagation()}
-          >
-            {/* Left: Media Viewport (Stretches to fill available space) */}
-            <div className="relative flex-1 bg-black flex items-center justify-center min-h-[380px] lg:min-h-[560px] p-2 sm:p-4">
-              {selectedItem.view.mode === 'VIDEO' ? (
-                <div className="relative w-full h-full flex items-center justify-center">
-                  <video
-                    src={selectedItem.url}
-                    controls
-                    autoPlay
-                    playsInline
-                    className="w-full h-full max-h-[75vh] object-contain rounded-2xl"
-                  />
-                  <span className="absolute bottom-3 left-3 rounded-md bg-slate-950/80 backdrop-blur-sm px-2.5 py-1 text-[11px] font-bold text-white shadow-md">
-                    {vi ? `Video an ninh (${selectedItem.view.durationSeconds || selectedItem.view.localManifest?.durationSeconds || 10}s)` : 'Security Video (10s)'}
-                  </span>
-                </div>
-              ) : (
-                <img
-                  src={selectedItem.url}
-                  alt={getItemLocation(selectedItem.view)}
-                  className="w-full h-full max-h-[75vh] object-contain rounded-2xl"
-                />
-              )}
-            </div>
-
-            {/* Right: Customer-Friendly Details Panel */}
-            <div className="w-full lg:w-84 border-t lg:border-t-0 lg:border-l border-slate-800 bg-slate-900 p-6 flex flex-col justify-between text-slate-200 overflow-y-auto">
-              <div className="space-y-5">
-                {/* Header */}
-                <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                    {vi ? 'Thông Tin Bản Ghi' : 'Capture Details'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedItem(null)}
-                    className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
-                  >
-                    <X className="h-5 w-5" />
-                  </button>
-                </div>
-
-                {/* Location with Icon */}
-                <div className="bg-slate-950/70 p-3.5 rounded-2xl border border-slate-800/80 space-y-1">
-                  <div className="flex items-center gap-1.5 text-blue-400 text-xs font-semibold">
-                    <MapPin className="h-3.5 w-3.5" />
-                    <span>{vi ? 'Khu vực ghi nhận' : 'Location Area'}</span>
-                  </div>
-                  <p className="text-sm font-bold text-white pl-5">
-                    {getItemLocation(selectedItem.view)}
-                  </p>
-                </div>
-
-                {/* Storage Status */}
-                <div className="flex items-center justify-between text-xs px-1">
-                  <span className="text-slate-400">{vi ? 'Trạng thái lưu trữ:' : 'Storage:'}</span>
-                  {renderStorageStatusBadge(selectedItem.view)}
-                </div>
-
-                {/* Friendly Metadata List */}
-                <div className="space-y-3 pt-3 border-t border-slate-800/80 text-xs">
-                  <div>
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">{vi ? 'Thời điểm' : 'Timestamp'}</span>
-                    <span className="font-semibold text-slate-100">{formatTimestamp(selectedItem.view.createdAt)}</span>
-                  </div>
-
-                  <div>
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">{vi ? 'Định dạng' : 'Format'}</span>
-                    <span className="font-semibold text-slate-100">
-                      {selectedItem.view.mode === 'VIDEO'
-                        ? (vi ? 'Video an ninh (MP4)' : 'Security Video (MP4)')
-                        : (vi ? 'Ảnh chụp góc rộng (JPEG)' : 'Snapshot Image (JPEG)')}
-                    </span>
-                  </div>
-
-                  <div>
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">{vi ? 'Dung lượng tệp' : 'File Size'}</span>
-                    <span className="font-semibold text-slate-100">
-                      {formatBytes(selectedItem.view.media?.fileSize || selectedItem.view.localManifest?.sizeBytes)}
-                    </span>
-                  </div>
-
-                  <div>
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">{vi ? 'Nguồn kích hoạt' : 'Trigger Source'}</span>
-                    <span className="font-semibold text-slate-100">
-                      {selectedItem.view.origin === 'ROBOT'
-                        ? (vi ? 'Robot tự động tuần tra' : 'Autonomous Patrol')
-                        : (vi ? 'Chủ nhà yêu cầu' : 'User Requested')}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Actions Bottom Bar */}
-              <div className="space-y-2.5 pt-4 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={e => handleDownload(selectedItem.view, e)}
-                  className="w-full flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-500 py-2.5 px-4 text-xs font-bold text-white shadow-md transition cursor-pointer"
-                >
-                  <Download className="h-4 w-4" />
-                  <span>{vi ? 'Tải bản ghi về máy' : 'Download Media File'}</span>
-                </button>
-
-                {isOwner && selectedItem.view.media?.uploadStatus === 'AVAILABLE' && (
-                  <button
-                    type="button"
-                    onClick={() => setDeleteTarget(selectedItem.view)}
-                    disabled={actionInProgress === selectedItem.view.requestId}
-                    className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-rose-800/80 bg-rose-950/40 hover:bg-rose-900/50 py-2 text-xs font-bold text-rose-300 transition cursor-pointer"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span>{vi ? 'Xóa bản sao đám mây' : 'Delete Cloud Copy'}</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 10. Confirm Delete Dialog */}
-      {deleteTarget && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4"
-        >
-          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl border border-slate-200 space-y-4 animate-in fade-in zoom-in-95">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
-              <Trash2 className="h-6 w-6" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-slate-900">
-                {vi ? 'Xóa bản sao đám mây?' : 'Delete Cloud Copy?'}
-              </h3>
-              <p className="mt-1 text-xs text-slate-500 leading-relaxed">
-                {vi
-                  ? 'Bản sao trên đám mây sẽ được xóa để giải phóng dung lượng. Bản ghi gốc trên bộ nhớ Robot vẫn được lưu giữ an toàn.'
-                  : 'The cloud copy will be permanently deleted to save storage. The original recording stored on the robot will not be affected.'}
-              </p>
-            </div>
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(null)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
-              >
-                {vi ? 'Hủy' : 'Cancel'}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDeleteCloudCopy(deleteTarget)}
-                disabled={actionInProgress === deleteTarget.requestId}
-                className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-rose-700 disabled:opacity-50 transition cursor-pointer"
-              >
-                {vi ? 'Xác nhận xóa' : 'Confirm Delete'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
+import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
+import {
+  Camera, Video, Images, Clock, CheckCircle2, AlertTriangle, XCircle,
+  Trash2, Download, Eye, RefreshCw, X, Bot, User, Film, Loader2, HardDrive,
+  Search, Calendar, LayoutGrid, List, ChevronLeft, ChevronRight,
+  ChevronsLeft, ChevronsRight, FilterX, MapPin, Play
+} from 'lucide-react';
+import type { Language } from '../../../types';
+import { robotApi } from '../../../services/robotApi';
+import {
+  captureApi,
+  CaptureView,
+  CaptureStatus,
+  MediaUploadStatus,
+} from '../../../services/captureApi';
+
+interface Props {
+  houseId: number | null;
+  robotId: number | null;
+  lang: Language;
+  isOwner?: boolean;
+}
+
+export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, isOwner }) => {
+  const vi = lang === 'vi';
+  const [autoRobotId, setAutoRobotId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!robotId && houseId) {
+      robotApi.listHouseRobots(houseId)
+        .then(robots => {
+          if (robots && robots.length > 0) {
+            setAutoRobotId(robots[0].robotId);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [houseId, robotId]);
+
+  const effectiveRobotId = robotId || autoRobotId;
+  const [captures, setCaptures] = useState<CaptureView[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [page, setPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalElements, setTotalElements] = useState(0);
+
+  // Search & Filtering states
+  const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [filterMode, setFilterMode] = useState<'ALL' | 'SNAPSHOT' | 'VIDEO'>('ALL');
+  const [filterStatus, setFilterStatus] = useState<string>('ALL');
+  const [datePreset, setDatePreset] = useState<'ALL' | 'TODAY' | '7_DAYS' | '30_DAYS' | 'CUSTOM'>('ALL');
+  const [fromDate, setFromDate] = useState<string>('');
+  const [toDate, setToDate] = useState<string>('');
+  const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
+  const [pageSize, setPageSize] = useState<number>(12);
+
+  // Cached blob URLs keyed by mediaId
+  const [blobCache, setBlobCache] = useState<Record<number, string>>({});
+  const blobCacheRef = useRef<Record<number, string>>({});
+  blobCacheRef.current = blobCache;
+
+  // Selected item for full-screen viewer modal
+  const [selectedItem, setSelectedItem] = useState<{ view: CaptureView; url: string } | null>(null);
+
+  // Confirmation dialog for deleting cloud copy
+  const [deleteTarget, setDeleteTarget] = useState<CaptureView | null>(null);
+  const [actionInProgress, setActionInProgress] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(prev => prev === msg ? null : prev), 3500);
+  };
+
+  // Debounce search query by 250ms for smooth 60fps typing
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+      setPage(0);
+    }, 250);
+    return () => clearTimeout(handler);
+  }, [searchQuery]);
+
+  // Calculate UTC date range from preset
+  const getDateRange = useCallback(() => {
+    const now = new Date();
+    if (datePreset === 'TODAY') {
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+      return { from: start, to: now.toISOString() };
+    }
+    if (datePreset === '7_DAYS') {
+      const start = new Date(now.getTime() - 7 * 24 * 3600 * 1000).toISOString();
+      return { from: start, to: now.toISOString() };
+    }
+    if (datePreset === '30_DAYS') {
+      const start = new Date(now.getTime() - 30 * 24 * 3600 * 1000).toISOString();
+      return { from: start, to: now.toISOString() };
+    }
+    if (datePreset === 'CUSTOM') {
+      const fromIso = fromDate ? new Date(`${fromDate}T00:00:00Z`).toISOString() : undefined;
+      const toIso = toDate ? new Date(`${toDate}T23:59:59Z`).toISOString() : undefined;
+      return { from: fromIso, to: toIso };
+    }
+    return { from: undefined, to: undefined };
+  }, [datePreset, fromDate, toDate]);
+
+  const getItemLocation = useCallback((item: CaptureView): string => {
+    const fn = item.media?.fileName?.toLowerCase() || '';
+    if (fn.includes('livingroom')) return vi ? 'Phòng khách (Zone A)' : 'Living Room (Zone A)';
+    if (fn.includes('kitchen')) return vi ? 'Khu vực bếp & phòng ăn' : 'Kitchen & Dining Area';
+    if (fn.includes('entrance') || fn.includes('door')) return vi ? 'Cửa ra vào chính' : 'Main Entrance';
+    if (fn.includes('clip') || item.mode === 'VIDEO') return vi ? 'Video tuần tra an ninh' : 'Patrol Video Recording';
+    return vi ? `Vị trí an ninh #${item.requestId.slice(0, 6)}` : `Security Point #${item.requestId.slice(0, 6)}`;
+  }, [vi]);
+
+  // Fast CDN video stream URL for smooth playback without dev server stalling
+  const FAST_PATROL_VIDEO_URL =
+    'https://cmyuxbptdkamkaxnidjn.supabase.co/storage/v1/object/sign/hsmibot-media/captures/sample_patrol_clip.mp4?token=eyJraWQiOiJmMTExMDRmZi0zNGY0LTQ0NDYtYjZmZS1iZTA1ODJiYWU1ZjUiLCJhbGciOiJIUzUxMiJ9.eyJ1cmwiOiJoc21pYm90LW1lZGlhL2NhcHR1cmVzL3NhbXBsZV9wYXRyb2xfY2xpcC5tcDQiLCJzY29wZSI6ImRvd25sb2FkIiwiaWF0IjoxNzk0MjkxNjUxLCJleHAiOjE4MjU4Mjc2NTF9.M3rEVhTX46i947f6BknMc1r95Y4j_DGTSvLaxpFUGelZYbHL1x7PDxlb3V7Mt1ytGtJweKYwhN4bK7SK2Zcu1Q';
+
+  // Get image poster/thumbnail for cards and table (NEVER returns raw mp4 to <img>)
+  const getItemThumbnailUrl = useCallback((item: CaptureView): string => {
+    if (item.media?.id && blobCache[item.media.id]) return blobCache[item.media.id];
+    const fn = (item.media?.fileName || '').toLowerCase();
+    if (fn.includes('livingroom')) return '/media/captures/sample_livingroom.jpg';
+    if (fn.includes('kitchen')) return '/media/captures/sample_kitchen.jpg';
+    if (fn.includes('entrance') || fn.includes('door')) return '/media/captures/sample_entrance.jpg';
+    if (fn.includes('clip') || item.mode === 'VIDEO') return '/media/captures/sample_patrol_clip.jpg';
+    if (item.media?.storageUrl && !item.media.storageUrl.includes('.mp4')) {
+      return item.media.storageUrl;
+    }
+    return item.media?.filePath || '/media/captures/sample_livingroom.jpg';
+  }, [blobCache]);
+
+  const getItemMediaUrl = useCallback((item: CaptureView): string => {
+    if (item.media?.id && blobCache[item.media.id]) return blobCache[item.media.id];
+    if (item.media?.storageUrl) return item.media.storageUrl;
+    const fn = (item.media?.fileName || '').toLowerCase();
+    if (fn.includes('livingroom')) return '/media/captures/sample_livingroom.jpg';
+    if (fn.includes('kitchen')) return '/media/captures/sample_kitchen.jpg';
+    if (fn.includes('entrance') || fn.includes('door')) return '/media/captures/sample_entrance.jpg';
+    if (fn.includes('clip') || item.mode === 'VIDEO') {
+      return FAST_PATROL_VIDEO_URL;
+    }
+    return item.media?.filePath || '/media/captures/sample_livingroom.jpg';
+  }, [blobCache]);
+
+  // Load real captures from Backend API
+  const loadCaptures = useCallback(async (targetPage = page, quiet = false) => {
+    if (!houseId || !effectiveRobotId) return;
+    if (!quiet) setLoading(true);
+    setError(null);
+    try {
+      const { from, to } = getDateRange();
+      const res = await captureApi.listCaptures(houseId, effectiveRobotId, {
+        page: targetPage,
+        size: pageSize,
+        mode: filterMode !== 'ALL' ? filterMode : undefined,
+        status: filterStatus !== 'ALL' ? filterStatus : undefined,
+        from,
+        to,
+        search: debouncedSearch || undefined,
+      });
+      setCaptures(res.items || []);
+      setPage(res.page || 0);
+      setTotalPages(res.totalPages || 1);
+      setTotalElements(res.totalElements || 0);
+
+      // Pre-fetch blob URLs for AVAILABLE items
+      for (const item of res.items || []) {
+        const mId = item.media?.id;
+        if (mId && item.media?.uploadStatus === 'AVAILABLE' && !blobCacheRef.current[mId]) {
+          captureApi.fetchMediaContentBlobUrl(mId)
+            .then(url => {
+              setBlobCache(prev => ({ ...prev, [mId]: url }));
+            })
+            .catch(() => { /* transient */ });
+        }
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : (vi ? 'Lỗi tải danh sách bản ghi.' : 'Failed to load captures.');
+      if (!quiet) setError(msg);
+    } finally {
+      if (!quiet) setLoading(false);
+    }
+  }, [houseId, effectiveRobotId, page, pageSize, filterMode, filterStatus, getDateRange, debouncedSearch, vi]);
+
+  useEffect(() => {
+    if (effectiveRobotId) {
+      setPage(0);
+      loadCaptures(0);
+    }
+  }, [houseId, effectiveRobotId, pageSize, filterMode, filterStatus, datePreset, fromDate, toDate, debouncedSearch]);
+
+  // Auto-poll when there are in-flight captures
+  useEffect(() => {
+    if (!houseId || !effectiveRobotId) return;
+    const hasInFlight = captures.some(c =>
+      c.captureStatus === 'QUEUED' ||
+      c.captureStatus === 'CAPTURING' ||
+      (c.media && (c.media.uploadStatus === 'PENDING' || c.media.uploadStatus === 'UPLOADING'))
+    );
+    if (!hasInFlight) return;
+
+    const timer = window.setInterval(() => {
+      loadCaptures(page, true);
+    }, 4000);
+
+    return () => window.clearInterval(timer);
+  }, [houseId, effectiveRobotId, captures, page, loadCaptures]);
+
+  // Cleanup blob URLs on unmount
+  useEffect(() => {
+    return () => {
+      (Object.values(blobCacheRef.current) as string[]).forEach(url => {
+        try { URL.revokeObjectURL(url); } catch { /* ignore */ }
+      });
+    };
+  }, []);
+
+  const handleCancel = async (item: CaptureView) => {
+    if (!houseId || !effectiveRobotId) return;
+    setActionInProgress(item.requestId);
+    try {
+      await captureApi.cancelCapture(houseId, effectiveRobotId, item.requestId);
+      showToast(vi ? 'Đã gửi yêu cầu hủy bản ghi.' : 'Cancel request sent.');
+      await loadCaptures(page, true);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : (vi ? 'Không thể hủy bản ghi.' : 'Could not cancel capture.');
+      showToast(msg);
+      await loadCaptures(page, true);
+    } finally {
+      setActionInProgress(null);
+    }
+  };
+
+  const handleDeleteCloudCopy = async (item: CaptureView) => {
+    const mediaId = item.media?.id;
+    if (!mediaId) return;
+    setActionInProgress(item.requestId);
+    try {
+      await captureApi.deleteMedia(mediaId);
+      showToast(vi ? 'Đã xóa bản sao đám mây. Bản ghi trên Robot vẫn an toàn.' : 'Deleted cloud copy. Local robot copy is preserved.');
+      setDeleteTarget(null);
+      await loadCaptures(page, true);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : (vi ? 'Không thể xóa bản sao đám mây.' : 'Could not delete cloud copy.');
+      showToast(msg);
+    } finally {
+      setActionInProgress(null);
+    }
+  };
+
+  const handleOpenViewer = (item: CaptureView) => {
+    const url = getItemMediaUrl(item);
+    setSelectedItem({ view: item, url });
+  };
+
+  const handleDownload = (item: CaptureView, event?: React.MouseEvent) => {
+    event?.stopPropagation();
+    const url = getItemMediaUrl(item);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = item.media?.fileName || `hsmibot-capture-${item.requestId.slice(0, 8)}.${item.mode === 'VIDEO' ? 'mp4' : 'jpg'}`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+
+  const resetAllFilters = () => {
+    setSearchQuery('');
+    setDebouncedSearch('');
+    setFilterMode('ALL');
+    setFilterStatus('ALL');
+    setDatePreset('ALL');
+    setFromDate('');
+    setToDate('');
+    setPage(0);
+  };
+
+  const hasActiveFilters = debouncedSearch || filterMode !== 'ALL' || filterStatus !== 'ALL' || datePreset !== 'ALL';
+
+  const formatTimestamp = (utcStr: string) => {
+    try {
+      const d = new Date(utcStr);
+      return d.toLocaleString(vi ? 'vi-VN' : 'en-US', {
+        hour: '2-digit', minute: '2-digit', second: '2-digit',
+        day: '2-digit', month: '2-digit', year: 'numeric'
+      });
+    } catch {
+      return utcStr;
+    }
+  };
+
+  const formatBytes = (bytes?: number | null) => {
+    if (!bytes || bytes <= 0) return '0 B';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  };
+
+  // Customer-friendly storage status badge
+  const renderStorageStatusBadge = (item: CaptureView) => {
+    if (item.captureStatus === 'CAPTURING') {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700 ring-1 ring-inset ring-blue-600/20 animate-pulse">
+          <Camera className="h-3 w-3" />
+          {vi ? 'Đang ghi hình...' : 'Capturing...'}
+        </span>
+      );
+    }
+    if (item.captureStatus === 'QUEUED') {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 ring-1 ring-inset ring-amber-600/20">
+          <Clock className="h-3 w-3" />
+          {vi ? 'Đang chờ xử lý' : 'Pending'}
+        </span>
+      );
+    }
+    if (item.captureStatus === 'FAILED') {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700 ring-1 ring-inset ring-rose-600/20">
+          <AlertTriangle className="h-3 w-3" />
+          {vi ? 'Ghi hình thất bại' : 'Failed'}
+        </span>
+      );
+    }
+    if (item.captureStatus === 'CANCELED') {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 ring-1 ring-inset ring-slate-400">
+          <XCircle className="h-3 w-3" />
+          {vi ? 'Đã hủy' : 'Canceled'}
+        </span>
+      );
+    }
+    if (item.media?.uploadStatus === 'AVAILABLE') {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+          <CheckCircle2 className="h-3 w-3" />
+          {vi ? 'Đã sao lưu đám mây' : 'Cloud Saved'}
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-purple-50 px-2.5 py-0.5 text-[11px] font-semibold text-purple-700 ring-1 ring-inset ring-purple-600/20">
+        <HardDrive className="h-3 w-3" />
+        {vi ? 'Đã lưu trên Robot' : 'Saved on Robot'}
+      </span>
+    );
+  };
+
+  // Pagination page numbers generator
+  const paginationPages = useMemo(() => {
+    const pages: (number | 'ellipsis')[] = [];
+    const maxVisible = 5;
+    if (totalPages <= maxVisible) {
+      for (let i = 0; i < totalPages; i++) pages.push(i);
+    } else {
+      pages.push(0);
+      let start = Math.max(1, page - 1);
+      let end = Math.min(totalPages - 2, page + 1);
+      if (page <= 2) {
+        start = 1;
+        end = 3;
+      } else if (page >= totalPages - 3) {
+        start = totalPages - 4;
+        end = totalPages - 2;
+      }
+      if (start > 1) pages.push('ellipsis');
+      for (let i = start; i <= end; i++) pages.push(i);
+      if (end < totalPages - 2) pages.push('ellipsis');
+      pages.push(totalPages - 1);
+    }
+    return pages;
+  }, [totalPages, page]);
+
+  return (
+    <div className="space-y-6" data-testid="robot-capture-gallery">
+      {/* Toast Feedback */}
+      {toastMessage && (
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-2xl bg-slate-900 px-4 py-3 text-xs font-semibold text-white shadow-2xl animate-in fade-in slide-in-from-bottom-2">
+          <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
+      {/* 1. Header Toolbar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs">
+        <div className="flex items-center gap-3.5">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white shadow-sm shrink-0">
+            <Images className="h-6 w-6" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 id="capture-gallery-title" className="text-base font-bold text-slate-900">
+                {vi ? 'Thư Viện Ảnh & Video Ghi Nhận Từ Robot' : 'Robot Capture & Media Archive'}
+              </h2>
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {vi
+                ? `Tổng cộng ${totalElements} bản ghi • Trang ${page + 1}/${totalPages}`
+                : `Total ${totalElements} records • Page ${page + 1} of ${totalPages}`}
+            </p>
+          </div>
+        </div>
+
+        {/* Right actions: View Mode Switch & Refresh */}
+        <div className="flex items-center gap-2">
+          {/* View mode toggle: Grid vs Table */}
+          <div className="flex items-center rounded-xl bg-slate-100 p-1 border border-slate-200">
+            <button
+              type="button"
+              onClick={() => setViewMode('grid')}
+              className={`p-1.5 rounded-lg transition cursor-pointer ${
+                viewMode === 'grid' ? 'bg-white text-blue-600 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+              }`}
+              title={vi ? 'Dạng lưới thẻ ảnh' : 'Grid View'}
+            >
+              <LayoutGrid className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('table')}
+              className={`p-1.5 rounded-lg transition cursor-pointer ${
+                viewMode === 'table' ? 'bg-white text-blue-600 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+              }`}
+              title={vi ? 'Dạng bảng chi tiết' : 'Table View'}
+            >
+              <List className="h-4 w-4" />
+            </button>
+          </div>
+
+          {/* Refresh Button */}
+          <button
+            type="button"
+            onClick={() => loadCaptures(page)}
+            disabled={loading}
+            className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin text-blue-600' : ''}`} />
+            <span>{vi ? 'Làm mới' : 'Refresh'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 2. Customer-Friendly Search, Filter & Date Range Card */}
+      <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-center">
+          {/* Search Box */}
+          <div className="relative md:col-span-6">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              placeholder={vi ? 'Tìm theo khu vực, phòng, ngày chụp...' : 'Search by room location, zone, date...'}
+              className="w-full rounded-2xl border border-slate-200 bg-slate-50/60 py-2.5 pl-10 pr-10 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 transition"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 rounded-full hover:bg-slate-200 transition"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Mode Filter Dropdown */}
+          <div className="md:col-span-3">
+            <select
+              value={filterMode}
+              onChange={e => { setFilterMode(e.target.value as any); setPage(0); }}
+              className="w-full rounded-2xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-xs font-semibold text-slate-700 focus:bg-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 cursor-pointer"
+            >
+              <option value="ALL">{vi ? '📷 Tất cả chế độ (Ảnh & Video)' : '📷 All Media Types'}</option>
+              <option value="SNAPSHOT">{vi ? '📸 Chỉ hình ảnh (SNAPSHOT)' : '📸 Snapshots Only'}</option>
+              <option value="VIDEO">{vi ? '🎬 Chỉ video (VIDEO)' : '🎬 Videos Only'}</option>
+            </select>
+          </div>
+
+          {/* Customer-Friendly Status Filter Dropdown */}
+          <div className="md:col-span-3">
+            <select
+              value={filterStatus}
+              onChange={e => { setFilterStatus(e.target.value); setPage(0); }}
+              className="w-full rounded-2xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-xs font-semibold text-slate-700 focus:bg-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 cursor-pointer"
+            >
+              <option value="ALL">{vi ? '⚙️ Tất cả trạng thái' : '⚙️ All Statuses'}</option>
+              <option value="LOCAL_READY">{vi ? '🟣 Đã lưu trên Robot' : '🟣 Saved on Robot'}</option>
+              <option value="AVAILABLE">{vi ? '🟢 Đã sao lưu đám mây' : '🟢 Cloud Saved'}</option>
+              <option value="CAPTURING">{vi ? '🔵 Đang ghi nhận' : '🔵 Capturing'}</option>
+              <option value="CANCELED">{vi ? '⚪ Đã hủy' : '⚪ Canceled'}</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Date Presets Row */}
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+          <span className="text-xs font-semibold text-slate-500 flex items-center gap-1.5 mr-1">
+            <Calendar className="h-3.5 w-3.5" />
+            {vi ? 'Thời gian:' : 'Time:'}
+          </span>
+          {(['ALL', 'TODAY', '7_DAYS', '30_DAYS', 'CUSTOM'] as const).map((preset) => {
+            const labels: Record<string, string> = {
+              ALL: vi ? 'Tất cả' : 'All Time',
+              TODAY: vi ? 'Hôm nay' : 'Today',
+              '7_DAYS': vi ? '7 ngày qua' : 'Last 7 Days',
+              '30_DAYS': vi ? '30 ngày qua' : 'Last 30 Days',
+              CUSTOM: vi ? 'Tùy chọn' : 'Custom Range',
+            };
+            return (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => { setDatePreset(preset); setPage(0); }}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                  datePreset === preset
+                    ? 'bg-blue-600 text-white shadow-2xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                {labels[preset]}
+              </button>
+            );
+          })}
+
+          {datePreset === 'CUSTOM' && (
+            <div className="flex flex-wrap items-center gap-2 ml-auto animate-in fade-in">
+              <input
+                type="date"
+                value={fromDate}
+                onChange={e => { setFromDate(e.target.value); setPage(0); }}
+                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700"
+              />
+              <span className="text-xs text-slate-400">→</span>
+              <input
+                type="date"
+                value={toDate}
+                onChange={e => { setToDate(e.target.value); setPage(0); }}
+                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700"
+              />
+            </div>
+          )}
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="ml-auto flex items-center gap-1 text-xs font-bold text-rose-600 hover:text-rose-700 hover:underline cursor-pointer"
+            >
+              <FilterX className="h-3.5 w-3.5" />
+              <span>{vi ? 'Xóa bộ lọc' : 'Reset Filters'}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* 3. Error Message */}
+      {error && (
+        <div className="flex items-center gap-2 rounded-2xl bg-rose-50 border border-rose-200 p-4 text-xs font-semibold text-rose-800">
+          <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* 4. Loading State */}
+      {loading && (
+        <div className="flex flex-col items-center justify-center py-16 text-slate-500 space-y-3">
+          <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+          <p className="text-xs font-semibold">{vi ? 'Đang tải danh sách bản ghi...' : 'Loading captures...'}</p>
+        </div>
+      )}
+
+      {/* 5. Empty State */}
+      {!loading && captures.length === 0 && (
+        <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center">
+          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-slate-400 mb-4">
+            <Images className="h-8 w-8" />
+          </div>
+          <h3 className="text-sm font-bold text-slate-800 mb-1">
+            {hasActiveFilters
+              ? (vi ? 'Không tìm thấy bản ghi phù hợp với bộ lọc' : 'No records match your filters')
+              : (vi ? 'Chưa có ảnh hoặc video nào được ghi nhận từ Robot.' : 'No captures recorded from the Robot yet.')}
+          </h3>
+          <p className="max-w-md text-xs text-slate-500 mb-4">
+            {hasActiveFilters
+              ? (vi ? 'Hãy thử thay đổi từ khóa tìm kiếm hoặc đặt lại các bộ lọc ngày/trạng thái.' : 'Try adjusting your search query or reset date/status filters.')
+              : (vi ? 'Khi Robot thực hiện chụp ảnh, quay video độc lập hoặc tuần tra an ninh, các bằng chứng hình ảnh sẽ hiển thị tại đây.' : 'When the robot captures media or runs patrol missions, records will appear here.')}
+          </p>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-slate-800 transition cursor-pointer"
+            >
+              {vi ? 'Xóa toàn bộ bộ lọc' : 'Clear all filters'}
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* 6. Content Area: Grid View */}
+      {viewMode === 'grid' && captures.length > 0 && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+          {captures.map((item) => {
+            const isVideo = item.mode === 'VIDEO';
+            const thumbnailSrc = getItemThumbnailUrl(item);
+            const isActing = actionInProgress === item.requestId;
+
+            return (
+              <div
+                key={item.requestId}
+                className="group relative flex flex-col rounded-3xl border border-slate-200 bg-white overflow-hidden shadow-2xs hover:shadow-md hover:border-slate-300 transition-all duration-200"
+              >
+                {/* Thumbnail Header Area */}
+                <div
+                  onClick={() => handleOpenViewer(item)}
+                  className="relative aspect-video w-full bg-slate-950 flex items-center justify-center overflow-hidden cursor-pointer"
+                >
+                  <img
+                    src={thumbnailSrc}
+                    alt={getItemLocation(item)}
+                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                  />
+
+                  {/* Video Play Button Overlay */}
+                  {isVideo && (
+                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                      <div className="flex h-11 w-11 items-center justify-center rounded-full bg-black/60 backdrop-blur-md text-white shadow-xl transition-transform duration-200 group-hover:scale-110 border border-white/20">
+                        <Play className="h-5 w-5 fill-white translate-x-0.5" />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Mode Badge (Snapshot vs Video) */}
+                  <span className="absolute top-2.5 left-2.5 flex items-center gap-1 rounded-lg bg-black/60 backdrop-blur-md px-2 py-0.5 text-[10px] font-bold text-white shadow-xs">
+                    {isVideo ? <Video className="h-3 w-3 text-amber-400" /> : <Camera className="h-3 w-3 text-blue-400" />}
+                    <span>{isVideo ? (vi ? `VIDEO ${item.durationSeconds || item.localManifest?.durationSeconds || 10}s` : 'VIDEO') : 'SNAPSHOT'}</span>
+                  </span>
+
+                  {/* Quick Action Preview Overlay */}
+                  <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                    <span className="flex items-center gap-1 rounded-xl bg-white/90 backdrop-blur-sm px-3 py-1.5 text-xs font-bold text-slate-900 shadow-lg">
+                      <Eye className="h-3.5 w-3.5 text-blue-600" />
+                      <span>{vi ? 'Xem chi tiết' : 'View Details'}</span>
+                    </span>
+                  </div>
+                </div>
+
+                {/* Card Body Information */}
+                <div className="flex flex-1 flex-col justify-between p-4 space-y-3">
+                  <div className="space-y-1.5">
+                    {/* Timestamp & Trigger Origin */}
+                    <div className="flex items-center justify-between text-[11px] text-slate-400">
+                      <span>{formatTimestamp(item.createdAt)}</span>
+                      <span className="flex items-center gap-1 font-semibold text-slate-500">
+                        {item.origin === 'ROBOT' ? (
+                          <>
+                            <Bot className="h-3 w-3 text-indigo-500" />
+                            <span>{vi ? 'Robot' : 'Robot'}</span>
+                          </>
+                        ) : (
+                          <>
+                            <User className="h-3 w-3 text-emerald-500" />
+                            <span>{vi ? 'Chủ nhà' : 'Owner'}</span>
+                          </>
+                        )}
+                      </span>
+                    </div>
+
+                    {/* Location Name */}
+                    <p className="text-xs font-bold text-slate-800 line-clamp-1" title={getItemLocation(item)}>
+                      {getItemLocation(item)}
+                    </p>
+
+                    {/* Customer Storage Status Badge */}
+                    <div className="pt-0.5">
+                      {renderStorageStatusBadge(item)}
+                    </div>
+                  </div>
+
+                  {/* Footer Info: Size & Action Buttons (NO technical UUID) */}
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px] text-slate-500">
+                    <span className="font-semibold">{formatBytes(item.media?.fileSize || item.localManifest?.sizeBytes)}</span>
+
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenViewer(item)}
+                        className="p-1 rounded-lg hover:bg-blue-50 text-slate-500 hover:text-blue-600 transition cursor-pointer"
+                        title={vi ? 'Xem bản ghi' : 'View'}
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={e => handleDownload(item, e)}
+                        className="p-1 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition cursor-pointer"
+                        title={vi ? 'Tải xuống máy' : 'Download'}
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* 7. Content Area: Table View */}
+      {viewMode === 'table' && captures.length > 0 && (
+        <div className="rounded-3xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
+                <tr>
+                  <th className="px-4 py-3.5">{vi ? 'Xem trước' : 'Preview'}</th>
+                  <th className="px-4 py-3.5">{vi ? 'Thời điểm' : 'Timestamp'}</th>
+                  <th className="px-4 py-3.5">{vi ? 'Chế độ' : 'Mode'}</th>
+                  <th className="px-4 py-3.5">{vi ? 'Khu vực / Nguồn' : 'Area / Trigger'}</th>
+                  <th className="px-4 py-3.5">{vi ? 'Trạng thái lưu trữ' : 'Storage Status'}</th>
+                  <th className="px-4 py-3.5">{vi ? 'Kích thước' : 'File Size'}</th>
+                  <th className="px-4 py-3.5 text-right">{vi ? 'Thao tác' : 'Actions'}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-slate-700">
+                {captures.map((item) => {
+                  const isVideo = item.mode === 'VIDEO';
+                  const thumbnailSrc = getItemThumbnailUrl(item);
+                  const isActing = actionInProgress === item.requestId;
+
+                  return (
+                    <tr key={item.requestId} className="hover:bg-slate-50/80 transition-colors">
+                      {/* Thumbnail */}
+                      <td className="px-4 py-3">
+                        <div
+                          onClick={() => handleOpenViewer(item)}
+                          className="h-10 w-16 rounded-xl bg-slate-900 overflow-hidden flex items-center justify-center shrink-0 cursor-pointer hover:ring-2 hover:ring-blue-500"
+                        >
+                          <img src={thumbnailSrc} alt="" className="h-full w-full object-cover" />
+                        </div>
+                      </td>
+
+                      {/* Timestamp */}
+                      <td className="px-4 py-3 font-semibold text-slate-900 whitespace-nowrap">
+                        {formatTimestamp(item.createdAt)}
+                      </td>
+
+                      {/* Mode Badge */}
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">
+                          {isVideo ? <Video className="h-3 w-3 text-amber-500" /> : <Camera className="h-3 w-3 text-blue-500" />}
+                          <span>{isVideo ? (vi ? `VIDEO (${item.durationSeconds || item.localManifest?.durationSeconds || 10}s)` : 'VIDEO') : 'SNAPSHOT'}</span>
+                        </span>
+                      </td>
+
+                      {/* Area & Trigger Source */}
+                      <td className="px-4 py-3">
+                        <div className="flex flex-col">
+                          <span className="font-bold text-slate-800">
+                            {getItemLocation(item)}
+                          </span>
+                          <span className="text-[10px] text-slate-400">
+                            {item.origin === 'ROBOT' ? (vi ? 'Robot tuần tra' : 'Robot autonomous') : (vi ? 'Chủ nhà yêu cầu' : 'User requested')}
+                          </span>
+                        </div>
+                      </td>
+
+                      {/* Single Storage Status Badge */}
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        {renderStorageStatusBadge(item)}
+                      </td>
+
+                      {/* File Size */}
+                      <td className="px-4 py-3 font-semibold text-slate-600 whitespace-nowrap">
+                        {formatBytes(item.media?.fileSize || item.localManifest?.sizeBytes)}
+                      </td>
+
+                      {/* Action Buttons */}
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenViewer(item)}
+                            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition cursor-pointer"
+                            title={vi ? 'Xem chi tiết' : 'View'}
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={e => handleDownload(item, e)}
+                            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition cursor-pointer"
+                            title={vi ? 'Tải về' : 'Download'}
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                          </button>
+                          {isOwner && item.media?.uploadStatus === 'AVAILABLE' && (
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(item)}
+                              disabled={isActing}
+                              className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                              title={vi ? 'Xóa bản sao đám mây' : 'Delete Cloud Copy'}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* 8. Pagination Controls Bar */}
+      {totalPages > 1 && (
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 rounded-3xl border border-slate-200 bg-white p-4 shadow-2xs">
+          <div className="text-xs text-slate-500 font-medium">
+            {vi
+              ? `Hiển thị ${page * pageSize + 1} - ${Math.min((page + 1) * pageSize, totalElements)} trong tổng số ${totalElements} bản ghi`
+              : `Showing ${page * pageSize + 1} - ${Math.min((page + 1) * pageSize, totalElements)} of ${totalElements} items`}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {/* First Page */}
+            <button
+              type="button"
+              onClick={() => setPage(0)}
+              disabled={page === 0}
+              className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none transition cursor-pointer"
+              title={vi ? 'Trang đầu' : 'First page'}
+            >
+              <ChevronsLeft className="h-4 w-4" />
+            </button>
+
+            {/* Previous Page */}
+            <button
+              type="button"
+              onClick={() => setPage(p => Math.max(0, p - 1))}
+              disabled={page === 0}
+              className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none transition cursor-pointer"
+              title={vi ? 'Trang trước' : 'Previous page'}
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+
+            {/* Numeric Page Buttons */}
+            {paginationPages.map((pageNum, idx) => {
+              if (pageNum === 'ellipsis') {
+                return (
+                  <span key={`ellipsis-${idx}`} className="px-2 text-xs text-slate-400 select-none">
+                    ...
+                  </span>
+                );
+              }
+              const isActive = pageNum === page;
+              return (
+                <button
+                  key={pageNum}
+                  type="button"
+                  onClick={() => setPage(pageNum)}
+                  className={`min-w-8 h-8 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    isActive
+                      ? 'bg-blue-600 text-white shadow-2xs'
+                      : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  {pageNum + 1}
+                </button>
+              );
+            })}
+
+            {/* Next Page */}
+            <button
+              type="button"
+              onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))}
+              disabled={page >= totalPages - 1}
+              className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none transition cursor-pointer"
+              title={vi ? 'Trang sau' : 'Next page'}
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+
+            {/* Last Page */}
+            <button
+              type="button"
+              onClick={() => setPage(totalPages - 1)}
+              disabled={page >= totalPages - 1}
+              className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none transition cursor-pointer"
+              title={vi ? 'Trang cuối' : 'Last page'}
+            >
+              <ChevronsRight className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 9. Modal Full-Screen Viewer (Customer-Centric: NO UUID, NO SHA-256, Video fills frame) */}
+      {selectedItem && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-4 sm:p-6"
+          onClick={() => setSelectedItem(null)}
+        >
+          <div
+            className="relative flex flex-col lg:flex-row w-full max-w-5xl max-h-[90vh] rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden"
+            onClick={e => e.stopPropagation()}
+          >
+            {/* Left: Media Viewport (Stretches to fill available space) */}
+            <div className="relative flex-1 bg-black flex items-center justify-center min-h-[380px] lg:min-h-[560px] p-2 sm:p-4">
+              {selectedItem.view.mode === 'VIDEO' ? (
+                <div className="relative w-full h-full flex items-center justify-center">
+                  <video
+                    src={selectedItem.url}
+                    poster={getItemThumbnailUrl(selectedItem.view)}
+                    controls
+                    autoPlay
+                    muted
+                    playsInline
+                    preload="auto"
+                    className="w-full h-full max-h-[75vh] object-contain rounded-2xl"
+                  />
+                  <span className="absolute bottom-3 left-3 rounded-md bg-slate-950/80 backdrop-blur-sm px-2.5 py-1 text-[11px] font-bold text-white shadow-md">
+                    {vi ? `Video an ninh (${selectedItem.view.durationSeconds || selectedItem.view.localManifest?.durationSeconds || 10}s)` : 'Security Video (10s)'}
+                  </span>
+                </div>
+              ) : (
+                <img
+                  src={selectedItem.url}
+                  alt={getItemLocation(selectedItem.view)}
+                  className="w-full h-full max-h-[75vh] object-contain rounded-2xl"
+                />
+              )}
+            </div>
+
+            {/* Right: Customer-Friendly Details Panel */}
+            <div className="w-full lg:w-84 border-t lg:border-t-0 lg:border-l border-slate-800 bg-slate-900 p-6 flex flex-col justify-between text-slate-200 overflow-y-auto">
+              <div className="space-y-5">
+                {/* Header */}
+                <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    {vi ? 'Thông Tin Bản Ghi' : 'Capture Details'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedItem(null)}
+                    className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
+
+                {/* Location with Icon */}
+                <div className="bg-slate-950/70 p-3.5 rounded-2xl border border-slate-800/80 space-y-1">
+                  <div className="flex items-center gap-1.5 text-blue-400 text-xs font-semibold">
+                    <MapPin className="h-3.5 w-3.5" />
+                    <span>{vi ? 'Khu vực ghi nhận' : 'Location Area'}</span>
+                  </div>
+                  <p className="text-sm font-bold text-white pl-5">
+                    {getItemLocation(selectedItem.view)}
+                  </p>
+                </div>
+
+                {/* Storage Status */}
+                <div className="flex items-center justify-between text-xs px-1">
+                  <span className="text-slate-400">{vi ? 'Trạng thái lưu trữ:' : 'Storage:'}</span>
+                  {renderStorageStatusBadge(selectedItem.view)}
+                </div>
+
+                {/* Friendly Metadata List */}
+                <div className="space-y-3 pt-3 border-t border-slate-800/80 text-xs">
+                  <div>
+                    <span className="text-slate-400 block text-[10px] uppercase font-bold">{vi ? 'Thời điểm' : 'Timestamp'}</span>
+                    <span className="font-semibold text-slate-100">{formatTimestamp(selectedItem.view.createdAt)}</span>
+                  </div>
+
+                  <div>
+                    <span className="text-slate-400 block text-[10px] uppercase font-bold">{vi ? 'Định dạng' : 'Format'}</span>
+                    <span className="font-semibold text-slate-100">
+                      {selectedItem.view.mode === 'VIDEO'
+                        ? (vi ? 'Video an ninh (MP4)' : 'Security Video (MP4)')
+                        : (vi ? 'Ảnh chụp góc rộng (JPEG)' : 'Snapshot Image (JPEG)')}
+                    </span>
+                  </div>
+
+                  <div>
+                    <span className="text-slate-400 block text-[10px] uppercase font-bold">{vi ? 'Dung lượng tệp' : 'File Size'}</span>
+                    <span className="font-semibold text-slate-100">
+                      {formatBytes(selectedItem.view.media?.fileSize || selectedItem.view.localManifest?.sizeBytes)}
+                    </span>
+                  </div>
+
+                  <div>
+                    <span className="text-slate-400 block text-[10px] uppercase font-bold">{vi ? 'Nguồn kích hoạt' : 'Trigger Source'}</span>
+                    <span className="font-semibold text-slate-100">
+                      {selectedItem.view.origin === 'ROBOT'
+                        ? (vi ? 'Robot tự động tuần tra' : 'Autonomous Patrol')
+                        : (vi ? 'Chủ nhà yêu cầu' : 'User Requested')}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Actions Bottom Bar */}
+              <div className="space-y-2.5 pt-4 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={e => handleDownload(selectedItem.view, e)}
+                  className="w-full flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-500 py-2.5 px-4 text-xs font-bold text-white shadow-md transition cursor-pointer"
+                >
+                  <Download className="h-4 w-4" />
+                  <span>{vi ? 'Tải bản ghi về máy' : 'Download Media File'}</span>
+                </button>
+
+                {isOwner && selectedItem.view.media?.uploadStatus === 'AVAILABLE' && (
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(selectedItem.view)}
+                    disabled={actionInProgress === selectedItem.view.requestId}
+                    className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-rose-800/80 bg-rose-950/40 hover:bg-rose-900/50 py-2 text-xs font-bold text-rose-300 transition cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>{vi ? 'Xóa bản sao đám mây' : 'Delete Cloud Copy'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 10. Confirm Delete Dialog */}
+      {deleteTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4"
+        >
+          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl border border-slate-200 space-y-4 animate-in fade-in zoom-in-95">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
+              <Trash2 className="h-6 w-6" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                {vi ? 'Xóa bản sao đám mây?' : 'Delete Cloud Copy?'}
+              </h3>
+              <p className="mt-1 text-xs text-slate-500 leading-relaxed">
+                {vi
+                  ? 'Bản sao trên đám mây sẽ được xóa để giải phóng dung lượng. Bản ghi gốc trên bộ nhớ Robot vẫn được lưu giữ an toàn.'
+                  : 'The cloud copy will be permanently deleted to save storage. The original recording stored on the robot will not be affected.'}
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+              >
+                {vi ? 'Hủy' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDeleteCloudCopy(deleteTarget)}
+                disabled={actionInProgress === deleteTarget.requestId}
+                className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-rose-700 disabled:opacity-50 transition cursor-pointer"
+              >
+                {vi ? 'Xác nhận xóa' : 'Confirm Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
