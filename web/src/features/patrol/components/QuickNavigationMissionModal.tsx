@@ -4,6 +4,8 @@ import { EndpointView, mappingApi } from '../../../services/mappingApi';
 import { HouseRobotSummary, MissionView, missionApi } from '../../../services/missionApi';
 import { WorkflowDefinition, workflowApi } from '../../../services/workflowApi';
 import { buildQuickNavigationComposite, QuickNavigationItem } from '../quickNavigationMission';
+import { useLiveRobotStatus } from '../../mapping/hooks/useLiveRobotStatus';
+import { navigationModeBlock } from '../../mapping/mappingStudio';
 
 type Phase = 'workflow' | 'mission' | 'start';
 type PhaseState = 'idle' | 'busy' | 'done' | 'error';
@@ -53,6 +55,8 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
     return () => { current = false; };
   }, [houseId, vi]);
 
+  const live = useLiveRobotStatus(houseId, true);
+  const modeBlock = live.status && String(live.status.robotId) === robotId ? navigationModeBlock(live.status.mode) : null;
   const busy = Object.values(phases).includes('busy');
   const started = phases.start === 'done';
   const locked = busy || !!workflowRef.current;
@@ -77,6 +81,7 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
     setError('');
     const robot = Number(robotId);
     if (!Number.isSafeInteger(robot) || robot <= 0) { setError(vi ? 'Vui lòng chọn Robot.' : 'Please select a robot.'); return; }
+    if (modeBlock) { setError(modeBlock); return; }
     let composite;
     try { composite = buildQuickNavigationComposite(name, rows.map(r => r.item)); }
     catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); return; }
@@ -206,6 +211,7 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
                 </ul>
               )}
 
+              {modeBlock && !started && <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 leading-5 text-amber-800">{modeBlock}</p>}
               {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 leading-5 text-rose-700">{error}</p>}
               {started && (
                 <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 leading-5 text-emerald-800">
@@ -219,7 +225,7 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
         <footer className="flex items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-6 py-4">
           <button type="button" onClick={onClose} disabled={busy} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">{started ? (vi ? 'Đóng & xem tiến trình' : 'Close & view progress') : (vi ? 'Đóng' : 'Close')}</button>
           {!started && (
-            <button type="button" onClick={run} disabled={busy || loading || !!loadError || rows.length === 0 || robots.length === 0}
+            <button type="button" onClick={run} disabled={busy || loading || !!loadError || rows.length === 0 || robots.length === 0 || !!modeBlock}
               className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-2xs hover:bg-emerald-700 disabled:opacity-50">
               {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
               {workflowRef.current ? (vi ? 'Thử lại bước lỗi' : 'Retry failed phase') : (vi ? 'Tạo & bắt đầu Mission' : 'Create & start mission')}

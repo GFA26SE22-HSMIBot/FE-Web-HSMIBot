@@ -35,12 +35,13 @@ import {
   Wrench,
   LockKeyhole,
   Settings2,
-  Images
+  Images,
+  Radar
 } from 'lucide-react';
 import { Language, UserProfile } from '../../types';
 import { translations } from '../../i18n/translations';
 
-export type NavTabId = 'dashboard' | 'camera' | 'camera_captures' | 'ai_chat' | 'navigation' | 'slam_studio' | 'map_management' | 'mission_list' | 'mission_events' | 'mission_history' | 'mission_test' | 'mission_workflows' | 'mission_schedules' | 'family_members' | 'fire_matrix' | 'incidents' | 'settings' | 'profile' | 'system_admin';
+export type NavTabId = 'dashboard' | 'camera' | 'camera_captures' | 'ai_chat' | 'navigation' | 'slam_studio' | 'mapping_studio' | 'map_management' | 'mission_list' | 'mission_events' | 'mission_history' | 'mission_test' | 'mission_workflows' | 'mission_schedules' | 'family_members' | 'fire_matrix' | 'incidents' | 'settings' | 'profile' | 'system_admin';
 export type AdminSection = 'accounts' | 'audit' | 'maintenance';
 
 interface SidebarProps {
@@ -80,7 +81,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const isCameraActive = currentTab === 'camera' || currentTab === 'camera_captures';
   const [isCameraExpanded, setIsCameraExpanded] = useState<boolean>(true);
-  const isMapActive = currentTab === 'navigation' || currentTab === 'slam_studio' || currentTab === 'map_management';
+  const isMapActive = currentTab === 'navigation' || currentTab === 'slam_studio' || currentTab === 'mapping_studio' || currentTab === 'map_management';
   const [isMapExpanded, setIsMapExpanded] = useState<boolean>(true);
   const isMissionActive = currentTab === 'mission_list' || currentTab === 'mission_events' || currentTab === 'mission_history' || currentTab === 'mission_test' || currentTab === 'mission_workflows' || currentTab === 'mission_schedules';
   const [isMissionExpanded, setIsMissionExpanded] = useState<boolean>(true);
@@ -154,6 +155,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: Layers,
       badge: null,
       desc: isVI ? 'Quản lý phân vùng & điểm đến' : 'Zoning & endpoints'
+    },
+    {
+      id: 'mapping_studio' as NavTabId,
+      label: 'Mapping Studio',
+      icon: Radar,
+      badge: null,
+      desc: isVI ? 'Quét, lưu & áp dụng bản đồ' : 'Scan, save & apply maps'
     },
     {
       id: 'map_management' as NavTabId,
@@ -605,6 +613,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     <span className="truncate">{isVI ? 'Cấu hình bản đồ' : 'Map Studio'}</span>
                   </div>
                   {currentTab === 'slam_studio' && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
+                  )}
+                </button>
+
+                {/* Sub-tab: Mapping Studio (SLAM, lưu & áp dụng bản đồ) */}
+                <button
+                  onClick={() => {
+                    if (!hasHouses) onPromptCreateHouse?.();
+                    else onSelectTab('mapping_studio');
+                  }}
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                    !hasHouses
+                      ? 'text-slate-400 opacity-60'
+                      : currentTab === 'mapping_studio'
+                      ? 'bg-[#0284C7] text-white shadow-xs font-bold'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                  }`}
+                  title={isVI ? 'Quét bản đồ bằng SLAM, lưu & áp dụng cho Robot' : 'SLAM scan, save & apply maps'}
+                >
+                  <div className="flex items-center space-x-2 truncate">
+                    <Radar className={`w-3.5 h-3.5 shrink-0 ${currentTab === 'mapping_studio' ? 'text-white' : 'text-slate-400'}`} />
+                    <span className="truncate">Mapping Studio</span>
+                  </div>
+                  {currentTab === 'mapping_studio' && (
                     <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
                   )}
                 </button>
