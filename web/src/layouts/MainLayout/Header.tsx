@@ -7,6 +7,7 @@ import {
   ShieldCheck,
   LayoutDashboard,
   Video,
+  Images,
   Sparkles,
   Navigation,
   Layers,
@@ -78,12 +79,21 @@ function getTabHeaderMeta(
       };
     case 'camera':
       return {
-        title: vi ? 'Camera & Điều khiển Robot' : 'Live Camera & Teleop',
+        title: vi ? 'Camera trực tiếp & Điều khiển' : 'Live Camera & Teleop',
         subtitle: vi
           ? 'Quan sát luồng video trực tiếp từ Robot và điều khiển chuyển động thủ công.'
           : 'Watch live video stream from the robot and control manual movement.',
         icon: <Video className="w-5 h-5" />,
         badgeClass: 'bg-indigo-50 border-indigo-200/80 text-indigo-600',
+      };
+    case 'camera_captures':
+      return {
+        title: vi ? 'Bản ghi hình ảnh & video' : 'Captures & Recorded Media',
+        subtitle: vi
+          ? 'Duyệt danh sách ảnh, video độc lập từ Robot và quản lý bản ghi trên VPS.'
+          : 'Browse independent snapshots and videos from the robot and manage VPS media.',
+        icon: <Images className="w-5 h-5" />,
+        badgeClass: 'bg-emerald-50 border-emerald-200/80 text-emerald-600',
       };
     case 'ai_chat':
       return {

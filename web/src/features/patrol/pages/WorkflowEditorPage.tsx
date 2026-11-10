@@ -944,13 +944,6 @@ export const WorkflowEditorPage: React.FC<Props> = ({
               </button>
               <button
                 type="button"
-                onClick={() => addQuickStep('CAPTURE_MEDIA')}
-                className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-white hover:border-sky-300 hover:text-sky-700 transition"
-              >
-                {vi ? 'Chụp ảnh' : 'Snapshot'}
-              </button>
-              <button
-                type="button"
                 onClick={() => addQuickStep('READ_ENVIRONMENT')}
                 className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-white hover:border-sky-300 hover:text-sky-700 transition"
               >

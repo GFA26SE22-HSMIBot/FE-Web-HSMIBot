@@ -10,3 +10,4 @@ export * from './workflowApi';
 export * from './scheduleApi';
 export * from './faceProfileApi';
 export * from './configurationSyncApi';
+export * from './captureApi';

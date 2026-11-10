@@ -32,7 +32,7 @@ interface AppLayoutProps {
 }
 
 const VALID_TABS: NavTabId[] = [
-  'dashboard', 'camera', 'ai_chat', 'navigation', 'slam_studio', 'map_management', 
+  'dashboard', 'camera', 'camera_captures', 'ai_chat', 'navigation', 'slam_studio', 'map_management', 
   'mission_list', 'mission_events', 'mission_history', 'mission_test', 'mission_workflows', 'mission_schedules', 'family_members', 'fire_matrix', 'incidents',
   'settings', 'profile', 'system_admin'
 ];
@@ -59,6 +59,8 @@ const missionRouteTab = (value: string): NavTabId | null => {
 
 const canonicalHashForInput = (value: string): string | null => {
   if (value === 'face_id') return '#family_members';
+  if (value === 'camera/live') return '#camera';
+  if (value === 'camera/captures') return '#camera_captures';
   const routeTab = missionRouteTab(value);
   if (routeTab) return hashForTab(routeTab);
   return null;
@@ -66,6 +68,8 @@ const canonicalHashForInput = (value: string): string | null => {
 
 const normalizeTab = (value: string): NavTabId | null => {
   if (value === 'face_id') return 'family_members';
+  if (value === 'camera/live') return 'camera';
+  if (value === 'camera/captures') return 'camera_captures';
   const missionTab = missionRouteTab(value);
   if (missionTab) return missionTab;
   const tab = value as NavTabId;
@@ -678,7 +682,23 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           />
         );
       case 'camera':
-        return <LiveTeleopVoiceView lang={lang} selectedHouse={selectedHouse} />;
+        return (
+          <LiveTeleopVoiceView
+            lang={lang}
+            selectedHouse={selectedHouse}
+            activeSubTab="live"
+            onSubTabChange={(sub) => handleSelectTab(sub === 'live' ? 'camera' : 'camera_captures')}
+          />
+        );
+      case 'camera_captures':
+        return (
+          <LiveTeleopVoiceView
+            lang={lang}
+            selectedHouse={selectedHouse}
+            activeSubTab="captures"
+            onSubTabChange={(sub) => handleSelectTab(sub === 'live' ? 'camera' : 'camera_captures')}
+          />
+        );
       case 'ai_chat':
         return <AiAssistantView lang={lang} selectedHouse={selectedHouse} />;
       case 'navigation':

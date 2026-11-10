@@ -34,12 +34,13 @@ import {
   FileClock,
   Wrench,
   LockKeyhole,
-  Settings2
+  Settings2,
+  Images
 } from 'lucide-react';
 import { Language, UserProfile } from '../../types';
 import { translations } from '../../i18n/translations';
 
-export type NavTabId = 'dashboard' | 'camera' | 'ai_chat' | 'navigation' | 'slam_studio' | 'map_management' | 'mission_list' | 'mission_events' | 'mission_history' | 'mission_test' | 'mission_workflows' | 'mission_schedules' | 'family_members' | 'fire_matrix' | 'incidents' | 'settings' | 'profile' | 'system_admin';
+export type NavTabId = 'dashboard' | 'camera' | 'camera_captures' | 'ai_chat' | 'navigation' | 'slam_studio' | 'map_management' | 'mission_list' | 'mission_events' | 'mission_history' | 'mission_test' | 'mission_workflows' | 'mission_schedules' | 'family_members' | 'fire_matrix' | 'incidents' | 'settings' | 'profile' | 'system_admin';
 export type AdminSection = 'accounts' | 'audit' | 'maintenance';
 
 interface SidebarProps {
@@ -77,10 +78,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const isCollapsed = controlledIsCollapsed !== undefined ? controlledIsCollapsed : internalIsCollapsed;
 
+  const isCameraActive = currentTab === 'camera' || currentTab === 'camera_captures';
+  const [isCameraExpanded, setIsCameraExpanded] = useState<boolean>(true);
   const isMapActive = currentTab === 'navigation' || currentTab === 'slam_studio' || currentTab === 'map_management';
   const [isMapExpanded, setIsMapExpanded] = useState<boolean>(true);
   const isMissionActive = currentTab === 'mission_list' || currentTab === 'mission_events' || currentTab === 'mission_history' || currentTab === 'mission_test' || currentTab === 'mission_workflows' || currentTab === 'mission_schedules';
   const [isMissionExpanded, setIsMissionExpanded] = useState<boolean>(true);
+
+  useEffect(() => {
+    if (isCameraActive) {
+      setIsCameraExpanded(true);
+    }
+  }, [isCameraActive]);
 
   useEffect(() => {
     if (isMapActive) {
@@ -100,26 +109,34 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }
   };
 
-  const topNavItems = [
-    {
-      id: 'dashboard' as NavTabId,
-      label: t.navDashboard,
-      icon: LayoutDashboard,
-      badge: null
-    },
+  const dashboardItem = {
+    id: 'dashboard' as NavTabId,
+    label: t.navDashboard,
+    icon: LayoutDashboard,
+    badge: null
+  };
+
+  const aiChatItem = {
+    id: 'ai_chat' as NavTabId,
+    label: isVI ? 'Hội Thoại AI' : 'AI Assistant',
+    icon: Sparkles,
+    badge: 'VOICE',
+    badgeColor: 'bg-purple-100 text-purple-800'
+  };
+
+  const cameraSubItems = [
     {
       id: 'camera' as NavTabId,
-      label: t.navCamera,
+      label: isVI ? 'Trực tiếp' : 'Live',
       icon: Video,
       badge: 'MJPEG',
       badgeColor: 'bg-emerald-100 text-emerald-800'
     },
     {
-      id: 'ai_chat' as NavTabId,
-      label: isVI ? 'Hội Thoại AI' : 'AI Assistant',
-      icon: Sparkles,
-      badge: 'VOICE',
-      badgeColor: 'bg-purple-100 text-purple-800'
+      id: 'camera_captures' as NavTabId,
+      label: isVI ? 'Bản ghi' : 'Captures',
+      icon: Images,
+      badge: null
     }
   ];
 
@@ -397,8 +414,109 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>}
           </div>
         ) : <>
-        {/* Top items: Dashboard, Camera */}
-        {topNavItems.map(renderSingleNavItem)}
+        {/* 1. Dashboard */}
+        {renderSingleNavItem(dashboardItem)}
+
+        {/* 2. Camera Section: 2 Sub-tabs (Trực tiếp & Bản ghi) */}
+        {isCollapsed ? (
+          cameraSubItems.map(renderSingleNavItem)
+        ) : (
+          <div className="pt-0.5">
+            <button
+              onClick={() => {
+                if (!hasHouses) {
+                  onPromptCreateHouse?.();
+                } else {
+                  if (!isCameraExpanded) {
+                    setIsCameraExpanded(true);
+                    if (!isCameraActive) onSelectTab('camera');
+                  } else {
+                    setIsCameraExpanded(false);
+                  }
+                }
+              }}
+              className={`w-full flex items-center justify-between px-3 py-2 text-xs font-bold rounded-xl transition cursor-pointer ${
+                !hasHouses
+                  ? 'text-slate-400 opacity-60'
+                  : isCameraActive
+                  ? 'text-sky-700 bg-sky-50/80 font-bold border border-sky-100 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
+              }`}
+              title={!hasHouses ? (isVI ? 'Camera (Cần tạo hoặc tham gia nhà trước)' : 'Camera (House required)') : t.navCamera}
+            >
+              <div className="flex items-center space-x-2.5">
+                <Video className={`w-4 h-4 ${isCameraActive ? 'text-sky-600' : 'text-slate-400'}`} />
+                <span className="truncate whitespace-nowrap">{t.navCamera}</span>
+              </div>
+              <div className="flex items-center space-x-1.5">
+                <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-emerald-100 text-emerald-800">
+                  MJPEG
+                </span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${
+                    isCameraExpanded ? 'rotate-0' : '-rotate-90'
+                  }`}
+                />
+              </div>
+            </button>
+
+            {/* 2 Sub-tabs under Camera */}
+            {isCameraExpanded && (
+              <div className="mt-1 ml-3.5 pl-2.5 border-l-2 border-slate-200 space-y-1">
+                {/* Sub-tab 1: Trực tiếp */}
+                <button
+                  onClick={() => {
+                    if (!hasHouses) onPromptCreateHouse?.();
+                    else onSelectTab('camera');
+                  }}
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                    !hasHouses
+                      ? 'text-slate-400 opacity-60'
+                      : currentTab === 'camera'
+                      ? 'bg-[#0284C7] text-white shadow-xs font-bold'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                  }`}
+                  title={isVI ? 'Xem camera trực tiếp & điều khiển' : 'Live stream & motion control'}
+                >
+                  <div className="flex items-center space-x-2 truncate">
+                    <Video className={`w-3.5 h-3.5 shrink-0 ${currentTab === 'camera' ? 'text-white' : 'text-slate-400'}`} />
+                    <span className="truncate">{isVI ? 'Trực tiếp' : 'Live'}</span>
+                  </div>
+                  {currentTab === 'camera' && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
+                  )}
+                </button>
+
+                {/* Sub-tab 2: Bản ghi */}
+                <button
+                  onClick={() => {
+                    if (!hasHouses) onPromptCreateHouse?.();
+                    else onSelectTab('camera_captures');
+                  }}
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                    !hasHouses
+                      ? 'text-slate-400 opacity-60'
+                      : currentTab === 'camera_captures'
+                      ? 'bg-[#0284C7] text-white shadow-xs font-bold'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                  }`}
+                  title={isVI ? 'Ảnh & video ghi nhận' : 'Recorded media & captures'}
+                >
+                  <div className="flex items-center space-x-2 truncate">
+                    <Images className={`w-3.5 h-3.5 shrink-0 ${currentTab === 'camera_captures' ? 'text-white' : 'text-slate-400'}`} />
+                    <span className="truncate">{isVI ? 'Bản ghi' : 'Captures'}</span>
+                  </div>
+                  {currentTab === 'camera_captures' && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
+                  )}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 3. AI Chat */}
+        {renderSingleNavItem(aiChatItem)}
 
         {/* Map Section: 2 Sub-tabs (Navigation & Map Studio) */}
         {isCollapsed ? (

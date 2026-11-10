@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Camera, CircleDot,
-  Maximize2, MicOff, Navigation, RotateCcw, RotateCw, SlidersHorizontal, Square, Sun, Video
+  Maximize2, MicOff, Navigation, RotateCcw, RotateCw, SlidersHorizontal, Square, Sun
 } from 'lucide-react';
 import type { Language } from '../../../types';
 import type { HouseDetail } from '../../../services/houseApi';
 import { RobotCameraFeed } from '../components/RobotCameraFeed';
+import { RobotCaptureGallery } from '../components/RobotCaptureGallery';
 import { useLiveRobotStatus } from '../../mapping/hooks/useLiveRobotStatus';
 import {
   getTeleopStatus,
@@ -22,17 +23,42 @@ import {
 interface Props {
   lang: Language;
   selectedHouse?: HouseDetail | null;
+  activeSubTab?: 'live' | 'captures';
+  onSubTabChange?: (tab: 'live' | 'captures') => void;
 }
 
-export const LiveTeleopVoiceView: React.FC<Props> = ({ lang, selectedHouse }) => (
-  <CameraWorkspace key={selectedHouse?.house.houseId ?? 'no-house'} lang={lang} houseId={selectedHouse?.house.houseId ?? null} selectedHouse={selectedHouse} />
+export const LiveTeleopVoiceView: React.FC<Props> = ({
+  lang,
+  selectedHouse,
+  activeSubTab = 'live',
+  onSubTabChange,
+}) => (
+  <CameraWorkspace
+    key={selectedHouse?.house.houseId ?? 'no-house'}
+    lang={lang}
+    houseId={selectedHouse?.house.houseId ?? null}
+    selectedHouse={selectedHouse}
+    activeSubTab={activeSubTab}
+    onSubTabChange={onSubTabChange}
+  />
 );
 
-const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null; selectedHouse?: HouseDetail | null }> = ({ lang, houseId, selectedHouse }) => {
+const CameraWorkspace: React.FC<{
+  lang: Language;
+  houseId: number | null;
+  selectedHouse?: HouseDetail | null;
+  activeSubTab?: 'live' | 'captures';
+  onSubTabChange?: (tab: 'live' | 'captures') => void;
+}> = ({ lang, houseId, selectedHouse, activeSubTab = 'live', onSubTabChange }) => {
   const vi = lang === 'vi';
   const [linearSpeed, setLinearSpeed] = useState(0.15);
   const [angularSpeed, setAngularSpeed] = useState(0.35);
   const [zoom, setZoom] = useState(1);
+  useEffect(() => {
+    if (activeSubTab !== 'live') {
+      releaseTeleop();
+    }
+  }, [activeSubTab]);
   const [notice, setNotice] = useState('');
   const viewport = useRef<HTMLDivElement>(null);
   const { status, error } = useLiveRobotStatus(houseId, houseId !== null);
@@ -162,6 +188,7 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null; select
         (target instanceof HTMLElement && (target.isContentEditable || target.closest('input:not([type="range"]), textarea, select, [role="dialog"]')))
       ) return;
 
+      if (activeSubTab !== 'live') return;
       const key = event.key.toLowerCase();
       if (key === ' ') { event.preventDefault(); emergencyStop(); return; }
       const source = axisFromKey(key);
@@ -180,7 +207,7 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null; select
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [queue, vi]);
+  }, [queue, vi, activeSubTab]);
 
   useEffect(() => { if (sources.current.size > 0) publish(); }, [linearSpeed, angularSpeed]);
 
@@ -221,7 +248,8 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null; select
         </div>
       )}
 
-      {/* Main Two-Column Layout */}
+            {/* Tab 1: Live Camera Viewport & Teleop Motion Controller */}
+      {activeSubTab === 'live' && (
       <div className="grid min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         
         {/* Left Column: Live Camera Viewport */}
@@ -428,6 +456,17 @@ const CameraWorkspace: React.FC<{ lang: Language; houseId: number | null; select
         </section>
 
       </div>
+      )}
+
+      {/* Tab 2: Robot Captures Gallery */}
+      {activeSubTab === 'captures' && (
+        <RobotCaptureGallery
+          houseId={houseId}
+          robotId={status?.robotId ?? null}
+          lang={lang}
+          isOwner={selectedHouse?.membership?.role === 'OWNER'}
+        />
+      )}
     </div>
   );
 };
