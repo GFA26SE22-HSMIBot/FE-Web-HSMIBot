@@ -21,7 +21,10 @@ interface Props {
   isVI: boolean;
   houseId: number;
   robot: RobotStatus | null;
+  /** Always the House Active Map (Direct Goal / Initial Pose mapId must be the Active Map). */
   map: MapView | null;
+  /** ROBOT_MAP_MISMATCH explanation when the Robot runs another map than the Active Map. */
+  mapBlockReason?: string | null;
   /** House role when known; MEMBER cannot send localization operations. */
   role?: string | null;
   tool: PoseTool;
@@ -54,7 +57,7 @@ const ErrorBox: React.FC<{ error: Failure | null }> = ({ error }) => error ? (
 ) : null;
 
 export const NavigationOpsPanel: React.FC<Props> = ({
-  isVI, houseId, robot, map, role, tool, onToolChange, draftPose, onDraftPoseChange, onActiveGoalChange,
+  isVI, houseId, robot, map, mapBlockReason, role, tool, onToolChange, draftPose, onDraftPoseChange, onActiveGoalChange,
 }) => {
   const robotId = robot?.robotId ?? null;
   const [collapsed, setCollapsed] = useState(false);
@@ -157,6 +160,8 @@ export const NavigationOpsPanel: React.FC<Props> = ({
   const blockedReason = !robot ? (isVI ? 'Nhà chưa có Robot.' : 'No robot in this house.')
     : !robotOnline ? (isVI ? 'Robot đang offline.' : 'Robot is offline.')
     : modeBlock ? modeBlock
+    : !map ? codeMessage('ACTIVE_MAP_NOT_SET')
+    : mapBlockReason ? mapBlockReason
     : goalActive ? (isVI ? 'Đang có mục tiêu điều hướng chưa kết thúc.' : 'A navigation goal is still active.')
     : missionActive ? (isVI ? `Robot đang có Mission #${otherMission!.id} chưa kết thúc.` : `Robot has unfinished mission #${otherMission!.id}.`)
     : null;

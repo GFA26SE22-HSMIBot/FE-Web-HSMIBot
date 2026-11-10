@@ -100,6 +100,8 @@ interface RealisticMappingSidebarProps {
   isOwner?: boolean;
   onMapUpdated?: (map: MapView) => void;
   onMapDeleted?: () => void;
+  /** MAP_ACTIVE / ACTIVATION_PENDING reason: delete is never offered for the Active Map. */
+  deleteBlockedReason?: string | null;
 }
 
 export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = ({
@@ -154,7 +156,8 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
   telemetry,
   isOwner = false,
   onMapUpdated,
-  onMapDeleted
+  onMapDeleted,
+  deleteBlockedReason = null
 }) => {
   const { isVI } = useAppTranslation();
   const [activeTab, setActiveTab] = useState<'navigate' | 'zones' | 'endpoints' | 'layers' | 'groups'>(
@@ -757,7 +760,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
       {/* Sidebar Content Area */}
       <div className="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-4 bg-slate-50/50">
         {activeTab === 'groups' && <EndpointGroupsPanel mapId={backendMap?.mapId ?? null} endpoints={backendEndpoints} isOwner={isOwner} isDemoSelected={isDemoSelected} onToast={onToast} />}
-        {activeTab === 'management' && <MapLifecyclePanel map={backendMap} isOwner={isOwner} isDemoSelected={isDemoSelected} onMapUpdated={map => onMapUpdated?.(map)} onMapDeleted={() => onMapDeleted?.()} onToast={onToast} />}
+        {activeTab === 'management' && <MapLifecyclePanel map={backendMap} isOwner={isOwner} isDemoSelected={isDemoSelected} onMapUpdated={map => onMapUpdated?.(map)} onMapDeleted={() => onMapDeleted?.()} onToast={onToast} deleteBlockedReason={deleteBlockedReason} />}
         {/* =========================================================================
             TAB 0: ĐIỀU HƯỚNG & GIÁM SÁT ROBOT (NAVIGATE)
             ========================================================================= */}

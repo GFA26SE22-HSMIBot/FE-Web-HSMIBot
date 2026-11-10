@@ -50,6 +50,9 @@ function nextDemoKey(prefix: 'ZONE' | 'EP', keys: string[]) {
 }
 import { ImportMapModal } from '../components/ImportMapModal';
 import { useLiveRobotStatus } from '../hooks/useLiveRobotStatus';
+import { useHouseMaps } from '../hooks/useHouseMaps';
+import { deleteBlock, readStoredMapId, resolveSelectedMapId, robotMapMismatch, selectedMapBanner, storeMapId } from '../multiMap';
+import { codeMessage } from '../../../services/apiErrors';
 import { formatBatteryPercent } from '../../patrol/simulationWorkspace';
 
 export interface SlamStudioViewProps {
@@ -103,6 +106,24 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
 
   const effectiveHouseId = effectiveHouse?.house.houseId || 1;
   const isHouseOwner = effectiveHouse?.membership.role === 'OWNER';
+
+  // Multi-Map: navigate always shows the House Active Map; configure shows the map selected for
+  // viewing/editing (FE state, per house). Selecting never changes the Active Map.
+  const realHouseId = effectiveHouse?.house.houseId ?? null;
+  const houseMaps = useHouseMaps(realHouseId, realHouseId !== null);
+  const [selectedMapId, setSelectedMapId] = useState<number | null>(null);
+  useEffect(() => { setSelectedMapId(null); }, [realHouseId]);
+  useEffect(() => {
+    if (!realHouseId || !houseMaps.loaded) return;
+    setSelectedMapId(prev => resolveSelectedMapId(houseMaps.maps, prev ?? readStoredMapId(localStorage, realHouseId), houseMaps.activeMapId));
+  }, [realHouseId, houseMaps.loaded, houseMaps.maps, houseMaps.activeMapId]);
+  const selectHouseMap = (mapId: number) => {
+    if (!realHouseId) return;
+    setSelectedMapId(mapId);
+    storeMapId(localStorage, realHouseId, mapId);
+  };
+  const displayedMapId = activeViewMode === 'navigate' ? houseMaps.activeMapId : selectedMapId;
+  const activeMapMissing = activeViewMode === 'navigate' && houseMaps.loaded && houseMaps.maps.length > 0 && houseMaps.activeMapId == null;
 
   // Track whether user intentionally switched to Demo Map
   const [isDemoSelected, setIsDemoSelected] = useState<boolean>(() => {
@@ -270,10 +291,15 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   // On the House map the marker is the robot's real pose from telemetry (null until localized).
   const isLiveMap = !isDemoSelected && !!backendMap && activeMapKey !== 'no_map';
   const liveRobot = useLiveRobotStatus(effectiveHouse?.house.houseId ?? null, isLiveMap);
-  const livePose = liveRobot.status?.pose;
+  // The live pose is in the frame of the Active Map: never draw it on another map.
+  const legacyMaps = !!houseMaps.error && houseMaps.maps.length === 0;
+  const showsActiveMap = !!backendMap && (legacyMaps || backendMap.mapId === houseMaps.activeMapId);
+  const livePose = showsActiveMap ? liveRobot.status?.pose : null;
   const displayedPose = isLiveMap
     ? (livePose ? { x: livePose.x, y: livePose.y, heading: livePose.yaw, speed: 0 } : null)
     : robotPose;
+  const mapMismatch = activeViewMode === 'navigate' && showsActiveMap ? robotMapMismatch(houseMaps.activeMap, liveRobot.status?.mode) : null;
+  const viewingBanner = activeViewMode === 'configure' && isLiveMap ? selectedMapBanner(backendMap, houseMaps.activeMap) : null;
   const liveRobotLabel = (() => {
     const status = liveRobot.status;
     if (liveRobot.error) return isVI ? 'Lỗi tải trạng thái robot' : 'Robot status unavailable';
@@ -283,7 +309,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     return `LIVE${status.batteryVoltage != null ? ` · ${Number(status.batteryVoltage).toFixed(2)}V` : ''}`;
   })();
   const isLiveRobotHealthy = !!liveRobot.status?.online && !!livePose && !liveRobot.error;
-  const livePlan = isLiveMap ? liveRobot.status?.plan?.points ?? null : null;
+  const livePlan = isLiveMap && showsActiveMap ? liveRobot.status?.plan?.points ?? null : null;
   const planRemainingM = livePlan && livePlan.length >= 2
     ? livePlan.slice(1).reduce((sum, point, i) => sum + Math.hypot(point.x - livePlan[i].x, point.y - livePlan[i].y), 0)
     : null;
@@ -321,8 +347,8 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     setActiveMapKey(backendMap.robotMapKey || 'map_classroom_2');
     setIsMapDropdownOpen(false);
     showToast(isVI ? `✨ Đã chọn bản đồ của nhà: ${backendMap.mapName}` : `✨ Switched to house map: ${backendMap.mapName}`);
-    await loadBackendMappingData(effectiveHouseId);
-  }, [backendMap, isVI, effectiveHouseId, showToast]);
+    await loadBackendMappingData(effectiveHouseId, displayedMapId);
+  }, [backendMap, isVI, effectiveHouseId, showToast, displayedMapId]);
 
   // Handler for Switching Maps
   const handleSwitchMap = (mapKey: string) => {
@@ -369,10 +395,14 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   const handleMapUpdated = (updatedMap: MapView) => {
     setBackendMap(updatedMap);
     setActiveMapKey(updatedMap.robotMapKey || activeMapKey);
+    void houseMaps.refresh();
     showToast(isVI ? `Đã cập nhật bản đồ “${updatedMap.mapName}”.` : `Updated map “${updatedMap.mapName}”.`);
   };
 
   const handleMapDeleted = () => {
+    if (realHouseId) storeMapId(localStorage, realHouseId, null);
+    setSelectedMapId(null);
+    void houseMaps.refresh();
     setBackendMap(null);
     setBackendZones([]);
     setBackendEndpoints([]);
@@ -388,17 +418,21 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     showToast(isVI ? 'Đã xóa bản đồ.' : 'Map deleted.');
   };
 
-  // Load Backend Data
-  const loadBackendMappingData = useCallback(async (hId: number) => {
+  // Load Backend Data of ONE map (Active Map in navigate, selected map in configure).
+  const loadSeq = useRef(0);
+  const loadBackendMappingData = useCallback(async (hId: number, mapId: number | null, legacyDiscovery = false) => {
+    const seq = ++loadSeq.current;
     setIsLoadingBackendMap(true);
     try {
-      const mapData = await mappingApi.getMap(hId).catch((err) => {
-        console.warn('getMap failed:', err);
+      // legacyDiscovery: the House map list is unavailable, fall back to GET /houses/{h}/map.
+      const request = mapId != null ? mappingApi.getMapById(mapId) : legacyDiscovery ? mappingApi.getMap(hId) : null;
+      const mapData = request ? await request.catch((err) => {
+        console.warn('loading map failed:', err);
         return null;
-      });
+      }) : null;
+      if (seq !== loadSeq.current) return;
 
       if (mapData) {
-        setBackendMap(mapData);
         try {
           sessionStorage.setItem(`hsmibot_house_${hId}_has_map`, 'true');
           sessionStorage.setItem(`hsmibot_house_${hId}_map_data`, JSON.stringify(mapData));
@@ -416,10 +450,10 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
             return [];
           })
         ]);
+        if (seq !== loadSeq.current) return;
 
-        if (imgBlobUrl) {
-          setMapRasterUrl(imgBlobUrl);
-        }
+        setBackendMap(mapData);
+        setMapRasterUrl(imgBlobUrl);
         // Isolated to this specific map only! Empty if no zones/endpoints in DB.
         setBackendZones(zonesData || []);
         setBackendEndpoints(epsData || []);
@@ -446,18 +480,33 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     } catch (err) {
       console.error('Failed to load backend mapping data:', err);
     } finally {
-      setIsLoadingBackendMap(false);
+      if (seq === loadSeq.current) setIsLoadingBackendMap(false);
     }
   }, []);
 
   useEffect(() => {
     if (effectiveHouseId) {
       localStorage.removeItem('hsmibot_user_selected_demo');
-      loadBackendMappingData(effectiveHouseId);
       const savedRot = getStoredMapRotation(effectiveHouseId);
       setMapRotation(savedRot);
     }
-  }, [effectiveHouseId, loadBackendMappingData]);
+  }, [effectiveHouseId]);
+
+  // Switching map (or Active Map / view mode): drop every selection/draft of the previous map, then refetch.
+  useEffect(() => {
+    if (!realHouseId) { setIsLoadingBackendMap(false); return; }
+    if (!houseMaps.loaded) return;
+    setSelectedZoneId(null);
+    setEditingZoneId(null);
+    setSelectedEndpointId(null);
+    selectedEndpointIdRef.current = null;
+    setDraftZonePolygon(null);
+    setDraftEndpointPosition(null);
+    setDraftPose(null);
+    setPoseTool('none');
+    setActiveGoalPose(null);
+    void loadBackendMappingData(effectiveHouseId, displayedMapId, !!houseMaps.error && houseMaps.maps.length === 0);
+  }, [realHouseId, effectiveHouseId, displayedMapId, houseMaps.loaded, houseMaps.error, loadBackendMappingData]);
 
   // CRUD Handlers connected to Backend or Demo Simulation
   const handleCreateZone = async (req: ZoneCreateRequest) => {
@@ -873,12 +922,29 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                 <span className="truncate max-w-[160px] font-bold text-slate-800">
                   {currentMapDisplayName}
                 </span>
-                {!isDemoSelected && backendMap && activeMapKey !== 'no_map' && (
+                {!isDemoSelected && backendMap && activeMapKey !== 'no_map' && showsActiveMap && (
                   <span className="px-1 py-0.2 rounded bg-emerald-100 text-emerald-800 text-[9px] font-bold font-mono">
-                    LIVE
+                    ACTIVE
                   </span>
                 )}
               </div>
+
+              {/* House map picker: configure edits the selected map; navigate is always the Active Map. */}
+              {!isDemoSelected && activeViewMode === 'configure' && houseMaps.maps.length > 1 && (
+                <select
+                  value={selectedMapId ?? ''}
+                  onChange={event => selectHouseMap(Number(event.target.value))}
+                  className="h-6 rounded-full border border-slate-200 bg-white px-2 text-[11px] font-bold text-slate-700"
+                  aria-label={isVI ? 'Chọn bản đồ để xem/chỉnh sửa' : 'Select map to view/edit'}
+                  title={isVI ? 'Chọn bản đồ để xem/chỉnh sửa (không đổi Active Map)' : 'Select a map to view/edit (does not change the Active Map)'}
+                >
+                  {[...houseMaps.maps].sort((a, b) => a.mapId - b.mapId).map((item, index) => (
+                    <option key={item.mapId} value={item.mapId}>
+                      {`Map ${index + 1}: ${item.mapName}${item.mapId === houseMaps.activeMapId ? ' (Active)' : ''}`}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
 
             <p className="text-[11px] text-slate-500 truncate mt-0.5 leading-tight">
@@ -1012,6 +1078,18 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                 {isVI ? 'Đang kiểm tra dữ liệu bản đồ ngôi nhà...' : 'Checking house map...'}
               </span>
             </div>
+          ) : activeMapMissing && !isDemoSelected ? (
+            <div className="z-10 max-w-md rounded-2xl border border-amber-300 bg-white p-6 text-center shadow-xs space-y-3" role="alert">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600"><Navigation className="h-6 w-6" /></div>
+              <h3 className="text-sm font-bold text-slate-900">{isVI ? 'Nhà chưa có Active Map' : 'No Active Map'}</h3>
+              <p className="text-xs leading-5 text-slate-600">
+                {codeMessage('ACTIVE_MAP_NOT_SET')}
+                {isVI ? ' Điều hướng, Direct Goal và Initial Pose chỉ dùng Active Map; sau khi kích hoạt cần định vị lại Robot.' : ''}
+              </p>
+              <a href="#map_management" className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-xs font-bold text-white hover:bg-sky-700">
+                {isVI ? 'Mở Quản lý bản đồ' : 'Open Map Management'}
+              </a>
+            </div>
           ) : activeMapKey === 'no_map' || !backendMap ? (
             <NoMapEmptyState
               lang={lang}
@@ -1037,6 +1115,13 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                   backgroundSize: '24px 24px'
                 }}
               />
+
+              {(viewingBanner || mapMismatch) && !isDemoSelected && (
+                <div className="absolute left-1/2 top-16 z-30 w-[min(32rem,calc(100%-2rem))] -translate-x-1/2 rounded-xl border border-amber-300 bg-amber-50/95 px-3 py-2 text-[11px] font-semibold leading-5 text-amber-900 shadow-md pointer-events-auto"
+                  role="status" onMouseDown={event => event.stopPropagation()}>
+                  {viewingBanner ?? mapMismatch}
+                </div>
+              )}
 
               {/* The Canvas Component */}
               <SlamCanvas
@@ -1089,7 +1174,8 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                   isVI={isVI}
                   houseId={effectiveHouse.house.houseId}
                   robot={liveRobot.status}
-                  map={backendMap}
+                  map={showsActiveMap ? backendMap : null}
+                  mapBlockReason={mapMismatch}
                   role={effectiveHouse.membership?.role ?? null}
                   tool={poseTool}
                   onToolChange={setPoseTool}
@@ -1374,6 +1460,10 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
               isOwner={isHouseOwner}
               onMapUpdated={handleMapUpdated}
               onMapDeleted={handleMapDeleted}
+              deleteBlockedReason={(() => {
+                const item = houseMaps.maps.find(entry => entry.mapId === backendMap?.mapId);
+                return item ? deleteBlock(item, isHouseOwner, houseMaps.activation) : null;
+              })()}
             />
           </div>
         )}
@@ -1391,14 +1481,11 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
           setDraftEndpointPosition(null);
           setEditingZoneId(null);
           setSelectedZoneId(null);
-          showToast(isVI ? '🎉 Bản đồ đã được nhập thành công!' : '🎉 Map imported successfully!');
+          showToast(isVI ? '🎉 Đã thêm bản đồ mới vào nhà. Active Map chưa thay đổi.' : '🎉 Map added. The Active Map did not change.');
           localStorage.removeItem('hsmibot_user_selected_demo');
           setIsDemoSelected(false);
-          if (newMap) {
-            setBackendMap(newMap);
-            setActiveMapKey(newMap.robotMapKey || 'map_classroom_2');
-          }
-          loadBackendMappingData(effectiveHouseId);
+          if (newMap?.mapId) selectHouseMap(newMap.mapId);
+          void houseMaps.refresh();
         }}
       />
     </div>

@@ -217,6 +217,15 @@ export const ImportMapModal: React.FC<ImportMapModalProps> = ({
 
           </div>
 
+          <p className="flex items-start gap-1.5 text-[11px] leading-4 text-slate-500">
+            <Info className="w-3.5 h-3.5 mt-0.5 shrink-0 text-indigo-500" />
+            <span>
+              {isVI
+                ? `Bản đồ được THÊM vào danh sách bản đồ của nhà, không thay thế bản đồ nào và không đổi Active Map. robotMapKey lấy theo tên file YAML${yamlFile ? ` (${yamlFile.name.replace(/\.[^/.]+$/, '').trim().replace(/[^a-zA-Z0-9_-]/g, '_') || 'map_imported'})` : ''}; trùng với bản đồ đã có sẽ bị từ chối (MAP_KEY_EXISTS).`
+                : `The map is ADDED to the house map list; no map is replaced and the Active Map does not change. robotMapKey comes from the YAML file name; a duplicate is rejected (MAP_KEY_EXISTS).`}
+            </span>
+          </p>
+
           {/* Error Message */}
           {errorMsg && (
             <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700 flex items-center space-x-2">
