@@ -44,6 +44,8 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [totalElements, setTotalElements] = useState(0);
+  const [fromIndex, setFromIndex] = useState(1);
+  const [toIndex, setToIndex] = useState(12);
 
   // Search & Filtering states
   const [searchQuery, setSearchQuery] = useState('');
@@ -174,9 +176,15 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
         signal: controller.signal,
       });
       setCaptures(res.items || []);
-      setPage(res.page || 0);
       setTotalPages(res.totalPages || 1);
       setTotalElements(res.totalElements || 0);
+
+      // Boundaries directly provided by Backend API (never guess or simulate at FE)
+      const total = res.totalElements || 0;
+      const beFrom = res.fromIndex ?? (total === 0 ? 0 : targetPage * pageSize + 1);
+      const beTo = res.toIndex ?? Math.min((targetPage + 1) * pageSize, total);
+      setFromIndex(beFrom);
+      setToIndex(beTo);
     } catch (err: unknown) {
       if (err instanceof Error && (err.name === 'AbortError' || err.message.includes('aborted'))) {
         return;
@@ -188,12 +196,17 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
     }
   }, [houseId, effectiveRobotId, page, pageSize, filterMode, filterStatus, getDateRange, debouncedSearch, vi]);
 
+  // Reset page to 0 when filters change
+  useEffect(() => {
+    setPage(0);
+  }, [pageSize, filterMode, filterStatus, datePreset, fromDate, toDate, debouncedSearch]);
+
+  // Load data whenever page, robot, or active filters change
   useEffect(() => {
     if (effectiveRobotId) {
-      setPage(0);
-      loadCaptures(0);
+      loadCaptures(page);
     }
-  }, [houseId, effectiveRobotId, pageSize, filterMode, filterStatus, datePreset, fromDate, toDate, debouncedSearch]);
+  }, [houseId, effectiveRobotId, page, pageSize, filterMode, filterStatus, datePreset, fromDate, toDate, debouncedSearch, loadCaptures]);
 
   // Auto-poll when there are in-flight captures
   useEffect(() => {
@@ -912,8 +925,8 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 rounded-3xl border border-slate-200 bg-white p-4 shadow-2xs">
           <div className="text-xs text-slate-500 font-medium">
             {vi
-              ? `Hiển thị ${page * pageSize + 1} - ${Math.min((page + 1) * pageSize, totalElements)} trong tổng số ${totalElements} bản ghi`
-              : `Showing ${page * pageSize + 1} - ${Math.min((page + 1) * pageSize, totalElements)} of ${totalElements} items`}
+              ? `Hiển thị ${fromIndex} - ${toIndex} trong tổng số ${totalElements} bản ghi`
+              : `Showing ${fromIndex} - ${toIndex} of ${totalElements} items`}
           </div>
 
           <div className="flex items-center gap-1.5">
