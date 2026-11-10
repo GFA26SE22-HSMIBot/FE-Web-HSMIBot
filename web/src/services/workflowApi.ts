@@ -17,9 +17,12 @@ export interface WorkflowDefinition {
   workflowId: number; houseId: number; workflowKey: string; versionNo: number; previousWorkflowId?: number | null;
   name: string; description?: string | null; workflowType?: string | null; status: WorkflowStatus; template: boolean;
   variableContract: Record<string, unknown>; createdAt: string; updatedAt: string; tasks: WorkflowTask[];
+  /** Map whose Endpoints/Zones the workflow uses; null for legacy/non-navigation workflows. */
+  mapId?: number | null;
+  mapName?: string | null;
 }
 export interface ApiPage<T> { items?: T[]; content?: T[]; page?: number; number?: number; size: number; totalElements: number; totalPages: number; }
-export interface WorkflowWrite { name: string; description: string; workflowType?: string; template: boolean; variableContract: Record<string, unknown>; }
+export interface WorkflowWrite { name: string; description: string; workflowType?: string; template: boolean; variableContract: Record<string, unknown>; mapId?: number | null; }
 export interface WorkflowTaskWrite { name: string; taskType: string; description: string; required: boolean; status: 'ENABLED' | 'DISABLED'; }
 export interface WorkflowStepWrite {
   name: string; stepType: string; action: string; description: string; timeoutSeconds: number | null;
@@ -33,6 +36,8 @@ export interface CompositeTaskWrite {
 export interface WorkflowCompositeWrite {
   name: string; description?: string; workflowType?: string; template?: boolean; activateNow?: boolean;
   variableContract?: Record<string, unknown>; tasks?: CompositeTaskWrite[]; steps?: WorkflowStepWrite[];
+  /** Map the NAVIGATE steps resolve on; the Backend defaults to the Active Map when omitted. */
+  mapId?: number | null;
 }
 export interface StepTypeField {
   name: string; type: string; required: boolean; allowedValues: string[];
@@ -96,6 +101,7 @@ export const workflowApi = {
         workflowType: body.workflowType,
         template: body.template ?? false,
         variableContract: body.variableContract ?? {},
+        ...(body.mapId != null ? { mapId: body.mapId } : {}),
       });
 
       const taskList: CompositeTaskWrite[] = (body.tasks && body.tasks.length > 0)
@@ -149,6 +155,7 @@ export const workflowApi = {
         workflowType: body.workflowType,
         template: body.template ?? false,
         variableContract: body.variableContract ?? {},
+        ...(body.mapId != null ? { mapId: body.mapId } : {}),
       });
 
       try {

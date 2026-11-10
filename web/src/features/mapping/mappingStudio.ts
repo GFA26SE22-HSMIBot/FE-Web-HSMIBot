@@ -97,14 +97,15 @@ export interface StudioContext {
   requestPending: boolean;
 }
 
-export type StudioAction = 'start' | 'stop' | 'save' | 'apply' | 'rollback' | 'promote' | 'teleop';
+export type StudioAction = 'start' | 'stop' | 'save' | 'apply' | 'rollback' | 'register' | 'activate' | 'teleop';
 
 /** Vietnamese reason why an action is disabled, or null when it may be sent. */
 export function actionBlock(action: StudioAction, ctx: StudioContext, extra: { name?: string } = {}): string | null {
   const mode = effectiveMode(ctx.mode);
   if (!ctx.hasRobot) return 'Nhà chưa có Robot.';
   if (action !== 'teleop' && !ctx.isOwner) return 'Chỉ OWNER của nhà được thực hiện thao tác này.';
-  if (action === 'promote') return null;
+  // Registering a saved bundle only adds a House Map on the Backend; no Robot operation.
+  if (action === 'register') return null;
   if (!ctx.online) return 'Robot đang offline.';
   if (mode.state === 'SWITCHING') return 'Robot đang chuyển chế độ, vui lòng chờ.';
   if (action === 'teleop') {
@@ -131,6 +132,9 @@ export function actionBlock(action: StudioAction, ctx: StudioContext, extra: { n
     case 'rollback':
       if (mode.mode !== 'NAVIGATION') return 'Dừng SLAM (về chế độ NAVIGATION) trước khi khôi phục bản đồ.';
       return ctx.mode?.previousMap ? null : 'Robot không có bản đồ trước đó để khôi phục.';
+    case 'activate':
+      // House Map activation / rollback: map-specific gates are in multiMap.activateBlock / rollbackBlock.
+      return mode.mode === 'NAVIGATION' ? null : 'Dừng SLAM (về chế độ NAVIGATION) trước khi kích hoạt bản đồ.';
     default:
       return null;
   }

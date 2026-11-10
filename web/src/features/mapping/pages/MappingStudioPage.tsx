@@ -13,11 +13,15 @@ import {
   MappingStudioStatus, mappingStudioApi, OperationRequestView, SavedMapView,
 } from '../../../services/mappingStudioApi';
 import { useLiveRobotStatus } from '../hooks/useLiveRobotStatus';
+import { useHouseMaps } from '../hooks/useHouseMaps';
 import { TeleopPad } from '../../camera/components/TeleopPad';
 import {
   ACTIVE_MISSION_STATUSES, actionBlock, defaultMapName, describeRequest, effectiveMode, MODE_LABELS,
   MODE_STATE_LABELS, OPERATION_LABELS, projectPreviewPose, resultMessage, StudioAction, StudioContext,
 } from '../mappingStudio';
+import {
+  ACTIVATION_NOTES, activateBlock, deriveActivationStatus, houseMapByRobotKey, isActivationPending, rollbackBlock, trackedFromView,
+} from '../multiMap';
 
 const STATUS_POLL_MS = 2000;
 const PREVIEW_POLL_MS = 2000;
@@ -35,7 +39,10 @@ const failure = (cause: unknown): Failure => cause instanceof ApiCodeError
   ? { message: cause.message, code: cause.code }
   : { message: cause instanceof Error ? cause.message : String(cause) };
 
-type Confirm = { kind: 'stop' } | { kind: 'apply'; name: string } | { kind: 'rollback'; name: string } | { kind: 'promote'; name: string };
+type Confirm = { kind: 'stop' }
+  | { kind: 'apply'; name: string; mapId: number }
+  | { kind: 'rollback'; name: string; mapId: number }
+  | { kind: 'register'; name: string };
 
 const visible = () => document.visibilityState === 'visible';
 const isAbort = (cause: unknown) => (cause as Error)?.name === 'AbortError';
@@ -78,8 +85,11 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
   const [request, setRequest] = useState<OperationRequestView | null>(null);
   const [actionError, setActionError] = useState<Failure | null>(null);
   const [sending, setSending] = useState(false);
-  const [promoting, setPromoting] = useState<string | null>(null);
-  const [promoteResult, setPromoteResult] = useState<{ ok: boolean; message: string; code?: string } | null>(null);
+  const [registering, setRegistering] = useState<string | null>(null);
+  const [registerResult, setRegisterResult] = useState<{ ok: boolean; message: string; code?: string } | null>(null);
+  const houseMaps = useHouseMaps(houseId, houseId !== null);
+  const [activationTarget, setActivationTarget] = useState<{ mapId: number; requestId: string | null } | null>(null);
+  const [activationError, setActivationError] = useState<Failure | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [mapName, setMapName] = useState(() => defaultMapName());
 
@@ -118,7 +128,9 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
     setRequest(null);
     setSavedMaps([]);
     setActionError(null);
-    setPromoteResult(null);
+    setRegisterResult(null);
+    setActivationTarget(null);
+    setActivationError(null);
     if (!houseId || !robotId) return;
     const controller = new AbortController();
     refreshStudio(controller.signal);
@@ -210,6 +222,19 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
   const busyReason = activeMission ? `Robot đang có Mission #${activeMission.id} (${activeMission.status}) chưa kết thúc.` : null;
   const ctx: StudioContext = { hasRobot: !!robot, online, isOwner, mode: modeView, busyReason, requestPending };
   const block = (action: StudioAction, name?: string) => actionBlock(action, ctx, { name });
+  const activation = houseMaps.activation;
+  const activationPending = isActivationPending(activation);
+  const gateCtx = { isOwner, activation, busyReason, mode: modeView };
+  const activationCtx: StudioContext = { ...ctx, requestPending: requestPending || activationPending };
+  /** Robot catalog Apply = activate the House Map registered with that robotMapKey. */
+  const applyBlock = (name: string): string | null => {
+    const houseMap = houseMapByRobotKey(houseMaps.maps, name);
+    if (!houseMap) return 'Bản đồ này chưa được đăng ký vào House: đăng ký bundle đã lưu (hoặc nhập file) trước khi kích hoạt.';
+    return actionBlock('activate', activationCtx) ?? activateBlock(houseMap, gateCtx);
+  };
+  const previousActive = houseMaps.maps.find(map => map.mapId === activation?.previousActiveMapId) ?? null;
+  const houseRollbackBlock = actionBlock('activate', activationCtx) ?? rollbackBlock(gateCtx);
+  const activationStatus = deriveActivationStatus(activation, activationTarget, modeView);
 
   const send = async (run: () => Promise<OperationRequestView>) => {
     setActionError(null);
@@ -235,21 +260,34 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
     setConfirm(null);
     if (!current || !houseId || !robotId) return;
     if (current.kind === 'stop') await send(() => mappingStudioApi.stopMapping(houseId, robotId));
-    else if (current.kind === 'apply') await send(() => mappingStudioApi.applyMap(houseId, robotId, current.name));
-    else if (current.kind === 'rollback') await send(() => mappingStudioApi.rollbackMap(houseId, robotId));
-    else {
-      setPromoting(current.name);
-      setPromoteResult(null);
+    else if (current.kind === 'apply' || current.kind === 'rollback') {
+      setActivationError(null);
+      setSending(true);
       try {
-        await mappingStudioApi.promoteSavedMap(houseId, robotId, current.name);
+        const sent = current.kind === 'apply'
+          ? await mappingApi.activateMap(houseId, current.mapId)
+          : await mappingApi.rollbackActiveMap(houseId);
+        setActivationTarget(trackedFromView(current.mapId, sent));
+        await houseMaps.refresh();
+      } catch (cause) {
+        setActivationError(failure(cause));
+      } finally {
+        setSending(false);
+      }
+    } else {
+      setRegistering(current.name);
+      setRegisterResult(null);
+      try {
+        const created = await mappingStudioApi.registerSavedMap(houseId, robotId, current.name);
         mappingApi.clearCache(houseId);
-        setPromoteResult({ ok: true, message: `Đã đồng bộ "${current.name}" làm bản đồ của House. Zone/Endpoint của bản đồ mới đang trống.` });
+        setRegisterResult({ ok: true, message: `Đã đăng ký "${current.name}" thành bản đồ mới của House${created?.mapName ? ` (${created.mapName})` : ''}. Zone/Endpoint của bản đồ mới đang trống; Active Map chưa thay đổi.` });
+        await houseMaps.refresh();
         refreshStudio();
       } catch (cause) {
         const error = failure(cause);
-        setPromoteResult({ ok: false, message: error.message, code: error.code });
+        setRegisterResult({ ok: false, message: error.message, code: error.code });
       } finally {
-        setPromoting(null);
+        setRegistering(null);
       }
     }
   };
@@ -262,11 +300,12 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
     : meta?.receivedAt ? Math.max(0, (Date.now() - Date.parse(meta.receivedAt)) / 1000) : null;
   const lastResult = resultMessage(modeView?.lastResult);
   const maps = useMemo(() => [...(modeView?.maps ?? [])].sort(), [modeView?.maps]);
-  const otherMap = maps.find(name => name !== modeView?.activeMap);
-  const catalogHint = otherMap ? block('apply', otherMap) : null;
+  const houseActive = houseMaps.activeMap;
+  const otherMap = maps.find(name => name !== houseActive?.robotMapKey);
+  const catalogHint = otherMap ? applyBlock(otherMap) : null;
   const loc = robot?.localization ?? null;
   const checklist = [
-    { done: !studio?.mapMismatch, label: 'Bản đồ House trên Backend khớp bản đồ Robot đang dùng (đồng bộ bundle nếu cần).' },
+    { done: activation ? activation.consistent : !studio?.mapMismatch, label: 'Backend xác nhận Active Map của House khớp bản đồ Robot đang dùng (tên + SHA-256).' },
     { done: loc?.startPose === 'CONFIGURED', label: 'Đặt vị trí ban đầu (Initial Pose) và chọn "Lưu làm START pose".' },
     { done: loc?.status === 'READY', label: 'Nhìn Robot thật rồi bấm "Xác nhận định vị" (READY).' },
   ];
@@ -288,8 +327,8 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
       {studio?.mapMismatch && (
         <p className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-semibold leading-5 text-amber-900">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          Bản đồ House trên Backend khác bản đồ Robot đang dùng: Direct Goal/Initial Pose sẽ bị từ chối MAP_MISMATCH cho tới khi đồng bộ.
-          <span className="font-mono font-normal"> (House: {studio.houseMap?.robotMapKey ?? '—'} · Robot: {modeView?.activeMap ?? '—'})</span>
+          Active Map của House khác bản đồ Robot đang dùng: Mission, Direct Goal và Initial Pose sẽ bị từ chối ROBOT_MAP_MISMATCH cho tới khi Robot áp dụng xong Active Map.
+          <span className="font-mono font-normal"> (Active Map: {studio.houseMap?.robotMapKey ?? '—'} · Robot: {modeView?.activeMap ?? '—'})</span>
         </p>
       )}
 
@@ -399,49 +438,74 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
           </Card>
 
           <Card title="Danh mục bản đồ trên Robot" icon={<MapIcon className="h-4 w-4 text-sky-600" />}>
+            <p className="text-[10px] leading-4 text-slate-500">“Kích hoạt” dùng đường kích hoạt Active Map của House: bản đồ phải được đăng ký vào House (cùng tên), Robot kiểm tra SHA-256 và Backend chỉ đổi Active Map khi Robot xác nhận.</p>
             {maps.length === 0 ? <p className="text-slate-500">Robot chưa báo danh mục bản đồ.</p> : (
               <ul className="space-y-1.5">
-                {maps.map(name => (
-                  <li key={name} className="flex items-center gap-2 rounded-xl border border-slate-200 px-2.5 py-1.5">
-                    <span className="min-w-0 flex-1 truncate font-mono font-semibold text-slate-800">{name}</span>
-                    {name === modeView?.activeMap && <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">Đang dùng</span>}
-                    {name === modeView?.previousMap && <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">Trước đó</span>}
-                    <button type="button" onClick={() => setConfirm({ kind: 'apply', name })} disabled={!!block('apply', name) || sending} title={block('apply', name) ?? undefined}
-                      className="rounded-lg border border-sky-200 bg-sky-50 px-2 py-1 text-[11px] font-bold text-sky-700 hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-40">Áp dụng</button>
-                  </li>
-                ))}
+                {maps.map(name => {
+                  const houseMap = houseMapByRobotKey(houseMaps.maps, name);
+                  const reason = applyBlock(name);
+                  return (
+                    <li key={name} className="flex items-center gap-2 rounded-xl border border-slate-200 px-2.5 py-1.5">
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-mono font-semibold text-slate-800">{name}</span>
+                        <span className="block truncate text-[10px] text-slate-400">{houseMap ? `House: ${houseMap.mapName} (#${houseMap.mapId})` : 'Chưa đăng ký vào House'}</span>
+                      </span>
+                      {name === modeView?.activeMap && <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">Robot đang dùng</span>}
+                      {houseMap && houseMap.mapId === houseMaps.activeMapId && <span className="rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-700">Active Map</span>}
+                      {houseMap && activation?.pending?.mapId === houseMap.mapId && activationPending && <span className="rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">Đang kích hoạt</span>}
+                      <button type="button" onClick={() => houseMap && setConfirm({ kind: 'apply', name, mapId: houseMap.mapId })} disabled={!!reason || sending} title={reason ?? undefined}
+                        className="rounded-lg border border-sky-200 bg-sky-50 px-2 py-1 text-[11px] font-bold text-sky-700 hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-40">Kích hoạt</button>
+                    </li>
+                  );
+                })}
               </ul>
             )}
-            {modeView?.previousMap && (
-              <button type="button" onClick={() => setConfirm({ kind: 'rollback', name: modeView.previousMap! })} disabled={!!block('rollback') || sending}
+            {previousActive && (
+              <button type="button" onClick={() => setConfirm({ kind: 'rollback', name: previousActive.mapName, mapId: previousActive.mapId })} disabled={!!houseRollbackBlock || sending} title={houseRollbackBlock ?? undefined}
                 className={`${actionButton} w-full border border-slate-200 bg-white text-slate-700 hover:bg-slate-50`}>
-                <Undo2 className="h-3.5 w-3.5" />Khôi phục bản đồ trước ({modeView.previousMap})
+                <Undo2 className="h-3.5 w-3.5" />Khôi phục Active Map trước ({previousActive.mapName} · {previousActive.robotMapKey})
               </button>
             )}
             <Hint reason={catalogHint} />
+            {activationStatus.phase !== 'idle' && (
+              <div className={`rounded-lg px-2.5 py-2 text-[11px] leading-4 ${activationStatus.tone === 'success' ? 'bg-emerald-50 text-emerald-800' : activationStatus.tone === 'error' ? 'bg-rose-50 text-rose-700' : 'bg-sky-50 text-sky-800'}`}>
+                <span className="font-bold">Kích hoạt bản đồ: </span>
+                {activationStatus.tone === 'pending' && <LoaderCircle className="mr-1 inline h-3 w-3 animate-spin" />}
+                {activationStatus.message}
+                {activationStatus.code && <span className="ml-1 font-mono text-[10px] opacity-70">({activationStatus.code})</span>}
+              </div>
+            )}
+            <ErrorBox error={activationError} />
           </Card>
 
           <Card title="Bản đồ đã tải lên Backend" icon={<CloudUpload className="h-4 w-4 text-indigo-600" />}>
             {savedMaps.length === 0 ? <p className="text-slate-500">Chưa có bản đồ đã lưu nào được Robot tải lên.</p> : (
               <ul className="space-y-1.5">
-                {savedMaps.map(saved => (
-                  <li key={saved.name} className="flex items-center gap-2 rounded-xl border border-slate-200 px-2.5 py-1.5">
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-mono font-semibold text-slate-800">{saved.name}</span>
-                      <span className="block font-mono text-[10px] text-slate-400">{saved.width}×{saved.height} px · {Number(saved.resolution).toFixed(3)} m/px{saved.receivedAt ? ` · ${new Date(saved.receivedAt).toLocaleString('vi-VN')}` : ''}</span>
-                    </span>
-                    <button type="button" onClick={() => setConfirm({ kind: 'promote', name: saved.name })} disabled={!!block('promote') || promoting !== null}
-                      className="rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-40">
-                      {promoting === saved.name ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : 'Đồng bộ làm bản đồ của House'}
-                    </button>
-                  </li>
-                ))}
+                {savedMaps.map(saved => {
+                  const registered = houseMapByRobotKey(houseMaps.maps, saved.name);
+                  return (
+                    <li key={saved.name} className="flex items-center gap-2 rounded-xl border border-slate-200 px-2.5 py-1.5">
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-mono font-semibold text-slate-800">{saved.name}</span>
+                        <span className="block font-mono text-[10px] text-slate-400">{saved.width}×{saved.height} px · {Number(saved.resolution).toFixed(3)} m/px{saved.receivedAt ? ` · ${new Date(saved.receivedAt).toLocaleString('vi-VN')}` : ''}</span>
+                      </span>
+                      {registered ? (
+                        <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700" title={`House Map #${registered.mapId}`}>Đã đăng ký: {registered.mapName}</span>
+                      ) : (
+                        <button type="button" onClick={() => setConfirm({ kind: 'register', name: saved.name })} disabled={!!block('register') || registering !== null}
+                          className="rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-40">
+                          {registering === saved.name ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : 'Đăng ký vào House'}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             )}
-            <Hint reason={savedMaps.length ? block('promote') : null} />
-            {promoteResult && (
-              <p className={`rounded-lg px-2.5 py-1.5 text-[11px] leading-4 ${promoteResult.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-700'}`}>
-                {promoteResult.message}{promoteResult.code && <span className="ml-1 font-mono text-[10px] opacity-70">({promoteResult.code})</span>}
+            <Hint reason={savedMaps.length ? block('register') : null} />
+            {registerResult && (
+              <p className={`rounded-lg px-2.5 py-1.5 text-[11px] leading-4 ${registerResult.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-700'}`}>
+                {registerResult.message}{registerResult.code && <span className="ml-1 font-mono text-[10px] opacity-70">({registerResult.code})</span>}
               </p>
             )}
           </Card>
@@ -473,9 +537,9 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
 
 const CONFIRM_COPY: Record<Confirm['kind'], { title: string; action: string; tone: string }> = {
   stop: { title: 'Dừng SLAM?', action: 'Dừng SLAM', tone: 'bg-rose-600 hover:bg-rose-700' },
-  apply: { title: 'Áp dụng bản đồ cho Robot?', action: 'Áp dụng', tone: 'bg-sky-600 hover:bg-sky-700' },
-  rollback: { title: 'Khôi phục bản đồ trước?', action: 'Khôi phục', tone: 'bg-sky-600 hover:bg-sky-700' },
-  promote: { title: 'Đồng bộ làm bản đồ của House?', action: 'Đồng bộ', tone: 'bg-indigo-600 hover:bg-indigo-700' },
+  apply: { title: 'Kích hoạt bản đồ làm Active Map?', action: 'Kích hoạt', tone: 'bg-sky-600 hover:bg-sky-700' },
+  rollback: { title: 'Khôi phục Active Map trước?', action: 'Khôi phục', tone: 'bg-sky-600 hover:bg-sky-700' },
+  register: { title: 'Đăng ký vào House?', action: 'Đăng ký', tone: 'bg-indigo-600 hover:bg-indigo-700' },
 };
 
 const ConfirmDialog: React.FC<{ confirm: Confirm; onCancel: () => void; onConfirm: () => void }> = ({ confirm, onCancel, onConfirm }) => {
@@ -493,14 +557,11 @@ const ConfirmDialog: React.FC<{ confirm: Confirm; onCancel: () => void; onConfir
         {confirm.kind === 'stop' && <p className="leading-5">Robot sẽ dừng SLAM và quay lại chế độ NAVIGATION. <b>Bản đồ đang quét chưa lưu sẽ bị hủy.</b> Hãy lưu bản đồ trước nếu muốn giữ.</p>}
         {(confirm.kind === 'apply' || confirm.kind === 'rollback') && (
           <ul className="list-disc space-y-1 pl-4 leading-5">
-            <li>Robot khởi động lại Navigation với bản đồ này (vài chục giây không điều hướng được).</li>
-            <li>START pose bị đặt lại: định vị chuyển về UNVERIFIED.</li>
-            <li>Sau đó mở tab Điều hướng, đặt vị trí ban đầu với “Lưu làm START pose”, rồi “Xác nhận định vị”.</li>
-            <li>Nếu bản đồ House trên Backend khác bản đồ này, Direct Goal/Initial Pose bị từ chối MAP_MISMATCH cho tới khi đồng bộ.</li>
+            {ACTIVATION_NOTES.map(note => <li key={note}>{note}</li>)}
           </ul>
         )}
-        {confirm.kind === 'promote' && (
-          <p className="leading-5">Bản đồ House hiện tại sẽ được thay bằng bản đồ này với Zone/Endpoint <b>trống</b>. Chỉ thực hiện được khi bản đồ hiện tại không còn được Zone/Endpoint, Workflow hoặc Mission sử dụng (nếu không: MAP_IN_USE).</p>
+        {confirm.kind === 'register' && (
+          <p className="leading-5">Tạo một bản đồ <b>mới</b> trong danh sách bản đồ của nhà từ bundle này (Zone/Endpoint trống). Không xóa hay thay thế bản đồ nào; Active Map không đổi cho tới khi bạn kích hoạt bản đồ mới.</p>
         )}
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" onClick={onCancel} className="rounded-xl border border-slate-200 bg-white px-4 py-2 font-semibold text-slate-700 hover:bg-slate-50">Hủy</button>

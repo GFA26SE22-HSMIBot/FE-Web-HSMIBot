@@ -30,10 +30,20 @@ test('the studio shows teleop and polls the preview only in MAPPING mode', () =>
   assert.match(page, /imageRendering: 'pixelated'/);
   assert.match(page, /projectPreviewPose\(meta, pose\)/);
   assert.match(page, /Chưa có dữ liệu bản đồ\./);
-  assert.match(page, /Bản đồ House trên Backend khác bản đồ Robot đang dùng: Direct Goal\/Initial Pose sẽ bị từ chối MAP_MISMATCH cho tới khi đồng bộ/);
+  assert.match(page, /Active Map của House khác bản đồ Robot đang dùng: Mission, Direct Goal và Initial Pose sẽ bị từ chối ROBOT_MAP_MISMATCH/);
   assert.match(page, /href="#navigation"/);
   assert.match(page, /robot\.operation\.ack/);
   assert.match(page, /navigationApi\.getLocalizationRequest/);
+});
+
+test('Mapping Studio registers saved bundles as new House Maps and applies through House activation', () => {
+  assert.match(page, /mappingStudioApi\.registerSavedMap\(houseId, robotId, current\.name\)/);
+  assert.match(page, /mappingApi\.activateMap\(houseId, current\.mapId\)/);
+  assert.match(page, /mappingApi\.rollbackActiveMap\(houseId\)/);
+  assert.match(page, /houseMapByRobotKey\(houseMaps\.maps, name\)/);
+  assert.match(page, /deriveActivationStatus\(activation, activationTarget, modeView\)/);
+  assert.equal(/promote|Đồng bộ làm bản đồ/.test(page), false, 'no replace/promote flow any more');
+  assert.equal(/mappingStudioApi\.(applyMap|rollbackMap)\(/.test(page), false, 'catalog Apply goes through the House activation endpoint');
 });
 
 test('Mapping Studio is a routed tab in the map group', () => {

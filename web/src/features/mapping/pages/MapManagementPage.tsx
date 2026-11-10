@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Map as MapIcon,
   Layers,
@@ -14,11 +14,24 @@ import {
   ShieldOff,
   X,
   Download,
-  Loader2
+  Loader2,
+  UploadCloud,
+  Eye,
+  Power,
+  Undo2,
+  CheckCircle2,
 } from 'lucide-react';
 import { HouseDetail } from '../../../services/houseApi';
-import { mappingApi, MapView, MapDependencies } from '../../../services/mappingApi';
+import { mappingApi, MapDependencies } from '../../../services/mappingApi';
+import { ApiCodeError } from '../../../services/apiErrors';
 import { NavTabId } from '../../../layouts/MainLayout/Sidebar';
+import { ImportMapModal } from '../components/ImportMapModal';
+import { useHouseMaps } from '../hooks/useHouseMaps';
+import { useLiveRobotStatus } from '../hooks/useLiveRobotStatus';
+import {
+  ACTIVATION_NOTES, activateBlock, deleteBlock, deriveActivationStatus, deriveMapRows, MAP_BADGE_LABELS, MapBadge,
+  readStoredMapId, resolveSelectedMapId, rollbackBlock, selectedMapBanner, storeMapId, trackedFromView,
+} from '../multiMap';
 
 interface MapManagementPageProps {
   lang: 'vi' | 'en';
@@ -31,6 +44,20 @@ interface MapManagementPageProps {
   onLanguageChange?: (lang: 'vi' | 'en') => void;
   onNavigateTab?: (tab: NavTabId) => void;
 }
+
+const BADGE_TONE: Record<MapBadge, string> = {
+  ACTIVE: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  PREVIOUS: 'bg-slate-100 text-slate-600 border-slate-200',
+  PENDING: 'bg-amber-50 text-amber-800 border-amber-200',
+  INACTIVE: 'bg-rose-50 text-rose-700 border-rose-200',
+  HASH_UNKNOWN: 'bg-orange-50 text-orange-700 border-orange-200',
+};
+
+type ActivationConfirm = { kind: 'activate'; mapId: number; mapName: string } | { kind: 'rollback'; mapId: number; mapName: string };
+
+const failureText = (cause: unknown) => cause instanceof ApiCodeError
+  ? `${cause.message}${cause.code ? ` (${cause.code})` : ''}`
+  : cause instanceof Error ? cause.message : String(cause);
 
 export const MapManagementPage: React.FC<MapManagementPageProps> = ({
   lang,
@@ -47,17 +74,58 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
     (selectedHouse as any)?.role?.toUpperCase() === 'OWNER' ||
     Boolean(!selectedHouse?.membership);
 
-  // --- MAPS STATE ---
-  const [map, setMap] = useState<MapView | null>(null);
+  // --- MAPS STATE: House list + Active Map (Backend) vs selected map (FE only) ---
+  const houseMaps = useHouseMaps(houseId);
+  const { maps, activation, activeMap, activeMapId } = houseMaps;
+  const live = useLiveRobotStatus(houseId, houseId !== null);
+  const robotMode = live.status?.mode ?? null;
+  const [selectedMapId, setSelectedMapId] = useState<number | null>(null);
+  const map = useMemo(() => maps.find(item => item.mapId === selectedMapId) ?? null, [maps, selectedMapId]);
+  const rows = useMemo(() => deriveMapRows(maps, activation, selectedMapId), [maps, activation, selectedMapId]);
+
   const [mapImageBlobUrl, setMapImageBlobUrl] = useState<string | null>(null);
   const [dependencies, setDependencies] = useState<MapDependencies | null>(null);
-  const [isLoadingMap, setIsLoadingMap] = useState<boolean>(true);
+  const [isLoadingDetail, setIsLoadingDetail] = useState<boolean>(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [isImportOpen, setIsImportOpen] = useState(false);
+
+  // Activation state: the request this page sent; outcome comes only from GET /maps/activation.
+  const [activationTarget, setActivationTarget] = useState<{ mapId: number; requestId: string | null } | null>(null);
+  const [activationConfirm, setActivationConfirm] = useState<ActivationConfirm | null>(null);
+  const [isSendingActivation, setIsSendingActivation] = useState(false);
+  const [activationError, setActivationError] = useState<string | null>(null);
+  const activationStatus = deriveActivationStatus(activation, activationTarget, robotMode);
 
   // Form states for Map
   const [editName, setEditName] = useState<string>('');
   const [isSavingName, setIsSavingName] = useState<boolean>(false);
   const [isExporting, setIsExporting] = useState<boolean>(false);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => {
+      setToastMsg(prev => (prev === msg ? null : prev));
+    }, 4000);
+  }, []);
+
+  // New house: forget the selection of the previous one.
+  useEffect(() => {
+    setSelectedMapId(null);
+    setActivationTarget(null);
+    setActivationError(null);
+  }, [houseId]);
+
+  // Resolve the selection once the list is known (stored per house, else the Active Map).
+  useEffect(() => {
+    if (!houseId || !houseMaps.loaded) return;
+    setSelectedMapId(prev => resolveSelectedMapId(maps, prev ?? readStoredMapId(localStorage, houseId), activeMapId));
+  }, [houseId, houseMaps.loaded, maps, activeMapId]);
+
+  const selectMap = (mapId: number) => {
+    if (!houseId) return;
+    setSelectedMapId(mapId);
+    storeMapId(localStorage, houseId, mapId);
+  };
 
   const handleExportZip = async () => {
     if (!map) return;
@@ -90,97 +158,40 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
   const [deleteInputName, setDeleteInputName] = useState<string>('');
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
 
-  const showToast = useCallback((msg: string) => {
-    setToastMsg(msg);
-    setTimeout(() => {
-      setToastMsg(prev => (prev === msg ? null : prev));
-    }, 4000);
+  // --- LOAD DETAIL OF THE SELECTED MAP ONLY ---
+  const selectedId = map?.mapId ?? null;
+  const loadDetail = useCallback(async (mapId: number | null) => {
+    setMapImageBlobUrl(prev => { if (prev) URL.revokeObjectURL(prev); return null; });
+    setDependencies(null);
+    if (!mapId) return;
+    setIsLoadingDetail(true);
+    try {
+      const [blobUrl, deps] = await Promise.all([
+        mappingApi.getMapImageBlobUrl(mapId).catch(() => null),
+        mappingApi.getMapDependencies(mapId).catch(() => null),
+      ]);
+      setMapImageBlobUrl(blobUrl);
+      setDependencies(deps);
+    } finally {
+      setIsLoadingDetail(false);
+    }
   }, []);
 
-  // --- LOAD MAP DATA ---
-  const loadMapData = useCallback(async () => {
-    if (!houseId) {
-      setMap(null);
-      setMapImageBlobUrl(null);
-      setDependencies(null);
-      setIsLoadingMap(false);
-      return;
-    }
-
-    setIsLoadingMap(true);
-
-    try {
-      const mapData = await mappingApi.getMap(houseId);
-      setMap(mapData);
-      setEditName(mapData.mapName);
-
-      if (mapData && mapData.mapId) {
-        try {
-          const blobUrl = await mappingApi.getMapImageBlobUrl(mapData.mapId);
-          setMapImageBlobUrl(blobUrl);
-        } catch {
-          setMapImageBlobUrl(null);
-        }
-
-        try {
-          const deps = await mappingApi.getMapDependencies(mapData.mapId);
-          if (deps) {
-            setDependencies(deps);
-          } else {
-            const [zones, endpoints] = await Promise.all([
-              mappingApi.listZones(mapData.mapId).catch(() => []),
-              mappingApi.listEndpoints(mapData.mapId).catch(() => [])
-            ]);
-            setDependencies({
-              mapId: mapData.mapId,
-              zoneCount: zones.length,
-              activeZoneCount: zones.length,
-              endpointCount: endpoints.length,
-              activeEndpointCount: endpoints.length,
-              groupCount: 0,
-              activeGroupCount: 0,
-              robotCount: 0,
-              activeMissionCount: 0,
-              historyReferenceCount: 0,
-              references: []
-            });
-          }
-        } catch {
-          try {
-            const [zones, endpoints] = await Promise.all([
-              mappingApi.listZones(mapData.mapId).catch(() => []),
-              mappingApi.listEndpoints(mapData.mapId).catch(() => [])
-            ]);
-            setDependencies({
-              mapId: mapData.mapId,
-              zoneCount: zones.length,
-              activeZoneCount: zones.length,
-              endpointCount: endpoints.length,
-              activeEndpointCount: endpoints.length,
-              groupCount: 0,
-              activeGroupCount: 0,
-              robotCount: 0,
-              activeMissionCount: 0,
-              historyReferenceCount: 0,
-              references: []
-            });
-          } catch {
-            setDependencies(null);
-          }
-        }
-      }
-    } catch {
-      setMap(null);
-      setMapImageBlobUrl(null);
-      setDependencies(null);
-    } finally {
-      setIsLoadingMap(false);
-    }
-  }, [houseId]);
+  useEffect(() => {
+    void loadDetail(selectedId);
+  }, [selectedId, loadDetail]);
 
   useEffect(() => {
-    void loadMapData();
-  }, [loadMapData]);
+    setEditName(map?.mapName ?? '');
+    setConfirmDelete(false);
+    setConfirmDeactivate(false);
+    setDeleteInputName('');
+  }, [map?.mapId, map?.mapName]);
+
+  const refreshAll = async () => {
+    await houseMaps.refresh();
+    await loadDetail(selectedId);
+  };
 
   // --- ACTION: SAVE MAP NAME ---
   const handleSaveName = async () => {
@@ -189,8 +200,8 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
 
     setIsSavingName(true);
     try {
-      const updated = await mappingApi.renameMap(map.mapId, editName.trim());
-      setMap(updated);
+      await mappingApi.renameMap(map.mapId, editName.trim());
+      await houseMaps.refresh();
       showToast(isVI ? 'Đã đổi tên bản đồ thành công!' : 'Map renamed successfully!');
     } catch (err: any) {
       showToast(isVI ? `Lỗi đổi tên: ${err.message}` : `Rename failed: ${err.message}`);
@@ -204,15 +215,14 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
     if (!map) return;
     setIsDeactivating(true);
     try {
-      const updated = await mappingApi.deactivateMap(map.mapId, {
+      await mappingApi.deactivateMap(map.mapId, {
         status: 'INACTIVE',
         detachInactiveRobots: detachRobots,
         deactivateZones: true
       });
-      setMap(updated);
       setConfirmDeactivate(false);
       showToast(isVI ? 'Đã vô hiệu hóa bản đồ.' : 'Map deactivated.');
-      await loadMapData();
+      await refreshAll();
     } catch (err: any) {
       showToast(isVI ? `Vô hiệu hóa thất bại: ${err.message}` : `Deactivation failed: ${err.message}`);
     } finally {
@@ -220,9 +230,9 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
     }
   };
 
-  // --- ACTION: DELETE MAP ---
+  // --- ACTION: DELETE MAP (never the Active Map; other maps are untouched) ---
   const handleDelete = async () => {
-    if (!map) return;
+    if (!map || deleteReason) return;
     if (deleteInputName.trim() !== map.mapName) {
       showToast(isVI ? 'Tên bản đồ nhập vào không khớp!' : 'Map name does not match!');
       return;
@@ -231,16 +241,42 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
     setIsDeleting(true);
     try {
       await mappingApi.deleteMap(map.mapId);
-      showToast(isVI ? 'Đã xóa bản đồ vĩnh viễn!' : 'Map permanently deleted!');
+      showToast(isVI ? `Đã xóa bản đồ "${map.mapName}". Các bản đồ khác không bị ảnh hưởng.` : 'Map permanently deleted!');
       setConfirmDelete(false);
-      setMap(null);
-      setMapImageBlobUrl(null);
-      setDependencies(null);
-      await loadMapData();
+      if (houseId) storeMapId(localStorage, houseId, null);
+      setSelectedMapId(null);
+      await houseMaps.refresh();
     } catch (err: any) {
-      showToast(isVI ? `Xóa bản đồ thất bại: ${err.message}` : `Delete failed: ${err.message}`);
+      showToast(isVI ? `Xóa bản đồ thất bại: ${failureText(err)}` : `Delete failed: ${failureText(err)}`);
     } finally {
       setIsDeleting(false);
+    }
+  };
+
+  // --- ACTION: ACTIVATE / ROLLBACK (Backend owns the Active Map) ---
+  const busyReason = null;
+  const gateCtx = { isOwner, activation, busyReason, mode: robotMode };
+  const previousActive = maps.find(item => item.mapId === activation?.previousActiveMapId) ?? null;
+  const rollbackReason = rollbackBlock(gateCtx);
+  const deleteReason = map ? deleteBlock(map, isOwner, activation) : null;
+  const banner = selectedMapBanner(map, activeMap);
+
+  const runActivation = async () => {
+    const current = activationConfirm;
+    setActivationConfirm(null);
+    if (!current || !houseId) return;
+    setActivationError(null);
+    setIsSendingActivation(true);
+    try {
+      const sent = current.kind === 'activate'
+        ? await mappingApi.activateMap(houseId, current.mapId)
+        : await mappingApi.rollbackActiveMap(houseId);
+      setActivationTarget(trackedFromView(current.mapId, sent));
+      await houseMaps.refresh();
+    } catch (cause) {
+      setActivationError(failureText(cause));
+    } finally {
+      setIsSendingActivation(false);
     }
   };
 
@@ -251,10 +287,11 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
       dependencies.groupCount > 0 ||
       dependencies.robotCount > 0 ||
       dependencies.activeMissionCount > 0 ||
-      dependencies.historyReferenceCount > 0)
+      dependencies.historyReferenceCount > 0 ||
+      (dependencies.workflowCount ?? 0) > 0)
   );
 
-  const canDelete = !hasActiveDependencies;
+  const isLoadingMap = houseMaps.loading && !houseMaps.loaded;
 
   return (
     <div className="flex-1 min-h-screen bg-[#F8FAFC] pb-16">
@@ -284,9 +321,12 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <span className="sr-only">{isVI ? 'Quản lý bản đồ' : 'Map Management'}</span>
-            {map && (
-              <span className="text-[11px] px-2.5 py-1 rounded-full font-mono font-bold bg-sky-50 text-sky-700 border border-sky-200">
-                {isVI ? 'Trạng thái bản đồ:' : 'Map Status:'} {map.status}
+            <span className="text-[11px] px-2.5 py-1 rounded-full font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              {isVI ? 'Active Map:' : 'Active Map:'} {activeMap ? `${activeMap.mapName} (${activeMap.robotMapKey})` : (isVI ? 'chưa đặt' : 'not set')}
+            </span>
+            {activation && !activation.consistent && activeMap && (
+              <span className="text-[11px] px-2.5 py-1 rounded-full font-bold bg-amber-50 text-amber-800 border border-amber-200" title={isVI ? 'Robot báo bản đồ khác Active Map' : 'Robot reports another map'}>
+                {isVI ? 'Robot đang dùng:' : 'Robot uses:'} {activation.robotActiveMap ?? '—'}
               </span>
             )}
           </div>
@@ -294,14 +334,25 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
           <div className="flex items-center space-x-2.5">
             <button
               type="button"
-              onClick={() => void loadMapData()}
-              disabled={isLoadingMap}
+              onClick={() => void refreshAll()}
+              disabled={houseMaps.loading}
               className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold flex items-center space-x-1.5 transition cursor-pointer shadow-2xs disabled:opacity-50"
               title={isVI ? 'Làm mới dữ liệu' : 'Refresh'}
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${isLoadingMap ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${houseMaps.loading ? 'animate-spin' : ''}`} />
               <span>{isVI ? 'Làm mới' : 'Refresh'}</span>
             </button>
+
+            {isOwner && houseId && (
+              <button
+                type="button"
+                onClick={() => setIsImportOpen(true)}
+                className="px-3.5 py-2 rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer shadow-2xs"
+              >
+                <UploadCloud className="w-3.5 h-3.5" />
+                <span>{isVI ? 'Nhập bản đồ mới' : 'Import new map'}</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -315,18 +366,22 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
           </div>
         </div>
 
+        {houseMaps.error && (
+          <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{houseMaps.error}</p>
+        )}
+
         {/* Loading State */}
-        {isLoadingMap && !map && (
+        {isLoadingMap && (
           <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center shadow-xs flex flex-col items-center justify-center space-y-3">
             <div className="w-9 h-9 border-3 border-sky-600 border-t-transparent rounded-full animate-spin" />
             <span className="text-xs font-semibold text-slate-600">
-              {isVI ? 'Đang tải thông tin bản đồ ngôi nhà...' : 'Loading house map data...'}
+              {isVI ? 'Đang tải danh sách bản đồ của ngôi nhà...' : 'Loading house maps...'}
             </span>
           </div>
         )}
 
-        {/* Error / No Map State */}
-        {!isLoadingMap && !map && (
+        {/* No Map State */}
+        {houseMaps.loaded && maps.length === 0 && !houseMaps.error && (
           <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-12 text-center shadow-xs space-y-4">
             <div className="w-16 h-16 mx-auto rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center">
               <MapIcon className="w-8 h-8" />
@@ -337,31 +392,133 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
               </h3>
               <p className="text-xs text-slate-500 leading-relaxed">
                 {isVI
-                  ? 'Hãy mở giao diện Cấu hình bản đồ để tải lên tệp YAML/PGM từ SLAM robot hoặc tạo phân vùng cho ngôi nhà.'
-                  : 'Open Map Studio to import a YAML/PGM map file from robot SLAM or configure zones.'}
+                  ? 'Nhập tệp YAML/PGM từ SLAM của Robot, hoặc quét bản đồ trong Mapping Studio rồi "Đăng ký vào House".'
+                  : 'Import a YAML/PGM map from robot SLAM, or scan one in Mapping Studio and register it.'}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigateTab && onNavigateTab('slam_studio')}
-              className="inline-flex items-center space-x-2 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-xs transition cursor-pointer"
-            >
-              <Layers className="w-4 h-4" />
-              <span>{isVI ? 'Tới trang Cấu hình bản đồ' : 'Go to Map Studio'}</span>
-            </button>
+            {isOwner && (
+              <button
+                type="button"
+                onClick={() => setIsImportOpen(true)}
+                className="inline-flex items-center space-x-2 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+              >
+                <UploadCloud className="w-4 h-4" />
+                <span>{isVI ? 'Nhập bản đồ' : 'Import map'}</span>
+              </button>
+            )}
           </div>
         )}
 
-        {/* Map Found: Show Full Dashboard */}
+        {/* House Map List */}
+        {maps.length > 0 && (
+          <section className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4" data-testid="house-map-list">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">{isVI ? `Bản đồ của nhà (${maps.length})` : `House maps (${maps.length})`}</h2>
+                <p className="text-xs text-slate-500">
+                  {isVI
+                    ? '"Xem/Chỉnh sửa" chỉ chọn bản đồ để xem và cấu hình, KHÔNG đổi bản đồ Robot đang dùng. Chỉ "Kích hoạt" mới đổi Active Map.'
+                    : '"View/Edit" only selects a map; it never changes the Active Map. Only "Activate" does.'}
+                </p>
+              </div>
+              {previousActive && isOwner && (
+                <button
+                  type="button"
+                  onClick={() => setActivationConfirm({ kind: 'rollback', mapId: previousActive.mapId, mapName: previousActive.mapName })}
+                  disabled={!!rollbackReason || isSendingActivation}
+                  title={rollbackReason ?? undefined}
+                  className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  <Undo2 className="w-3.5 h-3.5" />
+                  {isVI ? `Khôi phục Active Map trước (${previousActive.mapName})` : `Roll back to ${previousActive.mapName}`}
+                </button>
+              )}
+            </div>
+
+            {activationStatus.phase !== 'idle' && (
+              <div className={`rounded-xl px-3 py-2 text-xs leading-5 border ${
+                activationStatus.tone === 'success' ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                  : activationStatus.tone === 'error' ? 'bg-rose-50 text-rose-700 border-rose-200'
+                  : 'bg-sky-50 text-sky-800 border-sky-200'}`}>
+                <span className="font-bold">{isVI ? 'Kích hoạt bản đồ: ' : 'Map activation: '}</span>
+                {activationStatus.tone === 'pending' && <Loader2 className="mr-1 inline h-3 w-3 animate-spin" />}
+                {activationStatus.message}
+                {activationStatus.code && <span className="ml-1 font-mono text-[10px] opacity-70">({activationStatus.code})</span>}
+                {activationStatus.phase === 'confirmed' && (
+                  <button type="button" onClick={() => onNavigateTab && onNavigateTab('navigation')} className="ml-2 font-bold underline">
+                    {isVI ? 'Mở tab Điều hướng' : 'Open Navigation'}
+                  </button>
+                )}
+              </div>
+            )}
+            {activationError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{activationError}</p>}
+
+            <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+              {rows.map(row => {
+                const reason = activateBlock(row.map, gateCtx);
+                const isActive = row.badges.includes('ACTIVE');
+                return (
+                  <li key={row.map.mapId} className={`flex flex-wrap items-center gap-3 px-3.5 py-2.5 ${row.selected ? 'bg-sky-50/60' : ''}`}>
+                    <span className="grid h-7 min-w-7 place-items-center rounded-lg bg-slate-800 px-1.5 text-[11px] font-bold text-white">Map {row.index}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="truncate text-xs font-bold text-slate-900">{row.map.mapName}</span>
+                        {row.badges.map(badge => (
+                          <span key={badge} className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${BADGE_TONE[badge]}`}>{MAP_BADGE_LABELS[badge]}</span>
+                        ))}
+                        {row.selected && <span className="rounded-md border border-sky-200 bg-white px-1.5 py-0.5 text-[10px] font-bold text-sky-700">{isVI ? 'Đang xem' : 'Viewing'}</span>}
+                      </div>
+                      <p className="mt-0.5 font-mono text-[10px] text-slate-500">
+                        {row.map.robotMapKey} · {row.map.status} · #{row.map.mapId}
+                        {row.map.zoneCount != null && ` · ${row.map.zoneCount} zone`}
+                        {row.map.endpointCount != null && ` · ${row.map.endpointCount} endpoint`}
+                        {row.map.groupCount != null && ` · ${row.map.groupCount} group`}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => selectMap(row.map.mapId)}
+                      disabled={row.selected}
+                      className="px-2.5 py-1.5 rounded-lg border border-sky-200 bg-white text-sky-700 hover:bg-sky-50 text-[11px] font-bold flex items-center gap-1 transition cursor-pointer disabled:opacity-50 disabled:cursor-default"
+                    >
+                      <Eye className="w-3.5 h-3.5" />{isVI ? 'Xem/Chỉnh sửa' : 'View/Edit'}
+                    </button>
+                    {isOwner && !isActive && (
+                      <button
+                        type="button"
+                        onClick={() => setActivationConfirm({ kind: 'activate', mapId: row.map.mapId, mapName: row.map.mapName })}
+                        disabled={!!reason || isSendingActivation}
+                        title={reason ?? undefined}
+                        className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <Power className="w-3.5 h-3.5" />{isVI ? 'Kích hoạt' : 'Activate'}
+                      </button>
+                    )}
+                    {isActive && (
+                      <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-700"><CheckCircle2 className="w-3.5 h-3.5" />{isVI ? 'Robot dùng bản đồ này' : 'Robot map'}</span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+
+        {/* Selected Map: Detail Dashboard */}
         {map && (
           <>
+            {banner && (
+              <p className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-900">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{banner}
+              </p>
+            )}
             {/* Top Grid: Preview & Specifications */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               {/* Left Column: Map Image Preview (5 cols) */}
               <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col">
                 <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                   <div className="flex items-center space-x-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                    <span className={`w-2.5 h-2.5 rounded-full ${map.mapId === activeMapId ? 'bg-emerald-500 animate-pulse' : 'bg-slate-300'}`} />
                     <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 font-mono">
                       {isVI ? 'Hình Ảnh Bản Đồ Robot' : 'Robot Map Preview'}
                     </h3>
@@ -395,23 +552,26 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                   {mapImageBlobUrl ? (
                     <img
                       src={mapImageBlobUrl}
-                      alt="House Map"
+                      alt={map.mapName}
                       className="w-full h-full object-contain p-2"
                     />
                   ) : (
                     <div className="text-center p-6 space-y-2">
                       <MapIcon className="w-10 h-10 text-slate-300 mx-auto" />
                       <p className="text-xs text-slate-400">
-                        {isVI ? 'Không tải được ảnh xem trước bản đồ' : 'Preview image unavailable'}
+                        {isLoadingDetail ? (isVI ? 'Đang tải ảnh…' : 'Loading…') : (isVI ? 'Không tải được ảnh xem trước bản đồ' : 'Preview image unavailable')}
                       </p>
                     </div>
                   )}
                 </div>
 
                 <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500 font-mono">
-                  <span>Bundle: {map.robotMapKey || 'map_classroom_2'}</span>
+                  <span>robotMapKey: {map.robotMapKey}</span>
                   <span>Frame: {map.frameId || 'map'}</span>
                 </div>
+                <p className="mt-1 truncate font-mono text-[10px] text-slate-400" title={map.imageSha256 ?? undefined}>
+                  SHA-256: {map.imageSha256 ?? (map.imageSha256 === null ? (isVI ? 'chưa có (không kích hoạt được)' : 'unknown') : '—')}
+                </p>
               </div>
 
               {/* Right Column: Metadata Specifications (7 cols) */}
@@ -441,18 +601,21 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                         type="text"
                         value={editName}
                         onChange={(e) => setEditName(e.target.value)}
+                        disabled={!isOwner}
                         placeholder={isVI ? 'Nhập tên bản đồ...' : 'Enter map name...'}
-                        className="flex-1 px-3 py-2 bg-white rounded-xl border border-slate-300 text-xs text-slate-900 font-medium focus:outline-hidden focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+                        className="flex-1 px-3 py-2 bg-white rounded-xl border border-slate-300 text-xs text-slate-900 font-medium focus:outline-hidden focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 disabled:bg-slate-50"
                       />
-                      <button
-                        type="button"
-                        onClick={handleSaveName}
-                        disabled={isSavingName || !editName.trim() || editName.trim() === map.mapName}
-                        className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer disabled:opacity-40 shadow-xs"
-                      >
-                        <Save className="w-3.5 h-3.5" />
-                        <span>{isSavingName ? (isVI ? 'Đang lưu...' : 'Saving...') : (isVI ? 'Lưu tên' : 'Save')}</span>
-                      </button>
+                      {isOwner && (
+                        <button
+                          type="button"
+                          onClick={handleSaveName}
+                          disabled={isSavingName || !editName.trim() || editName.trim() === map.mapName}
+                          className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer disabled:opacity-40 shadow-xs"
+                        >
+                          <Save className="w-3.5 h-3.5" />
+                          <span>{isSavingName ? (isVI ? 'Đang lưu...' : 'Saving...') : (isVI ? 'Lưu tên' : 'Save')}</span>
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -504,7 +667,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                         <span className="text-[11px] font-semibold">{isVI ? 'Số phân vùng' : 'Zone Count'}</span>
                       </div>
                       <span className="text-sm font-bold font-mono text-slate-800">
-                        {dependencies ? dependencies.zoneCount : 0}
+                        {dependencies ? dependencies.zoneCount : (map.zoneCount ?? 0)}
                       </span>
                     </div>
 
@@ -514,7 +677,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                         <span className="text-[11px] font-semibold">{isVI ? 'Điểm đích & sạc' : 'Endpoints'}</span>
                       </div>
                       <span className="text-sm font-bold font-mono text-slate-800">
-                        {dependencies ? dependencies.endpointCount : 0}
+                        {dependencies ? dependencies.endpointCount : (map.endpointCount ?? 0)}
                       </span>
                     </div>
                   </div>
@@ -522,7 +685,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
 
                 <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between">
                   <span className="text-xs text-slate-500">
-                    {isVI ? 'Cập nhật phân vùng & điểm tuần tra:' : 'Edit zones & patrol points:'}
+                    {isVI ? 'Cập nhật phân vùng & điểm tuần tra của bản đồ đang xem:' : 'Edit zones & patrol points of this map:'}
                   </span>
                   <button
                     type="button"
@@ -540,12 +703,12 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
             <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-6">
               <div className="border-b border-slate-100 pb-4">
                 <h2 className="text-sm font-bold text-slate-900">
-                  {isVI ? 'Ràng buộc & Phụ thuộc của Bản đồ' : 'Map Dependencies & References'}
+                  {isVI ? `Ràng buộc & Phụ thuộc của "${map.mapName}"` : 'Map Dependencies & References'}
                 </h2>
                 <p className="text-xs text-slate-500">
                   {isVI
-                    ? 'Các thực thể đang sử dụng bản đồ này trong cơ sở dữ liệu'
-                    : 'Live entities currently associated with this map'}
+                    ? 'Chỉ các thực thể thuộc bản đồ đang xem; dữ liệu của bản đồ khác không bị ảnh hưởng'
+                    : 'Only entities of the viewed map; other maps are unaffected'}
                 </p>
               </div>
 
@@ -568,6 +731,10 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                   <span className="text-base font-bold font-mono text-slate-800">{dependencies ? dependencies.groupCount : 0}</span>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
+                  <span className="block text-[11px] text-slate-500 mb-1">{isVI ? 'Quy trình gắn bản đồ' : 'Workflows'}</span>
+                  <span className="text-base font-bold font-mono text-slate-800">{dependencies?.workflowCount ?? 0}</span>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
                   <span className="block text-[11px] text-slate-500 mb-1">{isVI ? 'Lịch sử sự kiện' : 'Events Ref'}</span>
                   <span className="text-base font-bold font-mono text-slate-800">{dependencies ? dependencies.historyReferenceCount : 0}</span>
                 </div>
@@ -581,9 +748,10 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                       {isVI ? 'Điều khiển vòng đời bản đồ (Dành cho Chủ Nhà)' : 'Map Lifecycle Controls (Owner Only)'}
                     </h4>
                     <p className="text-[11px] text-slate-500">
-                      {isVI
-                        ? 'Vô hiệu hóa bản đồ khi cần bảo trì, hoặc xóa vĩnh viễn khi không còn thực thể phụ thuộc'
-                        : 'Deactivate map for maintenance, or delete permanently when clean of dependencies'}
+                      {deleteReason
+                        ?? (isVI
+                          ? 'Xóa chỉ ảnh hưởng tới bản đồ đang xem. Backend từ chối (MAP_IN_USE) nếu bản đồ này còn được tham chiếu.'
+                          : 'Deleting only affects the viewed map; the Backend refuses (MAP_IN_USE) while it is referenced.')}
                     </p>
                   </div>
 
@@ -602,7 +770,9 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                     <button
                       type="button"
                       onClick={() => setConfirmDelete(true)}
-                      className="px-3.5 py-2 rounded-xl border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer shadow-2xs"
+                      disabled={!!deleteReason}
+                      title={deleteReason ?? undefined}
+                      className="px-3.5 py-2 rounded-xl border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>{isVI ? 'Xóa Bản Đồ' : 'Delete Map'}</span>
@@ -611,13 +781,57 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                 </div>
               ) : (
                 <div className="pt-6 border-t border-slate-100 text-xs text-slate-400 italic">
-                  {isVI ? '* Thao tác vô hiệu hóa và xóa bản đồ chỉ dành cho Chủ Nhà (OWNER).' : '* Deactivation and deletion are restricted to House Owner.'}
+                  {isVI ? '* Thao tác kích hoạt, vô hiệu hóa và xóa bản đồ chỉ dành cho Chủ Nhà (OWNER).' : '* Activation, deactivation and deletion are restricted to House Owner.'}
                 </div>
               )}
             </div>
           </>
         )}
       </main>
+
+      {houseId && (
+        <ImportMapModal
+          isOpen={isImportOpen}
+          onClose={() => setIsImportOpen(false)}
+          lang={lang}
+          houseId={houseId}
+          houseName={houseName || 'Ngôi nhà'}
+          onImportSuccess={(newMap) => {
+            showToast(isVI ? `Đã thêm bản đồ mới${newMap ? ` "${newMap.mapName}"` : ''}. Active Map chưa thay đổi.` : 'Map added. The Active Map did not change.');
+            if (newMap?.mapId) selectMap(newMap.mapId);
+            void houseMaps.refresh();
+          }}
+        />
+      )}
+
+      {/* ============================================================== */}
+      {/* MODAL: XÁC NHẬN KÍCH HOẠT / KHÔI PHỤC ACTIVE MAP               */}
+      {/* ============================================================== */}
+      {activationConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs" onClick={() => setActivationConfirm(null)} />
+          <section role="dialog" aria-modal="true" className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 z-10 p-6 space-y-4 text-xs text-slate-700">
+            <div className="flex items-start justify-between gap-2">
+              <h3 className="text-sm font-bold text-slate-900">
+                {activationConfirm.kind === 'activate'
+                  ? (isVI ? `Kích hoạt "${activationConfirm.mapName}" làm Active Map?` : `Activate "${activationConfirm.mapName}"?`)
+                  : (isVI ? `Khôi phục Active Map trước "${activationConfirm.mapName}"?` : `Roll back to "${activationConfirm.mapName}"?`)}
+              </h3>
+              <button type="button" onClick={() => setActivationConfirm(null)} aria-label={isVI ? 'Đóng' : 'Close'} className="rounded p-1 text-slate-400 hover:bg-slate-100"><X className="h-4 w-4" /></button>
+            </div>
+            <p>{isVI ? 'Active Map hiện tại:' : 'Current Active Map:'} <b>{activeMap ? `${activeMap.mapName} (${activeMap.robotMapKey})` : (isVI ? 'chưa đặt' : 'not set')}</b></p>
+            <ul className="list-disc space-y-1 pl-4 leading-5">
+              {ACTIVATION_NOTES.map(note => <li key={note}>{note}</li>)}
+            </ul>
+            <div className="flex justify-end gap-2 pt-1">
+              <button type="button" onClick={() => setActivationConfirm(null)} className="rounded-xl border border-slate-200 bg-white px-4 py-2 font-semibold text-slate-700 hover:bg-slate-50">{isVI ? 'Hủy' : 'Cancel'}</button>
+              <button type="button" onClick={() => void runActivation()} className="rounded-xl bg-emerald-600 px-4 py-2 font-bold text-white hover:bg-emerald-700">
+                {activationConfirm.kind === 'activate' ? (isVI ? 'Kích hoạt' : 'Activate') : (isVI ? 'Khôi phục' : 'Roll back')}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
 
       {/* ============================================================== */}
       {/* MODAL: XÁC NHẬN VÔ HIỆU HÓA BẢN ĐỒ                             */}
@@ -692,12 +906,12 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
             </div>
             <div className="text-center space-y-1">
               <h3 className="text-sm font-bold text-slate-900">
-                {isVI ? 'Xóa Vĩnh Viễn Bản Đồ Này?' : 'Permanently Delete Map?'}
+                {isVI ? `Xóa Vĩnh Viễn "${map.mapName}"?` : 'Permanently Delete Map?'}
               </h3>
               <p className="text-xs text-slate-500">
                 {isVI
-                  ? 'Hành động này không thể hoàn tác. Bản đồ và các tệp quét SLAM liên quan sẽ bị xóa khỏi cơ sở dữ liệu và lưu trữ.'
-                  : 'This action cannot be undone. All map files will be removed.'}
+                  ? 'Hành động này không thể hoàn tác. Chỉ bản đồ này và tệp của nó bị xóa; Active Map và các bản đồ khác giữ nguyên.'
+                  : 'This action cannot be undone. Only this map is removed; other maps are untouched.'}
               </p>
             </div>
 
@@ -705,12 +919,12 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
               <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 space-y-1">
                 <div className="flex items-center space-x-1.5 font-bold">
                   <AlertTriangle className="w-4 h-4 text-amber-600" />
-                  <span>{isVI ? 'Bản đồ vẫn còn dữ liệu phụ thuộc!' : 'Map has active dependencies!'}</span>
+                  <span>{isVI ? 'Bản đồ này vẫn còn dữ liệu phụ thuộc!' : 'Map has active dependencies!'}</span>
                 </div>
                 <p className="text-[11px] leading-relaxed">
                   {isVI
-                    ? 'Bạn cần xóa hết Phân vùng (Zones), Điểm đến (Endpoints), Nhóm điểm, và gỡ gán Robot trước khi xóa bản đồ này. Nếu còn ràng buộc, Backend sẽ từ chối thao tác.'
-                    : 'Clear all zones, endpoints, and detached robots before deleting. Backend will reject if dependencies remain.'}
+                    ? 'Backend không xóa dây chuyền: nếu bản đồ này còn được Workflow/Mission tham chiếu, thao tác sẽ bị từ chối (MAP_IN_USE). Dữ liệu của các bản đồ khác không cần thay đổi.'
+                    : 'The Backend never cascades: it refuses (MAP_IN_USE) while this map is referenced. Other maps need no change.'}
                 </p>
               </div>
             )}
@@ -742,7 +956,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
               <button
                 type="button"
                 onClick={handleDelete}
-                disabled={isDeleting || deleteInputName.trim() !== map.mapName}
+                disabled={isDeleting || !!deleteReason || deleteInputName.trim() !== map.mapName}
                 className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition cursor-pointer shadow-xs disabled:opacity-40"
               >
                 {isDeleting ? (isVI ? 'Đang xóa...' : 'Deleting...') : (isVI ? 'Xóa Vĩnh Viễn' : 'Delete Map')}

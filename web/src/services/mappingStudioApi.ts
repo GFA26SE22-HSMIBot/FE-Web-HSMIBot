@@ -26,6 +26,7 @@ export interface MappingHouseMapRef {
   /** map_id on the Robot. */
   robotMapKey: string;
   status: 'READY' | 'INACTIVE' | string;
+  imageSha256?: string | null;
 }
 
 export interface MappingStudioStatus {
@@ -33,9 +34,9 @@ export interface MappingStudioStatus {
   /** Telemetry `mode` + Backend `live`; null when the Robot never reported one (NAVIGATION). */
   mode: RobotMode | null;
   preview: MappingPreviewMeta | null;
-  /** Current House Map, null when the House has no Map. */
+  /** House Active Map, null when the House has none. */
   houseMap: MappingHouseMapRef | null;
-  /** True when live telemetry reports an activeMap other than the READY House Map robotMapKey. */
+  /** True when live telemetry reports an activeMap other than the House Active Map robotMapKey. */
   mapMismatch: boolean;
 }
 
@@ -104,10 +105,10 @@ export const mappingStudioApi = {
     return Array.isArray(list) ? list : [];
   },
 
-  /** Replaces the House Map with the saved bundle (Zones/Endpoints start empty); 409 MAP_IN_USE otherwise. */
-  async promoteSavedMap(houseId: number, robotId: number, name: string): Promise<MapView> {
-    const response = await authApi.authFetch(`${base(houseId, robotId)}/mapping/saved-maps/${encodeURIComponent(name)}/promote`, postJson());
-    return data<MapView>(response, 'Không thể đồng bộ bản đồ làm bản đồ của House.');
+  /** Registers the saved bundle as a NEW Map of the House (never deletes another Map); 409 MAP_KEY_EXISTS. */
+  async registerSavedMap(houseId: number, robotId: number, name: string): Promise<MapView> {
+    const response = await authApi.authFetch(`${base(houseId, robotId)}/mapping/saved-maps/${encodeURIComponent(name)}/register`, postJson());
+    return data<MapView>(response, 'Không thể đăng ký bản đồ vào House.');
   },
 
   async applyMap(houseId: number, robotId: number, name: string): Promise<OperationRequestView> {

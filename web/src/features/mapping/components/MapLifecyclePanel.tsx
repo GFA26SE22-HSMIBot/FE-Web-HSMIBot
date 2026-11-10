@@ -10,6 +10,8 @@ interface Props {
   onMapUpdated: (map: MapView) => void;
   onMapDeleted: () => void;
   onToast: (message: string) => void;
+  /** Set for the Active Map (MAP_ACTIVE) or the map being activated. */
+  deleteBlockedReason?: string | null;
 }
 
 const getDependencyLabels = (isVI: boolean): Array<[keyof MapDependencies, string]> => [
@@ -18,10 +20,11 @@ const getDependencyLabels = (isVI: boolean): Array<[keyof MapDependencies, strin
   ['groupCount', isVI ? 'Nhóm điểm' : 'Endpoint groups'],
   ['robotCount', isVI ? 'Robot đang gán' : 'Assigned robots'],
   ['activeMissionCount', isVI ? 'Nhiệm vụ đang chạy' : 'Active missions'],
+  ['workflowCount', isVI ? 'Quy trình gắn bản đồ' : 'Bound workflows'],
   ['historyReferenceCount', isVI ? 'Tham chiếu lịch sử' : 'History references']
 ];
 
-export function MapLifecyclePanel({ map, isOwner, isDemoSelected, onMapUpdated, onMapDeleted, onToast }: Props) {
+export function MapLifecyclePanel({ map, isOwner, isDemoSelected, onMapUpdated, onMapDeleted, onToast, deleteBlockedReason = null }: Props) {
   const { isVI } = useAppTranslation();
   const [dependencies, setDependencies] = useState<MapDependencies | null>(null);
   const [name, setName] = useState(map?.mapName || '');
@@ -73,7 +76,7 @@ export function MapLifecyclePanel({ map, isOwner, isDemoSelected, onMapUpdated, 
   };
 
   if (isDemoSelected || !map) return <div className="rounded-xl border border-dashed border-slate-300 bg-white p-4 text-xs text-slate-500">Thông tin quản lý chỉ áp dụng cho bản đồ ngôi nhà.</div>;
-  const canDelete = dependencies && dependencies.zoneCount === 0 && dependencies.endpointCount === 0 && dependencies.groupCount === 0 && dependencies.robotCount === 0 && dependencies.activeMissionCount === 0 && dependencies.historyReferenceCount === 0;
+  const canDelete = !deleteBlockedReason && dependencies && dependencies.zoneCount === 0 && dependencies.endpointCount === 0 && dependencies.groupCount === 0 && dependencies.robotCount === 0 && dependencies.activeMissionCount === 0 && dependencies.historyReferenceCount === 0 && !dependencies.workflowCount;
 
   return <section className="space-y-4">
     <header className="flex items-center justify-between"><div><h3 className="text-xs font-bold uppercase tracking-wide text-slate-800">{isVI ? 'Quản lý bản đồ' : 'Map Lifecycle Management'}</h3></div><button type="button" onClick={() => void refresh()} disabled={loading} className="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50" title={isVI ? "Tải ràng buộc mới nhất" : "Refresh map dependencies"}><RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /></button></header>
@@ -86,7 +89,7 @@ export function MapLifecyclePanel({ map, isOwner, isDemoSelected, onMapUpdated, 
     <div className="rounded-xl border border-slate-200 bg-white p-3">
       <div className="mb-3 flex items-center gap-2"><Database className="h-4 w-4 text-sky-600" /><div><h4 className="text-xs font-bold text-slate-800">{isVI ? 'Dữ liệu đang liên kết' : 'Linked dependencies'}</h4><p className="text-[10px] text-slate-500">{isVI ? 'Làm mới trước khi xóa để kiểm tra trạng thái mới nhất.' : 'Refresh before deletion to verify current dependency states.'}</p></div></div>
       {loading && <p className="text-xs text-slate-500">{isVI ? 'Đang tải…' : 'Loading…'}</p>}
-      {dependencies && <><dl className="grid grid-cols-2 gap-2">{getDependencyLabels(isVI).map(([key, label]) => <div key={key} className="rounded-lg bg-slate-50 px-2.5 py-2"><dt className="text-[10px] text-slate-500">{label}</dt><dd className="mt-0.5 text-sm font-bold text-slate-800">{dependencies[key] as number}</dd></div>)}</dl>
+      {dependencies && <><dl className="grid grid-cols-2 gap-2">{getDependencyLabels(isVI).map(([key, label]) => <div key={key} className="rounded-lg bg-slate-50 px-2.5 py-2"><dt className="text-[10px] text-slate-500">{label}</dt><dd className="mt-0.5 text-sm font-bold text-slate-800">{(dependencies[key] as number | undefined) ?? 0}</dd></div>)}</dl>
         {!!dependencies.references?.length && <div className="mt-3 space-y-1 border-t border-slate-100 pt-2"><p className="text-[10px] font-semibold text-slate-600">{isVI ? 'Một số tham chiếu' : 'Reference samples'}</p>{dependencies.references.map(ref => <p key={`${ref.type}-${ref.id}`} className="truncate text-[10px] text-slate-500">{ref.type} · {ref.name} · {ref.status}</p>)}</div>}
       </>}
     </div>
@@ -96,9 +99,9 @@ export function MapLifecyclePanel({ map, isOwner, isDemoSelected, onMapUpdated, 
       {confirmDeactivate ? <div className="flex gap-2"><button type="button" onClick={() => setConfirmDeactivate(false)} className="flex-1 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs font-semibold text-slate-700">{isVI ? 'Quay lại' : 'Back'}</button><button type="button" onClick={() => void deactivate()} disabled={saving || !dependencies || Boolean(dependencies.activeMissionCount) || Boolean(dependencies.robotCount && !detachRobots)} className="flex-1 rounded-lg bg-amber-700 px-2 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? (isVI ? 'Đang xử lý…' : 'Processing…') : (isVI ? 'Xác nhận' : 'Confirm')}</button></div> : <button type="button" onClick={() => setConfirmDeactivate(true)} disabled={!dependencies || loading} title={!dependencies ? 'Cần tải được dữ liệu liên kết trước khi tiếp tục' : undefined} className="w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50">{isVI ? 'Vô hiệu hóa bản đồ' : 'Deactivate map'}</button>}
     </div>}
     {isOwner && <div className="space-y-2 rounded-xl border border-rose-200 bg-white p-3">
-      <div className="flex gap-2"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" /><div><h4 className="text-xs font-bold text-rose-800">{isVI ? 'Xóa bản đồ' : 'Delete map'}</h4><p className="mt-1 text-[11px] text-slate-600">{isVI ? 'Hệ thống chỉ cho phép xóa vĩnh viễn khi không còn phân vùng, điểm đến, nhóm điểm, robot hoặc nhiệm vụ tham chiếu.' : 'Deletion is permitted only when no zones, endpoints, groups, robots, or mission references remain.'}</p></div></div>
+      <div className="flex gap-2"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" /><div><h4 className="text-xs font-bold text-rose-800">{isVI ? 'Xóa bản đồ' : 'Delete map'}</h4><p className="mt-1 text-[11px] text-slate-600">{deleteBlockedReason ?? (isVI ? 'Chỉ xóa được khi bản đồ NÀY không còn phân vùng, điểm đến, nhóm điểm hoặc nhiệm vụ tham chiếu. Bản đồ khác và Active Map không bị ảnh hưởng.' : 'Deletion is permitted only when this map has no zones, endpoints, groups or mission references. Other maps are unaffected.')}</p></div></div>
       {confirmDelete && <label className="block text-[11px] text-slate-600">{isVI ? 'Nhập tên bản đồ' : 'Enter map name'} <b>{map.mapName}</b> {isVI ? 'để xác nhận' : 'to confirm'}<input value={deletePhrase} onChange={e => setDeletePhrase(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs text-slate-800" /></label>}
-      {confirmDelete ? <div className="flex gap-2"><button type="button" onClick={() => { setConfirmDelete(false); setDeletePhrase(''); }} className="flex-1 rounded-lg border border-slate-200 px-2 py-2 text-xs font-semibold text-slate-700">{isVI ? 'Hủy' : 'Cancel'}</button><button type="button" onClick={() => void deleteMap()} disabled={saving || !canDelete || deletePhrase !== map.mapName} className="flex-1 rounded-lg bg-rose-600 px-2 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? (isVI ? 'Đang xóa…' : 'Deleting…') : (isVI ? 'Xóa vĩnh viễn' : 'Delete permanently')}</button></div> : <button type="button" onClick={() => setConfirmDelete(true)} disabled={!canDelete} title={!canDelete ? 'Còn dữ liệu đang tham chiếu bản đồ' : undefined} className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40"><Trash2 className="h-3.5 w-3.5" />{canDelete ? (isVI ? 'Xóa bản đồ' : 'Delete map') : (isVI ? 'Chưa thể xóa: còn dữ liệu liên kết' : 'Cannot delete: active dependencies remain')}</button>}
+      {confirmDelete ? <div className="flex gap-2"><button type="button" onClick={() => { setConfirmDelete(false); setDeletePhrase(''); }} className="flex-1 rounded-lg border border-slate-200 px-2 py-2 text-xs font-semibold text-slate-700">{isVI ? 'Hủy' : 'Cancel'}</button><button type="button" onClick={() => void deleteMap()} disabled={saving || !canDelete || deletePhrase !== map.mapName} className="flex-1 rounded-lg bg-rose-600 px-2 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? (isVI ? 'Đang xóa…' : 'Deleting…') : (isVI ? 'Xóa vĩnh viễn' : 'Delete permanently')}</button></div> : <button type="button" onClick={() => setConfirmDelete(true)} disabled={!canDelete} title={!canDelete ? (deleteBlockedReason ?? 'Còn dữ liệu đang tham chiếu bản đồ') : undefined} className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40"><Trash2 className="h-3.5 w-3.5" />{canDelete ? (isVI ? 'Xóa bản đồ' : 'Delete map') : deleteBlockedReason ? (isVI ? 'Chưa thể xóa bản đồ này' : 'This map cannot be deleted now') : (isVI ? 'Chưa thể xóa: còn dữ liệu liên kết' : 'Cannot delete: active dependencies remain')}</button>}
     </div>}
   </section>;
 }

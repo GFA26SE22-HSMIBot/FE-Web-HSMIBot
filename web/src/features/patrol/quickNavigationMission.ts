@@ -8,6 +8,8 @@ export type QuickNavigationItem =
 export interface QuickNavigationOptions {
   maxSpeed?: number;
   timeoutSeconds?: number;
+  /** Map the endpoints belong to (the Active Map); omitted when unknown. */
+  mapId?: number | null;
 }
 
 /**
@@ -40,5 +42,6 @@ export function buildQuickNavigationComposite(name: string, items: QuickNavigati
     activateNow: true,
     variableContract: {},
     steps,
+    ...(options.mapId != null ? { mapId: options.mapId } : {}),
   };
 }
