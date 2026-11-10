@@ -49,6 +49,28 @@ export const MISSION_ERROR_MESSAGES: Record<string, string> = {
   LOCALIZATION_EVIDENCE_MISSING: 'Thiếu bằng chứng định vị (AMCL/LiDAR/TF/START pose chưa hoạt động).',
   LOCALIZATION_UNCERTAIN: 'Độ bất định định vị còn cao (σxy > 0.30 m hoặc σyaw > 0.35 rad). Đợi AMCL hội tụ rồi thử lại.',
   NOT_READY: 'Bộ kiểm tra định vị trên Robot chưa sẵn sàng.',
+
+  // Mapping Studio: Backend errors.
+  ROBOT_MODE_MAPPING: 'Robot đang ở chế độ lập bản đồ (MAPPING) hoặc đang chuyển chế độ. Hãy dừng SLAM và chờ Robot về chế độ NAVIGATION trước khi điều hướng.',
+  ROBOT_MODE_NAVIGATION: 'Robot đang ở chế độ điều hướng (NAVIGATION). Hãy bắt đầu SLAM trước khi thực hiện thao tác lập bản đồ.',
+  MAP_NAME_INVALID: 'Tên bản đồ không hợp lệ: 3–48 ký tự, bắt đầu bằng chữ thường, chỉ gồm a-z, 0-9 và dấu gạch dưới.',
+  MAPPING_PREVIEW_NOT_FOUND: 'Chưa có dữ liệu bản đồ đang quét từ Robot.',
+  SAVED_MAP_NOT_FOUND: 'Không tìm thấy bản đồ đã lưu trên Backend. Robot có thể chưa tải bản đồ lên.',
+  MAP_IN_USE: 'Bản đồ House hiện tại đang được Zone/Endpoint, Workflow hoặc Mission sử dụng nên không thể thay thế. Hãy gỡ các ràng buộc này trước khi đồng bộ.',
+
+  // Robot OPERATION_ACK rejections for mode / map operations.
+  MODE_MISMATCH: 'Robot không ở đúng chế độ cho thao tác này (ví dụ dừng SLAM khi Robot không ở chế độ MAPPING).',
+  MODE_SWITCH_IN_PROGRESS: 'Robot đang chuyển chế độ. Vui lòng chờ hoàn tất rồi thử lại.',
+  MODE_MANAGER_UNAVAILABLE: 'Bộ quản lý chế độ (Mode Manager) trên Robot chưa chạy hoặc chưa được cấu hình.',
+  MAP_EXISTS: 'Tên bản đồ đã tồn tại trên Robot. Bản đồ đã lưu không bị ghi đè, hãy chọn tên khác.',
+  MAP_NOT_FOUND: 'Robot không có bản đồ với tên này trong danh mục.',
+  MAP_NOT_READY: 'Robot chưa nhận được bản đồ quét (/map) nên chưa thể lưu.',
+  NO_PREVIOUS_MAP: 'Robot không có bản đồ trước đó để khôi phục.',
+
+  // Robot final mode results (failures, telemetry mode.lastResult).
+  SWITCH_FAILED: 'Robot không chuyển được chế độ. Kiểm tra trạng thái Robot trước khi thử lại.',
+  MAP_INVALID: 'Bản đồ không hợp lệ (YAML/PGM sai định dạng hoặc kích thước) nên Robot không lưu/áp dụng.',
+  START_INVALID: 'START pose không hợp lệ với bản đồ đang dùng nên Robot không lưu.',
 };
 
 /** Accepted OPERATION_ACK codes: not errors, but each needs its own honest wording. */
@@ -57,6 +79,20 @@ export const OPERATION_ACK_MESSAGES: Record<string, string> = {
   INITIAL_POSE_PUBLISHED_START_SAVED: 'Robot đã nhận vị trí ban đầu và lưu làm START pose. Định vị vẫn CHƯA xác nhận.',
   INITIAL_POSE_PUBLISHED_START_SAVE_FAILED: 'Robot đã nhận vị trí ban đầu nhưng KHÔNG lưu được START pose (START cũ giữ nguyên).',
   LOCALIZATION_CONFIRMED: 'Robot đã xác nhận định vị (READY).',
+  MODE_CHANGE_REQUESTED: 'Robot đã nhận yêu cầu chuyển chế độ. Chế độ mới chỉ có hiệu lực khi trạng thái Robot báo ACTIVE.',
+  MAP_SAVE_REQUESTED: 'Robot đã nhận yêu cầu lưu bản đồ. Đang chờ Robot báo kết quả lưu.',
+  MAP_APPLY_REQUESTED: 'Robot đã nhận yêu cầu áp dụng bản đồ. Đang chờ Robot khởi động lại điều hướng với bản đồ mới.',
+  MAP_ROLLBACK_REQUESTED: 'Robot đã nhận yêu cầu khôi phục bản đồ trước. Đang chờ Robot khởi động lại điều hướng.',
+  INITIAL_POSE_PUBLISHED_START_SAVE_REQUESTED: 'Robot đã nhận vị trí ban đầu và đang lưu START pose. Định vị vẫn CHƯA xác nhận.',
+};
+
+/** Successful final mode results reported asynchronously in telemetry mode.lastResult. */
+export const MODE_RESULT_MESSAGES: Record<string, string> = {
+  MODE_ACTIVE: 'Robot đã chuyển chế độ thành công.',
+  MAP_SAVED: 'Robot đã lưu bản đồ.',
+  MAP_APPLIED: 'Robot đã áp dụng bản đồ mới. START pose đã bị đặt lại: cần đặt vị trí ban đầu, lưu làm START và xác nhận định vị.',
+  MAP_ROLLED_BACK: 'Robot đã khôi phục bản đồ trước. Cần đặt lại vị trí ban đầu và xác nhận định vị.',
+  START_SAVED: 'Robot đã lưu START pose. Định vị vẫn CHƯA xác nhận.',
 };
 
 const CODE_PATTERN = /^[A-Z][A-Z0-9_]{1,79}$/;
@@ -64,7 +100,7 @@ const CODE_PATTERN = /^[A-Z][A-Z0-9_]{1,79}$/;
 /** Human message for a known code, otherwise null. */
 export function codeMessage(code: string | null | undefined): string | null {
   if (!code) return null;
-  return MISSION_ERROR_MESSAGES[code] ?? OPERATION_ACK_MESSAGES[code] ?? null;
+  return MISSION_ERROR_MESSAGES[code] ?? OPERATION_ACK_MESSAGES[code] ?? MODE_RESULT_MESSAGES[code] ?? null;
 }
 
 /**

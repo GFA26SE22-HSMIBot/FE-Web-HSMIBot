@@ -11,11 +11,11 @@ import {
 } from '../../../services/navigationApi';
 import { MapGeometry, poseProblem } from '../mapGeometry';
 import { AMCL_LABELS, SIGMA_XY_LIMIT_M, SIGMA_YAW_LIMIT_RAD, START_POSE_LABELS, summarizeLocalization } from '../localizationStatus';
+import { ACTIVE_MISSION_STATUSES, navigationModeBlock } from '../mappingStudio';
 import type { PickedPose, PoseTool } from './SlamCanvas';
 
 const POLL_MS = 1000;
 const MISSION_POLL_MS = 5000;
-const ACTIVE_MISSION_STATUSES = new Set(['QUEUED', 'RUNNING', 'PAUSED', 'CANCEL_REQUESTED', 'RECONCILING']);
 
 interface Props {
   isVI: boolean;
@@ -153,8 +153,10 @@ export const NavigationOpsPanel: React.FC<Props> = ({
   }, [goal?.missionId, goal?.x, goal?.y, goal?.yaw, goalActive]);
 
   const problem = poseProblem(geometry, draftPose);
+  const modeBlock = navigationModeBlock(robot?.mode);
   const blockedReason = !robot ? (isVI ? 'Nhà chưa có Robot.' : 'No robot in this house.')
     : !robotOnline ? (isVI ? 'Robot đang offline.' : 'Robot is offline.')
+    : modeBlock ? modeBlock
     : goalActive ? (isVI ? 'Đang có mục tiêu điều hướng chưa kết thúc.' : 'A navigation goal is still active.')
     : missionActive ? (isVI ? `Robot đang có Mission #${otherMission!.id} chưa kết thúc.` : `Robot has unfinished mission #${otherMission!.id}.`)
     : null;

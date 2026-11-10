@@ -54,6 +54,20 @@ export interface RobotLocalization {
   live?: boolean;
 }
 
+/** Robot Mode Manager view (telemetry `mode`). Absent means an older Robot: treat as NAVIGATION. */
+export interface RobotMode {
+  mode: 'NAVIGATION' | 'MAPPING' | string;
+  state: 'ACTIVE' | 'SWITCHING' | 'FAILED' | string;
+  activeMap: string | null;
+  previousMap: string | null;
+  maps: string[];
+  lastRequestId: string | null;
+  lastResult: string | null;
+  ageMs: number | null;
+  /** Backend freshness flag for this sample. */
+  live?: boolean;
+}
+
 export interface RobotStatus {
   robotId: number;
   online: boolean;
@@ -74,6 +88,8 @@ export interface RobotStatus {
   environment?: RobotEnvironment | null;
   // Absent when the Robot has no localization source (older Gateway); null when no fresh status.
   localization?: RobotLocalization | null;
+  // Absent when the Robot has no Mode Manager (older Robot): NAVIGATION.
+  mode?: RobotMode | null;
 }
 
 export interface RobotCameraStatus {
