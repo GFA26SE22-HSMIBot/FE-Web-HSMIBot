@@ -34,7 +34,8 @@ import {
   EndpointCreateRequest,
   EndpointUpdateRequest
 } from '../../../services/mappingApi';
-import { SlamCanvas } from '../components/SlamCanvas';
+import { PickedPose, PoseTool, SlamCanvas } from '../components/SlamCanvas';
+import { NavigationOpsPanel } from '../components/NavigationOpsPanel';
 import { RealisticMappingSidebar } from '../components/RealisticMappingSidebar';
 import { MAPS_CATALOG, MapCatalogItem, DEFAULT_MAP_KEY } from '../data/mapsCatalog';
 import { NoMapEmptyState } from '../components/NoMapEmptyState';
@@ -259,6 +260,9 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   const [activeFloatingTool, setActiveFloatingTool] = useState<'none' | 'ruler' | 'target'>('none');
   const [rulerPoints, setRulerPoints] = useState<{ x: number; y: number }[]>([]);
   const [navGoal, setNavGoal] = useState<{ x: number; y: number; heading: number } | null>(null);
+  const [poseTool, setPoseTool] = useState<PoseTool>('none');
+  const [draftPose, setDraftPose] = useState<PickedPose | null>(null);
+  const [activeGoalPose, setActiveGoalPose] = useState<PickedPose | null>(null);
   const [robotPose, setRobotPose] = useState<{ x: number; y: number; heading: number; speed: number }>(
     activeCatalog.defaultRobotPose
   );
@@ -287,6 +291,8 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   useEffect(() => {
     setActiveFloatingTool('none');
     setRulerPoints([]);
+    setPoseTool('none');
+    setDraftPose(null);
     if (activeViewMode === 'navigate') {
       setDraftZonePolygon(null);
       setDraftEndpointPosition(null);
@@ -1072,7 +1078,26 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                 onDraftEndpointPositionChange={setDraftEndpointPosition}
                 onDraftEndpointYawChange={setDraftEndpointYaw}
                 isReadOnly={activeViewMode === 'navigate'}
+                poseTool={activeViewMode === 'navigate' && isLiveMap ? poseTool : 'none'}
+                draftPose={draftPose}
+                onDraftPoseChange={setDraftPose}
+                activeGoalPose={activeViewMode === 'navigate' && isLiveMap ? activeGoalPose : null}
               />
+
+              {activeViewMode === 'navigate' && isLiveMap && effectiveHouse && (
+                <NavigationOpsPanel
+                  isVI={isVI}
+                  houseId={effectiveHouse.house.houseId}
+                  robot={liveRobot.status}
+                  map={backendMap}
+                  role={effectiveHouse.membership?.role ?? null}
+                  tool={poseTool}
+                  onToolChange={setPoseTool}
+                  draftPose={draftPose}
+                  onDraftPoseChange={setDraftPose}
+                  onActiveGoalChange={setActiveGoalPose}
+                />
+              )}
 
               {/* Floating Top-Right Canvas Control Toolbar (Modern Glassmorphic Pill) */}
               <div className="absolute top-4 right-4 z-20 flex items-center gap-1.5 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-xl p-1.5 shadow-lg text-slate-700 select-none">
