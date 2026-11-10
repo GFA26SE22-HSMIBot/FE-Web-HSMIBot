@@ -48,6 +48,8 @@ export interface CapturePage {
   size: number;
   totalElements: number;
   totalPages: number;
+  fromIndex?: number;
+  toIndex?: number;
 }
 
 export interface CreateCaptureRequest {
