@@ -30,14 +30,14 @@ test('mapping operations POST to the contract paths and unwrap the request view'
     await mappingStudioApi.saveMap(10, 3, 'home_20261110_2118');
     await mappingStudioApi.applyMap(10, 3, 'home_20261110');
     await mappingStudioApi.rollbackMap(10, 3);
-    await mappingStudioApi.promoteSavedMap(10, 3, 'home_20261110');
+    await mappingStudioApi.registerSavedMap(10, 3, 'home_20261110');
     assert.deepEqual(calls.map(c => c.path), [
       '/api/houses/10/robots/3/mapping/start',
       '/api/houses/10/robots/3/mapping/stop',
       '/api/houses/10/robots/3/mapping/save',
       '/api/houses/10/robots/3/maps/apply',
       '/api/houses/10/robots/3/maps/rollback',
-      '/api/houses/10/robots/3/mapping/saved-maps/home_20261110/promote',
+      '/api/houses/10/robots/3/mapping/saved-maps/home_20261110/register',
     ]);
     assert.ok(calls.every(c => c.init?.method === 'POST'));
     assert.deepEqual(JSON.parse(String(calls[2].init?.body)), { name: 'home_20261110_2118' });
@@ -173,8 +173,8 @@ test('button rules: role, offline, busy, switching and mode gate each action', (
     assert.ok(actionBlock(action, ctx({ mode: mode({ mode: allowedMode, state: 'SWITCHING', previousMap: 'old_map' }) }), name), `${action} switching`);
   }
   assert.equal(actionBlock('start', ctx({ busyReason: 'Mission #5' })), 'Mission #5');
-  assert.ok(actionBlock('promote', ctx({ isOwner: false })));
-  assert.equal(actionBlock('promote', ctx({ online: false })), null, 'promote is Backend-only');
+  assert.ok(actionBlock('register', ctx({ isOwner: false })));
+  assert.equal(actionBlock('register', ctx({ online: false })), null, 'register is Backend-only');
   assert.equal(actionBlock('teleop', ctx({ isOwner: false, mode: mode({ mode: 'MAPPING' }) })), null, 'teleop authority is decided by the Backend');
   assert.ok(actionBlock('teleop', ctx({ online: false, mode: mode({ mode: 'MAPPING' }) })));
   assert.ok(actionBlock('start', ctx({ hasRobot: false })));

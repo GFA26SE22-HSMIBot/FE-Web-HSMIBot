@@ -60,6 +60,8 @@ export interface RobotMode {
   mode: 'NAVIGATION' | 'MAPPING' | string | null;
   state: 'ACTIVE' | 'SWITCHING' | 'FAILED' | string | null;
   activeMap: string | null;
+  /** Registry image_sha256 of activeMap (64 hex); absent on older Robots, null when unknown. */
+  activeMapSha256?: string | null;
   previousMap: string | null;
   maps: string[];
   lastRequestId: string | null;
