@@ -122,6 +122,15 @@ function getTabHeaderMeta(
         icon: <Layers className="w-5 h-5" />,
         badgeClass: 'bg-indigo-50 border-indigo-200/80 text-indigo-600',
       };
+    case 'mapping_studio':
+      return {
+        title: 'Mapping Studio',
+        subtitle: vi
+          ? 'Quét bản đồ mới bằng SLAM, lưu, áp dụng cho Robot và đồng bộ làm bản đồ của House.'
+          : 'Scan a new map with SLAM, save it, apply it on the robot and sync it as the House map.',
+        icon: <MapIcon className="w-5 h-5" />,
+        badgeClass: 'bg-violet-50 border-violet-200/80 text-violet-600',
+      };
     case 'map_management':
       return {
         title: vi ? 'Quản lý bản đồ' : 'Map Management',
