@@ -21,6 +21,7 @@ export const MISSION_ERROR_MESSAGES: Record<string, string> = {
   MAP_MISMATCH: 'Bản đồ trên Robot không khớp với bản đồ nhiệm vụ. Vui lòng kiểm tra lại cấu hình.',
   MAP_ROTATION_UNSUPPORTED: 'Bản đồ có góc xoay gốc (originYaw ≠ 0) nên không thể chọn điểm trên bản đồ này.',
   GOAL_OUT_OF_MAP: 'Vị trí đã chọn nằm ngoài phạm vi bản đồ.',
+  COORDINATE_OUT_OF_BOUNDS: 'Vị trí đã chọn nằm ngoài phạm vi bản đồ.',
   GOAL_IN_KEEP_OUT_ZONE: 'Vị trí đã chọn nằm trong vùng cấm (KEEP_OUT). Vui lòng chọn điểm khác.',
   TELEOP_ACTIVE: 'Đang có phiên điều khiển tay (Teleop). Hãy kết thúc điều khiển tay trước khi gửi lệnh.',
   DIRECT_GOAL_NOT_FOUND: 'Chưa có mục tiêu điều hướng nào cho Robot này.',
