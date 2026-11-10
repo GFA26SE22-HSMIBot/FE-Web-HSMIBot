@@ -184,6 +184,25 @@ export const captureApi = {
   },
 
   /**
+   * Tải thumbnail JPEG nhẹ (Backend resize tối đa 640px, cache trên VPS) với Bearer JWT.
+   * Method: GET /api/media/{mediaId}/thumbnail
+   */
+  async fetchMediaThumbnailBlobUrl(mediaId: number, signal?: AbortSignal): Promise<string> {
+    const res = await authApi.authFetch(`/api/media/${mediaId}/thumbnail`, {
+      method: 'GET',
+      signal,
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => null);
+      const code = body?.code || (res.status === 404 ? 'MEDIA_NOT_AVAILABLE' : 'MEDIA_THUMBNAIL_ERROR');
+      const msg = body?.message || 'Không thể tải ảnh thu nhỏ.';
+      throw new CaptureApiError(msg, code, res.status);
+    }
+    const blob = await res.blob();
+    return URL.createObjectURL(blob);
+  },
+
+  /**
    * Xóa bản sao Media trên VPS (chỉ OWNER, không ảnh hưởng bản lưu trên Robot / AI)
    * Method: DELETE /api/media/{mediaId}
    */

@@ -63,8 +63,19 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
   const blobCacheRef = useRef<Record<number, string>>({});
   blobCacheRef.current = blobCache;
 
+  // Lightweight thumbnails (GET /api/media/{id}/thumbnail) keyed by mediaId
+  const [thumbCache, setThumbCache] = useState<Record<number, string>>({});
+  const thumbCacheRef = useRef<Record<number, string>>({});
+  thumbCacheRef.current = thumbCache;
+  const thumbFailedRef = useRef<Record<number, boolean>>({});
+  const thumbInFlightRef = useRef<Set<number>>(new Set());
+
+  // Guards against a slower, older page response overwriting a newer one
+  const requestSeqRef = useRef(0);
+
   // Selected item for full-screen viewer modal
   const [selectedItem, setSelectedItem] = useState<{ view: CaptureView; url: string } | null>(null);
+  const [viewerLoading, setViewerLoading] = useState(false);
 
   // Confirmation dialog for deleting cloud copy
   const [deleteTarget, setDeleteTarget] = useState<CaptureView | null>(null);
@@ -124,36 +135,56 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
   const FAST_PATROL_VIDEO_URL =
     'https://cmyuxbptdkamkaxnidjn.supabase.co/storage/v1/object/sign/hsmibot-media/captures/sample_patrol_clip.mp4?token=eyJraWQiOiJmMTExMDRmZi0zNGY0LTQ0NDYtYjZmZS1iZTA1ODJiYWU1ZjUiLCJhbGciOiJIUzUxMiJ9.eyJ1cmwiOiJoc21pYm90LW1lZGlhL2NhcHR1cmVzL3NhbXBsZV9wYXRyb2xfY2xpcC5tcDQiLCJzY29wZSI6ImRvd25sb2FkIiwiaWF0IjoxNzk0MjkxNjUxLCJleHAiOjE4MjU4Mjc2NTF9.M3rEVhTX46i947f6BknMc1r95Y4j_DGTSvLaxpFUGelZYbHL1x7PDxlb3V7Mt1ytGtJweKYwhN4bK7SK2Zcu1Q';
 
+  const hasRemoteImage = useCallback((item: CaptureView): boolean => {
+    const media = item.media;
+    if (!media?.id) return false;
+    if (item.mode === 'VIDEO' || (media.mediaType || '').toUpperCase() === 'VIDEO') return false;
+    return media.uploadStatus === 'AVAILABLE';
+  }, []);
+
   // Get image poster/thumbnail for cards and table (NEVER returns raw mp4 to <img>)
-  const getItemThumbnailUrl = useCallback((item: CaptureView): string => {
-    if (item.media?.id && blobCache[item.media.id]) return blobCache[item.media.id];
+  const getItemThumbnailUrl = useCallback((item: CaptureView): string | null => {
+    const mediaId = item.media?.id;
+    if (mediaId) {
+      if (thumbCache[mediaId]) return thumbCache[mediaId];
+      if (blobCache[mediaId]) return blobCache[mediaId];
+    }
+    // Demo rows ship with static sample media; real robot captures have no public poster URL.
     const fn = (item.media?.fileName || '').toLowerCase();
     if (fn.includes('livingroom')) return '/media/captures/sample_livingroom.jpg';
     if (fn.includes('kitchen')) return '/media/captures/sample_kitchen.jpg';
     if (fn.includes('entrance') || fn.includes('door')) return '/media/captures/sample_entrance.jpg';
-    if (fn.includes('clip') || item.mode === 'VIDEO') return '/media/captures/sample_patrol_clip.jpg';
-    if (item.media?.storageUrl && !item.media.storageUrl.includes('.mp4')) {
+    if (fn.includes('clip') || fn.includes('sample')) return '/media/captures/sample_patrol_clip.jpg';
+    // Real robot photo: wait for the authenticated thumbnail instead of requesting the
+    // internal filePath reference (which is not a public URL and returns the SPA HTML).
+    if (item.media?.storageUrl && /^https?:\/\//i.test(item.media.storageUrl) && !item.media.storageUrl.includes('.mp4')) {
       return item.media.storageUrl;
     }
-    return item.media?.filePath || '/media/captures/sample_livingroom.jpg';
-  }, [blobCache]);
+    return null;
+  }, [thumbCache, blobCache]);
 
   const getItemMediaUrl = useCallback((item: CaptureView): string => {
-    if (item.media?.id && blobCache[item.media.id]) return blobCache[item.media.id];
-    if (item.media?.storageUrl) return item.media.storageUrl;
+    const mediaId = item.media?.id;
+    if (mediaId && blobCache[mediaId]) return blobCache[mediaId];
     const fn = (item.media?.fileName || '').toLowerCase();
     if (fn.includes('livingroom')) return '/media/captures/sample_livingroom.jpg';
     if (fn.includes('kitchen')) return '/media/captures/sample_kitchen.jpg';
     if (fn.includes('entrance') || fn.includes('door')) return '/media/captures/sample_entrance.jpg';
-    if (fn.includes('clip') || item.mode === 'VIDEO') {
-      return FAST_PATROL_VIDEO_URL;
+    if (fn.includes('clip') || fn.includes('sample')) return FAST_PATROL_VIDEO_URL;
+    if (mediaId && item.media?.uploadStatus === 'AVAILABLE') {
+      // Show the small thumbnail immediately; the full-size blob replaces it when ready.
+      return thumbCache[mediaId] || '';
     }
-    return item.media?.filePath || '/media/captures/sample_livingroom.jpg';
-  }, [blobCache]);
+    if (item.media?.storageUrl && /^https?:\/\//i.test(item.media.storageUrl)) return item.media.storageUrl;
+    return '';
+  }, [blobCache, thumbCache]);
 
   // Load real captures from Backend API with cancelation & zero layout shifts
-  const loadCaptures = useCallback(async (targetPage = page, quiet = false) => {
+  const loadCaptures = useCallback(async (targetPage: number, quiet = false) => {
     if (!houseId || !effectiveRobotId) return;
+
+    // Monotonic request id: an older response must never overwrite a newer page.
+    const seq = ++requestSeqRef.current;
 
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
@@ -175,6 +206,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
         search: debouncedSearch || undefined,
         signal: controller.signal,
       });
+      if (seq !== requestSeqRef.current) return;
       setCaptures(res.items || []);
       setTotalPages(res.totalPages || 1);
       setTotalElements(res.totalElements || 0);
@@ -186,15 +218,16 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
       setFromIndex(beFrom);
       setToIndex(beTo);
     } catch (err: unknown) {
+      if (seq !== requestSeqRef.current) return;
       if (err instanceof Error && (err.name === 'AbortError' || err.message.includes('aborted'))) {
         return;
       }
       const msg = err instanceof Error ? err.message : (vi ? 'Lỗi tải danh sách bản ghi.' : 'Failed to load captures.');
       if (!quiet) setError(msg);
     } finally {
-      if (!quiet) setLoading(false);
+      if (seq === requestSeqRef.current && !quiet) setLoading(false);
     }
-  }, [houseId, effectiveRobotId, page, pageSize, filterMode, filterStatus, getDateRange, debouncedSearch, vi]);
+  }, [houseId, effectiveRobotId, pageSize, filterMode, filterStatus, getDateRange, debouncedSearch, vi]);
 
   // Reset page to 0 when filters change
   useEffect(() => {
@@ -234,6 +267,9 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
       (Object.values(blobCacheRef.current) as string[]).forEach(url => {
         try { URL.revokeObjectURL(url); } catch { /* ignore */ }
       });
+      (Object.values(thumbCacheRef.current) as string[]).forEach(url => {
+        try { URL.revokeObjectURL(url); } catch { /* ignore */ }
+      });
     };
   }, []);
 
@@ -271,36 +307,56 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
   };
 
   const handleOpenViewer = (item: CaptureView) => {
-    const url = getItemMediaUrl(item);
-    setSelectedItem({ view: item, url });
-
-    // Fetch full blob on-demand in the background if available
     const mId = item.media?.id;
-    if (mId && item.media?.uploadStatus === 'AVAILABLE' && !blobCacheRef.current[mId]) {
+    const isAvailable = !!mId && item.media?.uploadStatus === 'AVAILABLE';
+    const cachedFull = mId ? blobCacheRef.current[mId] : undefined;
+    const initialUrl = cachedFull || getItemMediaUrl(item);
+    setSelectedItem({ view: item, url: initialUrl });
+    // Images already have their small thumbnail to show; real videos need the blob first.
+    setViewerLoading(isAvailable && !cachedFull && !initialUrl);
+
+    if (mId && isAvailable && !cachedFull) {
       captureApi.fetchMediaContentBlobUrl(mId)
         .then(blobUrl => {
           setBlobCache(prev => ({ ...prev, [mId]: blobUrl }));
           setSelectedItem(prev => prev && prev.view.requestId === item.requestId ? { ...prev, url: blobUrl } : prev);
         })
-        .catch(() => { /* transient */ });
+        .catch(() => { /* transient */ })
+        .finally(() => setViewerLoading(false));
     }
   };
 
-  const handleDownload = (item: CaptureView, event?: React.MouseEvent) => {
+  const handleDownload = async (item: CaptureView, event?: React.MouseEvent) => {
     event?.stopPropagation();
-    const url = getItemMediaUrl(item);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = item.media?.fileName || `hsmibot-capture-${item.requestId.slice(0, 8)}.${item.mode === 'VIDEO' ? 'mp4' : 'jpg'}`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+    const mId = item.media?.id;
+    const fileName = item.media?.fileName || `hsmibot-capture-${item.requestId.slice(0, 8)}.${item.mode === 'VIDEO' ? 'mp4' : 'jpg'}`;
+    try {
+      let url = mId ? (blobCacheRef.current[mId] || '') : '';
+      if (!url && mId && item.media?.uploadStatus === 'AVAILABLE') {
+        url = await captureApi.fetchMediaContentBlobUrl(mId);
+        setBlobCache(prev => ({ ...prev, [mId]: url }));
+      }
+      if (!url) url = getItemMediaUrl(item);
+      if (!url) {
+        showToast(vi ? 'Bản ghi chưa sẵn sàng để tải.' : 'This capture is not ready to download.');
+        return;
+      }
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } catch {
+      showToast(vi ? 'Không thể tải bản ghi này.' : 'Could not download this capture.');
+    }
   };
 
   const goToPage = (newPage: number) => {
     if (newPage < 0 || newPage >= totalPages || newPage === page) return;
+    // The page effect below performs exactly one fetch for the new page.
+    thumbFailedRef.current = {};
     setPage(newPage);
-    loadCaptures(newPage);
     const titleEl = document.getElementById('capture-gallery-title');
     if (titleEl) {
       titleEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -352,6 +408,45 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
     }
     return list;
   }, [captures, filterMode, filterStatus, debouncedSearch, getItemLocation, vi]);
+
+  // Lazily fetch lightweight thumbnails for the visible page (bounded to 3 parallel requests).
+  useEffect(() => {
+    const ids: number[] = [];
+    displayedCaptures.forEach(item => {
+      if (!hasRemoteImage(item)) return;
+      const mediaId = item.media?.id;
+      if (typeof mediaId !== 'number') return;
+      if (ids.includes(mediaId)) return;
+      if (thumbCacheRef.current[mediaId] || blobCacheRef.current[mediaId] || thumbFailedRef.current[mediaId]) return;
+      ids.push(mediaId);
+    });
+    if (ids.length === 0) return;
+
+    let cancelled = false;
+    const queue: number[] = [...ids];
+    const worker = async () => {
+      while (!cancelled) {
+        const id = queue.shift();
+        if (id === undefined) return;
+        if (thumbCacheRef.current[id] || blobCacheRef.current[id] || thumbInFlightRef.current.has(id)) continue;
+        thumbInFlightRef.current.add(id);
+        try {
+          const url = await captureApi.fetchMediaThumbnailBlobUrl(id);
+          if (cancelled || thumbCacheRef.current[id]) {
+            URL.revokeObjectURL(url);
+            continue;
+          }
+          setThumbCache(prev => ({ ...prev, [id]: url }));
+        } catch {
+          thumbFailedRef.current[id] = true;
+        } finally {
+          thumbInFlightRef.current.delete(id);
+        }
+      }
+    };
+    void Promise.all([worker(), worker(), worker()]);
+    return () => { cancelled = true; };
+  }, [displayedCaptures, hasRemoteImage]);
 
   const formatTimestamp = (utcStr: string) => {
     try {
@@ -698,6 +793,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
               {displayedCaptures.map((item) => {
                 const isVideo = item.mode === 'VIDEO';
                 const thumbnailSrc = getItemThumbnailUrl(item);
+                const awaitingThumbnail = !thumbnailSrc && !isVideo && item.media?.uploadStatus === 'AVAILABLE';
                 const isActing = actionInProgress === item.requestId;
 
                 return (
@@ -710,11 +806,34 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
                       onClick={() => handleOpenViewer(item)}
                       className="relative aspect-video w-full bg-slate-950 flex items-center justify-center overflow-hidden cursor-pointer"
                     >
-                      <img
-                        src={thumbnailSrc}
-                        alt={getItemLocation(item)}
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                      />
+                      {thumbnailSrc ? (
+                        <img
+                          src={thumbnailSrc}
+                          alt={getItemLocation(item)}
+                          loading="lazy"
+                          decoding="async"
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        />
+                      ) : (
+                        <div className="flex flex-col items-center gap-2 text-slate-500">
+                          {isVideo ? (
+                            <>
+                              <Video className="h-5 w-5" />
+                              <span className="text-[10px] font-semibold">{vi ? 'Video an ninh' : 'Security video'}</span>
+                            </>
+                          ) : awaitingThumbnail ? (
+                            <>
+                              <Loader2 className="h-5 w-5 animate-spin" />
+                              <span className="text-[10px] font-semibold">{vi ? 'Đang tải ảnh...' : 'Loading image...'}</span>
+                            </>
+                          ) : (
+                            <>
+                              <HardDrive className="h-5 w-5" />
+                              <span className="text-[10px] font-semibold">{vi ? 'Chưa có ảnh' : 'No image'}</span>
+                            </>
+                          )}
+                        </div>
+                      )}
 
                       {/* Video Play Button Overlay */}
                       {isVideo && (
@@ -824,6 +943,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
                     {displayedCaptures.map((item) => {
                       const isVideo = item.mode === 'VIDEO';
                       const thumbnailSrc = getItemThumbnailUrl(item);
+                      const awaitingThumbnail = !thumbnailSrc && !isVideo && item.media?.uploadStatus === 'AVAILABLE';
                       const isActing = actionInProgress === item.requestId;
 
                       return (
@@ -834,7 +954,15 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
                               onClick={() => handleOpenViewer(item)}
                               className="h-10 w-16 rounded-xl bg-slate-900 overflow-hidden flex items-center justify-center shrink-0 cursor-pointer hover:ring-2 hover:ring-blue-500"
                             >
-                              <img src={thumbnailSrc} alt="" className="h-full w-full object-cover" />
+                              {thumbnailSrc ? (
+                                <img src={thumbnailSrc} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                              ) : item.mode === 'VIDEO' ? (
+                                <Video className="h-4 w-4 text-slate-400" />
+                              ) : awaitingThumbnail ? (
+                                <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
+                              ) : (
+                                <HardDrive className="h-4 w-4 text-slate-500" />
+                              )}
                             </div>
                           </td>
 
@@ -1019,16 +1147,23 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
             <div className="relative flex-1 bg-black flex items-center justify-center min-h-[380px] lg:min-h-[560px] p-2 sm:p-4">
               {selectedItem.view.mode === 'VIDEO' ? (
                 <div className="relative w-full h-full flex items-center justify-center">
-                  <video
-                    src={selectedItem.url}
-                    poster={getItemThumbnailUrl(selectedItem.view)}
-                    controls
-                    autoPlay
-                    muted
-                    playsInline
-                    preload="auto"
-                    className="w-full h-full max-h-[75vh] object-contain rounded-2xl"
-                  />
+                  {selectedItem.url ? (
+                    <video
+                      src={selectedItem.url}
+                      poster={getItemThumbnailUrl(selectedItem.view) || undefined}
+                      controls
+                      autoPlay
+                      muted
+                      playsInline
+                      preload="auto"
+                      className="w-full h-full max-h-[75vh] object-contain rounded-2xl"
+                    />
+                  ) : (
+                    <div className="flex flex-col items-center gap-2 text-slate-400">
+                      <Loader2 className="h-6 w-6 animate-spin" />
+                      <span className="text-xs font-semibold">{vi ? 'Đang tải video...' : 'Loading video...'}</span>
+                    </div>
+                  )}
                   <span className="absolute bottom-3 left-3 rounded-md bg-slate-950/80 backdrop-blur-sm px-2.5 py-1 text-[11px] font-bold text-white shadow-md">
                     {vi
                       ? `Video an ninh (${selectedItem.view.durationSeconds || selectedItem.view.localManifest?.durationSeconds || 10}s)`
@@ -1036,11 +1171,28 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
                   </span>
                 </div>
               ) : (
-                <img
-                  src={selectedItem.url}
-                  alt={getItemLocation(selectedItem.view)}
-                  className="w-full h-full max-h-[75vh] object-contain rounded-2xl"
-                />
+                (() => {
+                  const src = selectedItem.url || getItemThumbnailUrl(selectedItem.view);
+                  if (src) {
+                    return (
+                      <img
+                        src={src}
+                        alt={getItemLocation(selectedItem.view)}
+                        className="w-full h-full max-h-[75vh] object-contain rounded-2xl"
+                      />
+                    );
+                  }
+                  return (
+                    <div className="flex flex-col items-center gap-2 text-slate-400">
+                      {viewerLoading ? <Loader2 className="h-6 w-6 animate-spin" /> : <Camera className="h-6 w-6" />}
+                      <span className="text-xs font-semibold">
+                        {viewerLoading
+                          ? (vi ? 'Đang tải ảnh...' : 'Loading image...')
+                          : (vi ? 'Chưa có ảnh' : 'No image')}
+                      </span>
+                    </div>
+                  );
+                })()
               )}
             </div>
 
