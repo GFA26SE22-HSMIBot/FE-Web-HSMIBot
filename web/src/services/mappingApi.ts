@@ -36,12 +36,13 @@ export interface HouseMapItem extends MapView {
   groupCount?: number | null;
 }
 
-/** House Map activation request still owned by the Backend (null when none). */
+/** Latest House Map activation request (Backend memory only; null after a Backend restart). */
 export interface MapActivationPending {
   mapId: number;
   requestId: string;
-  /** SENT / ACCEPTED while waiting; FAILED / EXPIRED / REJECTED when the Active Map did not change. */
-  status: string;
+  /** PENDING while waiting; CONFIRMED once the Active Map changed; FAILED / EXPIRED leave it unchanged. */
+  status: 'PENDING' | 'CONFIRMED' | 'FAILED' | 'EXPIRED' | string;
+  /** OPERATION_ACK code or telemetry lastResult (e.g. MAP_APPLY_REQUESTED, MAP_HASH_MISMATCH). */
   code: string | null;
   sentAt: string | null;
 }
@@ -54,17 +55,6 @@ export interface MapActivationView {
   robotActiveMap: string | null;
   robotActiveMapSha256: string | null;
   consistent: boolean;
-}
-
-/** 202 body of activate / rollback (same request registry as other Robot operations). */
-export interface MapActivationRequestView {
-  requestId: string;
-  operation?: string;
-  status: string;
-  code: string | null;
-  sentAt: string | null;
-  observedAt?: string | null;
-  mapId?: number | null;
 }
 
 export interface ZoneView {
@@ -143,6 +133,8 @@ export interface MapDependencies {
   activeMissionCount: number;
   historyReferenceCount: number;
   references: Array<{ type: string; id: number; name: string; status: string }>;
+  /** Workflows (any version) bound to this Map; they block deletion. Absent on older Backends. */
+  workflowCount?: number;
 }
 
 export interface MapStatusRequest {
@@ -220,22 +212,25 @@ export const mappingApi = {
     return (json?.data ?? json) as MapActivationView;
   },
 
-  /** OWNER: asks the Robot to apply this Map; the Active Map changes only after Backend confirmation. */
-  async activateMap(houseId: number, mapId: number): Promise<MapActivationRequestView> {
+  /**
+   * OWNER: asks the Robot to apply this Map. 202 = APPLY_MAP sent, `pending` PENDING until telemetry confirms;
+   * 200 = House without a Robot, the Map is already the Active Map. Both return the activation view.
+   */
+  async activateMap(houseId: number, mapId: number): Promise<MapActivationView> {
     const res = await authApi.authFetch(`${getApiBaseUrl()}/api/houses/${houseId}/maps/${mapId}/activate`, { method: 'POST' });
     if (!res.ok) throw await readApiError(res, `Không thể kích hoạt bản đồ (${res.status})`);
     mapMemoryCache.delete(houseId);
     const json = await res.json().catch(() => null);
-    return (json?.data ?? json) as MapActivationRequestView;
+    return (json?.data ?? json) as MapActivationView;
   },
 
-  /** OWNER: re-activates the previous Active Map through the same gated path. */
-  async rollbackActiveMap(houseId: number): Promise<MapActivationRequestView> {
+  /** OWNER: re-activates previousActiveMapId through the same gated path (409 NO_PREVIOUS_MAP). */
+  async rollbackActiveMap(houseId: number): Promise<MapActivationView> {
     const res = await authApi.authFetch(`${getApiBaseUrl()}/api/houses/${houseId}/maps/rollback`, { method: 'POST' });
     if (!res.ok) throw await readApiError(res, `Không thể khôi phục Active Map trước (${res.status})`);
     mapMemoryCache.delete(houseId);
     const json = await res.json().catch(() => null);
-    return (json?.data ?? json) as MapActivationRequestView;
+    return (json?.data ?? json) as MapActivationView;
   },
 
   /** Map metadata by ID (map-scoped, checks the Map's House). */

@@ -20,6 +20,7 @@ const getDependencyLabels = (isVI: boolean): Array<[keyof MapDependencies, strin
   ['groupCount', isVI ? 'Nhóm điểm' : 'Endpoint groups'],
   ['robotCount', isVI ? 'Robot đang gán' : 'Assigned robots'],
   ['activeMissionCount', isVI ? 'Nhiệm vụ đang chạy' : 'Active missions'],
+  ['workflowCount', isVI ? 'Quy trình gắn bản đồ' : 'Bound workflows'],
   ['historyReferenceCount', isVI ? 'Tham chiếu lịch sử' : 'History references']
 ];
 
@@ -75,7 +76,7 @@ export function MapLifecyclePanel({ map, isOwner, isDemoSelected, onMapUpdated, 
   };
 
   if (isDemoSelected || !map) return <div className="rounded-xl border border-dashed border-slate-300 bg-white p-4 text-xs text-slate-500">Thông tin quản lý chỉ áp dụng cho bản đồ ngôi nhà.</div>;
-  const canDelete = !deleteBlockedReason && dependencies && dependencies.zoneCount === 0 && dependencies.endpointCount === 0 && dependencies.groupCount === 0 && dependencies.robotCount === 0 && dependencies.activeMissionCount === 0 && dependencies.historyReferenceCount === 0;
+  const canDelete = !deleteBlockedReason && dependencies && dependencies.zoneCount === 0 && dependencies.endpointCount === 0 && dependencies.groupCount === 0 && dependencies.robotCount === 0 && dependencies.activeMissionCount === 0 && dependencies.historyReferenceCount === 0 && !dependencies.workflowCount;
 
   return <section className="space-y-4">
     <header className="flex items-center justify-between"><div><h3 className="text-xs font-bold uppercase tracking-wide text-slate-800">{isVI ? 'Quản lý bản đồ' : 'Map Lifecycle Management'}</h3></div><button type="button" onClick={() => void refresh()} disabled={loading} className="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50" title={isVI ? "Tải ràng buộc mới nhất" : "Refresh map dependencies"}><RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /></button></header>
@@ -88,7 +89,7 @@ export function MapLifecyclePanel({ map, isOwner, isDemoSelected, onMapUpdated, 
     <div className="rounded-xl border border-slate-200 bg-white p-3">
       <div className="mb-3 flex items-center gap-2"><Database className="h-4 w-4 text-sky-600" /><div><h4 className="text-xs font-bold text-slate-800">{isVI ? 'Dữ liệu đang liên kết' : 'Linked dependencies'}</h4><p className="text-[10px] text-slate-500">{isVI ? 'Làm mới trước khi xóa để kiểm tra trạng thái mới nhất.' : 'Refresh before deletion to verify current dependency states.'}</p></div></div>
       {loading && <p className="text-xs text-slate-500">{isVI ? 'Đang tải…' : 'Loading…'}</p>}
-      {dependencies && <><dl className="grid grid-cols-2 gap-2">{getDependencyLabels(isVI).map(([key, label]) => <div key={key} className="rounded-lg bg-slate-50 px-2.5 py-2"><dt className="text-[10px] text-slate-500">{label}</dt><dd className="mt-0.5 text-sm font-bold text-slate-800">{dependencies[key] as number}</dd></div>)}</dl>
+      {dependencies && <><dl className="grid grid-cols-2 gap-2">{getDependencyLabels(isVI).map(([key, label]) => <div key={key} className="rounded-lg bg-slate-50 px-2.5 py-2"><dt className="text-[10px] text-slate-500">{label}</dt><dd className="mt-0.5 text-sm font-bold text-slate-800">{(dependencies[key] as number | undefined) ?? 0}</dd></div>)}</dl>
         {!!dependencies.references?.length && <div className="mt-3 space-y-1 border-t border-slate-100 pt-2"><p className="text-[10px] font-semibold text-slate-600">{isVI ? 'Một số tham chiếu' : 'Reference samples'}</p>{dependencies.references.map(ref => <p key={`${ref.type}-${ref.id}`} className="truncate text-[10px] text-slate-500">{ref.type} · {ref.name} · {ref.status}</p>)}</div>}
       </>}
     </div>

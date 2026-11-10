@@ -26,6 +26,7 @@ export interface MappingHouseMapRef {
   /** map_id on the Robot. */
   robotMapKey: string;
   status: 'READY' | 'INACTIVE' | string;
+  imageSha256?: string | null;
 }
 
 export interface MappingStudioStatus {

@@ -30,7 +30,7 @@ import { useHouseMaps } from '../hooks/useHouseMaps';
 import { useLiveRobotStatus } from '../hooks/useLiveRobotStatus';
 import {
   ACTIVATION_NOTES, activateBlock, deleteBlock, deriveActivationStatus, deriveMapRows, MAP_BADGE_LABELS, MapBadge,
-  readStoredMapId, resolveSelectedMapId, rollbackBlock, selectedMapBanner, storeMapId,
+  readStoredMapId, resolveSelectedMapId, rollbackBlock, selectedMapBanner, storeMapId, trackedFromView,
 } from '../multiMap';
 
 interface MapManagementPageProps {
@@ -271,7 +271,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
       const sent = current.kind === 'activate'
         ? await mappingApi.activateMap(houseId, current.mapId)
         : await mappingApi.rollbackActiveMap(houseId);
-      setActivationTarget({ mapId: current.mapId, requestId: sent?.requestId ?? null });
+      setActivationTarget(trackedFromView(current.mapId, sent));
       await houseMaps.refresh();
     } catch (cause) {
       setActivationError(failureText(cause));
@@ -287,7 +287,8 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
       dependencies.groupCount > 0 ||
       dependencies.robotCount > 0 ||
       dependencies.activeMissionCount > 0 ||
-      dependencies.historyReferenceCount > 0)
+      dependencies.historyReferenceCount > 0 ||
+      (dependencies.workflowCount ?? 0) > 0)
   );
 
   const isLoadingMap = houseMaps.loading && !houseMaps.loaded;
@@ -728,6 +729,10 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
                   <span className="block text-[11px] text-slate-500 mb-1">{isVI ? 'Nhóm điểm' : 'Groups'}</span>
                   <span className="text-base font-bold font-mono text-slate-800">{dependencies ? dependencies.groupCount : 0}</span>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
+                  <span className="block text-[11px] text-slate-500 mb-1">{isVI ? 'Quy trình gắn bản đồ' : 'Workflows'}</span>
+                  <span className="text-base font-bold font-mono text-slate-800">{dependencies?.workflowCount ?? 0}</span>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
                   <span className="block text-[11px] text-slate-500 mb-1">{isVI ? 'Lịch sử sự kiện' : 'Events Ref'}</span>

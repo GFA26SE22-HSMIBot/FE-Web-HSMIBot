@@ -20,7 +20,7 @@ import {
   MODE_STATE_LABELS, OPERATION_LABELS, projectPreviewPose, resultMessage, StudioAction, StudioContext,
 } from '../mappingStudio';
 import {
-  ACTIVATION_NOTES, activateBlock, deriveActivationStatus, houseMapByRobotKey, isActivationPending, rollbackBlock,
+  ACTIVATION_NOTES, activateBlock, deriveActivationStatus, houseMapByRobotKey, isActivationPending, rollbackBlock, trackedFromView,
 } from '../multiMap';
 
 const STATUS_POLL_MS = 2000;
@@ -267,7 +267,7 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
         const sent = current.kind === 'apply'
           ? await mappingApi.activateMap(houseId, current.mapId)
           : await mappingApi.rollbackActiveMap(houseId);
-        setActivationTarget({ mapId: current.mapId, requestId: sent?.requestId ?? null });
+        setActivationTarget(trackedFromView(current.mapId, sent));
         await houseMaps.refresh();
       } catch (cause) {
         setActivationError(failure(cause));

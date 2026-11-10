@@ -6,7 +6,7 @@ import { ApiCodeError, codeMessage, MISSION_ERROR_MESSAGES } from '../src/servic
 import {
   activateBlock, activeMapIdOf, deleteBlock, deriveActivationStatus, deriveMapRows, filterByMap, houseMapByRobotKey,
   mapBadges, readStoredMapId, resolveSelectedMapId, robotMapMismatch, rollbackBlock, selectedMapBanner, selectedMapStorageKey,
-  storeMapId, workflowMapBlock, workflowMapId, workflowMapName,
+  storeMapId, trackedFromView, workflowMapBlock, workflowMapId, workflowMapName,
 } from '../src/features/mapping/multiMap';
 import type { RobotMode } from '../src/services/robotApi';
 import { buildQuickNavigationComposite } from '../src/features/patrol/quickNavigationMission';
@@ -41,12 +41,17 @@ test('house map APIs use the multi-map contract paths', async () => {
     if (call.path.endsWith('/maps')) return Response.json({ data: [item(1, { active: true }), item(2)] });
     if (call.path.endsWith('/maps/active')) return Response.json({ data: item(1) });
     if (call.path.endsWith('/maps/activation')) return Response.json({ data: activation() });
-    return Response.json({ data: { requestId: REQ, operation: 'APPLY_MAP', status: 'SENT', code: null, sentAt: 'x' } }, { status: 202 });
+    // Backend activate/rollback return the activation view (202 with pending, 200 when the House has no Robot).
+    return Response.json({ data: activation({ pending: { mapId: 2, requestId: REQ, status: 'PENDING', code: null, sentAt: 'x' } }) }, { status: 202 });
   }, async calls => {
     assert.equal((await mappingApi.listHouseMaps(10)).length, 2);
     assert.equal((await mappingApi.getActiveMap(10))?.mapId, 1);
     assert.equal((await mappingApi.getActivation(10)).activeMapId, 1);
-    assert.equal((await mappingApi.activateMap(10, 2)).requestId, REQ);
+    const sent = await mappingApi.activateMap(10, 2);
+    assert.equal(sent.pending?.requestId, REQ);
+    assert.deepEqual(trackedFromView(2, sent), { mapId: 2, requestId: REQ });
+    assert.deepEqual(trackedFromView(2, activation({ activeMapId: 2, pending: null })), { mapId: 2, requestId: null }, '200 direct activation');
+    assert.equal(deriveActivationStatus(activation({ activeMapId: 2, pending: null }), trackedFromView(2, activation({ activeMapId: 2 }))).phase, 'confirmed');
     await mappingApi.rollbackActiveMap(10);
     assert.deepEqual(calls.map(c => c.path), [
       '/api/houses/10/maps', '/api/houses/10/maps/active', '/api/houses/10/maps/activation',
@@ -105,7 +110,7 @@ test('selected map: stored per house, falls back to the Active Map, then the fir
 });
 
 test('badges: Active / Previous / Pending come from the activation view, not the selection', () => {
-  const view = activation({ activeMapId: 1, previousActiveMapId: 2, pending: { mapId: 3, requestId: REQ, status: 'SENT', code: null, sentAt: 'x' } });
+  const view = activation({ activeMapId: 1, previousActiveMapId: 2, pending: { mapId: 3, requestId: REQ, status: 'PENDING', code: null, sentAt: 'x' } });
   const rows = deriveMapRows([item(3), item(1), item(2, { status: 'INACTIVE', imageSha256: null })], view, 3);
   assert.deepEqual(rows.map(r => [r.index, r.map.mapId, r.badges, r.selected]), [
     [1, 1, ['ACTIVE'], false],
@@ -129,11 +134,12 @@ test('activation status: pending until the Backend confirms; telemetry MAP_APPLI
   const tracked = { mapId: 2, requestId: REQ };
   const pending = (status: string, code: string | null = null) => activation({ activeMapId: 1, pending: { mapId: 2, requestId: REQ, status, code, sentAt: 'x' } });
   assert.equal(deriveActivationStatus(activation(), null).phase, 'idle');
-  assert.equal(deriveActivationStatus(pending('SENT'), tracked).phase, 'pending');
-  const applied = deriveActivationStatus(pending('ACCEPTED'), tracked, mode({ lastRequestId: REQ, lastResult: 'MAP_APPLIED', activeMap: 'map_2' }));
+  assert.equal(deriveActivationStatus(pending('PENDING'), tracked).phase, 'pending');
+  const applied = deriveActivationStatus(pending('PENDING', 'MAP_APPLY_REQUESTED'), tracked, mode({ lastRequestId: REQ, lastResult: 'MAP_APPLIED', activeMap: 'map_2' }));
   assert.equal(applied.phase, 'pending', 'Robot MAP_APPLIED never changes the Active Map by itself');
   assert.match(applied.message, /chờ Backend xác nhận/);
-  assert.equal(deriveActivationStatus(pending('SENT'), null).phase, 'pending', 'a Backend pending request is shown even after a reload');
+  assert.equal(deriveActivationStatus(pending('PENDING'), null).phase, 'pending', 'a Backend pending request is shown even after a reload');
+  assert.equal(deriveActivationStatus(pending('FAILED', 'ROBOT_MAP_MISMATCH'), null).phase, 'idle', 'an old terminal request of someone else is not re-announced');
 
   const failed = deriveActivationStatus(pending('FAILED', 'MAP_HASH_MISMATCH'), tracked);
   assert.equal(failed.phase, 'failed');
@@ -159,14 +165,14 @@ test('activate / rollback / delete gating', () => {
   assert.equal(activateBlock(item(2, { status: 'INACTIVE' }), ctx), codeMessage('MAP_NOT_READY'));
   assert.equal(activateBlock(item(2, { imageSha256: null }), ctx), codeMessage('MAP_HASH_UNKNOWN'));
   assert.equal(activateBlock(item(2, { imageSha256: undefined }), ctx), null, 'an older Backend without the field is not blocked');
-  const pendingCtx = { ...ctx, activation: activation({ previousActiveMapId: 2, pending: { mapId: 3, requestId: REQ, status: 'SENT', code: null, sentAt: 'x' } }) };
+  const pendingCtx = { ...ctx, activation: activation({ previousActiveMapId: 2, pending: { mapId: 3, requestId: REQ, status: 'PENDING', code: null, sentAt: 'x' } }) };
   assert.equal(activateBlock(item(2), pendingCtx), codeMessage('ACTIVATION_PENDING'));
   assert.equal(activateBlock(item(2), { ...ctx, mode: mode({ mode: 'MAPPING' }) }), codeMessage('ROBOT_MODE_MAPPING'));
   assert.equal(activateBlock(item(2), { ...ctx, mode: mode({ mode: 'MAPPING', live: false }) }), null);
   assert.equal(activateBlock(item(2), { ...ctx, busyReason: 'Mission #5' }), 'Mission #5');
 
   assert.equal(rollbackBlock(ctx), null);
-  assert.equal(rollbackBlock({ ...ctx, activation: activation({ previousActiveMapId: null }) }), codeMessage('NO_PREVIOUS_ACTIVE_MAP'));
+  assert.equal(rollbackBlock({ ...ctx, activation: activation({ previousActiveMapId: null }) }), codeMessage('NO_PREVIOUS_MAP'));
   assert.equal(rollbackBlock(pendingCtx), codeMessage('ACTIVATION_PENDING'));
 
   assert.equal(deleteBlock(item(1), true, ctx.activation), codeMessage('MAP_ACTIVE'));

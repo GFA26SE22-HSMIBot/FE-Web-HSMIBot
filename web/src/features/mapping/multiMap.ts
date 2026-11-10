@@ -3,7 +3,7 @@
  * status, delete/activate gating and workflow-map gating. No React, no fetch, so node:test covers it.
  */
 import { codeMessage } from '../../services/apiErrors';
-import type { HouseMapItem, MapActivationRequestView, MapActivationView, MapView } from '../../services/mappingApi';
+import type { HouseMapItem, MapActivationView, MapView } from '../../services/mappingApi';
 import type { RobotMode } from '../../services/robotApi';
 
 /** Per-House localStorage key of the Map selected for viewing/editing (never the Active Map). */
@@ -49,7 +49,8 @@ export const MAP_BADGE_LABELS: Record<MapBadge, string> = {
   HASH_UNKNOWN: 'Chưa có SHA-256',
 };
 
-const PENDING_STATUSES = new Set(['SENT', 'ACCEPTED', 'PENDING', 'REQUESTED']);
+// Backend MapActivationPending.status: PENDING / CONFIRMED / FAILED / EXPIRED (SENT/REJECTED tolerated).
+const PENDING_STATUSES = new Set(['PENDING', 'SENT', 'ACCEPTED']);
 const FAILED_STATUSES = new Set(['FAILED', 'EXPIRED', 'REJECTED']);
 
 /** True while the Backend still waits for the Robot to confirm an activation. */
@@ -110,7 +111,8 @@ export function deriveActivationStatus(
   mode?: RobotMode | null,
 ): ActivationStatus {
   const pending = activation?.pending ?? null;
-  const target = tracked ?? (pending ? { mapId: pending.mapId, requestId: pending.requestId } : null);
+  // Without a request sent from this page, only a still-PENDING Backend request is shown (e.g. after a reload).
+  const target = tracked ?? (pending && PENDING_STATUSES.has(pending.status) ? { mapId: pending.mapId, requestId: pending.requestId } : null);
   if (!target) return { phase: 'idle', tone: 'neutral', message: '', code: null };
   const samePending = !!pending && pending.mapId === target.mapId && (!target.requestId || pending.requestId === target.requestId);
   if (samePending && FAILED_STATUSES.has(pending!.status)) {
@@ -161,7 +163,7 @@ export function activateBlock(map: HouseMapItem, ctx: ActivateContext): string |
 
 export function rollbackBlock(ctx: ActivateContext): string | null {
   if (!ctx.isOwner) return 'Chỉ OWNER của nhà được khôi phục Active Map.';
-  if (!ctx.activation?.previousActiveMapId) return codeMessage('NO_PREVIOUS_ACTIVE_MAP');
+  if (!ctx.activation?.previousActiveMapId) return codeMessage('NO_PREVIOUS_MAP');
   if (isActivationPending(ctx.activation)) return codeMessage('ACTIVATION_PENDING');
   if (ctx.mode && ctx.mode.live !== false && (ctx.mode.mode === 'MAPPING' || ctx.mode.state === 'SWITCHING')) return codeMessage('ROBOT_MODE_MAPPING');
   if (ctx.busyReason) return ctx.busyReason;
@@ -231,6 +233,9 @@ export const ACTIVATION_NOTES: string[] = [
   'Workflow của bản đồ khác sẽ không chạy được (WORKFLOW_MAP_NOT_ACTIVE) cho tới khi bản đồ đó được kích hoạt lại.',
 ];
 
-/** Initial pending request view -> activation phase while the next GET /activation is loading. */
-export const trackedFromRequest = (mapId: number, request: MapActivationRequestView | null | undefined) =>
-  ({ mapId, requestId: request?.requestId ?? null });
+/**
+ * Request to track after activate/rollback: the activation view they return carries the requestId in
+ * `pending` (202); a House without a Robot returns 200 with no pending and the Map already active.
+ */
+export const trackedFromView = (mapId: number, view: MapActivationView | null | undefined) =>
+  ({ mapId: view?.pending?.mapId ?? mapId, requestId: view?.pending?.requestId ?? null });

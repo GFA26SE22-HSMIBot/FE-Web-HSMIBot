@@ -70,16 +70,18 @@ export const MISSION_ERROR_MESSAGES: Record<string, string> = {
   ACTIVATION_PENDING: 'Đang có yêu cầu kích hoạt bản đồ chờ Robot xác nhận. Vui lòng đợi kết quả trước khi gửi yêu cầu mới.',
   MODE_SWITCH_RATE_LIMITED: 'Robot đã khởi động lại quá nhiều lần trong 10 phút (giới hạn systemd) nên từ chối chuyển chế độ/áp dụng bản đồ. Không có gì bị dừng; hãy thử lại sau ít phút.',
   MAP_APPLY_FAILED_ROLLED_BACK: 'Robot không khởi động được với bản đồ mới nên đã khôi phục bản đồ và START trước đó. Active Map không thay đổi.',
-  NO_PREVIOUS_ACTIVE_MAP: 'Nhà chưa có Active Map trước đó để khôi phục.',
+  WORKFLOW_MAP_NOT_FOUND: 'Quy trình cần một bản đồ READY (bản đồ gắn với quy trình hoặc Active Map của nhà).',
+  MAP_ACTIVE_USAGE: 'Bản đồ đang được Mission hoặc đồng bộ cấu hình sử dụng.',
+  MAP_ROBOT_ASSIGNED: 'Đây là Active Map của nhà có Robot: cần xác nhận gỡ Robot (detachInactiveRobots) mới vô hiệu hóa được.',
 
   // Robot OPERATION_ACK rejections for mode / map operations.
   MODE_MISMATCH: 'Robot không ở đúng chế độ cho thao tác này (ví dụ dừng SLAM khi Robot không ở chế độ MAPPING).',
   MODE_SWITCH_IN_PROGRESS: 'Robot đang chuyển chế độ. Vui lòng chờ hoàn tất rồi thử lại.',
   MODE_MANAGER_UNAVAILABLE: 'Bộ quản lý chế độ (Mode Manager) trên Robot chưa chạy hoặc chưa được cấu hình.',
   MAP_EXISTS: 'Tên bản đồ đã tồn tại trên Robot. Bản đồ đã lưu không bị ghi đè, hãy chọn tên khác.',
-  MAP_NOT_FOUND: 'Robot không có bản đồ với tên này trong danh mục.',
+  MAP_NOT_FOUND: 'Không tìm thấy bản đồ: bản đồ không thuộc nhà này, chưa được đăng ký vào House, hoặc Robot không có bản đồ với tên này.',
   MAP_NOT_READY: 'Bản đồ chưa sẵn sàng: bản đồ của nhà không ở trạng thái READY nên không thể kích hoạt, hoặc Robot chưa nhận được bản đồ quét (/map) nên chưa thể lưu.',
-  NO_PREVIOUS_MAP: 'Robot không có bản đồ trước đó để khôi phục.',
+  NO_PREVIOUS_MAP: 'Không có bản đồ trước đó để khôi phục (nhà chưa có Active Map trước đó).',
 
   // Robot final mode results (failures, telemetry mode.lastResult).
   SWITCH_FAILED: 'Robot không chuyển được chế độ. Kiểm tra trạng thái Robot trước khi thử lại.',
