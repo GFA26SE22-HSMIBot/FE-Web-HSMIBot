@@ -56,15 +56,16 @@ export interface RobotLocalization {
 
 /** Robot Mode Manager view (telemetry `mode`). Absent means an older Robot: treat as NAVIGATION. */
 export interface RobotMode {
-  mode: 'NAVIGATION' | 'MAPPING' | string;
-  state: 'ACTIVE' | 'SWITCHING' | 'FAILED' | string;
+  /** Null when the Robot has a Mode Manager but no status yet. */
+  mode: 'NAVIGATION' | 'MAPPING' | string | null;
+  state: 'ACTIVE' | 'SWITCHING' | 'FAILED' | string | null;
   activeMap: string | null;
   previousMap: string | null;
   maps: string[];
   lastRequestId: string | null;
   lastResult: string | null;
   ageMs: number | null;
-  /** Backend freshness flag for this sample. */
+  /** Backend freshness flag; Backend admission ignores a stale sample (treated as NAVIGATION). */
   live?: boolean;
 }
 

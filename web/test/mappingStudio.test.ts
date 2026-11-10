@@ -48,12 +48,14 @@ test('mapping operations POST to the contract paths and unwrap the request view'
 });
 
 test('status, saved maps and preview use GET; preview 404 means no data yet', async () => {
-  const status = { robotId: 3, mode: mode({ mode: 'MAPPING' }), preview: null, mapMismatch: true };
+  const status = { robotId: 3, mode: mode({ mode: 'MAPPING' }), preview: null,
+    houseMap: { mapId: 101, robotMapKey: 'map_apartment_20261104', status: 'READY' }, mapMismatch: true };
   await withFetch(call => call.path.endsWith('/saved-maps')
     ? Response.json({ data: [{ name: 'home_20261110', resolution: 0.05, originX: -1, originY: -2, width: 10, height: 8, receivedAt: null }] })
     : Response.json({ data: status }), async calls => {
     const loaded = await mappingStudioApi.getStatus(10, 3);
     assert.equal(loaded.mapMismatch, true);
+    assert.equal(loaded.houseMap?.robotMapKey, 'map_apartment_20261104');
     assert.equal(loaded.mode?.mode, 'MAPPING');
     assert.equal((await mappingStudioApi.listSavedMaps(10, 3))[0].name, 'home_20261110');
     assert.equal(calls[0].path, '/api/houses/10/robots/3/mapping/status');
@@ -107,6 +109,10 @@ test('absent mode is NAVIGATION; MAPPING or SWITCHING blocks navigation actions'
   assert.equal(navigationModeBlock(mode({ state: 'FAILED' })), null);
   assert.equal(navigationModeBlock(mode({ mode: 'MAPPING' })), MISSION_ERROR_MESSAGES.ROBOT_MODE_MAPPING);
   assert.match(navigationModeBlock(mode({ state: 'SWITCHING' }))!, /chuyển chế độ/);
+  assert.equal(navigationModeBlock(mode({ mode: 'MAPPING', live: false })), null, 'a stale sample is treated as NAVIGATION, like the Backend guard');
+  const unknown = mode({ mode: null, state: null, live: false });
+  assert.deepEqual(effectiveMode(unknown), { mode: 'NAVIGATION', state: 'ACTIVE', reported: false, live: false });
+  assert.equal(navigationModeBlock(mode({ mode: null, state: null })), null);
 });
 
 test('preview pose uses the PREVIEW geometry with a Y flip and rejects outside/invalid input', () => {
@@ -147,16 +153,24 @@ test('button rules: role, offline, busy, switching and mode gate each action', (
   assert.equal(actionBlock('save', mapping, { name: 'home_20261110_2118' }), null);
   assert.equal(actionBlock('save', mapping, { name: 'Bad Name' }), mapNameProblem('Bad Name'));
   assert.equal(actionBlock('teleop', mapping), null);
+  assert.equal(actionBlock('save', ctx({ mode: mode({ mode: 'MAPPING' }), busyReason: 'Teleop' }), { name: 'home_20261110_2118' }), null,
+    'SAVE_MAP does not need an idle Robot (Teleop may be driving)');
+  assert.ok(actionBlock('apply', mapping, { name: 'home_20261110' }), 'apply needs NAVIGATION');
+  assert.ok(actionBlock('rollback', ctx({ mode: mode({ mode: 'MAPPING', previousMap: 'x_map' }) })), 'rollback needs NAVIGATION');
 
   const absent = ctx({ mode: null });
   assert.equal(actionBlock('start', absent), null, 'an older Robot without mode counts as NAVIGATION');
 
   for (const action of ['start', 'stop', 'save', 'apply', 'rollback'] as const) {
-    assert.ok(actionBlock(action, ctx({ online: false }), { name: 'home_20261110' }), `${action} offline`);
-    assert.ok(actionBlock(action, ctx({ isOwner: false }), { name: 'home_20261110' }), `${action} member`);
-    assert.ok(actionBlock(action, ctx({ busyReason: 'Mission #5' }), { name: 'home_20261110' }), `${action} busy`);
-    assert.ok(actionBlock(action, ctx({ requestPending: true }), { name: 'home_20261110' }), `${action} pending`);
-    assert.ok(actionBlock(action, ctx({ mode: mode({ state: 'SWITCHING' }) }), { name: 'home_20261110' }), `${action} switching`);
+    const allowedMode = action === 'stop' || action === 'save' ? 'MAPPING' : 'NAVIGATION';
+    const ready = (overrides: Partial<StudioContext> = {}) => ctx({ mode: mode({ mode: allowedMode, previousMap: 'old_map' }), ...overrides });
+    const name = { name: 'home_20261110' };
+    assert.equal(actionBlock(action, ready(), name), null, `${action} allowed`);
+    assert.ok(actionBlock(action, ready({ online: false }), name), `${action} offline`);
+    assert.ok(actionBlock(action, ready({ isOwner: false }), name), `${action} member`);
+    if (action !== 'save') assert.ok(actionBlock(action, ready({ busyReason: 'Mission #5' }), name), `${action} busy`);
+    assert.ok(actionBlock(action, ready({ requestPending: true }), name), `${action} pending`);
+    assert.ok(actionBlock(action, ctx({ mode: mode({ mode: allowedMode, state: 'SWITCHING', previousMap: 'old_map' }) }), name), `${action} switching`);
   }
   assert.equal(actionBlock('start', ctx({ busyReason: 'Mission #5' })), 'Mission #5');
   assert.ok(actionBlock('promote', ctx({ isOwner: false })));

@@ -289,7 +289,7 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
         <p className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-semibold leading-5 text-amber-900">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           Bản đồ House trên Backend khác bản đồ Robot đang dùng: Direct Goal/Initial Pose sẽ bị từ chối MAP_MISMATCH cho tới khi đồng bộ.
-          {studio.houseMapKey !== undefined && <span className="font-mono font-normal"> (House: {studio.houseMapKey ?? '—'} · Robot: {modeView?.activeMap ?? '—'})</span>}
+          <span className="font-mono font-normal"> (House: {studio.houseMap?.robotMapKey ?? '—'} · Robot: {modeView?.activeMap ?? '—'})</span>
         </p>
       )}
 
@@ -305,7 +305,8 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
                 {mode.state === 'SWITCHING' && <LoaderCircle className="mr-1 inline h-3 w-3 animate-spin" />}
                 {MODE_STATE_LABELS[mode.state] ?? mode.state}
               </span>
-              {!mode.reported && <span className="text-[10px] text-slate-500">Robot chưa báo chế độ (Robot cũ hoặc chưa cấu hình Mode Manager) — coi là NAVIGATION.</span>}
+              {!mode.reported && <span className="text-[10px] text-slate-500">Robot chưa báo chế độ (Robot cũ hoặc Mode Manager chưa có trạng thái) — coi là NAVIGATION.</span>}
+              {mode.reported && !mode.live && <span className="text-[10px] text-amber-700">Trạng thái chế độ đã cũ; Backend coi như NAVIGATION cho tới khi Robot báo lại.</span>}
             </div>
             <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] sm:grid-cols-4">
               <div><dt className="text-slate-400">Bản đồ đang dùng</dt><dd className="font-mono font-semibold">{modeView?.activeMap ?? '—'}</dd></div>
@@ -329,6 +330,7 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
               </button>
             </div>
             <Hint reason={mapping ? block('stop') : block('start')} />
+            {mapping && <p className="text-[10px] leading-4 text-slate-500">Thả điều khiển tay trước khi Dừng SLAM: Backend từ chối (TELEOP_ACTIVE) khi phiên Teleop còn quyền điều khiển.</p>}
 
             {request && outcome && (
               <div className={`rounded-lg px-2.5 py-2 text-[11px] leading-4 ${outcome.tone === 'success' ? 'bg-emerald-50 text-emerald-800' : outcome.tone === 'error' ? 'bg-rose-50 text-rose-700' : 'bg-sky-50 text-sky-800'}`}>

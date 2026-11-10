@@ -2,6 +2,7 @@ import { authApi } from './authApi';
 import { readApiError } from './apiErrors';
 import type { RobotMode } from './robotApi';
 import type { LocalizationRequestView } from './navigationApi';
+import type { MapView } from './mappingApi';
 
 /** Every Mapping Studio POST returns the shared OPERATION request view (same registry as localization). */
 export type OperationRequestView = LocalizationRequestView;
@@ -20,14 +21,21 @@ export interface MappingPreviewMeta {
   ageMs?: number | null;
 }
 
+export interface MappingHouseMapRef {
+  mapId: number;
+  /** map_id on the Robot. */
+  robotMapKey: string;
+  status: 'READY' | 'INACTIVE' | string;
+}
+
 export interface MappingStudioStatus {
   robotId: number;
   /** Telemetry `mode` + Backend `live`; null when the Robot never reported one (NAVIGATION). */
   mode: RobotMode | null;
   preview: MappingPreviewMeta | null;
-  /** House Map robotMapKey on the Backend, null when the House has no Map. */
-  houseMapKey?: string | null;
-  /** True when the House Map on the Backend is not the map the Robot is using. */
+  /** Current House Map, null when the House has no Map. */
+  houseMap: MappingHouseMapRef | null;
+  /** True when live telemetry reports an activeMap other than the READY House Map robotMapKey. */
   mapMismatch: boolean;
 }
 
@@ -97,9 +105,9 @@ export const mappingStudioApi = {
   },
 
   /** Replaces the House Map with the saved bundle (Zones/Endpoints start empty); 409 MAP_IN_USE otherwise. */
-  async promoteSavedMap(houseId: number, robotId: number, name: string): Promise<unknown> {
+  async promoteSavedMap(houseId: number, robotId: number, name: string): Promise<MapView> {
     const response = await authApi.authFetch(`${base(houseId, robotId)}/mapping/saved-maps/${encodeURIComponent(name)}/promote`, postJson());
-    return data<unknown>(response, 'Không thể đồng bộ bản đồ làm bản đồ của House.');
+    return data<MapView>(response, 'Không thể đồng bộ bản đồ làm bản đồ của House.');
   },
 
   async applyMap(houseId: number, robotId: number, name: string): Promise<OperationRequestView> {

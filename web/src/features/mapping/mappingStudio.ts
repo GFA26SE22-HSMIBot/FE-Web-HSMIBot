@@ -37,18 +37,22 @@ export interface EffectiveMode {
   live: boolean;
 }
 
-/** Absent `mode` means an older Robot without Mode Manager: NAVIGATION, ACTIVE. */
+/**
+ * Absent `mode` means an older Robot without Mode Manager: NAVIGATION, ACTIVE. A Mode Manager
+ * without a status yet (mode/state null) is shown with the same defaults, like the Backend does.
+ */
 export function effectiveMode(mode: RobotMode | null | undefined): EffectiveMode {
   if (!mode) return { mode: 'NAVIGATION', state: 'ACTIVE', reported: false, live: true };
-  return { mode: mode.mode, state: mode.state, reported: true, live: mode.live !== false };
+  return { mode: mode.mode ?? 'NAVIGATION', state: mode.state ?? 'ACTIVE', reported: mode.mode != null, live: mode.live !== false };
 }
 
 /**
  * Reason Direct Goal / Initial Pose / Mission start are blocked by the Robot mode, or null.
- * Mirrors the Backend 409 ROBOT_MODE_MAPPING gate (mode MAPPING or state SWITCHING).
+ * Mirrors the Backend 409 ROBOT_MODE_MAPPING gate: only a live sample with mode MAPPING or state
+ * SWITCHING blocks; a stale sample is treated as NAVIGATION (the Robot still refuses out of mode).
  */
 export function navigationModeBlock(mode: RobotMode | null | undefined): string | null {
-  if (!mode) return null;
+  if (!mode || mode.live === false) return null;
   if (mode.state === 'SWITCHING') return 'Robot đang chuyển chế độ. Điều hướng, đặt vị trí ban đầu và chạy Mission tạm khóa cho tới khi Robot báo ACTIVE.';
   if (mode.mode === 'MAPPING') return codeMessage('ROBOT_MODE_MAPPING');
   return null;
@@ -108,20 +112,24 @@ export function actionBlock(action: StudioAction, ctx: StudioContext, extra: { n
     return null;
   }
   if (ctx.requestPending) return 'Đang chờ Robot phản hồi yêu cầu trước.';
+  // SAVE_MAP may be sent while Teleop is driving; every other operation needs an idle Robot.
+  if (action === 'save') {
+    if (mode.mode !== 'MAPPING') return 'Chỉ lưu bản đồ khi Robot đang ở chế độ MAPPING.';
+    return mapNameProblem(extra.name ?? '');
+  }
   if (ctx.busyReason) return ctx.busyReason;
   switch (action) {
     case 'start':
       return mode.mode === 'NAVIGATION' ? null : 'Robot đã ở chế độ MAPPING.';
     case 'stop':
       return mode.mode === 'MAPPING' ? null : 'Chỉ dừng SLAM khi Robot đang ở chế độ MAPPING.';
-    case 'save':
-      if (mode.mode !== 'MAPPING') return 'Chỉ lưu bản đồ khi Robot đang ở chế độ MAPPING.';
-      return mapNameProblem(extra.name ?? '');
     case 'apply':
+      if (mode.mode !== 'NAVIGATION') return 'Dừng SLAM (về chế độ NAVIGATION) trước khi áp dụng bản đồ.';
       if (!extra.name) return 'Chưa chọn bản đồ.';
-      if (ctx.mode?.activeMap && extra.name === ctx.mode.activeMap && mode.mode === 'NAVIGATION') return 'Robot đang dùng bản đồ này.';
+      if (ctx.mode?.activeMap && extra.name === ctx.mode.activeMap) return 'Robot đang dùng bản đồ này.';
       return null;
     case 'rollback':
+      if (mode.mode !== 'NAVIGATION') return 'Dừng SLAM (về chế độ NAVIGATION) trước khi khôi phục bản đồ.';
       return ctx.mode?.previousMap ? null : 'Robot không có bản đồ trước đó để khôi phục.';
     default:
       return null;
