@@ -285,8 +285,8 @@ const CameraWorkspace: React.FC<{
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/10 bg-black/60 p-1.5">
-              <button type="button" className={toolButton} aria-label={vi ? 'Chụp ảnh' : 'Take snapshot'} title={vi ? 'Chụp ảnh (SNAPSHOT)' : 'Take Snapshot'} onClick={reportUnavailable}><Camera className="h-4 w-4" /></button>
-              <button type="button" className={toolButton} aria-label={vi ? 'Quay video' : 'Record video'} title={vi ? 'Ghi video (VIDEO)' : 'Record Video'} onClick={reportUnavailable}><CircleDot className="h-4 w-4" /></button>
+              <button type="button" className={toolButton} aria-label={vi ? 'Chụp ảnh' : 'Take snapshot'} title={vi ? 'Chụp ảnh' : 'Take Snapshot'} onClick={reportUnavailable}><Camera className="h-4 w-4" /></button>
+              <button type="button" className={toolButton} aria-label={vi ? 'Quay video' : 'Record video'} title={vi ? 'Quay video' : 'Record Video'} onClick={reportUnavailable}><CircleDot className="h-4 w-4" /></button>
               <button type="button" className={toolButton} aria-label={vi ? 'Âm thanh hai chiều' : 'Two-way audio'} title={vi ? 'Âm thanh đàm thoại' : 'Two-way Audio'} onClick={reportUnavailable}><MicOff className="h-4 w-4" /></button>
               <button type="button" className={toolButton} aria-label={vi ? 'Hồng ngoại ban đêm' : 'Infrared'} title={vi ? 'Đèn hồng ngoại' : 'Infrared'} onClick={reportUnavailable}><Sun className="h-4 w-4" /></button>
               <button type="button" className={`${toolButton} font-mono text-xs font-bold`} aria-label={vi ? 'Thu phóng hiển thị' : 'Display zoom'} title={vi ? 'Thu phóng màn hình' : 'Display Zoom'} onClick={() => setZoom(old => old >= 2.5 ? 1 : old + 0.5)}>{zoom.toFixed(1)}x</button>

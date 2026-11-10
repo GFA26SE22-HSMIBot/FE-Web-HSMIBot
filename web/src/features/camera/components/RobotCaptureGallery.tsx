@@ -2,8 +2,8 @@ import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import {
   Camera, Video, Images, Clock, CheckCircle2, AlertTriangle, XCircle,
   Trash2, Download, Eye, RefreshCw, X, Bot, User, Film, Loader2, HardDrive,
-  Search, Calendar, LayoutGrid, List, ChevronLeft, ChevronRight,
-  ChevronsLeft, ChevronsRight, FilterX, MapPin, Play
+  LayoutGrid, List, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight,
+  MapPin, Play
 } from 'lucide-react';
 import type { Language } from '../../../types';
 import { robotApi } from '../../../services/robotApi';
@@ -69,12 +69,15 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
   const [actionInProgress, setActionInProgress] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  // AbortController for cancelling in-flight fetch requests
+  const abortControllerRef = useRef<AbortController | null>(null);
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(prev => prev === msg ? null : prev), 3500);
   };
 
-  // Debounce search query by 250ms for smooth 60fps typing
+  // Debounce search query by 250ms for smooth typing
   useEffect(() => {
     const handler = setTimeout(() => {
       setDebouncedSearch(searchQuery.trim());
@@ -108,7 +111,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
 
   const getItemLocation = useCallback((item: CaptureView): string => {
     const fn = item.media?.fileName?.toLowerCase() || '';
-    if (fn.includes('livingroom')) return vi ? 'Phòng khách (Zone A)' : 'Living Room (Zone A)';
+    if (fn.includes('livingroom')) return vi ? 'Phòng khách (Khu vực A)' : 'Living Room (Zone A)';
     if (fn.includes('kitchen')) return vi ? 'Khu vực bếp & phòng ăn' : 'Kitchen & Dining Area';
     if (fn.includes('entrance') || fn.includes('door')) return vi ? 'Cửa ra vào chính' : 'Main Entrance';
     if (fn.includes('clip') || item.mode === 'VIDEO') return vi ? 'Video tuần tra an ninh' : 'Patrol Video Recording';
@@ -146,9 +149,16 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
     return item.media?.filePath || '/media/captures/sample_livingroom.jpg';
   }, [blobCache]);
 
-  // Load real captures from Backend API
+  // Load real captures from Backend API with cancelation & zero layout shifts
   const loadCaptures = useCallback(async (targetPage = page, quiet = false) => {
     if (!houseId || !effectiveRobotId) return;
+
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     if (!quiet) setLoading(true);
     setError(null);
     try {
@@ -161,24 +171,16 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
         from,
         to,
         search: debouncedSearch || undefined,
+        signal: controller.signal,
       });
       setCaptures(res.items || []);
       setPage(res.page || 0);
       setTotalPages(res.totalPages || 1);
       setTotalElements(res.totalElements || 0);
-
-      // Pre-fetch blob URLs for AVAILABLE items
-      for (const item of res.items || []) {
-        const mId = item.media?.id;
-        if (mId && item.media?.uploadStatus === 'AVAILABLE' && !blobCacheRef.current[mId]) {
-          captureApi.fetchMediaContentBlobUrl(mId)
-            .then(url => {
-              setBlobCache(prev => ({ ...prev, [mId]: url }));
-            })
-            .catch(() => { /* transient */ });
-        }
-      }
     } catch (err: unknown) {
+      if (err instanceof Error && (err.name === 'AbortError' || err.message.includes('aborted'))) {
+        return;
+      }
       const msg = err instanceof Error ? err.message : (vi ? 'Lỗi tải danh sách bản ghi.' : 'Failed to load captures.');
       if (!quiet) setError(msg);
     } finally {
@@ -210,9 +212,12 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
     return () => window.clearInterval(timer);
   }, [houseId, effectiveRobotId, captures, page, loadCaptures]);
 
-  // Cleanup blob URLs on unmount
+  // Cleanup blob URLs and abort controllers on unmount
   useEffect(() => {
     return () => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
       (Object.values(blobCacheRef.current) as string[]).forEach(url => {
         try { URL.revokeObjectURL(url); } catch { /* ignore */ }
       });
@@ -255,6 +260,17 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
   const handleOpenViewer = (item: CaptureView) => {
     const url = getItemMediaUrl(item);
     setSelectedItem({ view: item, url });
+
+    // Fetch full blob on-demand in the background if available
+    const mId = item.media?.id;
+    if (mId && item.media?.uploadStatus === 'AVAILABLE' && !blobCacheRef.current[mId]) {
+      captureApi.fetchMediaContentBlobUrl(mId)
+        .then(blobUrl => {
+          setBlobCache(prev => ({ ...prev, [mId]: blobUrl }));
+          setSelectedItem(prev => prev && prev.view.requestId === item.requestId ? { ...prev, url: blobUrl } : prev);
+        })
+        .catch(() => { /* transient */ });
+    }
   };
 
   const handleDownload = (item: CaptureView, event?: React.MouseEvent) => {
@@ -266,6 +282,16 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
+  };
+
+  const goToPage = (newPage: number) => {
+    if (newPage < 0 || newPage >= totalPages || newPage === page) return;
+    setPage(newPage);
+    loadCaptures(newPage);
+    const titleEl = document.getElementById('capture-gallery-title');
+    if (titleEl) {
+      titleEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
   };
 
   const resetAllFilters = () => {
@@ -280,6 +306,39 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
   };
 
   const hasActiveFilters = debouncedSearch || filterMode !== 'ALL' || filterStatus !== 'ALL' || datePreset !== 'ALL';
+
+  // Client-side instant filter guarantee: ensures immediate response and strict mode isolation
+  const displayedCaptures = useMemo(() => {
+    let list = captures;
+    if (filterMode === 'SNAPSHOT') {
+      list = list.filter(c => (c.mode || '').toUpperCase() === 'SNAPSHOT');
+    } else if (filterMode === 'VIDEO') {
+      list = list.filter(c => (c.mode || '').toUpperCase() === 'VIDEO');
+    }
+    if (filterStatus !== 'ALL') {
+      if (filterStatus === 'AVAILABLE') {
+        list = list.filter(c => c.media?.uploadStatus === 'AVAILABLE');
+      } else if (filterStatus === 'LOCAL_READY') {
+        list = list.filter(c => c.captureStatus === 'LOCAL_READY' && c.media?.uploadStatus !== 'AVAILABLE');
+      } else {
+        list = list.filter(c => c.captureStatus === filterStatus);
+      }
+    }
+    if (debouncedSearch) {
+      const q = debouncedSearch.toLowerCase();
+      list = list.filter(c => {
+        const matchReq = c.requestId.toLowerCase().includes(q);
+        const matchErr = (c.errorCode || '').toLowerCase().includes(q);
+        const matchLoc = getItemLocation(c).toLowerCase().includes(q);
+        const matchFile = (c.media?.fileName || '').toLowerCase().includes(q);
+        const matchMode = (c.mode || '').toLowerCase().includes(q)
+          || (c.mode === 'SNAPSHOT' && (vi ? 'ảnh' : 'photo').includes(q))
+          || (c.mode === 'VIDEO' && 'video'.includes(q));
+        return matchReq || matchErr || matchLoc || matchFile || matchMode;
+      });
+    }
+    return list;
+  }, [captures, filterMode, filterStatus, debouncedSearch, getItemLocation, vi]);
 
   const formatTimestamp = (utcStr: string) => {
     try {
@@ -415,7 +474,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
               className={`p-1.5 rounded-lg transition cursor-pointer ${
                 viewMode === 'grid' ? 'bg-white text-blue-600 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
               }`}
-              title={vi ? 'Dạng lưới thẻ ảnh' : 'Grid View'}
+              title={vi ? 'Dạng lưới' : 'Grid view'}
             >
               <LayoutGrid className="h-4 w-4" />
             </button>
@@ -425,7 +484,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
               className={`p-1.5 rounded-lg transition cursor-pointer ${
                 viewMode === 'table' ? 'bg-white text-blue-600 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
               }`}
-              title={vi ? 'Dạng bảng chi tiết' : 'Table View'}
+              title={vi ? 'Dạng bảng' : 'Table view'}
             >
               <List className="h-4 w-4" />
             </button>
@@ -444,72 +503,76 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
         </div>
       </div>
 
-      {/* 2. Customer-Friendly Search, Filter & Date Range Card */}
-      <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4">
+      {/* 2. Search, Filter & Date Range Card - Pure Text, NO Filter Icons */}
+      <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4 relative overflow-hidden">
+        {/* Subtle Top Loading Line on Filter Card */}
+        {loading && (
+          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-500 via-indigo-500 to-blue-500 animate-pulse" />
+        )}
+
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-center">
-          {/* Search Box */}
+          {/* Search Box - NO Icon */}
           <div className="relative md:col-span-6">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
             <input
               type="text"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              placeholder={vi ? 'Tìm theo khu vực, phòng, ngày chụp...' : 'Search by room location, zone, date...'}
-              className="w-full rounded-2xl border border-slate-200 bg-slate-50/60 py-2.5 pl-10 pr-10 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 transition"
+              placeholder={vi ? 'Tìm theo khu vực, thời gian, tên tệp...' : 'Search by location, timestamp, keyword...'}
+              className="w-full rounded-2xl border border-slate-200 bg-slate-50/60 py-2.5 px-4 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 transition"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 rounded-full hover:bg-slate-200 transition"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 rounded-full hover:bg-slate-200 transition cursor-pointer"
+                title={vi ? 'Xóa từ khóa' : 'Clear search'}
               >
                 <X className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
 
-          {/* Mode Filter Dropdown */}
+          {/* Mode Filter Dropdown - Strict 1 Language, NO Icons */}
           <div className="md:col-span-3">
             <select
               value={filterMode}
               onChange={e => { setFilterMode(e.target.value as any); setPage(0); }}
               className="w-full rounded-2xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-xs font-semibold text-slate-700 focus:bg-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 cursor-pointer"
             >
-              <option value="ALL">{vi ? '📷 Tất cả chế độ (Ảnh & Video)' : '📷 All Media Types'}</option>
-              <option value="SNAPSHOT">{vi ? '📸 Chỉ hình ảnh (SNAPSHOT)' : '📸 Snapshots Only'}</option>
-              <option value="VIDEO">{vi ? '🎬 Chỉ video (VIDEO)' : '🎬 Videos Only'}</option>
+              <option value="ALL">{vi ? 'Tất cả định dạng' : 'All Media Types'}</option>
+              <option value="SNAPSHOT">{vi ? 'Chỉ hình ảnh' : 'Photos Only'}</option>
+              <option value="VIDEO">{vi ? 'Chỉ video' : 'Videos Only'}</option>
             </select>
           </div>
 
-          {/* Customer-Friendly Status Filter Dropdown */}
+          {/* Status Filter Dropdown - Strict 1 Language, NO Icons */}
           <div className="md:col-span-3">
             <select
               value={filterStatus}
               onChange={e => { setFilterStatus(e.target.value); setPage(0); }}
               className="w-full rounded-2xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-xs font-semibold text-slate-700 focus:bg-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 cursor-pointer"
             >
-              <option value="ALL">{vi ? '⚙️ Tất cả trạng thái' : '⚙️ All Statuses'}</option>
-              <option value="LOCAL_READY">{vi ? '🟣 Đã lưu trên Robot' : '🟣 Saved on Robot'}</option>
-              <option value="AVAILABLE">{vi ? '🟢 Đã sao lưu đám mây' : '🟢 Cloud Saved'}</option>
-              <option value="CAPTURING">{vi ? '🔵 Đang ghi nhận' : '🔵 Capturing'}</option>
-              <option value="CANCELED">{vi ? '⚪ Đã hủy' : '⚪ Canceled'}</option>
+              <option value="ALL">{vi ? 'Tất cả trạng thái' : 'All Statuses'}</option>
+              <option value="LOCAL_READY">{vi ? 'Đã lưu trên Robot' : 'Saved on Robot'}</option>
+              <option value="AVAILABLE">{vi ? 'Đã sao lưu đám mây' : 'Cloud Saved'}</option>
+              <option value="CAPTURING">{vi ? 'Đang ghi nhận' : 'Capturing'}</option>
+              <option value="CANCELED">{vi ? 'Đã hủy' : 'Canceled'}</option>
             </select>
           </div>
         </div>
 
-        {/* Date Presets Row */}
+        {/* Date Presets Row - NO Calendar / Filter Icons */}
         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
-          <span className="text-xs font-semibold text-slate-500 flex items-center gap-1.5 mr-1">
-            <Calendar className="h-3.5 w-3.5" />
+          <span className="text-xs font-semibold text-slate-500 mr-1">
             {vi ? 'Thời gian:' : 'Time:'}
           </span>
           {(['ALL', 'TODAY', '7_DAYS', '30_DAYS', 'CUSTOM'] as const).map((preset) => {
             const labels: Record<string, string> = {
-              ALL: vi ? 'Tất cả' : 'All Time',
+              ALL: vi ? 'Tất cả' : 'All',
               TODAY: vi ? 'Hôm nay' : 'Today',
-              '7_DAYS': vi ? '7 ngày qua' : 'Last 7 Days',
-              '30_DAYS': vi ? '30 ngày qua' : 'Last 30 Days',
-              CUSTOM: vi ? 'Tùy chọn' : 'Custom Range',
+              '7_DAYS': vi ? '7 ngày qua' : 'Last 7 days',
+              '30_DAYS': vi ? '30 ngày qua' : 'Last 30 days',
+              CUSTOM: vi ? 'Tùy chọn' : 'Custom',
             };
             return (
               <button
@@ -549,10 +612,9 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
             <button
               type="button"
               onClick={resetAllFilters}
-              className="ml-auto flex items-center gap-1 text-xs font-bold text-rose-600 hover:text-rose-700 hover:underline cursor-pointer"
+              className="ml-auto text-xs font-bold text-rose-600 hover:text-rose-700 hover:underline cursor-pointer transition"
             >
-              <FilterX className="h-3.5 w-3.5" />
-              <span>{vi ? 'Xóa bộ lọc' : 'Reset Filters'}</span>
+              {vi ? 'Xóa bộ lọc' : 'Reset filters'}
             </button>
           )}
         </div>
@@ -566,263 +628,286 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
         </div>
       )}
 
-      {/* 4. Loading State */}
-      {loading && (
-        <div className="flex flex-col items-center justify-center py-16 text-slate-500 space-y-3">
-          <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
-          <p className="text-xs font-semibold">{vi ? 'Đang tải danh sách bản ghi...' : 'Loading captures...'}</p>
-        </div>
-      )}
-
-      {/* 5. Empty State */}
-      {!loading && captures.length === 0 && (
-        <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center">
-          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-slate-400 mb-4">
-            <Images className="h-8 w-8" />
+      {/* 4. Content Area: Zero layout jump, immediate visual continuity */}
+      {displayedCaptures.length === 0 ? (
+        loading ? (
+          /* Skeletons matching exact grid layout during initial fetch */
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+            {[1, 2, 3, 4].map(idx => (
+              <div key={idx} className="rounded-3xl border border-slate-200 bg-white overflow-hidden shadow-2xs p-3 space-y-3 animate-pulse">
+                <div className="aspect-video w-full rounded-2xl bg-slate-200" />
+                <div className="h-3 w-3/4 rounded-full bg-slate-200" />
+                <div className="h-3 w-1/2 rounded-full bg-slate-200" />
+              </div>
+            ))}
           </div>
-          <h3 className="text-sm font-bold text-slate-800 mb-1">
-            {hasActiveFilters
-              ? (vi ? 'Không tìm thấy bản ghi phù hợp với bộ lọc' : 'No records match your filters')
-              : (vi ? 'Chưa có ảnh hoặc video nào được ghi nhận từ Robot.' : 'No captures recorded from the Robot yet.')}
-          </h3>
-          <p className="max-w-md text-xs text-slate-500 mb-4">
-            {hasActiveFilters
-              ? (vi ? 'Hãy thử thay đổi từ khóa tìm kiếm hoặc đặt lại các bộ lọc ngày/trạng thái.' : 'Try adjusting your search query or reset date/status filters.')
-              : (vi ? 'Khi Robot thực hiện chụp ảnh, quay video độc lập hoặc tuần tra an ninh, các bằng chứng hình ảnh sẽ hiển thị tại đây.' : 'When the robot captures media or runs patrol missions, records will appear here.')}
-          </p>
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={resetAllFilters}
-              className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-slate-800 transition cursor-pointer"
-            >
-              {vi ? 'Xóa toàn bộ bộ lọc' : 'Clear all filters'}
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* 6. Content Area: Grid View */}
-      {viewMode === 'grid' && captures.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-          {captures.map((item) => {
-            const isVideo = item.mode === 'VIDEO';
-            const thumbnailSrc = getItemThumbnailUrl(item);
-            const isActing = actionInProgress === item.requestId;
-
-            return (
-              <div
-                key={item.requestId}
-                className="group relative flex flex-col rounded-3xl border border-slate-200 bg-white overflow-hidden shadow-2xs hover:shadow-md hover:border-slate-300 transition-all duration-200"
+        ) : (
+          /* Empty State */
+          <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center">
+            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-slate-400 mb-4">
+              <Images className="h-8 w-8" />
+            </div>
+            <h3 className="text-sm font-bold text-slate-800 mb-1">
+              {hasActiveFilters
+                ? (vi ? 'Không tìm thấy bản ghi phù hợp với bộ lọc' : 'No records match your filters')
+                : (vi ? 'Chưa có ảnh hoặc video nào được ghi nhận từ Robot.' : 'No media recorded from the Robot yet.')}
+            </h3>
+            <p className="max-w-md text-xs text-slate-500 mb-4">
+              {hasActiveFilters
+                ? (vi ? 'Hãy thử thay đổi từ khóa tìm kiếm hoặc đặt lại các bộ lọc ngày/trạng thái.' : 'Try adjusting your search query or reset date/status filters.')
+                : (vi ? 'Khi Robot thực hiện chụp ảnh, quay video độc lập hoặc tuần tra an ninh, các bằng chứng hình ảnh sẽ hiển thị tại đây.' : 'When the robot captures media or runs patrol missions, records will appear here.')}
+            </p>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-slate-800 transition cursor-pointer"
               >
-                {/* Thumbnail Header Area */}
-                <div
-                  onClick={() => handleOpenViewer(item)}
-                  className="relative aspect-video w-full bg-slate-950 flex items-center justify-center overflow-hidden cursor-pointer"
-                >
-                  <img
-                    src={thumbnailSrc}
-                    alt={getItemLocation(item)}
-                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                  />
+                {vi ? 'Xóa toàn bộ bộ lọc' : 'Clear all filters'}
+              </button>
+            )}
+          </div>
+        )
+      ) : (
+        /* Data Display with Overlay Loader - NEVER pushes data down */
+        <div className="relative">
+          {loading && (
+            <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/40 backdrop-blur-[1px] rounded-3xl transition-opacity">
+              <div className="flex items-center gap-2 rounded-2xl bg-slate-900/90 px-4 py-2.5 text-xs font-semibold text-white shadow-2xl">
+                <Loader2 className="h-4 w-4 animate-spin text-blue-400" />
+                <span>{vi ? 'Đang cập nhật danh sách...' : 'Updating records...'}</span>
+              </div>
+            </div>
+          )}
 
-                  {/* Video Play Button Overlay */}
-                  {isVideo && (
-                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                      <div className="flex h-11 w-11 items-center justify-center rounded-full bg-black/60 backdrop-blur-md text-white shadow-xl transition-transform duration-200 group-hover:scale-110 border border-white/20">
-                        <Play className="h-5 w-5 fill-white translate-x-0.5" />
+          {viewMode === 'grid' ? (
+            <div className={`grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 transition-opacity duration-200 ${loading ? 'opacity-50' : 'opacity-100'}`}>
+              {displayedCaptures.map((item) => {
+                const isVideo = item.mode === 'VIDEO';
+                const thumbnailSrc = getItemThumbnailUrl(item);
+                const isActing = actionInProgress === item.requestId;
+
+                return (
+                  <div
+                    key={item.requestId}
+                    className="group relative flex flex-col rounded-3xl border border-slate-200 bg-white overflow-hidden shadow-2xs hover:shadow-md hover:border-slate-300 transition-all duration-200"
+                  >
+                    {/* Thumbnail Header Area */}
+                    <div
+                      onClick={() => handleOpenViewer(item)}
+                      className="relative aspect-video w-full bg-slate-950 flex items-center justify-center overflow-hidden cursor-pointer"
+                    >
+                      <img
+                        src={thumbnailSrc}
+                        alt={getItemLocation(item)}
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      />
+
+                      {/* Video Play Button Overlay */}
+                      {isVideo && (
+                        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-black/60 backdrop-blur-md text-white shadow-xl transition-transform duration-200 group-hover:scale-110 border border-white/20">
+                            <Play className="h-5 w-5 fill-white translate-x-0.5" />
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Mode Badge - Pure vi vs en: "Hình ảnh" / "Photo" or "Video 10s" */}
+                      <span className="absolute top-2.5 left-2.5 flex items-center gap-1 rounded-lg bg-black/60 backdrop-blur-md px-2 py-0.5 text-[10px] font-bold text-white shadow-xs">
+                        {isVideo ? <Video className="h-3 w-3 text-amber-400" /> : <Camera className="h-3 w-3 text-blue-400" />}
+                        <span>
+                          {isVideo
+                            ? `Video ${item.durationSeconds || item.localManifest?.durationSeconds || 10}s`
+                            : (vi ? 'Hình ảnh' : 'Photo')}
+                        </span>
+                      </span>
+
+                      {/* Quick Action Preview Overlay */}
+                      <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                        <span className="flex items-center gap-1 rounded-xl bg-white/90 backdrop-blur-sm px-3 py-1.5 text-xs font-bold text-slate-900 shadow-lg">
+                          <Eye className="h-3.5 w-3.5 text-blue-600" />
+                          <span>{vi ? 'Xem chi tiết' : 'View Details'}</span>
+                        </span>
                       </div>
                     </div>
-                  )}
 
-                  {/* Mode Badge (Snapshot vs Video) */}
-                  <span className="absolute top-2.5 left-2.5 flex items-center gap-1 rounded-lg bg-black/60 backdrop-blur-md px-2 py-0.5 text-[10px] font-bold text-white shadow-xs">
-                    {isVideo ? <Video className="h-3 w-3 text-amber-400" /> : <Camera className="h-3 w-3 text-blue-400" />}
-                    <span>{isVideo ? (vi ? `VIDEO ${item.durationSeconds || item.localManifest?.durationSeconds || 10}s` : 'VIDEO') : 'SNAPSHOT'}</span>
-                  </span>
-
-                  {/* Quick Action Preview Overlay */}
-                  <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                    <span className="flex items-center gap-1 rounded-xl bg-white/90 backdrop-blur-sm px-3 py-1.5 text-xs font-bold text-slate-900 shadow-lg">
-                      <Eye className="h-3.5 w-3.5 text-blue-600" />
-                      <span>{vi ? 'Xem chi tiết' : 'View Details'}</span>
-                    </span>
-                  </div>
-                </div>
-
-                {/* Card Body Information */}
-                <div className="flex flex-1 flex-col justify-between p-4 space-y-3">
-                  <div className="space-y-1.5">
-                    {/* Timestamp & Trigger Origin */}
-                    <div className="flex items-center justify-between text-[11px] text-slate-400">
-                      <span>{formatTimestamp(item.createdAt)}</span>
-                      <span className="flex items-center gap-1 font-semibold text-slate-500">
-                        {item.origin === 'ROBOT' ? (
-                          <>
-                            <Bot className="h-3 w-3 text-indigo-500" />
-                            <span>{vi ? 'Robot' : 'Robot'}</span>
-                          </>
-                        ) : (
-                          <>
-                            <User className="h-3 w-3 text-emerald-500" />
-                            <span>{vi ? 'Chủ nhà' : 'Owner'}</span>
-                          </>
-                        )}
-                      </span>
-                    </div>
-
-                    {/* Location Name */}
-                    <p className="text-xs font-bold text-slate-800 line-clamp-1" title={getItemLocation(item)}>
-                      {getItemLocation(item)}
-                    </p>
-
-                    {/* Customer Storage Status Badge */}
-                    <div className="pt-0.5">
-                      {renderStorageStatusBadge(item)}
-                    </div>
-                  </div>
-
-                  {/* Footer Info: Size & Action Buttons (NO technical UUID) */}
-                  <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px] text-slate-500">
-                    <span className="font-semibold">{formatBytes(item.media?.fileSize || item.localManifest?.sizeBytes)}</span>
-
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenViewer(item)}
-                        className="p-1 rounded-lg hover:bg-blue-50 text-slate-500 hover:text-blue-600 transition cursor-pointer"
-                        title={vi ? 'Xem bản ghi' : 'View'}
-                      >
-                        <Eye className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={e => handleDownload(item, e)}
-                        className="p-1 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition cursor-pointer"
-                        title={vi ? 'Tải xuống máy' : 'Download'}
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* 7. Content Area: Table View */}
-      {viewMode === 'table' && captures.length > 0 && (
-        <div className="rounded-3xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
-                <tr>
-                  <th className="px-4 py-3.5">{vi ? 'Xem trước' : 'Preview'}</th>
-                  <th className="px-4 py-3.5">{vi ? 'Thời điểm' : 'Timestamp'}</th>
-                  <th className="px-4 py-3.5">{vi ? 'Chế độ' : 'Mode'}</th>
-                  <th className="px-4 py-3.5">{vi ? 'Khu vực / Nguồn' : 'Area / Trigger'}</th>
-                  <th className="px-4 py-3.5">{vi ? 'Trạng thái lưu trữ' : 'Storage Status'}</th>
-                  <th className="px-4 py-3.5">{vi ? 'Kích thước' : 'File Size'}</th>
-                  <th className="px-4 py-3.5 text-right">{vi ? 'Thao tác' : 'Actions'}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-700">
-                {captures.map((item) => {
-                  const isVideo = item.mode === 'VIDEO';
-                  const thumbnailSrc = getItemThumbnailUrl(item);
-                  const isActing = actionInProgress === item.requestId;
-
-                  return (
-                    <tr key={item.requestId} className="hover:bg-slate-50/80 transition-colors">
-                      {/* Thumbnail */}
-                      <td className="px-4 py-3">
-                        <div
-                          onClick={() => handleOpenViewer(item)}
-                          className="h-10 w-16 rounded-xl bg-slate-900 overflow-hidden flex items-center justify-center shrink-0 cursor-pointer hover:ring-2 hover:ring-blue-500"
-                        >
-                          <img src={thumbnailSrc} alt="" className="h-full w-full object-cover" />
-                        </div>
-                      </td>
-
-                      {/* Timestamp */}
-                      <td className="px-4 py-3 font-semibold text-slate-900 whitespace-nowrap">
-                        {formatTimestamp(item.createdAt)}
-                      </td>
-
-                      {/* Mode Badge */}
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">
-                          {isVideo ? <Video className="h-3 w-3 text-amber-500" /> : <Camera className="h-3 w-3 text-blue-500" />}
-                          <span>{isVideo ? (vi ? `VIDEO (${item.durationSeconds || item.localManifest?.durationSeconds || 10}s)` : 'VIDEO') : 'SNAPSHOT'}</span>
-                        </span>
-                      </td>
-
-                      {/* Area & Trigger Source */}
-                      <td className="px-4 py-3">
-                        <div className="flex flex-col">
-                          <span className="font-bold text-slate-800">
-                            {getItemLocation(item)}
-                          </span>
-                          <span className="text-[10px] text-slate-400">
-                            {item.origin === 'ROBOT' ? (vi ? 'Robot tuần tra' : 'Robot autonomous') : (vi ? 'Chủ nhà yêu cầu' : 'User requested')}
+                    {/* Card Body Information */}
+                    <div className="flex flex-1 flex-col justify-between p-4 space-y-3">
+                      <div className="space-y-1.5">
+                        {/* Timestamp & Trigger Origin */}
+                        <div className="flex items-center justify-between text-[11px] text-slate-400">
+                          <span>{formatTimestamp(item.createdAt)}</span>
+                          <span className="flex items-center gap-1 font-semibold text-slate-500">
+                            {item.origin === 'ROBOT' ? (
+                              <>
+                                <Bot className="h-3 w-3 text-indigo-500" />
+                                <span>{vi ? 'Robot' : 'Robot'}</span>
+                              </>
+                            ) : (
+                              <>
+                                <User className="h-3 w-3 text-emerald-500" />
+                                <span>{vi ? 'Chủ nhà' : 'Owner'}</span>
+                              </>
+                            )}
                           </span>
                         </div>
-                      </td>
 
-                      {/* Single Storage Status Badge */}
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        {renderStorageStatusBadge(item)}
-                      </td>
+                        {/* Location Name */}
+                        <p className="text-xs font-bold text-slate-800 line-clamp-1" title={getItemLocation(item)}>
+                          {getItemLocation(item)}
+                        </p>
 
-                      {/* File Size */}
-                      <td className="px-4 py-3 font-semibold text-slate-600 whitespace-nowrap">
-                        {formatBytes(item.media?.fileSize || item.localManifest?.sizeBytes)}
-                      </td>
+                        {/* Customer Storage Status Badge */}
+                        <div className="pt-0.5">
+                          {renderStorageStatusBadge(item)}
+                        </div>
+                      </div>
 
-                      {/* Action Buttons */}
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
-                        <div className="flex items-center justify-end gap-1.5">
+                      {/* Footer Info: Size & Action Buttons */}
+                      <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px] text-slate-500">
+                        <span className="font-semibold">{formatBytes(item.media?.fileSize || item.localManifest?.sizeBytes)}</span>
+
+                        <div className="flex items-center gap-1">
                           <button
                             type="button"
                             onClick={() => handleOpenViewer(item)}
-                            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition cursor-pointer"
-                            title={vi ? 'Xem chi tiết' : 'View'}
+                            className="p-1 rounded-lg hover:bg-blue-50 text-slate-500 hover:text-blue-600 transition cursor-pointer"
+                            title={vi ? 'Xem bản ghi' : 'View'}
                           >
                             <Eye className="h-3.5 w-3.5" />
                           </button>
                           <button
                             type="button"
                             onClick={e => handleDownload(item, e)}
-                            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition cursor-pointer"
-                            title={vi ? 'Tải về' : 'Download'}
+                            className="p-1 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition cursor-pointer"
+                            title={vi ? 'Tải xuống máy' : 'Download'}
                           >
                             <Download className="h-3.5 w-3.5" />
                           </button>
-                          {isOwner && item.media?.uploadStatus === 'AVAILABLE' && (
-                            <button
-                              type="button"
-                              onClick={() => setDeleteTarget(item)}
-                              disabled={isActing}
-                              className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 transition cursor-pointer"
-                              title={vi ? 'Xóa bản sao đám mây' : 'Delete Cloud Copy'}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          )}
                         </div>
-                      </td>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            /* Table View with clean vi vs en */
+            <div className={`rounded-3xl border border-slate-200 bg-white overflow-hidden shadow-2xs transition-opacity duration-200 ${loading ? 'opacity-50' : 'opacity-100'}`}>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
+                    <tr>
+                      <th className="px-4 py-3.5">{vi ? 'Xem trước' : 'Preview'}</th>
+                      <th className="px-4 py-3.5">{vi ? 'Thời điểm' : 'Timestamp'}</th>
+                      <th className="px-4 py-3.5">{vi ? 'Định dạng' : 'Format'}</th>
+                      <th className="px-4 py-3.5">{vi ? 'Khu vực / Nguồn' : 'Area / Trigger'}</th>
+                      <th className="px-4 py-3.5">{vi ? 'Trạng thái lưu trữ' : 'Storage Status'}</th>
+                      <th className="px-4 py-3.5">{vi ? 'Kích thước' : 'File Size'}</th>
+                      <th className="px-4 py-3.5 text-right">{vi ? 'Thao tác' : 'Actions'}</th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-slate-700">
+                    {displayedCaptures.map((item) => {
+                      const isVideo = item.mode === 'VIDEO';
+                      const thumbnailSrc = getItemThumbnailUrl(item);
+                      const isActing = actionInProgress === item.requestId;
+
+                      return (
+                        <tr key={item.requestId} className="hover:bg-slate-50/80 transition-colors">
+                          {/* Thumbnail */}
+                          <td className="px-4 py-3">
+                            <div
+                              onClick={() => handleOpenViewer(item)}
+                              className="h-10 w-16 rounded-xl bg-slate-900 overflow-hidden flex items-center justify-center shrink-0 cursor-pointer hover:ring-2 hover:ring-blue-500"
+                            >
+                              <img src={thumbnailSrc} alt="" className="h-full w-full object-cover" />
+                            </div>
+                          </td>
+
+                          {/* Timestamp */}
+                          <td className="px-4 py-3 font-semibold text-slate-900 whitespace-nowrap">
+                            {formatTimestamp(item.createdAt)}
+                          </td>
+
+                          {/* Mode Badge - Pure vi vs en */}
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">
+                              {isVideo ? <Video className="h-3 w-3 text-amber-500" /> : <Camera className="h-3 w-3 text-blue-500" />}
+                              <span>
+                                {isVideo
+                                  ? `Video (${item.durationSeconds || item.localManifest?.durationSeconds || 10}s)`
+                                  : (vi ? 'Hình ảnh' : 'Photo')}
+                              </span>
+                            </span>
+                          </td>
+
+                          {/* Area & Trigger Source */}
+                          <td className="px-4 py-3">
+                            <div className="flex flex-col">
+                              <span className="font-bold text-slate-800">
+                                {getItemLocation(item)}
+                              </span>
+                              <span className="text-[10px] text-slate-400">
+                                {item.origin === 'ROBOT' ? (vi ? 'Robot tuần tra' : 'Autonomous robot') : (vi ? 'Chủ nhà yêu cầu' : 'User requested')}
+                              </span>
+                            </div>
+                          </td>
+
+                          {/* Single Storage Status Badge */}
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            {renderStorageStatusBadge(item)}
+                          </td>
+
+                          {/* File Size */}
+                          <td className="px-4 py-3 font-semibold text-slate-600 whitespace-nowrap">
+                            {formatBytes(item.media?.fileSize || item.localManifest?.sizeBytes)}
+                          </td>
+
+                          {/* Action Buttons */}
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenViewer(item)}
+                                className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition cursor-pointer"
+                                title={vi ? 'Xem chi tiết' : 'View'}
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={e => handleDownload(item, e)}
+                                className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition cursor-pointer"
+                                title={vi ? 'Tải về' : 'Download'}
+                              >
+                                <Download className="h-3.5 w-3.5" />
+                              </button>
+                              {isOwner && item.media?.uploadStatus === 'AVAILABLE' && (
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteTarget(item)}
+                                  disabled={isActing}
+                                  className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                                  title={vi ? 'Xóa bản sao đám mây' : 'Delete Cloud Copy'}
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
-      {/* 8. Pagination Controls Bar */}
+      {/* 5. Pagination Controls Bar */}
       {totalPages > 1 && (
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 rounded-3xl border border-slate-200 bg-white p-4 shadow-2xs">
           <div className="text-xs text-slate-500 font-medium">
@@ -835,7 +920,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
             {/* First Page */}
             <button
               type="button"
-              onClick={() => setPage(0)}
+              onClick={() => goToPage(0)}
               disabled={page === 0}
               className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none transition cursor-pointer"
               title={vi ? 'Trang đầu' : 'First page'}
@@ -846,7 +931,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
             {/* Previous Page */}
             <button
               type="button"
-              onClick={() => setPage(p => Math.max(0, p - 1))}
+              onClick={() => goToPage(page - 1)}
               disabled={page === 0}
               className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none transition cursor-pointer"
               title={vi ? 'Trang trước' : 'Previous page'}
@@ -868,7 +953,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
                 <button
                   key={pageNum}
                   type="button"
-                  onClick={() => setPage(pageNum)}
+                  onClick={() => goToPage(pageNum)}
                   className={`min-w-8 h-8 rounded-lg text-xs font-bold transition cursor-pointer ${
                     isActive
                       ? 'bg-blue-600 text-white shadow-2xs'
@@ -883,7 +968,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
             {/* Next Page */}
             <button
               type="button"
-              onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))}
+              onClick={() => goToPage(page + 1)}
               disabled={page >= totalPages - 1}
               className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none transition cursor-pointer"
               title={vi ? 'Trang sau' : 'Next page'}
@@ -894,7 +979,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
             {/* Last Page */}
             <button
               type="button"
-              onClick={() => setPage(totalPages - 1)}
+              onClick={() => goToPage(totalPages - 1)}
               disabled={page >= totalPages - 1}
               className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none transition cursor-pointer"
               title={vi ? 'Trang cuối' : 'Last page'}
@@ -905,7 +990,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
         </div>
       )}
 
-      {/* 9. Modal Full-Screen Viewer (Customer-Centric: NO UUID, NO SHA-256, Video fills frame) */}
+      {/* 6. Modal Full-Screen Viewer (Strict vi vs en, Customer-friendly) */}
       {selectedItem && (
         <div
           role="dialog"
@@ -917,7 +1002,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
             className="relative flex flex-col lg:flex-row w-full max-w-5xl max-h-[90vh] rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden"
             onClick={e => e.stopPropagation()}
           >
-            {/* Left: Media Viewport (Stretches to fill available space) */}
+            {/* Left: Media Viewport */}
             <div className="relative flex-1 bg-black flex items-center justify-center min-h-[380px] lg:min-h-[560px] p-2 sm:p-4">
               {selectedItem.view.mode === 'VIDEO' ? (
                 <div className="relative w-full h-full flex items-center justify-center">
@@ -932,7 +1017,9 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
                     className="w-full h-full max-h-[75vh] object-contain rounded-2xl"
                   />
                   <span className="absolute bottom-3 left-3 rounded-md bg-slate-950/80 backdrop-blur-sm px-2.5 py-1 text-[11px] font-bold text-white shadow-md">
-                    {vi ? `Video an ninh (${selectedItem.view.durationSeconds || selectedItem.view.localManifest?.durationSeconds || 10}s)` : 'Security Video (10s)'}
+                    {vi
+                      ? `Video an ninh (${selectedItem.view.durationSeconds || selectedItem.view.localManifest?.durationSeconds || 10}s)`
+                      : `Security Video (${selectedItem.view.durationSeconds || selectedItem.view.localManifest?.durationSeconds || 10}s)`}
                   </span>
                 </div>
               ) : (
@@ -950,7 +1037,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
                 {/* Header */}
                 <div className="flex items-center justify-between pb-3 border-b border-slate-800">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                    {vi ? 'Thông Tin Bản Ghi' : 'Capture Details'}
+                    {vi ? 'Thông tin bản ghi' : 'Capture Details'}
                   </span>
                   <button
                     type="button"
@@ -989,8 +1076,8 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
                     <span className="text-slate-400 block text-[10px] uppercase font-bold">{vi ? 'Định dạng' : 'Format'}</span>
                     <span className="font-semibold text-slate-100">
                       {selectedItem.view.mode === 'VIDEO'
-                        ? (vi ? 'Video an ninh (MP4)' : 'Security Video (MP4)')
-                        : (vi ? 'Ảnh chụp góc rộng (JPEG)' : 'Snapshot Image (JPEG)')}
+                        ? (vi ? 'Video MP4' : 'Security Video (MP4)')
+                        : (vi ? 'Ảnh JPEG' : 'Snapshot Photo (JPEG)')}
                     </span>
                   </div>
 
@@ -1040,7 +1127,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
         </div>
       )}
 
-      {/* 10. Confirm Delete Dialog */}
+      {/* 7. Confirm Delete Dialog */}
       {deleteTarget && (
         <div
           role="dialog"
