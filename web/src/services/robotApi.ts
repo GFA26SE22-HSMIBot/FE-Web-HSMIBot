@@ -241,13 +241,38 @@ export const robotApi = {
     return json.data;
   },
 
-  async listHouseRobotStatus(houseId: number, signal?: AbortSignal): Promise<RobotStatus[]> {
-    const res = await authApi.authFetch(`/api/houses/${houseId}/robots/status`, { signal });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || `Lỗi tải trạng thái robot (${res.status})`);
+  /**
+   * Every page, header and panel polls this; callers for the same House share one request in flight, so
+   * the Backend's small database pool is not asked the same question several times at once. A caller's
+   * abort only stops its own wait.
+   */
+  listHouseRobotStatus(houseId: number, signal?: AbortSignal): Promise<RobotStatus[]> {
+    let shared = houseStatusInFlight.get(houseId);
+    if (!shared) {
+      shared = fetchHouseRobotStatus(houseId).finally(() => houseStatusInFlight.delete(houseId));
+      houseStatusInFlight.set(houseId, shared);
     }
-    const json = await res.json();
-    return json.data || [];
+    return signal ? abortable(shared, signal) : shared;
   }
 };
+
+const houseStatusInFlight = new Map<number, Promise<RobotStatus[]>>();
+
+async function fetchHouseRobotStatus(houseId: number): Promise<RobotStatus[]> {
+  const res = await authApi.authFetch(`/api/houses/${houseId}/robots/status`);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || `Lỗi tải trạng thái robot (${res.status})`);
+  }
+  const json = await res.json();
+  return json.data || [];
+}
+
+function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(new DOMException('Aborted', 'AbortError'));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new DOMException('Aborted', 'AbortError'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+  });
+}

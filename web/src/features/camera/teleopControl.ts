@@ -233,6 +233,14 @@ export class TeleopCommandQueue {
   /** Apply a Gateway ACK. An older sequence cannot change the current phase. */
   noteAck(ack: TeleopAck) {
     if (ack.sequence < this.latestStarted) return;
+    if (ack.accepted && ack.status === 'STOPPED') {
+      // The Gateway confirmed a zero command: the session is released, not newly accepted. Treating it as
+      // acceptance re-armed another STOP for every STOP ACK.
+      this.accepted = false;
+      this.ackWaitSince = null;
+      if (!this.inFlight && !this.pending && this.phase !== 'ERROR') this.phase = 'IDLE';
+      return;
+    }
     if (ack.accepted) {
       this.accepted = true;
       this.ackWaitSince = null;

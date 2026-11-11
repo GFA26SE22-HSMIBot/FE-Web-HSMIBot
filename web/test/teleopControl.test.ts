@@ -210,6 +210,23 @@ test('an accepted ACK clears the timeout, and releasing before any ACK goes idle
   assert.equal(second.queue.phase, 'IDLE', 'nothing is held, so nothing waits for an ACK');
 });
 
+test('a STOPPED acknowledgement releases the session instead of arming another stop', async () => {
+  const { queue, sent, gates } = harness();
+  queue.hold({ linearX: 0.1, angularZ: 0 });
+  gates[0].resolve();
+  await flush();
+  queue.noteAck({ sequence: 1, accepted: true, status: 'ACTIVE' });
+  queue.release();
+  assert.equal(sent[1].linearX, 0, 'the release sends one zero command');
+  gates[1].resolve();
+  await flush();
+  queue.noteAck({ sequence: 2, accepted: true, status: 'STOPPED' });
+  await flush();
+  assert.equal(sent.length, 2, 'LIVE-02 sent about ten STOPs per release before this');
+  assert.equal(queue.accepted, false);
+  assert.equal(queue.phase, 'IDLE');
+});
+
 test('reopening the page reuses the session and does not rewind the sequence', () => {
   const storage = memoryStorage(JSON.stringify({ sessionId: 'web-kept', sequence: 4 }));
   assert.deepEqual(readTeleopSession(storage), { sessionId: 'web-kept', sequence: 4 });
