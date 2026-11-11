@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ACK_TIMEOUT_MS,
   ANGULAR_MAX,
   DEFAULT_LINEAR_SPEED,
   SPEED_FALLBACK_MAX,
@@ -166,6 +167,47 @@ test('the 100 ms tick renews one held vector and records a lease overrun without
   assert.equal(queue.leaseOverrun, true);
   assert.equal(sent.length, 2);
   assert.equal(sent.filter(command => command.linearX === 0.1).length, 2);
+});
+
+test('a held key with no Gateway ACK becomes an error after the timeout instead of sending forever', async () => {
+  let clock = 1_000;
+  const { queue, sent, gates } = harness(() => clock);
+  queue.hold({ linearX: 0.1, angularZ: 0 });
+  gates[0].resolve();
+  await flush();
+  assert.equal(queue.phase, 'WAITING_ACK');
+  clock = 1_000 + ACK_TIMEOUT_MS;
+  queue.tick();
+  assert.notEqual(queue.phase, 'ERROR', 'the timeout is not reached yet');
+  gates[1]?.resolve();
+  await flush();
+  clock = 1_001 + ACK_TIMEOUT_MS;
+  queue.tick();
+  assert.equal(queue.phase, 'ERROR');
+  assert.match(queue.errorMessage, /ACK/);
+  const sentBefore = sent.length;
+  clock += 100;
+  queue.tick();
+  assert.equal(sent.length, sentBefore, 'the error stops the held vector');
+});
+
+test('an accepted ACK clears the timeout, and releasing before any ACK goes idle instead of waiting', async () => {
+  let clock = 1_000;
+  const { queue, gates } = harness(() => clock);
+  queue.hold({ linearX: 0.1, angularZ: 0 });
+  gates[0].resolve();
+  await flush();
+  queue.noteAck({ sequence: 1, accepted: true });
+  clock = 1_000 + ACK_TIMEOUT_MS * 3;
+  queue.tick();
+  assert.notEqual(queue.phase, 'ERROR');
+
+  const second = harness(() => 5_000);
+  second.queue.hold({ linearX: 0.1, angularZ: 0 });
+  second.queue.release();
+  second.gates[0].resolve();
+  await flush();
+  assert.equal(second.queue.phase, 'IDLE', 'nothing is held, so nothing waits for an ACK');
 });
 
 test('reopening the page reuses the session and does not rewind the sequence', () => {
