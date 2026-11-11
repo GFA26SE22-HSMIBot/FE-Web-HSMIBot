@@ -38,7 +38,8 @@ const STATE_TEXT: Record<TeleopState, { vi: string; en: string; tone: string }> 
   OFFLINE: { vi: 'Mất kết nối', en: 'Offline', tone: 'bg-slate-100 text-slate-600' },
   REJECTED: { vi: 'Bị từ chối', en: 'Rejected', tone: 'bg-rose-50 text-rose-700' },
   BUSY: { vi: 'Đang bị chiếm quyền', en: 'Busy', tone: 'bg-amber-50 text-amber-800' },
-  MOVING: { vi: 'Robot đang di chuyển', en: 'Robot moving', tone: 'bg-emerald-50 text-emerald-700' },
+  // A Gateway ACK means the Robot took the velocity command, not that the wheels turned (motor power may be off).
+  MOVING: { vi: 'Robot đã nhận lệnh', en: 'Command accepted', tone: 'bg-emerald-50 text-emerald-700' },
   SENDING: { vi: 'Đang gửi tín hiệu…', en: 'Sending command…', tone: 'bg-sky-50 text-sky-700' },
   READY: { vi: 'Sẵn sàng', en: 'Ready', tone: 'bg-blue-50 text-blue-700' },
 };
