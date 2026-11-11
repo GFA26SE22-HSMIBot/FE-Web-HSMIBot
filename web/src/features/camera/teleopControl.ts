@@ -20,7 +20,79 @@ const SESSION_KEY = 'hsmibot.teleop.session';
 const RENEW_MS = 100;
 const LEASE_MS = 350;
 
+/**
+ * Speed bounds. The slider floor and the angular ceiling are fixed; the linear ceiling comes from the
+ * Robot, because the operating limit is an opt-in profile on the Robot (HSMIBOT_MAX_LINEAR_SPEED) and
+ * the Gateway rejects anything above it. SPEED_FALLBACK_MAX is what a Robot that reports no ceiling is
+ * assumed to allow, which is the Gateway's own default.
+ */
+export const SPEED_MIN = 0.05;
+export const SPEED_FALLBACK_MAX = 0.20;
+/** The mechanical limit the Backend validates against. The UI never offers it. */
+export const SPEED_HARD_CEILING = 0.50;
+export const ANGULAR_MIN = 0.10;
+export const ANGULAR_MAX = 0.50;
+export const DEFAULT_LINEAR_SPEED = 0.15;
+export const DEFAULT_ANGULAR_SPEED = 0.35;
+
+/** The Robot's reported ceilings, as the Web App receives them. */
+export type TeleopLimits = { maxLinearSpeed: number; maxAngularSpeed: number };
+
+/**
+ * The linear ceiling the slider may offer. A Robot that reports nothing keeps the 0.20 default rather
+ * than the mechanical 0.50. A reported 0 means the Robot refuses Teleop, which disables motion instead
+ * of quietly driving at the default; the caller reads {@link teleopDisabledByLimit} for that.
+ */
+export function effectiveLinearMax(limits: TeleopLimits | null | undefined): number {
+  const reported = limits?.maxLinearSpeed;
+  if (typeof reported !== 'number' || !Number.isFinite(reported)) return SPEED_FALLBACK_MAX;
+  if (reported <= 0) return 0;
+  return Math.min(Math.max(reported, SPEED_MIN), SPEED_HARD_CEILING);
+}
+
+/** The angular ceiling the slider may offer; a Robot reporting none keeps the fixed limit. */
+export function effectiveAngularMax(limits: TeleopLimits | null | undefined): number {
+  const reported = limits?.maxAngularSpeed;
+  if (typeof reported !== 'number' || !Number.isFinite(reported) || reported <= 0) return ANGULAR_MAX;
+  return Math.min(Math.max(reported, ANGULAR_MIN), ANGULAR_MAX);
+}
+
+/** True when the Robot reported a ceiling of 0: it admits no Teleop at all. */
+export function teleopDisabledByLimit(limits: TeleopLimits | null | undefined): boolean {
+  return typeof limits?.maxLinearSpeed === 'number' && Number.isFinite(limits.maxLinearSpeed)
+    && limits.maxLinearSpeed <= 0;
+}
+
+/** Keep a chosen speed inside the ceiling in force, so a lowered profile never leaves a stale value. */
+export function clampToMax(speed: number, max: number, min: number): number {
+  if (max <= 0) return 0;
+  const bounded = Math.min(Math.max(speed, Math.min(min, max)), max);
+  return Math.round(bounded * 100) / 100;
+}
+
 const ZERO: TeleopVelocity = { linearX: 0, angularZ: 0 };
+
+/**
+ * What the operator is shown about the control link, derived in one place so the Camera page and the
+ * Mapping Studio panel can never disagree. OFFLINE and BUSY block motion; REJECTED reports the
+ * Gateway's own refusal rather than presenting it as readiness.
+ */
+export type TeleopState = 'OFFLINE' | 'REJECTED' | 'BUSY' | 'MOVING' | 'SENDING' | 'READY';
+
+export function teleopState(input: {
+  online: boolean;
+  robotId: number | null;
+  houseId: number | null;
+  phase: TeleopPhase;
+  blockedReason: string | null;
+}): TeleopState {
+  if (!input.houseId || !input.robotId || !input.online) return 'OFFLINE';
+  if (input.phase === 'ERROR') return 'REJECTED';
+  if (input.blockedReason) return 'BUSY';
+  if (input.phase === 'ACTIVE') return 'MOVING';
+  if (input.phase === 'SENDING' || input.phase === 'WAITING_ACK' || input.phase === 'STOPPING') return 'SENDING';
+  return 'READY';
+}
 
 export function axisFromKey(key: string): TeleopSource | null {
   switch (key.toLowerCase()) {

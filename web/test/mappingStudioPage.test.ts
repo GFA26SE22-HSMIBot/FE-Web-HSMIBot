@@ -19,8 +19,11 @@ test('the mapping teleop pad reuses the Backend TELEOP path and the shared sessi
   assert.match(pad, /window\.addEventListener\('blur', releaseTeleop\)/);
   assert.match(pad, /onPointerCancel:/);
   assert.equal(pad.includes('onMouseDown'), false);
-  const linear = pad.slice(pad.indexOf('id="mapping-teleop-linear-speed"'));
-  assert.match(linear.slice(0, linear.indexOf('/>')), /max="0\.20"/);
+  // The ceiling is no longer hard-coded in the markup: it comes from the Robot's reported limit, so
+  // the slider can never offer a speed the Gateway would reject (nor silently clamp one it accepts).
+  const linear = pad.slice(pad.indexOf('id="teleop-linear-speed"'));
+  assert.match(linear.slice(0, linear.indexOf('/>')), /max=\{linearMax\}/);
+  assert.match(pad, /const linearMax = effectiveLinearMax\(limits\)/);
   assert.equal(/fetch\(|WebSocket\(|roslib/i.test(pad), false, 'no direct robot connection');
 });
 
@@ -58,4 +61,18 @@ test('navigation actions are gated by the robot mode', () => {
   assert.match(panel, /: modeBlock \? modeBlock/);
   assert.match(quick, /navigationModeBlock\(live\.status\.mode\)/);
   assert.match(quick, /\|\| !!modeBlock\}/);
+});
+
+test('the live OccupancyGrid frame carries a state chip and zoom, fit and reset controls', () => {
+  assert.match(page, /data-testid="grid-state"/);
+  assert.match(page, /PREVIEW_STATE_LABELS : PREVIEW_STATE_LABELS_EN\)\[gridState\]/);
+  assert.match(page, /gridState = previewState\(\{/);
+  assert.match(page, /aria-label=\{vi \? 'Phóng to' : 'Zoom in'\}/);
+  assert.match(page, /aria-label=\{vi \? 'Thu nhỏ' : 'Zoom out'\}/);
+  assert.match(page, /'Khớp khung \/ Đặt lại' : 'Fit \/ Reset view'/);
+  assert.match(page, /setPreviewZoom\(PREVIEW_ZOOM_MIN\)/);
+  // The image and the marker are scaled together, so zoom cannot move the Robot on the map.
+  const frame = page.slice(page.indexOf('transform: `scale(${previewZoom})`'));
+  assert.match(frame.slice(0, frame.indexOf('</div>')), /projectPreviewPose|marker &&/);
+  assert.match(page, /scale\(\$\{1 \/ previewZoom\}\)/);
 });
