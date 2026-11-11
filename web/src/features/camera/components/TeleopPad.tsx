@@ -38,8 +38,8 @@ const STATE_TEXT: Record<TeleopState, { vi: string; en: string; tone: string }> 
   OFFLINE: { vi: 'Mất kết nối', en: 'Offline', tone: 'bg-slate-100 text-slate-600' },
   REJECTED: { vi: 'Bị từ chối', en: 'Rejected', tone: 'bg-rose-50 text-rose-700' },
   BUSY: { vi: 'Đang bị chiếm quyền', en: 'Busy', tone: 'bg-amber-50 text-amber-800' },
-  MOVING: { vi: 'Đang di chuyển', en: 'Moving', tone: 'bg-emerald-50 text-emerald-700' },
-  SENDING: { vi: 'Đang gửi lệnh', en: 'Sending', tone: 'bg-sky-50 text-sky-700' },
+  MOVING: { vi: 'Robot đang di chuyển', en: 'Robot moving', tone: 'bg-emerald-50 text-emerald-700' },
+  SENDING: { vi: 'Đang gửi tín hiệu…', en: 'Sending command…', tone: 'bg-sky-50 text-sky-700' },
   READY: { vi: 'Sẵn sàng', en: 'Ready', tone: 'bg-blue-50 text-blue-700' },
 };
 
@@ -91,8 +91,8 @@ export const TeleopPad: React.FC<Props> = ({
     setPhase(queue.phase);
     if (queue.phase === 'ERROR') setNotice(queue.errorMessage);
     else if (queue.leaseOverrun) setNotice(vi
-      ? 'Đường truyền chậm hơn cửa sổ 350 ms của Gateway. Lệnh không được gửi chồng.'
-      : 'The link is slower than the Gateway 350 ms window. Commands are not sent in parallel.');
+      ? 'Đường truyền mạng bị chậm. Hệ thống đang đồng bộ lệnh điều khiển…'
+      : 'Network connection is slow. Synchronizing commands…');
     else setNotice('');
   };
 
@@ -251,7 +251,7 @@ export const TeleopPad: React.FC<Props> = ({
       </div>
       {state === 'READY' && (
         <p className="text-[10px] leading-4 text-slate-500">
-          {vi ? 'Giữ nút hoặc phím W/A/S/D để đi; thả là dừng.' : 'Hold a button or W/A/S/D to drive; release to stop.'}
+          {vi ? 'Giữ nút bấm hoặc phím W/A/S/D để đi; thả là dừng.' : 'Hold a button or W/A/S/D to drive; release to stop.'}
         </p>
       )}
       {block && <p role="status" className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800">{block}</p>}
@@ -290,7 +290,7 @@ export const TeleopPad: React.FC<Props> = ({
       <div className={`grid gap-3 text-[10px] text-slate-500 ${roomy ? 'sm:grid-cols-2' : 'grid-cols-2'}`}>
         <label className="space-y-1">
           <span className="flex justify-between font-bold text-slate-700">
-            <span>{vi ? 'Tốc độ tiến' : 'Linear'}</span>
+            <span>{vi ? 'Tốc độ di chuyển' : 'Move Speed'}</span>
             <span className="font-mono text-blue-600">{linear.toFixed(2)} m/s</span>
           </span>
           <input id="teleop-linear-speed" type="range" min={SPEED_MIN} max={linearMax} step="0.01" value={linear}
@@ -303,7 +303,7 @@ export const TeleopPad: React.FC<Props> = ({
         </label>
         <label className="space-y-1">
           <span className="flex justify-between font-bold text-slate-700">
-            <span>{vi ? 'Tốc độ xoay' : 'Angular'}</span>
+            <span>{vi ? 'Tốc độ quay' : 'Turn Speed'}</span>
             <span className="font-mono text-indigo-600">{angular.toFixed(2)} rad/s</span>
           </span>
           <input id="teleop-angular-speed" type="range" min={ANGULAR_MIN} max={angularMax} step="0.05" value={angular}

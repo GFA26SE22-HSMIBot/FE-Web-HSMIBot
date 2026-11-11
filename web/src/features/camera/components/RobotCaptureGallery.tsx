@@ -14,6 +14,35 @@ import {
   MediaUploadStatus,
 } from '../../../services/captureApi';
 
+interface CachedPageEntry {
+  items: CaptureView[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  fromIndex?: number;
+  toIndex?: number;
+  cachedAt: number;
+}
+
+// Module-level in-memory cache surviving route navigation & component unmounts (0ms instant feel)
+const capturePageCache = new Map<string, CachedPageEntry>();
+
+function makeCaptureCacheKey(
+  houseId: number | null,
+  robotId: number | null,
+  page: number,
+  pageSize: number,
+  filterMode: string,
+  filterStatus: string,
+  datePreset: string,
+  fromDate: string,
+  toDate: string,
+  search: string,
+): string {
+  return `${houseId ?? 0}_${robotId ?? 0}_${page}_${pageSize}_${filterMode}_${filterStatus}_${datePreset}_${fromDate}_${toDate}_${search.trim().toLowerCase()}`;
+}
+
 interface Props {
   houseId: number | null;
   robotId: number | null;
@@ -45,7 +74,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
   const [totalPages, setTotalPages] = useState(1);
   const [totalElements, setTotalElements] = useState(0);
   const [fromIndex, setFromIndex] = useState(1);
-  const [toIndex, setToIndex] = useState(12);
+  const [toIndex, setToIndex] = useState(16);
 
   // Search & Filtering states
   const [searchQuery, setSearchQuery] = useState('');
@@ -56,7 +85,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
   const [fromDate, setFromDate] = useState<string>('');
   const [toDate, setToDate] = useState<string>('');
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
-  const [pageSize, setPageSize] = useState<number>(12);
+  const [pageSize, setPageSize] = useState<number>(16);
 
   // Cached blob URLs keyed by mediaId
   const [blobCache, setBlobCache] = useState<Record<number, string>>({});
@@ -77,17 +106,18 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
   const [selectedItem, setSelectedItem] = useState<{ view: CaptureView; url: string } | null>(null);
   const [viewerLoading, setViewerLoading] = useState(false);
 
-  // Confirmation dialog for deleting cloud copy
+  // Confirmation dialog for deleting cloud copy or cancelling queued request
   const [deleteTarget, setDeleteTarget] = useState<CaptureView | null>(null);
+  const [returnToViewerAfterCancel, setReturnToViewerAfterCancel] = useState(false);
   const [actionInProgress, setActionInProgress] = useState<string | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   // AbortController for cancelling in-flight fetch requests
   const abortControllerRef = useRef<AbortController | null>(null);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(prev => prev === msg ? null : prev), 3500);
+  const showToast = (msg: string, type: 'success' | 'error' = 'success') => {
+    setToast({ message: msg, type });
+    setTimeout(() => setToast(prev => prev?.message === msg ? null : prev), 3500);
   };
 
   // Debounce search query by 250ms for smooth typing
@@ -179,9 +209,37 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
     return '';
   }, [blobCache, thumbCache]);
 
-  // Load real captures from Backend API with cancelation & zero layout shifts
-  const loadCaptures = useCallback(async (targetPage: number, quiet = false) => {
+  // Load real captures from Backend API with SWR In-Memory Caching (0ms instant response + background revalidation)
+  const loadCaptures = useCallback(async (targetPage: number, quiet = false, forceRefresh = false) => {
     if (!houseId || !effectiveRobotId) return;
+
+    const cacheKey = makeCaptureCacheKey(
+      houseId,
+      effectiveRobotId,
+      targetPage,
+      pageSize,
+      filterMode,
+      filterStatus,
+      datePreset,
+      fromDate,
+      toDate,
+      debouncedSearch,
+    );
+
+    const cached = !forceRefresh ? capturePageCache.get(cacheKey) : undefined;
+    const hasCache = !!cached;
+
+    // 1. STALE: If cached data exists, render IMMEDIATELY (0ms instant feel)
+    if (cached) {
+      setCaptures(cached.items || []);
+      setTotalPages(cached.totalPages || 1);
+      setTotalElements(cached.totalElements || 0);
+      const total = cached.totalElements || 0;
+      const beFrom = cached.fromIndex ?? (total === 0 ? 0 : targetPage * pageSize + 1);
+      const beTo = cached.toIndex ?? Math.min((targetPage + 1) * pageSize, total);
+      setFromIndex(beFrom);
+      setToIndex(beTo);
+    }
 
     // Monotonic request id: an older response must never overwrite a newer page.
     const seq = ++requestSeqRef.current;
@@ -192,8 +250,11 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
-    if (!quiet) setLoading(true);
+    // Only show loading spinner/skeleton if we do NOT have cached data to display
+    if (!hasCache && !quiet) setLoading(true);
     setError(null);
+
+    // 2. REVALIDATE: Fetch fresh data in the background
     try {
       const { from, to } = getDateRange();
       const res = await captureApi.listCaptures(houseId, effectiveRobotId, {
@@ -206,15 +267,31 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
         search: debouncedSearch || undefined,
         signal: controller.signal,
       });
-      if (seq !== requestSeqRef.current) return;
-      setCaptures(res.items || []);
-      setTotalPages(res.totalPages || 1);
-      setTotalElements(res.totalElements || 0);
 
-      // Boundaries directly provided by Backend API (never guess or simulate at FE)
-      const total = res.totalElements || 0;
+      if (seq !== requestSeqRef.current) return;
+
+      const items = res.items || [];
+      const totalPages = res.totalPages || 1;
+      const totalElements = res.totalElements || 0;
+      const total = totalElements;
       const beFrom = res.fromIndex ?? (total === 0 ? 0 : targetPage * pageSize + 1);
       const beTo = res.toIndex ?? Math.min((targetPage + 1) * pageSize, total);
+
+      // Save to SWR In-Memory Cache
+      capturePageCache.set(cacheKey, {
+        items,
+        page: res.page ?? targetPage,
+        size: res.size ?? pageSize,
+        totalElements,
+        totalPages,
+        fromIndex: beFrom,
+        toIndex: beTo,
+        cachedAt: Date.now(),
+      });
+
+      setCaptures(items);
+      setTotalPages(totalPages);
+      setTotalElements(totalElements);
       setFromIndex(beFrom);
       setToIndex(beTo);
     } catch (err: unknown) {
@@ -222,12 +299,14 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
       if (err instanceof Error && (err.name === 'AbortError' || err.message.includes('aborted'))) {
         return;
       }
-      const msg = err instanceof Error ? err.message : (vi ? 'Lỗi tải danh sách bản ghi.' : 'Failed to load captures.');
-      if (!quiet) setError(msg);
+      if (!hasCache) {
+        const msg = err instanceof Error ? err.message : (vi ? 'Lỗi tải danh sách bản ghi.' : 'Failed to load captures.');
+        if (!quiet) setError(msg);
+      }
     } finally {
       if (seq === requestSeqRef.current && !quiet) setLoading(false);
     }
-  }, [houseId, effectiveRobotId, pageSize, filterMode, filterStatus, getDateRange, debouncedSearch, vi]);
+  }, [houseId, effectiveRobotId, pageSize, filterMode, filterStatus, datePreset, fromDate, toDate, debouncedSearch, getDateRange, vi]);
 
   // Reset page to 0 when filters change
   useEffect(() => {
@@ -278,11 +357,12 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
     setActionInProgress(item.requestId);
     try {
       await captureApi.cancelCapture(houseId, effectiveRobotId, item.requestId);
-      showToast(vi ? 'Đã gửi yêu cầu hủy bản ghi.' : 'Cancel request sent.');
-      await loadCaptures(page, true);
+      showToast(vi ? 'Đã hủy thành công yêu cầu ghi hình.' : 'Capture request canceled successfully.', 'success');
+      capturePageCache.clear();
+      await loadCaptures(page, true, true);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : (vi ? 'Không thể hủy bản ghi.' : 'Could not cancel capture.');
-      showToast(msg);
+      const msg = err instanceof Error ? err.message : (vi ? 'Không thể hủy yêu cầu ghi hình.' : 'Could not cancel capture request.');
+      showToast(msg, 'error');
       await loadCaptures(page, true);
     } finally {
       setActionInProgress(null);
@@ -295,14 +375,46 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
     setActionInProgress(item.requestId);
     try {
       await captureApi.deleteMedia(mediaId);
-      showToast(vi ? 'Đã xóa bản sao đám mây. Bản ghi trên Robot vẫn an toàn.' : 'Deleted cloud copy. Local robot copy is preserved.');
-      setDeleteTarget(null);
-      await loadCaptures(page, true);
+      showToast(vi ? 'Đã xóa bản sao đám mây. Bản ghi trên Robot vẫn an toàn.' : 'Deleted cloud copy. Local robot copy is preserved.', 'success');
+      capturePageCache.clear();
+      await loadCaptures(page, true, true);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : (vi ? 'Không thể xóa bản sao đám mây.' : 'Could not delete cloud copy.');
-      showToast(msg);
+      showToast(msg, 'error');
     } finally {
       setActionInProgress(null);
+    }
+  };
+
+  // Open confirmation modal with smooth modal transition (avoid stacking modals)
+  const openDeleteConfirm = (item: CaptureView, fromViewer = false) => {
+    setDeleteTarget(item);
+    setReturnToViewerAfterCancel(fromViewer);
+    if (fromViewer) {
+      setSelectedItem(null); // Clean modal transition: hide viewer modal, show delete confirmation
+    }
+  };
+
+  // Cancel confirmation: restore viewer modal if it was open previously
+  const handleCloseDeleteConfirm = () => {
+    const target = deleteTarget;
+    setDeleteTarget(null);
+    if (returnToViewerAfterCancel && target) {
+      setReturnToViewerAfterCancel(false);
+      handleOpenViewer(target); // Seamlessly return to viewer modal
+    } else {
+      setReturnToViewerAfterCancel(false);
+    }
+  };
+
+  // Execute deletion or cancellation based on target item state
+  const handleExecuteDelete = async (target: CaptureView) => {
+    setDeleteTarget(null);
+    setReturnToViewerAfterCancel(false);
+    if (target.captureStatus === 'QUEUED') {
+      await handleCancel(target);
+    } else if (target.media?.uploadStatus === 'AVAILABLE') {
+      await handleDeleteCloudCopy(target);
     }
   };
 
@@ -338,7 +450,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
       }
       if (!url) url = getItemMediaUrl(item);
       if (!url) {
-        showToast(vi ? 'Bản ghi chưa sẵn sàng để tải.' : 'This capture is not ready to download.');
+        showToast(vi ? 'Bản ghi chưa sẵn sàng để tải.' : 'This capture is not ready to download.', 'error');
         return;
       }
       const a = document.createElement('a');
@@ -348,7 +460,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
       a.click();
       document.body.removeChild(a);
     } catch {
-      showToast(vi ? 'Không thể tải bản ghi này.' : 'Could not download this capture.');
+      showToast(vi ? 'Không thể tải bản ghi này.' : 'Could not download this capture.', 'error');
     }
   };
 
@@ -544,11 +656,31 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
 
   return (
     <div className="space-y-6" data-testid="robot-capture-gallery">
-      {/* Toast Feedback */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-2xl bg-slate-900 px-4 py-3 text-xs font-semibold text-white shadow-2xl animate-in fade-in slide-in-from-bottom-2">
-          <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-          <span>{toastMessage}</span>
+      {/* Toast Feedback - Bottom Right, Color Coded (Success: Green, Error: Red), z-[9999] */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed bottom-6 right-6 z-[9999] flex items-center gap-3 rounded-2xl px-5 py-3.5 text-xs font-bold text-white shadow-2xl backdrop-blur-md border animate-in fade-in slide-in-from-bottom-3 duration-200 ${
+            toast.type === 'success'
+              ? 'bg-slate-900/95 border-emerald-500/50 text-emerald-50'
+              : 'bg-slate-900/95 border-rose-500/50 text-rose-50'
+          }`}
+        >
+          <div
+            className={`flex h-7 w-7 items-center justify-center rounded-xl shrink-0 ${
+              toast.type === 'success'
+                ? 'bg-emerald-500/20 text-emerald-400'
+                : 'bg-rose-500/20 text-rose-400'
+            }`}
+          >
+            {toast.type === 'success' ? (
+              <CheckCircle2 className="h-4 w-4" />
+            ) : (
+              <AlertTriangle className="h-4 w-4" />
+            )}
+          </div>
+          <span className="leading-snug max-w-sm">{toast.message}</span>
         </div>
       )}
 
@@ -601,7 +733,10 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
           {/* Refresh Button */}
           <button
             type="button"
-            onClick={() => loadCaptures(page)}
+            onClick={() => {
+              capturePageCache.clear();
+              loadCaptures(page, false, true);
+            }}
             disabled={loading}
             className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
           >
@@ -661,10 +796,12 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
               className="w-full rounded-2xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-xs font-semibold text-slate-700 focus:bg-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 cursor-pointer"
             >
               <option value="ALL">{vi ? 'Tất cả trạng thái' : 'All Statuses'}</option>
+              <option value="QUEUED">{vi ? 'Đang chờ xử lý' : 'Pending'}</option>
+              <option value="CAPTURING">{vi ? 'Đang ghi hình' : 'Capturing'}</option>
               <option value="LOCAL_READY">{vi ? 'Đã lưu trên Robot' : 'Saved on Robot'}</option>
               <option value="AVAILABLE">{vi ? 'Đã sao lưu đám mây' : 'Cloud Saved'}</option>
-              <option value="CAPTURING">{vi ? 'Đang ghi nhận' : 'Capturing'}</option>
               <option value="CANCELED">{vi ? 'Đã hủy' : 'Canceled'}</option>
+              <option value="FAILED">{vi ? 'Ghi hình thất bại' : 'Failed'}</option>
             </select>
           </div>
         </div>
@@ -741,7 +878,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
         loading ? (
           /* Skeletons matching exact grid layout during initial fetch */
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {[1, 2, 3, 4].map(idx => (
+            {[1, 2, 3, 4, 5, 6, 7, 8].map(idx => (
               <div key={idx} className="rounded-3xl border border-slate-200 bg-white overflow-hidden shadow-2xs p-3 space-y-3 animate-pulse">
                 <div className="aspect-video w-full rounded-2xl bg-slate-200" />
                 <div className="h-3 w-3/4 rounded-full bg-slate-200" />
@@ -916,6 +1053,28 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
                           >
                             <Download className="h-3.5 w-3.5" />
                           </button>
+                          {isOwner && item.captureStatus === 'QUEUED' && (
+                            <button
+                              type="button"
+                              onClick={() => openDeleteConfirm(item, false)}
+                              disabled={isActing}
+                              className="p-1 rounded-lg hover:bg-amber-50 text-slate-400 hover:text-amber-600 transition cursor-pointer"
+                              title={vi ? 'Hủy yêu cầu ghi hình' : 'Cancel Capture Request'}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          {isOwner && item.media?.uploadStatus === 'AVAILABLE' && (
+                            <button
+                              type="button"
+                              onClick={() => openDeleteConfirm(item, false)}
+                              disabled={isActing}
+                              className="p-1 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition cursor-pointer"
+                              title={vi ? 'Xóa bản sao đám mây' : 'Delete Cloud Copy'}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1024,10 +1183,21 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
                               >
                                 <Download className="h-3.5 w-3.5" />
                               </button>
+                              {isOwner && item.captureStatus === 'QUEUED' && (
+                                <button
+                                  type="button"
+                                  onClick={() => openDeleteConfirm(item, false)}
+                                  disabled={isActing}
+                                  className="p-1.5 rounded-lg border border-amber-200 text-amber-600 hover:bg-amber-50 transition cursor-pointer"
+                                  title={vi ? 'Hủy yêu cầu chờ' : 'Cancel Pending Request'}
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              )}
                               {isOwner && item.media?.uploadStatus === 'AVAILABLE' && (
                                 <button
                                   type="button"
-                                  onClick={() => setDeleteTarget(item)}
+                                  onClick={() => openDeleteConfirm(item, false)}
                                   disabled={isActing}
                                   className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 transition cursor-pointer"
                                   title={vi ? 'Xóa bản sao đám mây' : 'Delete Cloud Copy'}
@@ -1049,15 +1219,38 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
       )}
 
       {/* 5. Pagination Controls Bar */}
-      {totalPages > 1 && (
+      {totalElements > 0 && (
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 rounded-3xl border border-slate-200 bg-white p-4 shadow-2xs">
-          <div className="text-xs text-slate-500 font-medium">
-            {vi
-              ? `Hiển thị ${fromIndex} - ${toIndex} trong tổng số ${totalElements} bản ghi`
-              : `Showing ${fromIndex} - ${toIndex} of ${totalElements} items`}
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="text-xs text-slate-500 font-medium">
+              {vi
+                ? `Hiển thị ${fromIndex} - ${toIndex} trong tổng số ${totalElements} bản ghi`
+                : `Showing ${fromIndex} - ${toIndex} of ${totalElements} items`}
+            </div>
+
+            {/* Page Size Selector: 16 / 32 / 48 */}
+            <div className="flex items-center gap-2 border-l border-slate-200 pl-4">
+              <span className="text-xs text-slate-500 font-medium">
+                {vi ? 'Mỗi trang:' : 'Per page:'}
+              </span>
+              <select
+                value={pageSize}
+                onChange={e => {
+                  const newSize = Number(e.target.value);
+                  setPageSize(newSize);
+                  setPage(0);
+                }}
+                className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-slate-300 focus:border-blue-500 focus:outline-none cursor-pointer"
+              >
+                <option value={16}>16 / {vi ? 'trang' : 'page'}</option>
+                <option value={32}>32 / {vi ? 'trang' : 'page'}</option>
+                <option value={48}>48 / {vi ? 'trang' : 'page'}</option>
+              </select>
+            </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          {totalPages > 1 && (
+            <div className="flex items-center gap-1.5">
             {/* First Page */}
             <button
               type="button"
@@ -1128,6 +1321,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
               <ChevronsRight className="h-4 w-4" />
             </button>
           </div>
+          )}
         </div>
       )}
 
@@ -1275,12 +1469,24 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
                   <span>{vi ? 'Tải bản ghi về máy' : 'Download Media File'}</span>
                 </button>
 
+                {isOwner && selectedItem.view.captureStatus === 'QUEUED' && (
+                  <button
+                    type="button"
+                    onClick={() => openDeleteConfirm(selectedItem.view, true)}
+                    disabled={actionInProgress === selectedItem.view.requestId}
+                    className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-amber-800/80 bg-amber-950/40 hover:bg-amber-900/50 py-2.5 text-xs font-bold text-amber-300 transition cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>{vi ? 'Hủy yêu cầu ghi hình' : 'Cancel Capture Request'}</span>
+                  </button>
+                )}
+
                 {isOwner && selectedItem.view.media?.uploadStatus === 'AVAILABLE' && (
                   <button
                     type="button"
-                    onClick={() => setDeleteTarget(selectedItem.view)}
+                    onClick={() => openDeleteConfirm(selectedItem.view, true)}
                     disabled={actionInProgress === selectedItem.view.requestId}
-                    className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-rose-800/80 bg-rose-950/40 hover:bg-rose-900/50 py-2 text-xs font-bold text-rose-300 transition cursor-pointer"
+                    className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-rose-800/80 bg-rose-950/40 hover:bg-rose-900/50 py-2.5 text-xs font-bold text-rose-300 transition cursor-pointer"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     <span>{vi ? 'Xóa bản sao đám mây' : 'Delete Cloud Copy'}</span>
@@ -1292,47 +1498,105 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
         </div>
       )}
 
-      {/* 7. Confirm Delete Dialog */}
-      {deleteTarget && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4"
-        >
-          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl border border-slate-200 space-y-4 animate-in fade-in zoom-in-95">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
-              <Trash2 className="h-6 w-6" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-slate-900">
-                {vi ? 'Xóa bản sao đám mây?' : 'Delete Cloud Copy?'}
-              </h3>
-              <p className="mt-1 text-xs text-slate-500 leading-relaxed">
-                {vi
-                  ? 'Bản sao trên đám mây sẽ được xóa để giải phóng dung lượng. Bản ghi gốc trên bộ nhớ Robot vẫn được lưu giữ an toàn.'
-                  : 'The cloud copy will be permanently deleted to save storage. The original recording stored on the robot will not be affected.'}
-              </p>
-            </div>
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(null)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
-              >
-                {vi ? 'Hủy' : 'Cancel'}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDeleteCloudCopy(deleteTarget)}
-                disabled={actionInProgress === deleteTarget.requestId}
-                className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-rose-700 disabled:opacity-50 transition cursor-pointer"
-              >
-                {vi ? 'Xác nhận xóa' : 'Confirm Delete'}
-              </button>
+      {/* 7. Redesigned Confirm Delete / Cancel Dialog (Seamless Modal Switch & High-Vis Design) */}
+      {deleteTarget && (() => {
+        const isQueued = deleteTarget.captureStatus === 'QUEUED';
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4 animate-in fade-in duration-150"
+            onClick={handleCloseDeleteConfirm}
+          >
+            <div
+              className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl border border-slate-100 space-y-5 animate-in zoom-in-95 duration-150"
+              onClick={e => e.stopPropagation()}
+            >
+              {/* Header Icon + Titles */}
+              <div className="flex items-start gap-4">
+                <div
+                  className={`flex h-12 w-12 items-center justify-center rounded-2xl shrink-0 ${
+                    isQueued
+                      ? 'bg-amber-50 text-amber-600 ring-8 ring-amber-50/70'
+                      : 'bg-rose-50 text-rose-600 ring-8 ring-rose-50/70'
+                  }`}
+                >
+                  {isQueued ? (
+                    <Clock className="h-6 w-6" />
+                  ) : (
+                    <Trash2 className="h-6 w-6" />
+                  )}
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">
+                    {isQueued
+                      ? (vi ? 'Hủy yêu cầu ghi hình?' : 'Cancel Capture Request?')
+                      : (vi ? 'Xóa bản sao đám mây?' : 'Delete Cloud Copy?')}
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-500 leading-relaxed">
+                    {isQueued
+                      ? (vi
+                        ? 'Yêu cầu này đang trong hàng đợi và chưa được Robot thực hiện. Sau khi hủy, yêu cầu sẽ đóng lại.'
+                        : 'This request is pending in the queue and has not been executed by the robot. Once canceled, the task will be closed.')
+                      : (vi
+                        ? 'Bản sao trên đám mây sẽ được xóa vĩnh viễn khỏi VPS để tiết kiệm dung lượng. Bản ghi gốc trên Robot vẫn được lưu giữ an toàn.'
+                        : 'The cloud copy will be permanently deleted from VPS storage to save space. The original recording on the robot remains safe.')}
+                  </p>
+                </div>
+              </div>
+
+              {/* Target Item Summary Card */}
+              <div className="rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3.5 space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-800 line-clamp-1" title={getItemLocation(deleteTarget)}>
+                    {getItemLocation(deleteTarget)}
+                  </span>
+                  <div>{renderStorageStatusBadge(deleteTarget)}</div>
+                </div>
+
+                <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-200/60">
+                  <span>{formatTimestamp(deleteTarget.createdAt)}</span>
+                  <span className="font-semibold text-slate-700">
+                    {deleteTarget.mode === 'VIDEO'
+                      ? (vi ? 'Video MP4' : 'Video MP4')
+                      : (vi ? 'Hình ảnh JPEG' : 'Photo JPEG')}
+                    {' • '}
+                    {formatBytes(deleteTarget.media?.fileSize || deleteTarget.localManifest?.sizeBytes)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex items-center justify-end gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={handleCloseDeleteConfirm}
+                  className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+                >
+                  {vi ? 'Quay lại' : 'Go back'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleExecuteDelete(deleteTarget)}
+                  disabled={actionInProgress === deleteTarget.requestId}
+                  className={`rounded-xl px-4 py-2.5 text-xs font-bold text-white shadow-xs transition cursor-pointer flex items-center gap-1.5 ${
+                    isQueued
+                      ? 'bg-amber-600 hover:bg-amber-700 disabled:opacity-50'
+                      : 'bg-rose-600 hover:bg-rose-700 disabled:opacity-50'
+                  }`}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>
+                    {isQueued
+                      ? (vi ? 'Xác nhận hủy yêu cầu' : 'Confirm Cancel')
+                      : (vi ? 'Xác nhận xóa bản sao' : 'Confirm Delete')}
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

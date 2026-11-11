@@ -226,11 +226,19 @@ export const houseMapByRobotKey = <T extends Pick<MapView, 'robotMapKey'>>(maps:
 
 /** Shown in every activation/rollback confirmation (Map Management and Mapping Studio). */
 export const ACTIVATION_NOTES: string[] = [
-  'Chỉ gửi được khi Robot rảnh: không có Mission/Direct Goal đang chạy hoặc chưa rõ kết quả, không có Teleop, Robot ở chế độ NAVIGATION.',
-  'Robot khởi động lại Navigation với bản đồ này (vài chục giây không điều hướng được) và kiểm tra SHA-256 của ảnh bản đồ.',
-  'Active Map chỉ đổi khi Backend nhận telemetry khớp tên + SHA-256. Lỗi hoặc quá 180 giây: Active Map giữ nguyên.',
-  'START pose bị đặt lại: bắt buộc định vị lại — đặt Initial Pose, chọn "Lưu làm START pose", rồi "Xác nhận định vị".',
-  'Workflow của bản đồ khác sẽ không chạy được (WORKFLOW_MAP_NOT_ACTIVE) cho tới khi bản đồ đó được kích hoạt lại.',
+  'Chỉ gửi được khi Robot rảnh: không có nhiệm vụ di chuyển nào đang chạy và không trong quá trình điều khiển tay.',
+  'Robot sẽ khởi động lại với bản đồ mới trong khoảng vài chục giây và kiểm tra dữ liệu bản đồ.',
+  'Bản đồ chính của nhà chỉ đổi khi Robot xác nhận nạp bản đồ thành công. Nếu xảy ra lỗi hoặc quá 180 giây: bản đồ cũ được giữ nguyên.',
+  'Vị trí xuất phát của Robot sẽ được đặt lại: cần vào mục Điều hướng để đặt lại vị trí xuất phát cho Robot.',
+  'Các quy trình làm việc thuộc về bản đồ khác sẽ tạm ngừng cho tới khi bản đồ tương ứng được kích hoạt lại.',
+];
+
+export const ACTIVATION_NOTES_EN: string[] = [
+  'Can only be sent when Robot is idle: no active navigation missions and no ongoing manual control.',
+  'Robot will restart with this map in a few moments and verify map data.',
+  'House Active Map will only switch once the Robot confirms successful loading. On error or timeout: previous map is kept.',
+  'Robot starting point will be reset: please go to Navigation to re-localize and set starting point.',
+  'Automated workflows assigned to other maps will be paused until their respective map is reactivated.',
 ];
 
 /**

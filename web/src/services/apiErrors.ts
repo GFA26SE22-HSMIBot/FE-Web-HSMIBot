@@ -51,64 +51,64 @@ export const MISSION_ERROR_MESSAGES: Record<string, string> = {
   NOT_READY: 'Bộ kiểm tra định vị trên Robot chưa sẵn sàng.',
 
   // Mapping Studio: Backend errors.
-  ROBOT_MODE_MAPPING: 'Robot đang ở chế độ lập bản đồ (MAPPING) hoặc đang chuyển chế độ. Hãy dừng SLAM và chờ Robot về chế độ NAVIGATION trước khi điều hướng.',
-  ROBOT_MODE_NAVIGATION: 'Robot đang ở chế độ điều hướng (NAVIGATION). Hãy bắt đầu SLAM trước khi thực hiện thao tác lập bản đồ.',
-  MAP_NAME_INVALID: 'Tên bản đồ không hợp lệ: 3–48 ký tự, bắt đầu bằng chữ thường, chỉ gồm a-z, 0-9 và dấu gạch dưới.',
+  ROBOT_MODE_MAPPING: 'Robot đang ở chế độ quét bản đồ hoặc đang chuyển chế độ. Hãy dừng quét bản đồ và chờ Robot chuyển sang chế độ di chuyển trước khi bắt đầu nhiệm vụ.',
+  ROBOT_MODE_NAVIGATION: 'Robot đang ở chế độ di chuyển thông thường. Hãy bắt đầu quét bản đồ trước khi thực hiện thao tác lưu bản đồ.',
+  MAP_NAME_INVALID: 'Tên bản đồ không hợp lệ: 3–48 ký tự, bắt đầu bằng chữ thường, chỉ gồm chữ cái a-z, số 0-9 và dấu gạch dưới.',
   MAPPING_PREVIEW_NOT_FOUND: 'Chưa có dữ liệu bản đồ đang quét từ Robot.',
-  SAVED_MAP_NOT_FOUND: 'Không tìm thấy bản đồ đã lưu trên Backend. Robot có thể chưa tải bản đồ lên.',
-  MAP_IN_USE: 'Bản đồ này còn được Workflow, Mission hoặc lịch sử tham chiếu nên chưa thể xóa. Dữ liệu của các bản đồ khác không bị ảnh hưởng.',
+  SAVED_MAP_NOT_FOUND: 'Không tìm thấy bản đồ đã lưu trên máy chủ. Robot có thể chưa tải bản đồ lên.',
+  MAP_IN_USE: 'Bản đồ này còn được sử dụng trong quy trình, nhiệm vụ hoặc lịch sử tham chiếu nên chưa thể xóa. Dữ liệu của các bản đồ khác không bị ảnh hưởng.',
 
   // Multi-Map per House: Backend errors.
-  MAP_KEY_EXISTS: 'Nhà đã có bản đồ với cùng robotMapKey (tên file YAML / tên bản đồ trên Robot). Hãy đổi tên file hoặc dùng bản đồ đã có trong danh sách.',
-  MAP_ACTIVE: 'Không thể xóa Active Map mà Robot đang dùng. Hãy kích hoạt bản đồ khác trước khi xóa bản đồ này.',
-  ACTIVE_MAP_NOT_SET: 'Nhà chưa có Active Map. OWNER cần kích hoạt một bản đồ trong mục Quản lý bản đồ trước khi điều hướng hoặc chạy Mission.',
-  ROBOT_MAP_MISMATCH: 'Bản đồ Robot đang chạy khác Active Map của nhà (tên hoặc mã băm SHA-256). Chờ Robot áp dụng xong Active Map hoặc kích hoạt lại bản đồ.',
-  WORKFLOW_MAP_NOT_ACTIVE: 'Quy trình này dùng một bản đồ không phải Active Map của nhà. Hãy kích hoạt bản đồ của quy trình hoặc tạo quy trình trên Active Map.',
-  MAP_HASH_UNKNOWN: 'Backend chưa có mã băm SHA-256 của ảnh bản đồ này nên không thể yêu cầu Robot kiểm tra. Hãy nhập lại hoặc đăng ký lại bản đồ.',
-  MAP_HASH_MISMATCH: 'Bản đồ cùng tên trên Robot có nội dung (SHA-256) khác bản đồ của nhà nên Robot từ chối áp dụng.',
-  MAP_ALREADY_ACTIVE: 'Bản đồ này đã là Active Map.',
+  MAP_KEY_EXISTS: 'Nhà đã có bản đồ với cùng tên định danh này trên Robot. Hãy đổi tên hoặc dùng bản đồ đã có trong danh sách.',
+  MAP_ACTIVE: 'Không thể xóa bản đồ chính mà Robot đang dùng. Hãy kích hoạt bản đồ khác trước khi xóa bản đồ này.',
+  ACTIVE_MAP_NOT_SET: 'Nhà chưa chọn bản đồ chính. Chủ nhà cần kích hoạt một bản đồ trong mục Quản lý bản đồ trước khi điều hướng hoặc chạy nhiệm vụ.',
+  ROBOT_MAP_MISMATCH: 'Bản đồ Robot đang chạy khác bản đồ chính của nhà. Chờ Robot nạp xong bản đồ chính hoặc kích hoạt lại bản đồ.',
+  WORKFLOW_MAP_NOT_ACTIVE: 'Quy trình này dùng một bản đồ khác bản đồ chính của nhà. Hãy kích hoạt bản đồ của quy trình hoặc tạo quy trình trên bản đồ chính.',
+  MAP_HASH_UNKNOWN: 'Hệ thống chưa có mã kiểm tra của ảnh bản đồ này. Hãy nhập lại hoặc đăng ký lại bản đồ.',
+  MAP_HASH_MISMATCH: 'Bản đồ cùng tên trên Robot có nội dung khác bản đồ của nhà nên Robot từ chối áp dụng.',
+  MAP_ALREADY_ACTIVE: 'Bản đồ này hiện đã là bản đồ chính.',
   ACTIVATION_PENDING: 'Đang có yêu cầu kích hoạt bản đồ chờ Robot xác nhận. Vui lòng đợi kết quả trước khi gửi yêu cầu mới.',
-  MODE_SWITCH_RATE_LIMITED: 'Robot đã khởi động lại quá nhiều lần trong 10 phút (giới hạn systemd) nên từ chối chuyển chế độ/áp dụng bản đồ. Không có gì bị dừng; hãy thử lại sau ít phút.',
-  MAP_APPLY_FAILED_ROLLED_BACK: 'Robot không khởi động được với bản đồ mới nên đã khôi phục bản đồ và START trước đó. Active Map không thay đổi.',
-  WORKFLOW_MAP_NOT_FOUND: 'Quy trình cần một bản đồ READY (bản đồ gắn với quy trình hoặc Active Map của nhà).',
-  MAP_ACTIVE_USAGE: 'Bản đồ đang được Mission hoặc đồng bộ cấu hình sử dụng.',
-  MAP_ROBOT_ASSIGNED: 'Đây là Active Map của nhà có Robot: cần xác nhận gỡ Robot (detachInactiveRobots) mới vô hiệu hóa được.',
+  MODE_SWITCH_RATE_LIMITED: 'Robot đã khởi động lại quá nhiều lần trong 10 phút nên từ chối chuyển chế độ/áp dụng bản đồ. Vui lòng thử lại sau ít phút.',
+  MAP_APPLY_FAILED_ROLLED_BACK: 'Robot không khởi động được với bản đồ mới nên đã khôi phục bản đồ trước đó. Bản đồ chính không thay đổi.',
+  WORKFLOW_MAP_NOT_FOUND: 'Quy trình cần một bản đồ sẵn sàng (bản đồ gắn với quy trình hoặc bản đồ chính của nhà).',
+  MAP_ACTIVE_USAGE: 'Bản đồ đang được nhiệm vụ hoặc đồng bộ cấu hình sử dụng.',
+  MAP_ROBOT_ASSIGNED: 'Đây là bản đồ chính của nhà có Robot: cần xác nhận gỡ Robot mới vô hiệu hóa được.',
 
   // Robot OPERATION_ACK rejections for mode / map operations.
-  MODE_MISMATCH: 'Robot không ở đúng chế độ cho thao tác này (ví dụ dừng SLAM khi Robot không ở chế độ MAPPING).',
+  MODE_MISMATCH: 'Robot không ở đúng chế độ cho thao tác này (ví dụ dừng quét khi Robot không ở chế độ quét bản đồ).',
   MODE_SWITCH_IN_PROGRESS: 'Robot đang chuyển chế độ. Vui lòng chờ hoàn tất rồi thử lại.',
-  MODE_MANAGER_UNAVAILABLE: 'Bộ quản lý chế độ (Mode Manager) trên Robot chưa chạy hoặc chưa được cấu hình.',
+  MODE_MANAGER_UNAVAILABLE: 'Hệ thống quản lý chế độ trên Robot chưa sẵn sàng hoặc chưa được cấu hình.',
   MAP_EXISTS: 'Tên bản đồ đã tồn tại trên Robot. Bản đồ đã lưu không bị ghi đè, hãy chọn tên khác.',
-  MAP_NOT_FOUND: 'Không tìm thấy bản đồ: bản đồ không thuộc nhà này, chưa được đăng ký vào House, hoặc Robot không có bản đồ với tên này.',
-  MAP_NOT_READY: 'Bản đồ chưa sẵn sàng: bản đồ của nhà không ở trạng thái READY nên không thể kích hoạt, hoặc Robot chưa nhận được bản đồ quét (/map) nên chưa thể lưu.',
-  NO_PREVIOUS_MAP: 'Không có bản đồ trước đó để khôi phục (nhà chưa có Active Map trước đó).',
+  MAP_NOT_FOUND: 'Không tìm thấy bản đồ: bản đồ không thuộc nhà này, chưa được lưu vào danh sách nhà, hoặc Robot không có bản đồ với tên này.',
+  MAP_NOT_READY: 'Bản đồ chưa sẵn sàng: bản đồ của nhà chưa ở trạng thái sẵn sàng nên không thể kích hoạt, hoặc Robot chưa nhận đủ dữ liệu quét để lưu.',
+  NO_PREVIOUS_MAP: 'Không có bản đồ trước đó để khôi phục (nhà chưa từng có bản đồ chính trước đó).',
 
   // Robot final mode results (failures, telemetry mode.lastResult).
   SWITCH_FAILED: 'Robot không chuyển được chế độ. Kiểm tra trạng thái Robot trước khi thử lại.',
   MAP_INVALID: 'Bản đồ không hợp lệ (YAML/PGM sai định dạng hoặc kích thước) nên Robot không lưu/áp dụng.',
-  START_INVALID: 'START pose không hợp lệ với bản đồ đang dùng nên Robot không lưu.',
+  START_INVALID: 'Vị trí xuất phát không hợp lệ với bản đồ đang dùng nên Robot không lưu.',
 };
 
 /** Accepted OPERATION_ACK codes: not errors, but each needs its own honest wording. */
 export const OPERATION_ACK_MESSAGES: Record<string, string> = {
-  INITIAL_POSE_PUBLISHED: 'Robot đã nhận vị trí ban đầu. Định vị vẫn CHƯA xác nhận cho tới khi bấm "Xác nhận định vị".',
-  INITIAL_POSE_PUBLISHED_START_SAVED: 'Robot đã nhận vị trí ban đầu và lưu làm START pose. Định vị vẫn CHƯA xác nhận.',
-  INITIAL_POSE_PUBLISHED_START_SAVE_FAILED: 'Robot đã nhận vị trí ban đầu nhưng KHÔNG lưu được START pose (START cũ giữ nguyên).',
-  LOCALIZATION_CONFIRMED: 'Robot đã xác nhận định vị (READY).',
-  MODE_CHANGE_REQUESTED: 'Robot đã nhận yêu cầu chuyển chế độ. Chế độ mới chỉ có hiệu lực khi trạng thái Robot báo ACTIVE.',
+  INITIAL_POSE_PUBLISHED: 'Robot đã nhận vị trí ban đầu. Vui lòng bấm "Xác nhận định vị" để hoàn tất.',
+  INITIAL_POSE_PUBLISHED_START_SAVED: 'Robot đã nhận vị trí ban đầu và lưu làm điểm xuất phát. Vui lòng bấm "Xác nhận định vị" để hoàn tất.',
+  INITIAL_POSE_PUBLISHED_START_SAVE_FAILED: 'Robot đã nhận vị trí ban đầu nhưng không lưu được điểm xuất phát (điểm xuất phát cũ giữ nguyên).',
+  LOCALIZATION_CONFIRMED: 'Robot đã xác nhận định vị sẵn sàng.',
+  MODE_CHANGE_REQUESTED: 'Robot đã nhận yêu cầu chuyển chế độ. Chế độ mới sẽ có hiệu lực sau khi Robot hoàn tất chuyển đổi.',
   MAP_SAVE_REQUESTED: 'Robot đã nhận yêu cầu lưu bản đồ. Đang chờ Robot báo kết quả lưu.',
-  MAP_APPLY_REQUESTED: 'Robot đã nhận yêu cầu áp dụng bản đồ. Đang chờ Robot khởi động lại điều hướng với bản đồ mới.',
-  MAP_ROLLBACK_REQUESTED: 'Robot đã nhận yêu cầu khôi phục bản đồ trước. Đang chờ Robot khởi động lại điều hướng.',
-  INITIAL_POSE_PUBLISHED_START_SAVE_REQUESTED: 'Robot đã nhận vị trí ban đầu và đang lưu START pose. Định vị vẫn CHƯA xác nhận.',
+  MAP_APPLY_REQUESTED: 'Robot đã nhận yêu cầu áp dụng bản đồ. Đang chờ Robot khởi động lại với bản đồ mới.',
+  MAP_ROLLBACK_REQUESTED: 'Robot đã nhận yêu cầu khôi phục bản đồ trước. Đang chờ Robot khởi động lại.',
+  INITIAL_POSE_PUBLISHED_START_SAVE_REQUESTED: 'Robot đã nhận vị trí ban đầu và đang lưu điểm xuất phát. Vui lòng bấm "Xác nhận định vị" để hoàn tất.',
 };
 
 /** Successful final mode results reported asynchronously in telemetry mode.lastResult. */
 export const MODE_RESULT_MESSAGES: Record<string, string> = {
   MODE_ACTIVE: 'Robot đã chuyển chế độ thành công.',
-  MAP_SAVED: 'Robot đã lưu bản đồ.',
-  MAP_APPLIED: 'Robot đã áp dụng bản đồ mới. START pose đã bị đặt lại: cần đặt vị trí ban đầu, lưu làm START và xác nhận định vị.',
+  MAP_SAVED: 'Robot đã lưu bản đồ thành công.',
+  MAP_APPLIED: 'Robot đã áp dụng bản đồ mới. Vị trí xuất phát đã được đặt lại: bạn cần chọn vị trí ban đầu, lưu làm điểm xuất phát và xác nhận định vị.',
   MAP_ROLLED_BACK: 'Robot đã khôi phục bản đồ trước. Cần đặt lại vị trí ban đầu và xác nhận định vị.',
-  START_SAVED: 'Robot đã lưu START pose. Định vị vẫn CHƯA xác nhận.',
+  START_SAVED: 'Robot đã lưu điểm xuất phát. Vui lòng xác nhận định vị để hoàn tất.',
 };
 
 const CODE_PATTERN = /^[A-Z][A-Z0-9_]{1,79}$/;

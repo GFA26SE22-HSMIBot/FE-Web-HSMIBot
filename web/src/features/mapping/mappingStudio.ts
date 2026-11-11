@@ -53,7 +53,7 @@ export function effectiveMode(mode: RobotMode | null | undefined): EffectiveMode
  */
 export function navigationModeBlock(mode: RobotMode | null | undefined): string | null {
   if (!mode || mode.live === false) return null;
-  if (mode.state === 'SWITCHING') return 'Robot đang chuyển chế độ. Điều hướng, đặt vị trí ban đầu và chạy Mission tạm khóa cho tới khi Robot báo ACTIVE.';
+  if (mode.state === 'SWITCHING') return 'Robot đang chuyển chế độ. Các chức năng di chuyển, định vị vị trí và chạy nhiệm vụ tạm thời bị khóa cho tới khi chuyển xong.';
   if (mode.mode === 'MAPPING') return codeMessage('ROBOT_MODE_MAPPING');
   return null;
 }
@@ -113,10 +113,19 @@ export function previewState(input: {
 export const PREVIEW_STATE_LABELS: Record<PreviewState, string> = {
   OFFLINE: 'Robot offline',
   ERROR: 'Lỗi tải bản đồ',
-  IDLE: 'Chưa ở chế độ MAPPING',
+  IDLE: 'Chưa ở chế độ quét',
   WAITING: 'Đang chờ khung đầu tiên',
   STALE: 'Dữ liệu cũ',
   MAPPING: 'Đang quét',
+};
+
+export const PREVIEW_STATE_LABELS_EN: Record<PreviewState, string> = {
+  OFFLINE: 'Robot offline',
+  ERROR: 'Map preview failed',
+  IDLE: 'Not in mapping mode',
+  WAITING: 'Waiting for the first frame',
+  STALE: 'Stale data',
+  MAPPING: 'Scanning',
 };
 
 /** Preview zoom bounds for the RViz-mini frame. */
@@ -149,49 +158,57 @@ export type StudioAction = 'start' | 'stop' | 'save' | 'apply' | 'rollback' | 'r
 export function actionBlock(action: StudioAction, ctx: StudioContext, extra: { name?: string } = {}): string | null {
   const mode = effectiveMode(ctx.mode);
   if (!ctx.hasRobot) return 'Nhà chưa có Robot.';
-  if (action !== 'teleop' && !ctx.isOwner) return 'Chỉ OWNER của nhà được thực hiện thao tác này.';
+  if (action !== 'teleop' && !ctx.isOwner) return 'Chỉ chủ nhà (OWNER) mới có quyền thực hiện thao tác này.';
   // Registering a saved bundle only adds a House Map on the Backend; no Robot operation.
   if (action === 'register') return null;
-  if (!ctx.online) return 'Robot đang offline.';
+  if (!ctx.online) return 'Robot đang ngoại tuyến.';
   if (mode.state === 'SWITCHING') return 'Robot đang chuyển chế độ, vui lòng chờ.';
   if (action === 'teleop') {
-    if (mode.mode !== 'MAPPING') return 'Điều khiển tay chỉ dùng khi Robot ở chế độ MAPPING.';
+    if (mode.mode !== 'MAPPING') return 'Điều khiển tay chỉ hoạt động khi Robot ở chế độ quét bản đồ.';
     return null;
   }
   if (ctx.requestPending) return 'Đang chờ Robot phản hồi yêu cầu trước.';
   // SAVE_MAP may be sent while Teleop is driving; every other operation needs an idle Robot.
   if (action === 'save') {
-    if (mode.mode !== 'MAPPING') return 'Chỉ lưu bản đồ khi Robot đang ở chế độ MAPPING.';
+    if (mode.mode !== 'MAPPING') return 'Chỉ lưu bản đồ khi Robot đang ở chế độ quét bản đồ.';
     return mapNameProblem(extra.name ?? '');
   }
   if (ctx.busyReason) return ctx.busyReason;
   switch (action) {
     case 'start':
-      return mode.mode === 'NAVIGATION' ? null : 'Robot đã ở chế độ MAPPING.';
+      return mode.mode === 'NAVIGATION' ? null : 'Robot đã ở chế độ quét bản đồ.';
     case 'stop':
-      return mode.mode === 'MAPPING' ? null : 'Chỉ dừng SLAM khi Robot đang ở chế độ MAPPING.';
+      return mode.mode === 'MAPPING' ? null : 'Chỉ dừng quét khi Robot đang ở chế độ quét bản đồ.';
     case 'apply':
-      if (mode.mode !== 'NAVIGATION') return 'Dừng SLAM (về chế độ NAVIGATION) trước khi áp dụng bản đồ.';
+      if (mode.mode !== 'NAVIGATION') return 'Vui lòng dừng quét bản đồ trước khi áp dụng bản đồ.';
       if (!extra.name) return 'Chưa chọn bản đồ.';
       if (ctx.mode?.activeMap && extra.name === ctx.mode.activeMap) return 'Robot đang dùng bản đồ này.';
       return null;
     case 'rollback':
-      if (mode.mode !== 'NAVIGATION') return 'Dừng SLAM (về chế độ NAVIGATION) trước khi khôi phục bản đồ.';
+      if (mode.mode !== 'NAVIGATION') return 'Vui lòng dừng quét bản đồ trước khi khôi phục bản đồ.';
       return ctx.mode?.previousMap ? null : 'Robot không có bản đồ trước đó để khôi phục.';
     case 'activate':
       // House Map activation / rollback: map-specific gates are in multiMap.activateBlock / rollbackBlock.
-      return mode.mode === 'NAVIGATION' ? null : 'Dừng SLAM (về chế độ NAVIGATION) trước khi kích hoạt bản đồ.';
+      return mode.mode === 'NAVIGATION' ? null : 'Vui lòng dừng quét bản đồ trước khi kích hoạt bản đồ.';
     default:
       return null;
   }
 }
 
 export const OPERATION_LABELS: Record<MappingOperation, string> = {
-  START_MAPPING: 'Bắt đầu SLAM',
-  STOP_MAPPING: 'Dừng SLAM',
+  START_MAPPING: 'Bắt đầu quét bản đồ',
+  STOP_MAPPING: 'Dừng quét bản đồ',
   SAVE_MAP: 'Lưu bản đồ',
-  APPLY_MAP: 'Áp dụng bản đồ',
+  APPLY_MAP: 'Kích hoạt bản đồ',
   ROLLBACK_MAP: 'Khôi phục bản đồ trước',
+};
+
+export const OPERATION_LABELS_EN: Record<MappingOperation, string> = {
+  START_MAPPING: 'Start Mapping',
+  STOP_MAPPING: 'Stop Mapping',
+  SAVE_MAP: 'Save Map',
+  APPLY_MAP: 'Activate Map',
+  ROLLBACK_MAP: 'Restore Previous Map',
 };
 
 export type OutcomeTone = 'pending' | 'success' | 'error';
@@ -210,9 +227,9 @@ export interface RequestOutcome {
  */
 export function describeRequest(request: OperationRequestView | null | undefined, mode: RobotMode | null | undefined): RequestOutcome | null {
   if (!request) return null;
-  if (request.status === 'SENT') return { tone: 'pending', message: 'Đã gửi, chờ Robot phản hồi.', code: null, final: false };
+  if (request.status === 'SENT') return { tone: 'pending', message: 'Đã gửi yêu cầu, đang chờ Robot phản hồi…', code: null, final: false };
   if (request.status === 'EXPIRED') {
-    return { tone: 'error', message: 'Hết hạn, Robot không phản hồi. Trạng thái Robot không thay đổi theo yêu cầu này.', code: request.code ?? null, final: true };
+    return { tone: 'error', message: 'Hết thời gian chờ, Robot không phản hồi. Trạng thái Robot không thay đổi theo yêu cầu này.', code: request.code ?? null, final: true };
   }
   if (request.status === 'REJECTED') {
     return { tone: 'error', message: `Robot từ chối: ${codeMessage(request.code) ?? request.code ?? 'không rõ lý do'}`, code: request.code ?? null, final: true };
@@ -226,7 +243,7 @@ export function describeRequest(request: OperationRequestView | null | undefined
       final: true,
     };
   }
-  const ack = codeMessage(request.code) ?? 'Robot đã chấp nhận yêu cầu. Đang chờ Robot báo kết quả cuối cùng.';
+  const ack = codeMessage(request.code) ?? 'Robot đã nhận yêu cầu. Đang chờ Robot báo kết quả cuối cùng.';
   const switching = mode?.state === 'SWITCHING' ? ' Robot đang chuyển chế độ…' : '';
   return { tone: 'pending', message: `${ack}${switching}`, code: request.code ?? null, final: false };
 }
@@ -238,12 +255,23 @@ export function resultMessage(result: string | null | undefined): { tone: 'succe
 }
 
 export const MODE_LABELS: Record<string, string> = {
-  NAVIGATION: 'Điều hướng (NAVIGATION)',
-  MAPPING: 'Lập bản đồ (MAPPING)',
+  NAVIGATION: 'Chế độ di chuyển',
+  MAPPING: 'Chế độ quét bản đồ',
+};
+
+export const MODE_LABELS_EN: Record<string, string> = {
+  NAVIGATION: 'Navigation Mode',
+  MAPPING: 'Mapping Mode',
 };
 
 export const MODE_STATE_LABELS: Record<string, string> = {
-  ACTIVE: 'Hoạt động',
+  ACTIVE: 'Đang hoạt động',
   SWITCHING: 'Đang chuyển chế độ',
   FAILED: 'Lỗi chuyển chế độ',
+};
+
+export const MODE_STATE_LABELS_EN: Record<string, string> = {
+  ACTIVE: 'Active',
+  SWITCHING: 'Switching mode',
+  FAILED: 'Mode switch error',
 };
