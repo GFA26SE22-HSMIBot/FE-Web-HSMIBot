@@ -48,8 +48,8 @@ export const TeleopPad: React.FC<Props> = ({ vi, houseId, robotId, online, disab
     setPhase(queue.phase);
     if (queue.phase === 'ERROR') setNotice(queue.errorMessage);
     else if (queue.leaseOverrun) setNotice(vi
-      ? 'Đường truyền chậm hơn cửa sổ 350 ms của Gateway. Lệnh không được gửi chồng.'
-      : 'The link is slower than the Gateway 350 ms window. Commands are not sent in parallel.');
+      ? 'Đường truyền mạng bị chậm. Hệ thống đang đồng bộ lệnh điều khiển…'
+      : 'Network connection is slow. Synchronizing commands…');
     else setNotice('');
   };
 
@@ -186,11 +186,11 @@ export const TeleopPad: React.FC<Props> = ({ vi, houseId, robotId, online, disab
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
         <p className="text-[11px] font-bold text-blue-600">
-          {phase === 'IDLE' && (vi ? 'Sẵn sàng (giữ nút hoặc phím W/A/S/D)' : 'Ready (hold a button or W/A/S/D)')}
-          {phase === 'SENDING' && (vi ? 'Đang gửi lệnh' : 'Sending command')}
-          {phase === 'WAITING_ACK' && (vi ? 'Chờ Gateway chấp nhận' : 'Waiting for the Gateway')}
-          {phase === 'ACTIVE' && (vi ? 'Gateway đã chấp nhận lệnh' : 'Gateway accepted the command')}
-          {phase === 'STOPPING' && (vi ? 'Đang gửi lệnh dừng' : 'Sending stop')}
+          {phase === 'IDLE' && (vi ? 'Sẵn sàng (giữ nút bấm hoặc phím W/A/S/D)' : 'Ready (hold a button or W/A/S/D)')}
+          {phase === 'SENDING' && (vi ? 'Đang gửi tín hiệu…' : 'Sending command…')}
+          {phase === 'WAITING_ACK' && (vi ? 'Đang kết nối Robot…' : 'Connecting to Robot…')}
+          {phase === 'ACTIVE' && (vi ? 'Robot đang di chuyển' : 'Robot moving')}
+          {phase === 'STOPPING' && (vi ? 'Đang dừng…' : 'Stopping…')}
           {phase === 'ERROR' && (vi ? 'Lệnh bị từ chối' : 'Command rejected')}
         </p>
         <button type="button" onClick={emergencyStop}
@@ -216,12 +216,12 @@ export const TeleopPad: React.FC<Props> = ({ vi, houseId, robotId, online, disab
       </div>
       <div className="grid grid-cols-2 gap-3 text-[10px] text-slate-500">
         <label className="space-y-1">
-          <span className="flex justify-between font-bold text-slate-700"><span>{vi ? 'Tốc độ tiến' : 'Linear'}</span><span className="font-mono text-blue-600">{linearSpeed.toFixed(2)} m/s</span></span>
+          <span className="flex justify-between font-bold text-slate-700"><span>{vi ? 'Tốc độ di chuyển' : 'Move Speed'}</span><span className="font-mono text-blue-600">{linearSpeed.toFixed(2)} m/s</span></span>
           <input id="mapping-teleop-linear-speed" type="range" min="0.05" max="0.20" step="0.01" value={linearSpeed}
             onChange={e => setLinearSpeed(Number(e.target.value))} className="w-full accent-blue-600" />
         </label>
         <label className="space-y-1">
-          <span className="flex justify-between font-bold text-slate-700"><span>{vi ? 'Tốc độ xoay' : 'Angular'}</span><span className="font-mono text-indigo-600">{angularSpeed.toFixed(2)} rad/s</span></span>
+          <span className="flex justify-between font-bold text-slate-700"><span>{vi ? 'Tốc độ quay' : 'Turn Speed'}</span><span className="font-mono text-indigo-600">{angularSpeed.toFixed(2)} rad/s</span></span>
           <input id="mapping-teleop-angular-speed" type="range" min="0.10" max="0.50" step="0.05" value={angularSpeed}
             onChange={e => setAngularSpeed(Number(e.target.value))} className="w-full accent-indigo-600" />
         </label>
