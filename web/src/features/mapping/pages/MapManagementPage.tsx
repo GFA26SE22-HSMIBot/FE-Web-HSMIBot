@@ -59,6 +59,12 @@ const failureText = (cause: unknown) => cause instanceof ApiCodeError
   ? `${cause.message}${cause.code ? ` (${cause.code})` : ''}`
   : cause instanceof Error ? cause.message : String(cause);
 
+interface MapDetailCacheEntry {
+  blobUrl: string | null;
+  deps: MapDependencies | null;
+}
+const mapDetailCache = new Map<number, MapDetailCacheEntry>();
+
 export const MapManagementPage: React.FC<MapManagementPageProps> = ({
   lang,
   selectedHouse,
@@ -79,12 +85,16 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
   const { maps, activation, activeMap, activeMapId } = houseMaps;
   const live = useLiveRobotStatus(houseId, houseId !== null);
   const robotMode = live.status?.mode ?? null;
-  const [selectedMapId, setSelectedMapId] = useState<number | null>(null);
+  const [selectedMapId, setSelectedMapId] = useState<number | null>(() => {
+    if (!houseId) return null;
+    return resolveSelectedMapId(maps, readStoredMapId(localStorage, houseId), activeMapId);
+  });
   const map = useMemo(() => maps.find(item => item.mapId === selectedMapId) ?? null, [maps, selectedMapId]);
   const rows = useMemo(() => deriveMapRows(maps, activation, selectedMapId), [maps, activation, selectedMapId]);
 
-  const [mapImageBlobUrl, setMapImageBlobUrl] = useState<string | null>(null);
-  const [dependencies, setDependencies] = useState<MapDependencies | null>(null);
+  const initialDetail = selectedMapId ? mapDetailCache.get(selectedMapId) : undefined;
+  const [mapImageBlobUrl, setMapImageBlobUrl] = useState<string | null>(() => initialDetail?.blobUrl || null);
+  const [dependencies, setDependencies] = useState<MapDependencies | null>(() => initialDetail?.deps || null);
   const [isLoadingDetail, setIsLoadingDetail] = useState<boolean>(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [isImportOpen, setIsImportOpen] = useState(false);
@@ -161,15 +171,28 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
   // --- LOAD DETAIL OF THE SELECTED MAP ONLY ---
   const selectedId = map?.mapId ?? null;
   const loadDetail = useCallback(async (mapId: number | null) => {
-    setMapImageBlobUrl(prev => { if (prev) URL.revokeObjectURL(prev); return null; });
-    setDependencies(null);
-    if (!mapId) return;
-    setIsLoadingDetail(true);
+    if (!mapId) {
+      setMapImageBlobUrl(null);
+      setDependencies(null);
+      setIsLoadingDetail(false);
+      return;
+    }
+    const cached = mapDetailCache.get(mapId);
+    if (cached) {
+      setMapImageBlobUrl(cached.blobUrl);
+      setDependencies(cached.deps);
+      setIsLoadingDetail(false);
+    } else {
+      setMapImageBlobUrl(null);
+      setDependencies(null);
+      setIsLoadingDetail(true);
+    }
     try {
       const [blobUrl, deps] = await Promise.all([
         mappingApi.getMapImageBlobUrl(mapId).catch(() => null),
         mappingApi.getMapDependencies(mapId).catch(() => null),
       ]);
+      mapDetailCache.set(mapId, { blobUrl, deps });
       setMapImageBlobUrl(blobUrl);
       setDependencies(deps);
     } finally {
@@ -241,6 +264,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
     setIsDeleting(true);
     try {
       await mappingApi.deleteMap(map.mapId);
+      mapDetailCache.delete(map.mapId);
       showToast(isVI ? `Đã xóa bản đồ "${map.mapName}". Các bản đồ khác không bị ảnh hưởng.` : 'Map permanently deleted!');
       setConfirmDelete(false);
       if (houseId) storeMapId(localStorage, houseId, null);

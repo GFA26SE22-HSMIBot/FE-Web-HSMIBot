@@ -27,6 +27,9 @@ interface CachedPageEntry {
 
 // Module-level in-memory cache surviving route navigation & component unmounts (0ms instant feel)
 const capturePageCache = new Map<string, CachedPageEntry>();
+const lastKnownRobotByHouse = new Map<number, number>();
+const globalThumbCache: Record<number, string> = {};
+const globalBlobCache: Record<number, string> = {};
 
 function makeCaptureCacheKey(
   houseId: number | null,
@@ -52,31 +55,32 @@ interface Props {
 
 export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, isOwner }) => {
   const vi = lang === 'vi';
-  const [autoRobotId, setAutoRobotId] = useState<number | null>(null);
+  const cachedRobotId = houseId ? (robotId || lastKnownRobotByHouse.get(houseId) || null) : null;
+  const [autoRobotId, setAutoRobotId] = useState<number | null>(() => cachedRobotId);
+
+  const effectiveRobotId = robotId || autoRobotId || cachedRobotId;
+
+  useEffect(() => {
+    if (houseId && effectiveRobotId) {
+      lastKnownRobotByHouse.set(houseId, effectiveRobotId);
+    }
+  }, [houseId, effectiveRobotId]);
 
   useEffect(() => {
     if (!robotId && houseId) {
       robotApi.listHouseRobots(houseId)
         .then(robots => {
           if (robots && robots.length > 0) {
-            setAutoRobotId(robots[0].robotId);
+            const firstId = robots[0].robotId;
+            lastKnownRobotByHouse.set(houseId, firstId);
+            setAutoRobotId(firstId);
           }
         })
         .catch(() => {});
     }
   }, [houseId, robotId]);
 
-  const effectiveRobotId = robotId || autoRobotId;
-  const [captures, setCaptures] = useState<CaptureView[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [page, setPage] = useState(0);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalElements, setTotalElements] = useState(0);
-  const [fromIndex, setFromIndex] = useState(1);
-  const [toIndex, setToIndex] = useState(16);
-
-  // Search & Filtering states
+  // Search & Filtering states (defined before cache keys so initial state can inspect cache)
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filterMode, setFilterMode] = useState<'ALL' | 'SNAPSHOT' | 'VIDEO'>('ALL');
@@ -87,14 +91,46 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
   const [pageSize, setPageSize] = useState<number>(16);
 
-  // Cached blob URLs keyed by mediaId
-  const [blobCache, setBlobCache] = useState<Record<number, string>>({});
-  const blobCacheRef = useRef<Record<number, string>>({});
+  const initialKey = makeCaptureCacheKey(
+    houseId,
+    effectiveRobotId,
+    0,
+    16,
+    'ALL',
+    'ALL',
+    'ALL',
+    '',
+    '',
+    '',
+  );
+  let initialCached = capturePageCache.get(initialKey);
+  if (!initialCached && houseId) {
+    for (const [k, v] of capturePageCache.entries()) {
+      if (k.startsWith(`${houseId}_`) && k.includes('_0_16_')) {
+        initialCached = v;
+        break;
+      }
+    }
+  }
+
+  const [hasLoadedOnce, setHasLoadedOnce] = useState<boolean>(() => Boolean(initialCached));
+  const [captures, setCaptures] = useState<CaptureView[]>(() => initialCached?.items || []);
+  const [loading, setLoading] = useState<boolean>(() => !initialCached);
+  const [error, setError] = useState<string | null>(null);
+  const [page, setPage] = useState<number>(0);
+  const [totalPages, setTotalPages] = useState<number>(() => initialCached?.totalPages || 1);
+  const [totalElements, setTotalElements] = useState<number>(() => initialCached?.totalElements || 0);
+  const [fromIndex, setFromIndex] = useState<number>(() => initialCached?.fromIndex || 1);
+  const [toIndex, setToIndex] = useState<number>(() => initialCached?.toIndex || 16);
+
+  // Cached blob URLs keyed by mediaId (sync with persistent module-level cache)
+  const [blobCache, setBlobCache] = useState<Record<number, string>>(() => ({ ...globalBlobCache }));
+  const blobCacheRef = useRef<Record<number, string>>(globalBlobCache);
   blobCacheRef.current = blobCache;
 
   // Lightweight thumbnails (GET /api/media/{id}/thumbnail) keyed by mediaId
-  const [thumbCache, setThumbCache] = useState<Record<number, string>>({});
-  const thumbCacheRef = useRef<Record<number, string>>({});
+  const [thumbCache, setThumbCache] = useState<Record<number, string>>(() => ({ ...globalThumbCache }));
+  const thumbCacheRef = useRef<Record<number, string>>(globalThumbCache);
   thumbCacheRef.current = thumbCache;
   const thumbFailedRef = useRef<Record<number, boolean>>({});
   const thumbInFlightRef = useRef<Set<number>>(new Set());
@@ -226,7 +262,15 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
       debouncedSearch,
     );
 
-    const cached = !forceRefresh ? capturePageCache.get(cacheKey) : undefined;
+    let cached = !forceRefresh ? capturePageCache.get(cacheKey) : undefined;
+    if (!cached && houseId && !forceRefresh) {
+      for (const [k, v] of capturePageCache.entries()) {
+        if (k.startsWith(`${houseId}_`) && k.includes(`_${targetPage}_${pageSize}_`)) {
+          cached = v;
+          break;
+        }
+      }
+    }
     const hasCache = !!cached;
 
     // 1. STALE: If cached data exists, render IMMEDIATELY (0ms instant feel)
@@ -239,6 +283,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
       const beTo = cached.toIndex ?? Math.min((targetPage + 1) * pageSize, total);
       setFromIndex(beFrom);
       setToIndex(beTo);
+      setHasLoadedOnce(true);
     }
 
     // Monotonic request id: an older response must never overwrite a newer page.
@@ -294,6 +339,54 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
       setTotalElements(totalElements);
       setFromIndex(beFrom);
       setToIndex(beTo);
+      setHasLoadedOnce(true);
+
+      // 3. PREFETCH ADJACENT PAGES IN BACKGROUND (Page N-1 and Page N+1) for 0ms pagination
+      if (totalPages > 1) {
+        const pagesToPrefetch: number[] = [];
+        if (targetPage + 1 < totalPages) pagesToPrefetch.push(targetPage + 1);
+        if (targetPage - 1 >= 0) pagesToPrefetch.push(targetPage - 1);
+
+        pagesToPrefetch.forEach(nextPage => {
+          const nextKey = makeCaptureCacheKey(
+            houseId,
+            effectiveRobotId,
+            nextPage,
+            pageSize,
+            filterMode,
+            filterStatus,
+            datePreset,
+            fromDate,
+            toDate,
+            debouncedSearch,
+          );
+          if (!capturePageCache.has(nextKey)) {
+            captureApi.listCaptures(houseId, effectiveRobotId, {
+              page: nextPage,
+              size: pageSize,
+              mode: filterMode !== 'ALL' ? filterMode : undefined,
+              status: filterStatus !== 'ALL' ? filterStatus : undefined,
+              from,
+              to,
+              search: debouncedSearch || undefined,
+            }).then(nextRes => {
+              const nTotal = nextRes.totalElements || 0;
+              const nFrom = nextRes.fromIndex ?? (nTotal === 0 ? 0 : nextPage * pageSize + 1);
+              const nTo = nextRes.toIndex ?? Math.min((nextPage + 1) * pageSize, nTotal);
+              capturePageCache.set(nextKey, {
+                items: nextRes.items || [],
+                page: nextRes.page ?? nextPage,
+                size: nextRes.size ?? pageSize,
+                totalElements: nTotal,
+                totalPages: nextRes.totalPages || totalPages,
+                fromIndex: nFrom,
+                toIndex: nTo,
+                cachedAt: Date.now(),
+              });
+            }).catch(() => { /* silent prefetch catch */ });
+          }
+        });
+      }
     } catch (err: unknown) {
       if (seq !== requestSeqRef.current) return;
       if (err instanceof Error && (err.name === 'AbortError' || err.message.includes('aborted'))) {
@@ -304,7 +397,9 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
         if (!quiet) setError(msg);
       }
     } finally {
-      if (seq === requestSeqRef.current && !quiet) setLoading(false);
+      if (seq === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [houseId, effectiveRobotId, pageSize, filterMode, filterStatus, datePreset, fromDate, toDate, debouncedSearch, getDateRange, vi]);
 
@@ -337,18 +432,12 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
     return () => window.clearInterval(timer);
   }, [houseId, effectiveRobotId, captures, page, loadCaptures]);
 
-  // Cleanup blob URLs and abort controllers on unmount
+  // Abort pending fetch requests on unmount
   useEffect(() => {
     return () => {
       if (abortControllerRef.current) {
         abortControllerRef.current.abort();
       }
-      (Object.values(blobCacheRef.current) as string[]).forEach(url => {
-        try { URL.revokeObjectURL(url); } catch { /* ignore */ }
-      });
-      (Object.values(thumbCacheRef.current) as string[]).forEach(url => {
-        try { URL.revokeObjectURL(url); } catch { /* ignore */ }
-      });
     };
   }, []);
 
@@ -430,6 +519,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
     if (mId && isAvailable && !cachedFull) {
       captureApi.fetchMediaContentBlobUrl(mId)
         .then(blobUrl => {
+          globalBlobCache[mId] = blobUrl;
           setBlobCache(prev => ({ ...prev, [mId]: blobUrl }));
           setSelectedItem(prev => prev && prev.view.requestId === item.requestId ? { ...prev, url: blobUrl } : prev);
         })
@@ -548,6 +638,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
             URL.revokeObjectURL(url);
             continue;
           }
+          globalThumbCache[id] = url;
           setThumbCache(prev => ({ ...prev, [id]: url }));
         } catch {
           thumbFailedRef.current[id] = true;
@@ -697,9 +788,13 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
               </h2>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              {vi
-                ? `Tổng cộng ${totalElements} bản ghi • Trang ${page + 1}/${totalPages}`
-                : `Total ${totalElements} records • Page ${page + 1} of ${totalPages}`}
+              {!hasLoadedOnce ? (
+                <span className="inline-block h-3.5 w-36 rounded-md bg-slate-200 animate-pulse align-middle" />
+              ) : vi ? (
+                `Tổng cộng ${totalElements} bản ghi • Trang ${page + 1}/${totalPages}`
+              ) : (
+                `Total ${totalElements} records • Page ${page + 1} of ${totalPages}`
+              )}
             </p>
           </div>
         </div>
@@ -874,11 +969,30 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
       )}
 
       {/* 4. Content Area: Zero layout jump, immediate visual continuity */}
-      {displayedCaptures.length === 0 ? (
+      {!hasLoadedOnce ? (
+        /* Initial Loading Skeleton matching exact 4x4 card layout */
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+          {[...Array(pageSize)].map((_, idx) => (
+            <div
+              key={idx}
+              className="flex flex-col rounded-3xl border border-slate-200 bg-white overflow-hidden shadow-2xs p-3 space-y-3 animate-pulse"
+            >
+              <div className="aspect-video w-full rounded-2xl bg-slate-200" />
+              <div className="space-y-2 p-1">
+                <div className="h-3.5 w-3/4 rounded-md bg-slate-200" />
+                <div className="flex items-center justify-between pt-1">
+                  <div className="h-3 w-1/3 rounded-md bg-slate-100" />
+                  <div className="h-3 w-1/4 rounded-md bg-slate-100" />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : displayedCaptures.length === 0 ? (
         loading ? (
           /* Skeletons matching exact grid layout during initial fetch */
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {[1, 2, 3, 4, 5, 6, 7, 8].map(idx => (
+            {[...Array(8)].map((_, idx) => (
               <div key={idx} className="rounded-3xl border border-slate-200 bg-white overflow-hidden shadow-2xs p-3 space-y-3 animate-pulse">
                 <div className="aspect-video w-full rounded-2xl bg-slate-200" />
                 <div className="h-3 w-3/4 rounded-full bg-slate-200" />
@@ -887,7 +1001,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
             ))}
           </div>
         ) : (
-          /* Empty State */
+          /* Empty State - ONLY shown when loaded and truly 0 items */
           <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center">
             <div className="flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-slate-400 mb-4">
               <Images className="h-8 w-8" />
@@ -916,7 +1030,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
       ) : (
         /* Data Display with Overlay Loader - NEVER pushes data down */
         <div className="relative">
-          {loading && (
+          {loading && !capturePageCache.has(makeCaptureCacheKey(houseId, effectiveRobotId, page, pageSize, filterMode, filterStatus, datePreset, fromDate, toDate, debouncedSearch)) && (
             <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/40 backdrop-blur-[1px] rounded-3xl transition-opacity">
               <div className="flex items-center gap-2 rounded-2xl bg-slate-900/90 px-4 py-2.5 text-xs font-semibold text-white shadow-2xl">
                 <Loader2 className="h-4 w-4 animate-spin text-blue-400" />
@@ -926,7 +1040,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
           )}
 
           {viewMode === 'grid' ? (
-            <div className={`grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 transition-opacity duration-200 ${loading ? 'opacity-50' : 'opacity-100'}`}>
+            <div className={`grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 transition-opacity duration-200 ${loading && !capturePageCache.has(makeCaptureCacheKey(houseId, effectiveRobotId, page, pageSize, filterMode, filterStatus, datePreset, fromDate, toDate, debouncedSearch)) ? 'opacity-50' : 'opacity-100'}`}>
               {displayedCaptures.map((item) => {
                 const isVideo = item.mode === 'VIDEO';
                 const thumbnailSrc = getItemThumbnailUrl(item);
@@ -1084,7 +1198,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
             </div>
           ) : (
             /* Table View with clean vi vs en */
-            <div className={`rounded-3xl border border-slate-200 bg-white overflow-hidden shadow-2xs transition-opacity duration-200 ${loading ? 'opacity-50' : 'opacity-100'}`}>
+            <div className={`rounded-3xl border border-slate-200 bg-white overflow-hidden shadow-2xs transition-opacity duration-200 ${loading && !capturePageCache.has(makeCaptureCacheKey(houseId, effectiveRobotId, page, pageSize, filterMode, filterStatus, datePreset, fromDate, toDate, debouncedSearch)) ? 'opacity-50' : 'opacity-100'}`}>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">

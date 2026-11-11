@@ -13,11 +13,14 @@ const labels = {
 const card = 'rounded-2xl border border-slate-200 bg-white shadow-sm';
 const input = 'w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:border-sky-500 focus:ring-4 focus:ring-sky-100';
 
+const adminAccountsCache = new Map<number, AdminPage<AdminAccount>>();
+const adminAuditCache = new Map<number, AdminPage<AuditEvent>>();
+
 export const SystemAdminPage: React.FC<Props> = ({ lang, currentUser, adminSection }) => {
   const l = labels[lang];
   const section: Section = adminSection || 'accounts';
-  const [accountsPage, setAccountsPage] = useState<AdminPage<AdminAccount> | null>(null);
-  const [auditPage, setAuditPage] = useState<AdminPage<AuditEvent> | null>(null);
+  const [accountsPage, setAccountsPage] = useState<AdminPage<AdminAccount> | null>(() => adminAccountsCache.get(0) || null);
+  const [auditPage, setAuditPage] = useState<AdminPage<AuditEvent> | null>(() => adminAuditCache.get(0) || null);
   const [pageIndex, setPageIndex] = useState(0);
   const [selected, setSelected] = useState<AdminAccount | null>(null);
   const [query, setQuery] = useState('');
@@ -33,12 +36,50 @@ export const SystemAdminPage: React.FC<Props> = ({ lang, currentUser, adminSecti
   const [googleIdToken, setGoogleIdToken] = useState('');
 
   const load = useCallback(async (page = pageIndex) => {
-    setLoading(true); setError('');
+    setError('');
     try {
       if (section === 'accounts') {
-        const data = await adminApi.listAccounts(page, 20); setAccountsPage(data);
-      } else if (section === 'audit') setAuditPage(await adminApi.listAuditEvents(page, 20));
-      else if (section === 'maintenance') {
+        const cached = adminAccountsCache.get(page);
+        if (cached) {
+          setAccountsPage(cached);
+          setLoading(false);
+        } else {
+          setLoading(true);
+        }
+        const data = await adminApi.listAccounts(page, 20);
+        setAccountsPage(data);
+        adminAccountsCache.set(page, data);
+
+        if (data.totalPages > 1) {
+          if (page + 1 < data.totalPages && !adminAccountsCache.has(page + 1)) {
+            adminApi.listAccounts(page + 1, 20).then(pData => adminAccountsCache.set(page + 1, pData)).catch(() => {});
+          }
+          if (page - 1 >= 0 && !adminAccountsCache.has(page - 1)) {
+            adminApi.listAccounts(page - 1, 20).then(pData => adminAccountsCache.set(page - 1, pData)).catch(() => {});
+          }
+        }
+      } else if (section === 'audit') {
+        const cached = adminAuditCache.get(page);
+        if (cached) {
+          setAuditPage(cached);
+          setLoading(false);
+        } else {
+          setLoading(true);
+        }
+        const data = await adminApi.listAuditEvents(page, 20);
+        setAuditPage(data);
+        adminAuditCache.set(page, data);
+
+        if (data.totalPages > 1) {
+          if (page + 1 < data.totalPages && !adminAuditCache.has(page + 1)) {
+            adminApi.listAuditEvents(page + 1, 20).then(pData => adminAuditCache.set(page + 1, pData)).catch(() => {});
+          }
+          if (page - 1 >= 0 && !adminAuditCache.has(page - 1)) {
+            adminApi.listAuditEvents(page - 1, 20).then(pData => adminAuditCache.set(page - 1, pData)).catch(() => {});
+          }
+        }
+      } else if (section === 'maintenance') {
+        setLoading(true);
         try { setSetting(await adminApi.getMaintenanceMessage()); }
         catch (e) { if ((e as Error & { code?: string }).code === 'SETTING_NOT_FOUND') setSetting({ value: '', revision: 0 }); else throw e; }
         setSettingDirty(false);
@@ -61,6 +102,7 @@ export const SystemAdminPage: React.FC<Props> = ({ lang, currentUser, adminSecti
       const proof = await adminApi.reauthenticate(credential);
       if (action.kind === 'account' && action.account) {
         const updated = await adminApi.changeAccountStatus(action.account.accountId, action.account.status === 'INACTIVE', reason.trim(), proof.proof);
+        adminAccountsCache.clear();
         setSelected(updated); setNotice(l.saved); setAction(null); await load(pageIndex);
       }
     } catch (e) { setError((e as Error).message || l.error); }

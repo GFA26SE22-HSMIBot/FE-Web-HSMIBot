@@ -448,6 +448,14 @@ const getInitialNotificationsCache = (houseId?: number): { list: NotificationRes
   return { list: fallback, total: fallback.length, pages: Math.max(1, Math.ceil(fallback.length / 10)) };
 };
 
+interface IncidentPageCacheEntry<T> {
+  content: T[];
+  totalElements: number;
+  totalPages: number;
+}
+const incidentsAlertPageCache = new Map<string, IncidentPageCacheEntry<AlertResponse>>();
+const incidentsNotifPageCache = new Map<string, IncidentPageCacheEntry<NotificationResponse>>();
+
 export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) => {
   const { t, isVI } = useAppTranslation();
   const currentHouseId = selectedHouse?.house?.houseId;
@@ -532,26 +540,63 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
 
   // Fetch Alerts from Backend
   const loadAlerts = useCallback(async (isManual = false) => {
-    setLoadingAlerts(true);
-    try {
-      const dates = getTimeframeDates(filterDateRange);
-      const params: ListAlertsParams = {
-        houseId: currentHouseId,
-        page: alertCurrentPage - 1,
-        size: pageSize,
-        sort: 'createdAt,desc',
-        severity: filterSeverity !== 'all' ? filterSeverity : undefined,
-        status: filterStatus !== 'all' ? filterStatus : undefined,
-        from: dates.from,
-        to: dates.to,
-        unread: filterRead === 'unread' ? true : filterRead === 'read' ? false : undefined
-      };
+    const dates = getTimeframeDates(filterDateRange);
+    const params: ListAlertsParams = {
+      houseId: currentHouseId,
+      page: alertCurrentPage - 1,
+      size: pageSize,
+      sort: 'createdAt,desc',
+      severity: filterSeverity !== 'all' ? filterSeverity : undefined,
+      status: filterStatus !== 'all' ? filterStatus : undefined,
+      from: dates.from,
+      to: dates.to,
+      unread: filterRead === 'unread' ? true : filterRead === 'read' ? false : undefined
+    };
 
+    const cacheKey = `${currentHouseId || 'default'}_p${alertCurrentPage}_${filterSeverity}_${filterStatus}_${filterRead}_${filterDateRange}`;
+    const cached = incidentsAlertPageCache.get(cacheKey);
+    if (cached) {
+      setAlerts(cached.content);
+      setTotalAlerts(cached.totalElements);
+      setAlertTotalPages(cached.totalPages);
+      setLoadingAlerts(false);
+    } else {
+      setLoadingAlerts(true);
+    }
+
+    try {
       const res = await alertApi.listAlerts(params);
       if (res && Array.isArray(res.content) && res.content.length > 0) {
         setAlerts(res.content);
         setTotalAlerts(res.totalElements ?? res.content.length);
-        setAlertTotalPages(Math.max(1, res.totalPages || 1));
+        const totalP = Math.max(1, res.totalPages || 1);
+        setAlertTotalPages(totalP);
+        incidentsAlertPageCache.set(cacheKey, {
+          content: res.content,
+          totalElements: res.totalElements ?? res.content.length,
+          totalPages: totalP,
+        });
+
+        // Background prefetch adjacent pages (Page N+1 and Page N-1) for 0ms pagination
+        if (totalP > 1) {
+          const toPrefetch: number[] = [];
+          if (alertCurrentPage < totalP) toPrefetch.push(alertCurrentPage + 1);
+          if (alertCurrentPage > 1) toPrefetch.push(alertCurrentPage - 1);
+          toPrefetch.forEach((p) => {
+            const pKey = `${currentHouseId || 'default'}_p${p}_${filterSeverity}_${filterStatus}_${filterRead}_${filterDateRange}`;
+            if (!incidentsAlertPageCache.has(pKey)) {
+              alertApi.listAlerts({ ...params, page: p - 1 }).then((nextRes) => {
+                if (nextRes && Array.isArray(nextRes.content)) {
+                  incidentsAlertPageCache.set(pKey, {
+                    content: nextRes.content,
+                    totalElements: nextRes.totalElements ?? nextRes.content.length,
+                    totalPages: Math.max(1, nextRes.totalPages || 1),
+                  });
+                }
+              }).catch(() => {});
+            }
+          });
+        }
         try {
           const key = `hsmibot_alerts_cache_${currentHouseId || 'default'}`;
           sessionStorage.setItem(key, JSON.stringify(res));
@@ -594,21 +639,58 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
 
   // Fetch Notifications from Backend
   const loadNotifications = useCallback(async (isManual = false) => {
-    setLoadingNotifications(true);
-    try {
-      const params: ListNotificationsParams = {
-        houseId: currentHouseId,
-        page: notifCurrentPage - 1,
-        size: pageSize,
-        sort: 'sentAt,desc',
-        status: notifStatusFilter !== 'all' ? notifStatusFilter : undefined
-      };
+    const params: ListNotificationsParams = {
+      houseId: currentHouseId,
+      page: notifCurrentPage - 1,
+      size: pageSize,
+      sort: 'sentAt,desc',
+      status: notifStatusFilter !== 'all' ? notifStatusFilter : undefined
+    };
 
+    const cacheKey = `${currentHouseId || 'default'}_np${notifCurrentPage}_st${notifStatusFilter}`;
+    const cached = incidentsNotifPageCache.get(cacheKey);
+    if (cached) {
+      setNotifications(cached.content);
+      setTotalNotifications(cached.totalElements);
+      setNotifTotalPages(cached.totalPages);
+      setLoadingNotifications(false);
+    } else {
+      setLoadingNotifications(true);
+    }
+
+    try {
       const res = await alertApi.listNotificationHistory(params);
       if (res && Array.isArray(res.content) && res.content.length > 0) {
         setNotifications(res.content);
         setTotalNotifications(res.totalElements ?? res.content.length);
-        setNotifTotalPages(Math.max(1, res.totalPages || 1));
+        const totalP = Math.max(1, res.totalPages || 1);
+        setNotifTotalPages(totalP);
+        incidentsNotifPageCache.set(cacheKey, {
+          content: res.content,
+          totalElements: res.totalElements ?? res.content.length,
+          totalPages: totalP,
+        });
+
+        // Background prefetch adjacent notification pages
+        if (totalP > 1) {
+          const toPrefetch: number[] = [];
+          if (notifCurrentPage < totalP) toPrefetch.push(notifCurrentPage + 1);
+          if (notifCurrentPage > 1) toPrefetch.push(notifCurrentPage - 1);
+          toPrefetch.forEach((p) => {
+            const pKey = `${currentHouseId || 'default'}_np${p}_st${notifStatusFilter}`;
+            if (!incidentsNotifPageCache.has(pKey)) {
+              alertApi.listNotificationHistory({ ...params, page: p - 1 }).then((nextRes) => {
+                if (nextRes && Array.isArray(nextRes.content)) {
+                  incidentsNotifPageCache.set(pKey, {
+                    content: nextRes.content,
+                    totalElements: nextRes.totalElements ?? nextRes.content.length,
+                    totalPages: Math.max(1, nextRes.totalPages || 1),
+                  });
+                }
+              }).catch(() => {});
+            }
+          });
+        }
         try {
           const key = `hsmibot_notifs_cache_${currentHouseId || 'default'}`;
           sessionStorage.setItem(key, JSON.stringify(res));

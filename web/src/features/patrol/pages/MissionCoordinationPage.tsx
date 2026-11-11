@@ -514,64 +514,64 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
     let current = true;
 
     const cacheKey = `${houseId}_${activeSection}_${page}_${statusFilter}_${historyClientStatus}_${query}`;
-
-    if (!missionPageCache.has(cacheKey)) {
-
+    if (missionPageCache.has(cacheKey)) {
+      setMissionPage(missionPageCache.get(cacheKey)!);
+      setLoading(false);
+    } else {
       setLoading(true);
-
     }
-
     setError('');
-
     const effectiveStatus = activeSection === 'missions'
-
       ? (statusFilter || undefined)
-
       : (historyClientStatus || undefined);
-
     const trimmedQuery = query.trim();
-
     const isNumericIdSearch = /^\d+$/.test(trimmedQuery.replace(/^#/, ''));
-
     missionApi.list(houseId, {
-
       page,
-
       size: PAGE_SIZE,
-
       status: effectiveStatus,
-
       search: !isNumericIdSearch && trimmedQuery ? trimmedQuery : undefined,
-
     }).then((result) => {
-
       if (current) {
-
         setMissionPage(result);
-
         missionPageCache.set(cacheKey, result);
 
+        // Background prefetch adjacent pages for 0ms pagination feel
+        if (result.totalPages > 1) {
+          const toPrefetch: number[] = [];
+          if (page + 1 < result.totalPages) toPrefetch.push(page + 1);
+          if (page - 1 >= 0) toPrefetch.push(page - 1);
+          toPrefetch.forEach((p) => {
+            const pKey = `${houseId}_${activeSection}_${p}_${statusFilter}_${historyClientStatus}_${query}`;
+            if (!missionPageCache.has(pKey)) {
+              missionApi.list(houseId, {
+                page: p,
+                size: PAGE_SIZE,
+                status: effectiveStatus,
+                search: !isNumericIdSearch && trimmedQuery ? trimmedQuery : undefined,
+              }).then((pRes) => {
+                missionPageCache.set(pKey, pRes);
+              }).catch(() => {});
+            }
+          });
+        }
       }
-
     }).catch((cause: unknown) => {
-
       if (current) setError(cause instanceof Error ? cause.message : copy.loadError);
-
     }).finally(() => {
-
       if (current) setLoading(false);
-
     });
-
     return () => { current = false; };
-
   }, [houseId, activeSection, page, statusFilter, historyClientStatus, query, reloadToken, copy.loadError]);
 
   useEffect(() => {
     if (!houseId || activeSection !== 'events') return;
     let current = true;
     const cacheKey = `${houseId}_${eventListPage}_${eventTypeFilter.trim()}_${eventSeverityFilter}`;
-    if (!eventPageCache.has(cacheKey)) {
+    if (eventPageCache.has(cacheKey)) {
+      setEventPage(eventPageCache.get(cacheKey)!);
+      setLoading(false);
+    } else {
       setLoading(true);
     }
     setError('');
@@ -580,6 +580,22 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
         if (current) {
           setEventPage(result);
           eventPageCache.set(cacheKey, result);
+
+          // Background prefetch adjacent event pages for 0ms pagination feel
+          if (result.totalPages > 1) {
+            const toPrefetch: number[] = [];
+            if (eventListPage + 1 < result.totalPages) toPrefetch.push(eventListPage + 1);
+            if (eventListPage - 1 >= 0) toPrefetch.push(eventListPage - 1);
+            toPrefetch.forEach((p) => {
+              const pKey = `${houseId}_${p}_${eventTypeFilter.trim()}_${eventSeverityFilter}`;
+              if (!eventPageCache.has(pKey)) {
+                missionApi.listEvents(houseId, p, 30, eventTypeFilter.trim() || undefined, eventSeverityFilter || undefined)
+                  .then((pRes) => {
+                    eventPageCache.set(pKey, pRes);
+                  }).catch(() => {});
+              }
+            });
+          }
         }
       })
       .catch((cause: unknown) => { if (current) setError(cause instanceof Error ? cause.message : copy.loadError); })

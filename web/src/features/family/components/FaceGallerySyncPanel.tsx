@@ -28,8 +28,13 @@ export function FaceGallerySyncDetails({ robots, vi, now = Date.now() }: { robot
   })}</ul>;
 }
 
+const faceGallerySyncCache = new Map<number, GallerySyncStatus[]>();
+
 export function FaceGallerySyncPanel({ houseId, vi }: { houseId: number; vi: boolean }) {
-  const [view, setView] = useState<{ houseId: number; robots: GallerySyncStatus[]; error: boolean } | null>(null);
+  const cachedRobots = faceGallerySyncCache.get(houseId);
+  const [view, setView] = useState<{ houseId: number; robots: GallerySyncStatus[]; error: boolean } | null>(() => {
+    return cachedRobots ? { houseId, robots: cachedRobots, error: false } : null;
+  });
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     // Freshness must expire even when an HTTP poll is still waiting for a response.
@@ -39,10 +44,15 @@ export function FaceGallerySyncPanel({ houseId, vi }: { houseId: number; vi: boo
   useEffect(() => {
     let closed = false;
     let timer: ReturnType<typeof setTimeout>;
-    setView(null);
+    if (faceGallerySyncCache.has(houseId)) {
+      setView({ houseId, robots: faceGallerySyncCache.get(houseId)!, error: false });
+    } else {
+      setView(null);
+    }
     const refresh = async () => {
       try {
         const robots = await faceGallerySyncApi.status(houseId);
+        faceGallerySyncCache.set(houseId, robots);
         if (!closed) setView({ houseId, robots, error: false });
       } catch {
         if (!closed) setView({ houseId, robots: [], error: true });

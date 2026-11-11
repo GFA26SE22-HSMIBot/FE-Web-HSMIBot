@@ -6,6 +6,13 @@ import { activeMapIdOf, isActivationPending } from '../multiMap';
 const PENDING_POLL_MS = 2000;
 const IDLE_POLL_MS = 15000;
 
+interface HouseMapsCacheEntry {
+  maps: HouseMapItem[];
+  activation: MapActivationView | null;
+  cachedAt: number;
+}
+const houseMapsCache = new Map<number, HouseMapsCacheEntry>();
+
 export interface HouseMaps {
   maps: HouseMapItem[];
   activation: MapActivationView | null;
@@ -23,23 +30,27 @@ export interface HouseMaps {
  * request (and on robot.operation.ack), so the UI never declares a new Active Map on its own.
  */
 export const useHouseMaps = (houseId: number | null, enabled = true): HouseMaps => {
-  const [maps, setMaps] = useState<HouseMapItem[]>([]);
-  const [activation, setActivation] = useState<MapActivationView | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  const cached = houseId ? houseMapsCache.get(houseId) : undefined;
+  const [maps, setMaps] = useState<HouseMapItem[]>(() => cached?.maps || []);
+  const [activation, setActivation] = useState<MapActivationView | null>(() => cached?.activation || null);
+  const [loading, setLoading] = useState(!cached);
+  const [loaded, setLoaded] = useState(Boolean(cached));
   const [error, setError] = useState<string | null>(null);
   const houseRef = useRef(houseId);
   houseRef.current = houseId;
 
   const refresh = useCallback(async () => {
     if (!houseId || !enabled) return;
-    setLoading(true);
+    if (!houseMapsCache.has(houseId)) {
+      setLoading(true);
+    }
     try {
       const [list, view] = await Promise.all([
         mappingApi.listHouseMaps(houseId),
         mappingApi.getActivation(houseId).catch(() => null),
       ]);
       if (houseRef.current !== houseId) return;
+      houseMapsCache.set(houseId, { maps: list, activation: view, cachedAt: Date.now() });
       setMaps(list);
       setActivation(view);
       setError(null);
@@ -51,12 +62,19 @@ export const useHouseMaps = (houseId: number | null, enabled = true): HouseMaps 
   }, [houseId, enabled]);
 
   useEffect(() => {
-    setMaps([]);
-    setActivation(null);
-    setLoaded(false);
+    if (houseId && houseMapsCache.has(houseId)) {
+      const c = houseMapsCache.get(houseId)!;
+      setMaps(c.maps);
+      setActivation(c.activation);
+      setLoaded(true);
+    } else {
+      setMaps([]);
+      setActivation(null);
+      setLoaded(false);
+    }
     setError(null);
     void refresh();
-  }, [refresh]);
+  }, [refresh, houseId]);
 
   const pending = isActivationPending(activation);
   const previousActiveId = useRef<number | null>(null);

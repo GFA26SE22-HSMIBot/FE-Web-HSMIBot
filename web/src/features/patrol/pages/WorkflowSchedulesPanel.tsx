@@ -128,7 +128,7 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
   const [schedules, setSchedules] = useState<ScheduleView[]>(() => cached?.schedules || []);
   const [workflows, setWorkflows] = useState<WorkflowDefinition[]>(() => cached?.workflows || []);
   const [robots, setRobots] = useState<HouseRobotSummary[]>(() => cached?.robots || []);
-  const [loading, setLoading] = useState(() => !cached || cached.schedules.length === 0);
+  const [loading, setLoading] = useState(() => !cached);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'PAUSED'>('ALL');
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -206,8 +206,20 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
   }, [houseId, vi, showToast]);
 
   useEffect(() => {
+    if (houseId && scheduleMemoryCache.has(houseId)) {
+      const c = scheduleMemoryCache.get(houseId)!;
+      setSchedules(c.schedules);
+      setWorkflows(c.workflows);
+      setRobots(c.robots);
+      setLoading(false);
+    } else {
+      setSchedules([]);
+      setWorkflows([]);
+      setRobots([]);
+      setLoading(true);
+    }
     void loadData();
-  }, [loadData]);
+  }, [houseId, loadData]);
 
   // Filtered schedules
   const filteredSchedules = useMemo(() => {

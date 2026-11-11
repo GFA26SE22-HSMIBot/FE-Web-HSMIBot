@@ -15,14 +15,25 @@ export const pickRobot = (robots: RobotStatus[]): RobotStatus | null =>
   robots[0] ||
   null;
 
+const liveRobotStatusCache = new Map<number, RobotStatus>();
+
+export const clearLiveRobotStatusCache = () => {
+  liveRobotStatusCache.clear();
+};
+
 /** Polls the House robot status once per second while enabled and the tab is visible. */
 export const useLiveRobotStatus = (houseId: number | null, enabled: boolean): LiveRobotStatus => {
-  const [live, setLive] = useState<LiveRobotStatus>({ status: null, error: null });
+  const cached = houseId ? liveRobotStatusCache.get(houseId) || null : null;
+  const [live, setLive] = useState<LiveRobotStatus>({ status: cached, error: null });
 
   useEffect(() => {
     if (!enabled || !houseId) {
       setLive({ status: null, error: null });
       return;
+    }
+    const currentCached = liveRobotStatusCache.get(houseId) || null;
+    if (currentCached) {
+      setLive({ status: currentCached, error: null });
     }
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -34,6 +45,9 @@ export const useLiveRobotStatus = (houseId: number | null, enabled: boolean): Li
           const robots = await robotApi.listHouseRobotStatus(houseId, controller.signal);
           if (!stopped) {
             const picked = pickRobot(robots);
+            if (houseId && picked) {
+              liveRobotStatusCache.set(houseId, picked);
+            }
             setLive({ status: picked, error: null });
             if (typeof window !== 'undefined' && picked) {
               window.dispatchEvent(
