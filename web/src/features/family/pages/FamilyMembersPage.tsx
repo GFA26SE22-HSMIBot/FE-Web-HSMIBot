@@ -14,16 +14,26 @@ interface FamilyMembersPageProps {
   onHouseLeft?: () => void;
 }
 
-type Notice = { type: 'success' | 'error'; text: string };
+interface Notice { type: 'success' | 'error'; text: string }
+
+interface FamilyCacheEntry {
+  members: MemberView[];
+  invitations: HouseInvitationView[];
+  cachedAt: number;
+}
+const familyMembersCache = new Map<number, FamilyCacheEntry>();
 
 export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, selectedHouse, onHouseLeft }) => {
   const vi = lang === 'vi';
   const houseId = selectedHouse?.house.houseId;
   const isOwner = selectedHouse?.membership.role === 'OWNER';
   const selfMemberId = selectedHouse?.membership.houseMemberId;
-  const [members, setMembers] = useState<MemberView[]>([]);
-  const [invitations, setInvitations] = useState<HouseInvitationView[]>([]);
-  const [loading, setLoading] = useState(false);
+
+  const cached = houseId ? familyMembersCache.get(houseId) : undefined;
+  const [members, setMembers] = useState<MemberView[]>(() => cached?.members || []);
+  const [invitations, setInvitations] = useState<HouseInvitationView[]>(() => cached?.invitations || []);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState<boolean>(() => Boolean(cached));
+  const [loading, setLoading] = useState<boolean>(() => !cached);
   const [loadError, setLoadError] = useState('');
   const [query, setQuery] = useState('');
   const [showAddForm, setShowAddForm] = useState(false);
@@ -83,7 +93,9 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
 
   const loadData = useCallback(async () => {
     if (!houseId) return;
-    setLoading(true);
+    if (!familyMembersCache.has(houseId)) {
+      setLoading(true);
+    }
     setLoadError('');
     try {
       const memberPromise = houseApi.listHouseMembers(houseId, 'ACTIVE', 0, 100);
@@ -91,8 +103,16 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
         ? houseApi.listHouseInvitations(houseId, 'PENDING', 0, 100)
         : Promise.resolve({ items: [] as HouseInvitationView[] });
       const [memberResult, invitationResult] = await Promise.all([memberPromise, invitationPromise]);
-      setMembers((memberResult.items || []).filter((member) => member.status === 'ACTIVE'));
-      setInvitations(invitationResult.items || []);
+      const activeMembers = (memberResult.items || []).filter((member) => member.status === 'ACTIVE');
+      const pendingInvites = invitationResult.items || [];
+      familyMembersCache.set(houseId, {
+        members: activeMembers,
+        invitations: pendingInvites,
+        cachedAt: Date.now(),
+      });
+      setMembers(activeMembers);
+      setInvitations(pendingInvites);
+      setHasLoadedOnce(true);
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : (vi ? 'Không thể tải dữ liệu thành viên.' : 'Could not load member data.'));
     } finally {
@@ -101,12 +121,20 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
   }, [houseId, isOwner, vi]);
 
   useEffect(() => {
-    setMembers([]);
-    setInvitations([]);
+    if (houseId && familyMembersCache.has(houseId)) {
+      const cached = familyMembersCache.get(houseId)!;
+      setMembers(cached.members);
+      setInvitations(cached.invitations);
+      setHasLoadedOnce(true);
+    } else {
+      setHasLoadedOnce(false);
+      setMembers([]);
+      setInvitations([]);
+    }
     setNotice(null);
     setQuery('');
     void loadData();
-  }, [loadData]);
+  }, [loadData, houseId]);
 
   const visibleMembers = useMemo(() => {
     const value = query.trim().toLocaleLowerCase();
@@ -130,6 +158,7 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
     if (!houseId || !newName.trim()) return;
     await runAction('add', async () => {
       await houseApi.createHouseMember(houseId, { displayName: newName.trim() });
+      familyMembersCache.delete(houseId);
       setNewName('');
       setShowAddForm(false);
       setNotice({ type: 'success', text: vi ? 'Đã thêm thành viên vào gia đình.' : 'Family member added.' });
@@ -142,6 +171,7 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
     if (!houseId || !inviteEmail.trim()) return;
     await runAction('invite', async () => {
       await houseApi.inviteMember(houseId, { email: inviteEmail.trim().toLowerCase() });
+      familyMembersCache.delete(houseId);
       setInviteEmail('');
       setShowInviteForm(false);
       setNotice({ type: 'success', text: vi ? 'Đã gửi lời mời tham gia gia đình.' : 'Invitation sent.' });
@@ -153,7 +183,12 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
     if (!houseId || !editingName.trim()) return;
     await runAction(`rename-${member.houseMemberId}`, async () => {
       const updated = await houseApi.renameHouseMember(houseId, member.houseMemberId, editingName.trim());
-      setMembers((items) => items.map((item) => item.houseMemberId === updated.houseMemberId ? updated : item));
+      setMembers((items) => {
+        const next = items.map((item) => item.houseMemberId === updated.houseMemberId ? updated : item);
+        const existing = familyMembersCache.get(houseId);
+        if (existing) familyMembersCache.set(houseId, { ...existing, members: next });
+        return next;
+      });
       setEditingId(null);
       setNotice({ type: 'success', text: vi ? 'Đã cập nhật tên thành viên.' : 'Member name updated.' });
     });
@@ -164,7 +199,12 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
     const target = confirmRemove;
     await runAction(`remove-${target.houseMemberId}`, async () => {
       await houseApi.removeHouseMember(houseId, target.houseMemberId);
-      setMembers((items) => items.filter((item) => item.houseMemberId !== target.houseMemberId));
+      setMembers((items) => {
+        const next = items.filter((item) => item.houseMemberId !== target.houseMemberId);
+        const existing = familyMembersCache.get(houseId);
+        if (existing) familyMembersCache.set(houseId, { ...existing, members: next });
+        return next;
+      });
       setConfirmRemove(null);
       setNotice({ type: 'success', text: vi ? `Đã xóa ${target.displayName} khỏi nhà.` : `${target.displayName} was removed from the home.` });
     });
@@ -174,6 +214,7 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
     if (!houseId) return;
     await runAction('leave', async () => {
       await houseApi.leaveHouse(houseId);
+      familyMembersCache.delete(houseId);
       setConfirmLeave(false);
       onHouseLeft?.();
     });
@@ -187,6 +228,7 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
         setNotice({ type: 'success', text: vi ? 'Đã gửi lại email lời mời.' : 'Invitation email resent.' });
       } else {
         await houseApi.revokeInvitation(houseId, invitation.invitationId);
+        familyMembersCache.delete(houseId);
         setConfirmRevoke(null);
         setNotice({ type: 'success', text: vi ? 'Đã thu hồi lời mời.' : 'Invitation revoked.' });
       }
@@ -210,7 +252,7 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_350px]">
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="flex flex-col gap-4 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600"><UsersRound className="h-5 w-5"/></div><div><h2 className="font-semibold text-slate-900">{copy.members}</h2><p className="text-xs text-slate-500">{members.length} {copy.active}</p></div></div>
+              <div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600"><UsersRound className="h-5 w-5"/></div><div><h2 className="font-semibold text-slate-900">{copy.members}</h2><p className="text-xs text-slate-500">{!hasLoadedOnce ? <span className="inline-block h-3 w-16 bg-slate-200 rounded animate-pulse align-middle" /> : `${members.length} ${copy.active}`}</p></div></div>
               <div className="flex flex-wrap gap-2">
                 {isOwner && <button onClick={() => { setShowAddForm((v) => !v); setShowInviteForm(false); }} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:border-blue-300 hover:bg-blue-50"><UserPlus className="h-4 w-4 text-blue-600"/>{copy.add}</button>}
                 {isOwner && <button onClick={() => { setShowInviteForm((v) => !v); setShowAddForm(false); }} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700"><Mail className="h-4 w-4"/>{copy.invite}</button>}
@@ -225,8 +267,34 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
 
             <div className="border-b border-slate-100 p-4"><div className="relative max-w-sm"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"/><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={copy.search} className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-blue-400 focus:bg-white"/></div></div>
 
-            {loading && members.length === 0 ? <div className="flex items-center justify-center gap-2 py-14 text-sm text-slate-500"><LoaderCircle className="h-4 w-4 animate-spin"/>{copy.loading}</div> : loadError ? <div className="m-5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"><p>{loadError}</p><button onClick={() => void loadData()} className="mt-3 inline-flex items-center gap-2 font-semibold"><RefreshCw className="h-3.5 w-3.5"/>{copy.retry}</button></div> : visibleMembers.length === 0 ? <div className="px-6 py-14 text-center"><UserRound className="mx-auto h-9 w-9 text-slate-300"/><p className="mt-3 text-sm font-medium text-slate-700">{query ? copy.noResults : copy.noMembers}</p></div> : <div className="divide-y divide-slate-100">
-              {visibleMembers.map((member) => {
+            {!hasLoadedOnce ? (
+              <div className="divide-y divide-slate-100 p-2">
+                {[1, 2, 3].map((idx) => (
+                  <div key={idx} className="flex items-center justify-between p-4 animate-pulse">
+                    <div className="flex items-center gap-3">
+                      <div className="h-11 w-11 rounded-full bg-slate-200" />
+                      <div className="space-y-2">
+                        <div className="h-4 w-32 rounded bg-slate-200" />
+                        <div className="h-3 w-20 rounded bg-slate-100" />
+                      </div>
+                    </div>
+                    <div className="h-8 w-20 rounded-xl bg-slate-100" />
+                  </div>
+                ))}
+              </div>
+            ) : loadError ? (
+              <div className="m-5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+                <p>{loadError}</p>
+                <button onClick={() => void loadData()} className="mt-3 inline-flex items-center gap-2 font-semibold"><RefreshCw className="h-3.5 w-3.5"/>{copy.retry}</button>
+              </div>
+            ) : visibleMembers.length === 0 ? (
+              <div className="px-6 py-14 text-center">
+                <UserRound className="mx-auto h-9 w-9 text-slate-300"/>
+                <p className="mt-3 text-sm font-medium text-slate-700">{query ? copy.noResults : copy.noMembers}</p>
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {visibleMembers.map((member) => {
                 const isSelf = member.houseMemberId === selfMemberId;
                 const canEdit = isOwner || isSelf;
                 const canRemove = isOwner && member.role !== 'OWNER';
@@ -248,12 +316,13 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
                   </div>}
                 </article>;
               })}
-            </div>}
+            </div>
+          )}
           </section>
 
           <aside className="space-y-5">
             <FaceGallerySyncPanel houseId={houseId} vi={vi} />
-            {isOwner && <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><div className="flex items-center justify-between border-b border-slate-100 p-5"><div><h2 className="text-sm font-semibold text-slate-900">{copy.pending}</h2><p className="mt-1 text-xs text-slate-500">{invitations.length} {vi ? 'lời mời' : 'invitations'}</p></div><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-50 text-violet-600"><Mail className="h-4 w-4"/></span></div>{invitations.length === 0 ? <p className="px-5 py-8 text-center text-xs text-slate-500">{copy.emptyInvites}</p> : <div className="divide-y divide-slate-100">{invitations.map((invitation) => <div key={invitation.invitationId} className="p-4"><p className="truncate text-sm font-medium text-slate-800">{invitation.invitedEmail}</p><p className="mt-1 text-[11px] text-slate-500">{copy.expires} {formatDate(invitation.expiresAt)}</p>{invitation.emailDeliveryStatus && <p className="mt-1 text-[11px] text-slate-400">{invitation.emailDeliveryStatus}</p>}<div className="mt-3 flex gap-2"><button disabled={busy === `resend-${invitation.invitationId}`} onClick={() => void handleInvitation(invitation, 'resend')} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"><RotateCw className="h-3.5 w-3.5"/>{copy.resend}</button><button disabled={busy === `revoke-${invitation.invitationId}`} onClick={() => setConfirmRevoke(invitation)} className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50">{copy.revoke}</button></div></div>)}</div>}</section>}
+            {isOwner && <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><div className="flex items-center justify-between border-b border-slate-100 p-5"><div><h2 className="text-sm font-semibold text-slate-900">{copy.pending}</h2><p className="mt-1 text-xs text-slate-500">{!hasLoadedOnce ? <span className="inline-block h-3 w-12 bg-slate-200 rounded animate-pulse align-middle" /> : `${invitations.length} ${vi ? 'lời mời' : 'invitations'}`}</p></div><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-50 text-violet-600"><Mail className="h-4 w-4"/></span></div>{invitations.length === 0 ? (!hasLoadedOnce ? <div className="p-4 space-y-3 animate-pulse"><div className="h-14 rounded-xl bg-slate-100" /><div className="h-14 rounded-xl bg-slate-100" /></div> : <p className="px-5 py-8 text-center text-xs text-slate-500">{copy.emptyInvites}</p>) : <div className="divide-y divide-slate-100">{invitations.map((invitation) => <div key={invitation.invitationId} className="p-4"><p className="truncate text-sm font-medium text-slate-800">{invitation.invitedEmail}</p><p className="mt-1 text-[11px] text-slate-500">{copy.expires} {formatDate(invitation.expiresAt)}</p>{invitation.emailDeliveryStatus && <p className="mt-1 text-[11px] text-slate-400">{invitation.emailDeliveryStatus}</p>}<div className="mt-3 flex gap-2"><button disabled={busy === `resend-${invitation.invitationId}`} onClick={() => void handleInvitation(invitation, 'resend')} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"><RotateCw className="h-3.5 w-3.5"/>{copy.resend}</button><button disabled={busy === `revoke-${invitation.invitationId}`} onClick={() => setConfirmRevoke(invitation)} className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50">{copy.revoke}</button></div></div>)}</div>}</section>}
             {selectedHouse.membership.role === 'MEMBER' && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="text-sm font-semibold text-slate-900">{copy.leave}</h2><p className="mt-1 text-xs leading-5 text-slate-500">{vi ? 'Thao tác này sẽ gỡ quyền truy cập của bạn khỏi ngôi nhà.' : 'This removes your access to this home.'}</p>{confirmLeave ? <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3"><p className="text-xs text-amber-800">{copy.leaveQuestion}</p><div className="mt-3 flex gap-2"><button onClick={() => void handleLeave()} disabled={busy === 'leave'} className="rounded-lg bg-rose-600 px-3 py-2 text-xs font-semibold text-white">{busy === 'leave' ? '…' : copy.confirm}</button><button onClick={() => setConfirmLeave(false)} className="rounded-lg px-3 py-2 text-xs text-slate-600">{copy.cancel}</button></div></div> : <button onClick={() => setConfirmLeave(true)} className="mt-4 inline-flex items-center gap-2 rounded-xl border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50"><LogOut className="h-4 w-4"/>{copy.leave}</button>}</section>}
             <div className="rounded-2xl border border-blue-100 bg-blue-50/70 p-4"><div className="flex gap-3"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-blue-600"/><p className="text-xs leading-5 text-blue-900">{vi ? 'Hồ sơ người thân chỉ là thông tin trong nhà. Để thành viên đăng nhập từ tài khoản riêng, hãy gửi lời mời bằng email.' : 'A family profile is only a household record. To give someone account access, send an email invitation.'}</p></div></div>
           </aside>

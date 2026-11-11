@@ -1,0 +1,63 @@
+# HSMIBot OS — Task Breakdown & Implementation Roadmap
+
+> **Dự án:** HSMIBot — Autonomous Smart Butler & Home Inspection Robot  
+> **Phân hệ:** Web Application (`FE-Web-HSMIBot/web`)  
+> **Cập nhật:** 2026-11-11  
+> **Trạng thái:** Toàn diện 8 Phân hệ Cốt lõi & Đang hoàn thiện Tối ưu hóa  
+
+---
+
+## Danh mục Công việc Theo Từng Giai đoạn (Task Breakdown)
+
+### Phase 1: Xác thực, Bảo mật & Vòng đời Tài khoản (Authentication & Security)
+- [x] **Task 1.1:** Xây dựng Form Đăng ký / Đăng nhập bằng Email và Mật khẩu chuẩn BCrypt.
+- [x] **Task 1.2:** Tích hợp quy trình xác minh Email OTP 6 chữ số qua SMTP server Backend.
+- [x] **Task 1.3:** Tích hợp Google OAuth (Google Identity Services) với chữ ký số RS256 và cờ `email_verified=true`.
+- [x] **Task 1.4:** Thiết lập cơ chế tự động làm mới phiên đăng nhập (Silent Refresh) với HttpOnly Cookie `hsmibot_refresh` và hàng đợi `refreshQueue`.
+- [x] **Task 1.5:** Xây dựng trang hồ sơ cá nhân (`/profile`): Cập nhật Họ tên, Số điện thoại, Đổi mật khẩu.
+
+### Phase 2: Giám sát Trực tiếp & Điều khiển Robot (Live Camera & Teleoperation)
+- [x] **Task 2.1:** Kết xuất luồng hình ảnh MJPEG từ camera Robot với xử lý stream boundary chuẩn.
+- [x] **Task 2.2:** Xây dựng bàn phím điều khiển di chuyển W/A/S/D và nút bấm giữ-để-chạy (Hold-to-run).
+- [x] **Task 2.3:** Áp dụng trần tốc độ an toàn phần cứng ($0.05 - 0.20\text{ m/s}$, góc quay $0.1 - 0.5\text{ rad/s}$).
+- [x] **Task 2.4:** Thiết lập nút Dừng khẩn cấp (**E-Stop**) và cơ chế tự ngắt khi mất kết nối mạng hoặc mất focus trình duyệt.
+
+### Phase 3: Thư viện Bằng chứng Ảnh & Video Độc lập (Independent Captures Gallery)
+- [x] **Task 3.1:** Xây dựng lưới hiển thị media 4x4 (16 bản ghi/trang) với phân trang linh hoạt.
+- [x] **Task 3.2:** Tích hợp bộ lọc 3 chiều: Định dạng (`Ảnh`, `Video 10s`), Trạng thái (`AVAILABLE`, `LOCAL_READY`, `QUEUED`), và Thời gian.
+- [x] **Task 3.3:** **[Tối ưu hóa]** Loại bỏ triệt để hiện tượng chớp nháy màn hình trống (FOUC) bằng lưới 16-card Skeleton Shimmer.
+- [x] **Task 3.4:** **[Tối ưu hóa]** Áp dụng kiến trúc SWR In-Memory Caching và Tải trước ngầm (Background Prefetching) cho trang $N-1$ và $N+1$, đạt tốc độ chuyển trang **0ms**.
+- [x] **Task 3.5:** Xây dựng Modal xem trước toàn màn hình chất lượng cao và nút tải file về máy một chạm.
+
+### Phase 4: Quản lý Bản đồ Đa tầng (Multi-Map House V63)
+- [x] **Task 4.1:** Hiển thị danh mục bản đồ đa tầng thuộc ngôi nhà từ API Backend V63.
+- [x] **Task 4.2:** Xây dựng công cụ giải mã Occupancy Grid PGM và kết xuất Canvas 2D thời gian thực.
+- [x] **Task 4.3:** Hỗ trợ đánh dấu điểm đích an ninh (`Endpoints`) và vùng tuần tra (`Zones`) trên Canvas.
+- [x] **Task 4.4:** Cơ chế kích hoạt bản đồ (`Active Map`) với xác thực kiểm tra xung đột trạng thái Robot.
+
+### Phase 5: Xưởng Lập Bản đồ Thời gian Thực (Mapping Studio / SLAM)
+- [x] **Task 5.1:** Gửi lệnh khởi động/dừng phiên quét SLAM thời gian thực tới Robot Gateway.
+- [x] **Task 5.2:** Hiển thị bản đồ đang quét lướt (Live SLAM Preview) qua dòng byte PGM nén.
+- [x] **Task 5.3:** Lưu trữ gói bundle bản đồ và kích hoạt vào không gian nhà qua giao dịch an toàn.
+
+### Phase 6: Điều phối Kịch bản & Lịch Tuần tra (Workflows & Missions)
+- [x] **Task 6.1:** Bộ công cụ kéo thả/ghép nối kịch bản tuần tra (`MOVE_TO_POINT`, `PATROL_ZONE`, `CHECK_IF`, `WAIT`).
+- [x] **Task 6.2:** Giám sát tiến độ thực thi nhiệm vụ theo thời gian thực ($n/m$ bước và kết quả `STEP_RESULT`).
+- [x] **Task 6.3:** Tích hợp nút Hủy nhiệm vụ tức thời (**Cancel Mission**) và xử lý phản hồi lệnh hủy.
+
+### Phase 7: Gia đình & Nhận diện Khuôn mặt Ngoại tuyến (Family & Face SSD Sync)
+- [x] **Task 7.1:** Quản lý danh sách thành viên gia đình, gửi lời mời gia nhập nhà qua Email.
+- [x] **Task 7.2:** **[Tối ưu hóa]** Tích hợp bộ đệm `familyMembersCache` và Skeleton loading chống nhấp nháy.
+- [x] **Task 7.3:** Quản lý hồ sơ khuôn mặt người thân và tải lên ảnh mẫu chất lượng cao.
+- [x] **Task 7.4:** Đồng bộ ảnh và hash nhận diện xuống ổ SSD của Robot để AI nhận diện ngoại tuyến.
+
+### Phase 8: Giám sát Môi trường & Báo động Khẩn cấp (Environment & Incidents)
+- [x] **Task 8.1:** Hiển thị biểu đồ đo lường cảm biến khí khói MQ-2, MQ-135, Nhiệt độ và Độ ẩm.
+- [x] **Task 8.2:** Phân loại nhãn dữ liệu cảm biến: `LIVE` (Tươi), `STALE` (Cũ quá hạn), `UNAVAILABLE` (Mất kết nối).
+- [x] **Task 8.3:** Phát cảnh báo âm thanh và hiệu ứng viền đỏ khi phát sinh sự cố nguy hiểm (`CRITICAL`).
+
+### Phase 9: Nghiệm thu & Kiểm tra Chất lượng (Verification & Quality Assurance)
+- [x] **Task 9.1:** Đảm bảo 100% Unit Tests vượt qua bài kiểm tra tự động (`205/205 tests passed`).
+- [x] **Task 9.2:** Đảm bảo quá trình đóng gói Production Build thành công không có lỗi (`0 errors`).
+- [x] **Task 9.3:** Thiết lập bộ 6 tài liệu chuẩn hóa Spec-Driven Engineering (`PRD`, `ARCHITECTURE`, `DESIGN`, `RULES`, `TASKS`, `PROGRESS`).
+- [ ] **Task 9.4:** Trình báo cáo chi tiết để Người dùng nghiệm thu trước khi thực hiện lệnh commit và merge.

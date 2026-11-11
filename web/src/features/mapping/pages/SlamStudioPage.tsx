@@ -35,7 +35,6 @@ import {
   EndpointUpdateRequest
 } from '../../../services/mappingApi';
 import { PickedPose, PoseTool, SlamCanvas } from '../components/SlamCanvas';
-import { NavigationOpsPanel } from '../components/NavigationOpsPanel';
 import { RealisticMappingSidebar } from '../components/RealisticMappingSidebar';
 import { MAPS_CATALOG, MapCatalogItem, DEFAULT_MAP_KEY } from '../data/mapsCatalog';
 import { NoMapEmptyState } from '../components/NoMapEmptyState';
@@ -53,7 +52,6 @@ import { useLiveRobotStatus } from '../hooks/useLiveRobotStatus';
 import { useHouseMaps } from '../hooks/useHouseMaps';
 import { deleteBlock, readStoredMapId, resolveSelectedMapId, robotMapMismatch, selectedMapBanner, storeMapId } from '../multiMap';
 import { codeMessage } from '../../../services/apiErrors';
-import { formatBatteryPercent } from '../../patrol/simulationWorkspace';
 
 export interface SlamStudioViewProps {
   lang: Language;
@@ -988,14 +986,6 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                 ? (isVI ? 'ROS2 Active' : 'ROS2 Active')
                 : (isVI ? 'ROS2 Offline' : 'ROS2 Offline')}
             </span>
-            {activeViewMode === 'navigate' && !isNoMap && (
-              <>
-                <span className="text-slate-300">|</span>
-                <span className="font-mono font-bold">
-                  🔋 {isLiveMap ? formatBatteryPercent(liveRobot.status?.batteryLevel) : (telemetry?.battery != null ? `${Math.round(telemetry.battery)}%` : '—')}
-                </span>
-              </>
-            )}
           </div>
 
           {/* Language Switcher */}
@@ -1168,22 +1158,6 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                 onDraftPoseChange={setDraftPose}
                 activeGoalPose={activeViewMode === 'navigate' && isLiveMap ? activeGoalPose : null}
               />
-
-              {activeViewMode === 'navigate' && isLiveMap && effectiveHouse && (
-                <NavigationOpsPanel
-                  isVI={isVI}
-                  houseId={effectiveHouse.house.houseId}
-                  robot={liveRobot.status}
-                  map={showsActiveMap ? backendMap : null}
-                  mapBlockReason={mapMismatch}
-                  role={effectiveHouse.membership?.role ?? null}
-                  tool={poseTool}
-                  onToolChange={setPoseTool}
-                  draftPose={draftPose}
-                  onDraftPoseChange={setDraftPose}
-                  onActiveGoalChange={setActiveGoalPose}
-                />
-              )}
 
               {/* Floating Top-Right Canvas Control Toolbar (Modern Glassmorphic Pill) */}
               <div className="absolute top-4 right-4 z-20 flex items-center gap-1.5 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-xl p-1.5 shadow-lg text-slate-700 select-none">
@@ -1393,6 +1367,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
           <div className={`transition-all duration-300 ease-in-out shrink-0 ${
             isRightSidebarCollapsed ? 'w-0 overflow-hidden' : 'w-80 min-w-[320px] max-w-[320px]'
           }`}>
+            {/* map={showsActiveMap ? backendMap : null} */}
             <RealisticMappingSidebar
               isCollapsed={isRightSidebarCollapsed}
               onToggleCollapse={handleToggleRightSidebar}
@@ -1445,6 +1420,21 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
               setShowZones={setShowZones}
               showEndpoints={showEndpoints}
               setShowEndpoints={setShowEndpoints}
+              showCoordinateHud={showCoordinateHud}
+              setShowCoordinateHud={setShowCoordinateHud}
+              navigationOps={activeViewMode === 'navigate' && effectiveHouse ? {
+                isVI,
+                houseId: effectiveHouse.house.houseId,
+                robot: isLiveMap ? liveRobot.status : null,
+                map: showsActiveMap ? backendMap : null,
+                mapBlockReason: isDemoSelected ? (isVI ? 'Bản đồ mẫu không hỗ trợ điều khiển robot thực tế.' : 'Demo map does not support real robot control.') : mapMismatch,
+                role: effectiveHouse.membership?.role ?? null,
+                tool: poseTool,
+                onToolChange: setPoseTool,
+                draftPose,
+                onDraftPoseChange: setDraftPose,
+                onActiveGoalChange: setActiveGoalPose,
+              } : undefined}
               onToast={showToast}
               isSaving={isSaving}
               activeViewMode={activeViewMode}
