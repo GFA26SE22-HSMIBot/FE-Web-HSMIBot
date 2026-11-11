@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ACK_TIMEOUT_MS,
+  ANGULAR_FALLBACK_MAX,
   ANGULAR_MAX,
   DEFAULT_LINEAR_SPEED,
   SPEED_FALLBACK_MAX,
@@ -227,6 +228,43 @@ test('a STOPPED acknowledgement releases the session instead of arming another s
   assert.equal(queue.phase, 'IDLE');
 });
 
+test('during a held key an ACK for an earlier sample of the same press is acceptance, so no timeout fires', async () => {
+  let clock = 1_000;
+  const { queue, sent, gates } = harness(() => clock);
+  queue.hold({ linearX: 0.15, angularZ: 0 });          // sample 1 starts the press
+  for (let index = 0; index < 4; index++) {             // four more 100 ms samples
+    gates[index].resolve();
+    await flush();
+    clock += 100;
+    queue.tick();
+  }
+  assert.equal(sent.at(-1)!.sequence, 5);
+  queue.noteAck({ sequence: 2, accepted: true, status: 'ACTIVE' });   // the ACK in flight is older
+  assert.equal(queue.accepted, true, 'LIVE physical test: every ACK was older than the newest sample');
+  clock += ACK_TIMEOUT_MS * 2;
+  queue.tick();
+  assert.notEqual(queue.phase, 'ERROR');
+});
+
+test('an ACK from a previous press cannot accept the next one', async () => {
+  let clock = 1_000;
+  const { queue, gates } = harness(() => clock);
+  queue.hold({ linearX: 0.15, angularZ: 0 });          // press 1: sample 1
+  gates[0].resolve();
+  await flush();
+  queue.noteAck({ sequence: 1, accepted: true, status: 'ACTIVE' });
+  queue.release();                                      // stop: sample 2
+  gates[1].resolve();
+  await flush();
+  queue.noteAck({ sequence: 2, accepted: true, status: 'STOPPED' });
+  clock += 1_000;
+  queue.hold({ linearX: 0.15, angularZ: 0 });          // press 2: sample 3
+  queue.noteAck({ sequence: 1, accepted: true, status: 'ACTIVE' });   // late duplicate of press 1
+  assert.equal(queue.accepted, false);
+  queue.noteAck({ sequence: 3, accepted: true, status: 'ACTIVE' });
+  assert.equal(queue.accepted, true);
+});
+
 test('reopening the page reuses the session and does not rewind the sequence', () => {
   const storage = memoryStorage(JSON.stringify({ sessionId: 'web-kept', sequence: 4 }));
   assert.deepEqual(readTeleopSession(storage), { sessionId: 'web-kept', sequence: 4 });
@@ -255,8 +293,11 @@ test('a Robot reporting a zero ceiling disables teleop instead of falling back t
 });
 
 test('the angular ceiling is independent of whichever linear profile is in force', () => {
-  assert.equal(effectiveAngularMax({ maxLinearSpeed: 0.30, maxAngularSpeed: 0.5 }), ANGULAR_MAX);
-  assert.equal(effectiveAngularMax(null), ANGULAR_MAX);
+  assert.equal(effectiveAngularMax({ maxLinearSpeed: 0.30, maxAngularSpeed: 0.5 }), 0.5);
+  assert.equal(effectiveAngularMax({ maxLinearSpeed: 0.30, maxAngularSpeed: 0.8 }), ANGULAR_MAX);
+  assert.equal(effectiveAngularMax({ maxLinearSpeed: 0.30, maxAngularSpeed: 1.2 }), ANGULAR_MAX, 'never above the Backend ceiling');
+  // A Robot that reports nothing may be an older Gateway, which still refuses anything above 0.50.
+  assert.equal(effectiveAngularMax(null), ANGULAR_FALLBACK_MAX);
   assert.equal(effectiveAngularMax({ maxLinearSpeed: 0.2, maxAngularSpeed: 0.3 }), 0.3);
 });
 
