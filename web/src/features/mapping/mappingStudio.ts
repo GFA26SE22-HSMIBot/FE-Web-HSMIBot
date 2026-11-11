@@ -86,6 +86,52 @@ export function projectPreviewPose(
   return { leftPct: pct.x, topPct: pct.y, rotationDeg: robotMarkerRotationDeg(pose.yaw) };
 }
 
+/**
+ * How fresh a live OccupancyGrid preview must be to count as live. The Robot aims for roughly 1-3
+ * frames per second, so several seconds without a new one is a stalled scan, not a slow one.
+ */
+export const PREVIEW_STALE_SECONDS = 8;
+
+/** What the Live OccupancyGrid frame is actually showing, so an old frame is never presented as live. */
+export type PreviewState = 'OFFLINE' | 'ERROR' | 'IDLE' | 'WAITING' | 'STALE' | 'MAPPING';
+
+export function previewState(input: {
+  online: boolean;
+  mapping: boolean;
+  hasPreview: boolean;
+  failed: boolean;
+  ageSeconds: number | null;
+}): PreviewState {
+  if (input.failed) return 'ERROR';
+  if (!input.online) return 'OFFLINE';
+  if (!input.mapping) return 'IDLE';
+  if (!input.hasPreview) return 'WAITING';
+  if (input.ageSeconds !== null && input.ageSeconds > PREVIEW_STALE_SECONDS) return 'STALE';
+  return 'MAPPING';
+}
+
+export const PREVIEW_STATE_LABELS: Record<PreviewState, string> = {
+  OFFLINE: 'Robot offline',
+  ERROR: 'Lỗi tải bản đồ',
+  IDLE: 'Chưa ở chế độ MAPPING',
+  WAITING: 'Đang chờ khung đầu tiên',
+  STALE: 'Dữ liệu cũ',
+  MAPPING: 'Đang quét',
+};
+
+/** Preview zoom bounds for the RViz-mini frame. */
+export const PREVIEW_ZOOM_MIN = 1;
+export const PREVIEW_ZOOM_MAX = 6;
+export const PREVIEW_ZOOM_STEP = 1.5;
+
+export function zoomIn(zoom: number): number {
+  return Math.min(PREVIEW_ZOOM_MAX, Math.round(zoom * PREVIEW_ZOOM_STEP * 100) / 100);
+}
+
+export function zoomOut(zoom: number): number {
+  return Math.max(PREVIEW_ZOOM_MIN, Math.round(zoom / PREVIEW_ZOOM_STEP * 100) / 100);
+}
+
 export interface StudioContext {
   hasRobot: boolean;
   online: boolean;

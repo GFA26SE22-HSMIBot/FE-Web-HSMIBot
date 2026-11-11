@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle, AlertTriangle, CheckCircle2, Circle, CloudUpload, LoaderCircle, Map as MapIcon, Navigation,
-  Play, Radar, RefreshCw, Save, ShieldAlert, Square, Undo2, X,
+  Crosshair, Play, Radar, RefreshCw, Save, ShieldAlert, Square, Undo2, X, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import type { HouseDetail } from '../../../services/houseApi';
 import { missionApi, MissionView } from '../../../services/missionApi';
@@ -17,7 +17,8 @@ import { useHouseMaps } from '../hooks/useHouseMaps';
 import { TeleopPad } from '../../camera/components/TeleopPad';
 import {
   ACTIVE_MISSION_STATUSES, actionBlock, defaultMapName, describeRequest, effectiveMode, MODE_LABELS,
-  MODE_STATE_LABELS, OPERATION_LABELS, projectPreviewPose, resultMessage, StudioAction, StudioContext,
+  MODE_STATE_LABELS, OPERATION_LABELS, PREVIEW_STATE_LABELS, PREVIEW_ZOOM_MAX, PREVIEW_ZOOM_MIN,
+  previewState, projectPreviewPose, resultMessage, StudioAction, StudioContext, zoomIn, zoomOut,
 } from '../mappingStudio';
 import {
   ACTIVATION_NOTES, activateBlock, deriveActivationStatus, houseMapByRobotKey, isActivationPending, rollbackBlock, trackedFromView,
@@ -92,6 +93,7 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
   const [activationError, setActivationError] = useState<Failure | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [mapName, setMapName] = useState(() => defaultMapName());
+  const [previewZoom, setPreviewZoom] = useState(PREVIEW_ZOOM_MIN);
 
   const modeView = robot?.mode ?? studio?.mode ?? null;
   const mode = effectiveMode(modeView);
@@ -298,6 +300,9 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
   const marker = metaMatchesImage ? projectPreviewPose(meta, pose) : null;
   const previewAgeS = meta?.ageMs != null ? meta.ageMs / 1000
     : meta?.receivedAt ? Math.max(0, (Date.now() - Date.parse(meta.receivedAt)) / 1000) : null;
+  const gridState = previewState({
+    online, mapping, hasPreview: !!preview, failed: !!previewError, ageSeconds: previewAgeS,
+  });
   const lastResult = resultMessage(modeView?.lastResult);
   const maps = useMemo(() => [...(modeView?.maps ?? [])].sort(), [modeView?.maps]);
   const houseActive = houseMaps.activeMap;
@@ -384,20 +389,48 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
           </Card>
 
           <Card title="Bản đồ đang quét (OccupancyGrid)" icon={<MapIcon className="h-4 w-4 text-violet-600" />}
-            right={meta && mapping ? <span className="font-mono text-[10px] text-slate-500">{meta.width}×{meta.height} px · {Number(meta.resolution).toFixed(3)} m/px{previewAgeS != null ? ` · ${previewAgeS.toFixed(1)} s` : ''}</span> : null}>
+            right={<span className="flex items-center gap-2">
+              <span data-testid="grid-state" className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                gridState === 'MAPPING' ? 'bg-emerald-50 text-emerald-700'
+                : gridState === 'ERROR' ? 'bg-rose-50 text-rose-700'
+                : gridState === 'STALE' || gridState === 'WAITING' ? 'bg-amber-50 text-amber-800'
+                : 'bg-slate-100 text-slate-600'}`}>{PREVIEW_STATE_LABELS[gridState]}</span>
+              {meta && mapping && <span className="font-mono text-[10px] text-slate-500">{meta.width}×{meta.height} px · {Number(meta.resolution).toFixed(3)} m/px{previewAgeS != null ? ` · ${previewAgeS.toFixed(1)} s` : ''}</span>}
+            </span>}>
             {!mapping ? (
               <p className="rounded-xl border border-dashed border-slate-200 px-3 py-6 text-center text-slate-500">Bản đồ đang quét chỉ hiển thị khi Robot ở chế độ MAPPING.</p>
             ) : preview ? (
+              <>
               <div className="relative mx-auto w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-300" style={{ aspectRatio: `${preview.width} / ${preview.height}` }}>
-                <img src={preview.url} alt="Bản đồ SLAM đang quét" className="absolute inset-0 h-full w-full" style={{ imageRendering: 'pixelated' }} />
-                {marker && (
-                  <div className="pointer-events-none absolute h-0 w-0" style={{ left: `${marker.leftPct}%`, top: `${marker.topPct}%` }}>
-                    <div className="absolute -left-2.5 -top-2.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-sky-600 shadow" style={{ transform: `rotate(${marker.rotationDeg}deg)` }}>
-                      <span className="block h-0 w-0 -translate-y-px border-x-[4px] border-b-[7px] border-x-transparent border-b-white" />
+                {/* Image and marker share one transformed layer, so zooming can never move the Robot
+                    relative to the map it is drawn on. */}
+                <div className="absolute inset-0 origin-center transition-transform" style={{ transform: `scale(${previewZoom})` }}>
+                  <img src={preview.url} alt="Bản đồ SLAM đang quét" className="absolute inset-0 h-full w-full" style={{ imageRendering: 'pixelated' }} />
+                  {marker && (
+                    <div className="pointer-events-none absolute h-0 w-0" style={{ left: `${marker.leftPct}%`, top: `${marker.topPct}%` }}>
+                      <div className="absolute -left-2.5 -top-2.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-sky-600 shadow"
+                        style={{ transform: `rotate(${marker.rotationDeg}deg) scale(${1 / previewZoom})` }}>
+                        <span className="block h-0 w-0 -translate-y-px border-x-[4px] border-b-[7px] border-x-transparent border-b-white" />
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button type="button" aria-label="Thu nhỏ" title="Thu nhỏ" disabled={previewZoom <= PREVIEW_ZOOM_MIN}
+                  onClick={() => setPreviewZoom(zoomOut)}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40"><ZoomOut className="h-3.5 w-3.5" /></button>
+                <button type="button" aria-label="Phóng to" title="Phóng to" disabled={previewZoom >= PREVIEW_ZOOM_MAX}
+                  onClick={() => setPreviewZoom(zoomIn)}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40"><ZoomIn className="h-3.5 w-3.5" /></button>
+                <button type="button" onClick={() => setPreviewZoom(PREVIEW_ZOOM_MIN)}
+                  title="Khớp toàn bộ bản đồ vào khung và đặt lại khung xem"
+                  className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-600 hover:bg-slate-50">
+                  <Crosshair className="h-3 w-3" />Khớp khung / Đặt lại
+                </button>
+                <span data-testid="grid-zoom" className="font-mono text-[10px] text-slate-500">{previewZoom.toFixed(2)}x</span>
+              </div>
+              </>
             ) : (
               <p className="rounded-xl border border-dashed border-slate-200 px-3 py-6 text-center text-slate-500">
                 {previewMissing ? 'Chưa có dữ liệu bản đồ.' : <><LoaderCircle className="mr-1 inline h-3.5 w-3.5 animate-spin" />Đang tải bản đồ đang quét…</>}
@@ -415,7 +448,8 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
                 Lệnh đi qua Backend (TELEOP) tới Gateway, không kết nối trực tiếp Robot. Collision monitor và watchdog vẫn hoạt động;
                 thả nút/phím là Robot dừng. Luôn quan sát Robot thật khi lái.
               </p>
-              <TeleopPad vi={vi} houseId={houseId} robotId={robotId} online={online} disabledReason={block('teleop')} />
+              <TeleopPad vi={vi} houseId={houseId} robotId={robotId} online={online}
+                limits={robot?.teleop ?? null} disabledReason={block('teleop')} />
             </Card>
           )}
 

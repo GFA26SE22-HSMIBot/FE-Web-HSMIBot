@@ -1,11 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ANGULAR_MAX,
+  DEFAULT_LINEAR_SPEED,
+  SPEED_FALLBACK_MAX,
+  SPEED_HARD_CEILING,
+  SPEED_MIN,
   TeleopCommandQueue,
   TeleopSend,
   TeleopSource,
   calculateTeleopVelocity,
+  clampToMax,
+  effectiveAngularMax,
+  effectiveLinearMax,
   readTeleopSession,
+  teleopDisabledByLimit,
+  teleopState,
 } from '../src/features/camera/teleopControl';
 
 const speed = { linear: 0.15, angular: 0.35 };
@@ -162,4 +172,55 @@ test('reopening the page reuses the session and does not rewind the sequence', (
   const storage = memoryStorage(JSON.stringify({ sessionId: 'web-kept', sequence: 4 }));
   assert.deepEqual(readTeleopSession(storage), { sessionId: 'web-kept', sequence: 4 });
   assert.deepEqual(readTeleopSession(storage), { sessionId: 'web-kept', sequence: 4 });
+});
+
+test('the linear slider ceiling comes from the Robot and defaults to the Gateway limit, not the mechanical one', () => {
+  assert.equal(effectiveLinearMax(null), SPEED_FALLBACK_MAX);
+  assert.equal(effectiveLinearMax(undefined), SPEED_FALLBACK_MAX);
+  assert.equal(SPEED_FALLBACK_MAX, 0.20);
+  // An opt-in profile the Robot actually reports is offered; nothing else raises the bound.
+  assert.equal(effectiveLinearMax({ maxLinearSpeed: 0.30, maxAngularSpeed: 0.5 }), 0.30);
+  assert.equal(effectiveLinearMax({ maxLinearSpeed: 0.20, maxAngularSpeed: 0.5 }), 0.20);
+  // The mechanical ceiling bounds even a Robot that over-reports, and is never the default.
+  assert.equal(effectiveLinearMax({ maxLinearSpeed: 0.9, maxAngularSpeed: 0.5 }), SPEED_HARD_CEILING);
+  for (const bad of [NaN, Infinity, undefined as unknown as number, 'x' as unknown as number]) {
+    assert.equal(effectiveLinearMax({ maxLinearSpeed: bad, maxAngularSpeed: 0.5 }), SPEED_FALLBACK_MAX);
+  }
+});
+
+test('a Robot reporting a zero ceiling disables teleop instead of falling back to a default speed', () => {
+  assert.equal(effectiveLinearMax({ maxLinearSpeed: 0, maxAngularSpeed: 0.5 }), 0);
+  assert.equal(teleopDisabledByLimit({ maxLinearSpeed: 0, maxAngularSpeed: 0.5 }), true);
+  assert.equal(teleopDisabledByLimit({ maxLinearSpeed: 0.2, maxAngularSpeed: 0.5 }), false);
+  assert.equal(teleopDisabledByLimit(null), false, 'no report is not a refusal');
+});
+
+test('the angular ceiling is independent of whichever linear profile is in force', () => {
+  assert.equal(effectiveAngularMax({ maxLinearSpeed: 0.30, maxAngularSpeed: 0.5 }), ANGULAR_MAX);
+  assert.equal(effectiveAngularMax(null), ANGULAR_MAX);
+  assert.equal(effectiveAngularMax({ maxLinearSpeed: 0.2, maxAngularSpeed: 0.3 }), 0.3);
+});
+
+test('a lowered profile never leaves a higher speed selected behind it', () => {
+  assert.equal(clampToMax(0.30, 0.20, SPEED_MIN), 0.20);
+  assert.equal(clampToMax(0.15, 0.20, SPEED_MIN), 0.15);
+  assert.equal(clampToMax(0.01, 0.20, SPEED_MIN), SPEED_MIN);
+  assert.equal(clampToMax(0.15, 0, SPEED_MIN), 0, 'a refused robot selects no speed at all');
+  assert.equal(DEFAULT_LINEAR_SPEED, 0.15, 'the requested UI default');
+  assert.ok(DEFAULT_LINEAR_SPEED <= SPEED_FALLBACK_MAX);
+});
+
+test('the reported state blocks motion when the robot is offline, busy or has refused', () => {
+  const base = { online: true, robotId: 1, houseId: 2, phase: 'IDLE' as const, blockedReason: null };
+  assert.equal(teleopState(base), 'READY');
+  assert.equal(teleopState({ ...base, online: false }), 'OFFLINE');
+  assert.equal(teleopState({ ...base, robotId: null }), 'OFFLINE');
+  assert.equal(teleopState({ ...base, houseId: null }), 'OFFLINE');
+  assert.equal(teleopState({ ...base, blockedReason: 'Mission đang chạy' }), 'BUSY');
+  assert.equal(teleopState({ ...base, phase: 'ERROR' }), 'REJECTED');
+  assert.equal(teleopState({ ...base, phase: 'ACTIVE' }), 'MOVING');
+  assert.equal(teleopState({ ...base, phase: 'WAITING_ACK' }), 'SENDING');
+  // Offline and a rejection outrank a held-button phase: neither may read as ready to drive.
+  assert.equal(teleopState({ ...base, online: false, phase: 'ACTIVE' }), 'OFFLINE');
+  assert.equal(teleopState({ ...base, phase: 'ERROR', blockedReason: 'x' }), 'REJECTED');
 });

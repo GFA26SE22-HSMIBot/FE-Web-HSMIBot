@@ -5,7 +5,8 @@ import { mappingStudioApi } from '../src/services/mappingStudioApi';
 import { ApiCodeError, codeMessage, MISSION_ERROR_MESSAGES, MODE_RESULT_MESSAGES, OPERATION_ACK_MESSAGES } from '../src/services/apiErrors';
 import {
   actionBlock, defaultMapName, describeRequest, effectiveMode, MAP_NAME_PATTERN, mapNameProblem,
-  navigationModeBlock, projectPreviewPose, resultMessage, StudioContext,
+  navigationModeBlock, PREVIEW_STALE_SECONDS, PREVIEW_ZOOM_MAX, PREVIEW_ZOOM_MIN, previewState,
+  projectPreviewPose, resultMessage, StudioContext, zoomIn, zoomOut,
 } from '../src/features/mapping/mappingStudio';
 import type { RobotMode } from '../src/services/robotApi';
 
@@ -206,4 +207,32 @@ test('request wording: SENT/ACK is never final; only telemetry for the same requ
   assert.deepEqual(resultMessage('MAP_SAVED'), { tone: 'success', message: MODE_RESULT_MESSAGES.MAP_SAVED });
   assert.equal(resultMessage('MAP_EXISTS')?.tone, 'error');
   assert.equal(resultMessage(null), null);
+});
+
+test('an old OccupancyGrid frame is reported as stale, never as live scanning', () => {
+  const live = { online: true, mapping: true, hasPreview: true, failed: false, ageSeconds: 1 };
+  assert.equal(previewState(live), 'MAPPING');
+  assert.equal(previewState({ ...live, ageSeconds: PREVIEW_STALE_SECONDS + 0.1 }), 'STALE');
+  assert.equal(previewState({ ...live, ageSeconds: PREVIEW_STALE_SECONDS }), 'MAPPING');
+  assert.equal(previewState({ ...live, ageSeconds: null }), 'MAPPING');
+});
+
+test('the grid frame distinguishes offline, not-mapping, waiting and error from a live scan', () => {
+  const live = { online: true, mapping: true, hasPreview: true, failed: false, ageSeconds: 1 };
+  assert.equal(previewState({ ...live, online: false }), 'OFFLINE');
+  assert.equal(previewState({ ...live, mapping: false }), 'IDLE');
+  assert.equal(previewState({ ...live, hasPreview: false }), 'WAITING');
+  assert.equal(previewState({ ...live, failed: true }), 'ERROR');
+  // A failure is reported even while the robot looks online and mapping: no false READY.
+  assert.equal(previewState({ ...live, failed: true, online: false }), 'ERROR');
+});
+
+test('preview zoom stays inside its bounds and returns to fit', () => {
+  assert.equal(zoomOut(PREVIEW_ZOOM_MIN), PREVIEW_ZOOM_MIN);
+  let zoom = PREVIEW_ZOOM_MIN;
+  for (let step = 0; step < 20; step++) zoom = zoomIn(zoom);
+  assert.equal(zoom, PREVIEW_ZOOM_MAX, 'zooming in cannot exceed the maximum');
+  for (let step = 0; step < 20; step++) zoom = zoomOut(zoom);
+  assert.equal(zoom, PREVIEW_ZOOM_MIN, 'zooming out returns to the fitted view');
+  assert.ok(zoomIn(PREVIEW_ZOOM_MIN) > PREVIEW_ZOOM_MIN);
 });

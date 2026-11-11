@@ -71,6 +71,17 @@ export interface RobotMode {
   live?: boolean;
 }
 
+/**
+ * Velocity ceilings the Robot's Gateway will actually admit (telemetry `teleop`). Display and slider
+ * bounds only: the Gateway stays the enforcer, so a command above these is rejected, never clamped.
+ */
+export interface RobotTeleopLimits {
+  /** Opt-in operating ceiling in force on the Robot; 0 means the Robot refuses Teleop. */
+  maxLinearSpeed: number;
+  /** Fixed, independent of whichever linear profile is in force. */
+  maxAngularSpeed: number;
+}
+
 export interface RobotStatus {
   robotId: number;
   online: boolean;
@@ -93,6 +104,8 @@ export interface RobotStatus {
   localization?: RobotLocalization | null;
   // Absent when the Robot has no Mode Manager (older Robot): NAVIGATION.
   mode?: RobotMode | null;
+  // Absent on a Robot or Backend that predates reported ceilings; the Web App then keeps its default.
+  teleop?: RobotTeleopLimits | null;
 }
 
 export interface RobotCameraStatus {
