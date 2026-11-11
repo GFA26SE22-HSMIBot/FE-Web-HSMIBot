@@ -33,7 +33,10 @@ export const SPEED_FALLBACK_MAX = 0.20;
 /** The mechanical limit the Backend validates against. The UI never offers it. */
 export const SPEED_HARD_CEILING = 0.50;
 export const ANGULAR_MIN = 0.10;
-export const ANGULAR_MAX = 0.50;
+/** The angular hard ceiling the Backend validates against; offered only when the Robot reports it. */
+export const ANGULAR_MAX = 0.80;
+/** What a Robot that reports no angular ceiling is assumed to allow (older Gateways enforce 0.50). */
+export const ANGULAR_FALLBACK_MAX = 0.50;
 export const DEFAULT_LINEAR_SPEED = 0.15;
 export const DEFAULT_ANGULAR_SPEED = 0.35;
 
@@ -52,10 +55,10 @@ export function effectiveLinearMax(limits: TeleopLimits | null | undefined): num
   return Math.min(Math.max(reported, SPEED_MIN), SPEED_HARD_CEILING);
 }
 
-/** The angular ceiling the slider may offer; a Robot reporting none keeps the fixed limit. */
+/** The angular ceiling the slider may offer; a Robot reporting none keeps the older 0.50 limit. */
 export function effectiveAngularMax(limits: TeleopLimits | null | undefined): number {
   const reported = limits?.maxAngularSpeed;
-  if (typeof reported !== 'number' || !Number.isFinite(reported) || reported <= 0) return ANGULAR_MAX;
+  if (typeof reported !== 'number' || !Number.isFinite(reported) || reported <= 0) return ANGULAR_FALLBACK_MAX;
   return Math.min(Math.max(reported, ANGULAR_MIN), ANGULAR_MAX);
 }
 
@@ -170,6 +173,8 @@ export class TeleopCommandQueue {
   private lastSent: TeleopVelocity | null = null;
   private lastSentAt = 0;
   private latestStarted = 0;
+  /** Sequence of the first motion sample of the current press; 0 once a stop has been sent. */
+  private pressStart = 0;
   /** When the first unacknowledged motion sample of this press started; null once accepted or idle. */
   private ackWaitSince: number | null = null;
   private sender: TeleopSend;
@@ -230,9 +235,14 @@ export class TeleopCommandQueue {
     this.kick();
   }
 
-  /** Apply a Gateway ACK. An older sequence cannot change the current phase. */
+  /** Apply a Gateway ACK. An ACK from before the current press cannot change the current phase. */
   noteAck(ack: TeleopAck) {
-    if (ack.sequence < this.latestStarted) return;
+    if (ack.accepted && ack.status !== 'STOPPED') {
+      // At 10 Hz a newer sample is always ahead of the ACK in flight, so any ACK of this press counts.
+      if (this.pressStart === 0 || ack.sequence < this.pressStart) return;
+    } else if (ack.sequence < this.latestStarted) {
+      return;
+    }
     if (ack.accepted && ack.status === 'STOPPED') {
       // The Gateway confirmed a zero command: the session is released, not newly accepted. Treating it as
       // acceptance re-armed another STOP for every STOP ACK.
@@ -291,6 +301,8 @@ export class TeleopCommandQueue {
     this.lastSent = next.velocity;
     this.lastSentAt = this.now();
     if (!next.stop && !this.accepted && this.ackWaitSince === null) this.ackWaitSince = this.lastSentAt;
+    if (next.stop) this.pressStart = 0;
+    else if (this.pressStart === 0) this.pressStart = sequence;
     this.phase = next.stop ? 'STOPPING' : 'SENDING';
     try {
       this.sender({ ...next.velocity, sessionId: this.session.sessionId, sequence })
