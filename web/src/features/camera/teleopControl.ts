@@ -19,6 +19,8 @@ export type TeleopSession = { sessionId: string; sequence: number };
 const SESSION_KEY = 'hsmibot.teleop.session';
 const RENEW_MS = 100;
 const LEASE_MS = 350;
+/** A held key with no Gateway ACK for this long is reported as an error instead of "sending" forever. */
+export const ACK_TIMEOUT_MS = 1_500;
 
 /**
  * Speed bounds. The slider floor and the angular ceiling are fixed; the linear ceiling comes from the
@@ -168,6 +170,8 @@ export class TeleopCommandQueue {
   private lastSent: TeleopVelocity | null = null;
   private lastSentAt = 0;
   private latestStarted = 0;
+  /** When the first unacknowledged motion sample of this press started; null once accepted or idle. */
+  private ackWaitSince: number | null = null;
   private sender: TeleopSend;
 
   constructor(
@@ -201,6 +205,7 @@ export class TeleopCommandQueue {
     this.desired = ZERO;
     if (!this.accepted) {
       if (this.pending && !this.pending.stop) this.pending = null;
+      this.ackWaitSince = null;
       if (!this.inFlight) this.phase = this.phase === 'ERROR' ? 'ERROR' : 'IDLE';
       return;
     }
@@ -215,6 +220,10 @@ export class TeleopCommandQueue {
 
   /** 100 ms sampler. Repeats the held vector without stacking older samples. */
   tick() {
+    if (!this.accepted && this.ackWaitSince !== null && this.now() - this.ackWaitSince > ACK_TIMEOUT_MS) {
+      this.noteError(this.latestStarted, 'TELEOP_ACK_TIMEOUT', 'Robot không xác nhận lệnh Teleop (không có ACK sau 1,5 s).');
+      return;
+    }
     if (this.pending?.stop || this.inFlight?.stop) return;
     if (this.desired.linearX === 0 && this.desired.angularZ === 0) return;
     this.pending = { velocity: this.desired, stop: false };
@@ -226,6 +235,7 @@ export class TeleopCommandQueue {
     if (ack.sequence < this.latestStarted) return;
     if (ack.accepted) {
       this.accepted = true;
+      this.ackWaitSince = null;
       const holding = this.desired.linearX !== 0 || this.desired.angularZ !== 0;
       if (!holding) {
         // The operator already let go before the Gateway accepted the session.
@@ -245,6 +255,7 @@ export class TeleopCommandQueue {
       return;
     }
     this.accepted = false;
+    this.ackWaitSince = null;
     this.desired = ZERO;
     this.pending = null;
     this.phase = 'ERROR';
@@ -271,6 +282,7 @@ export class TeleopCommandQueue {
     this.inFlight = { ...next, sequence };
     this.lastSent = next.velocity;
     this.lastSentAt = this.now();
+    if (!next.stop && !this.accepted && this.ackWaitSince === null) this.ackWaitSince = this.lastSentAt;
     this.phase = next.stop ? 'STOPPING' : 'SENDING';
     try {
       this.sender({ ...next.velocity, sessionId: this.session.sessionId, sequence })
@@ -292,6 +304,7 @@ export class TeleopCommandQueue {
         return;
       }
       this.accepted = false;
+      this.ackWaitSince = null;
       this.desired = ZERO;
       this.pending = null;
       this.phase = 'ERROR';
@@ -300,6 +313,11 @@ export class TeleopCommandQueue {
     }
     if (wasStop) {
       this.accepted = false;
+      this.ackWaitSince = null;
+      this.phase = 'IDLE';
+    } else if (!this.accepted && this.desired.linearX === 0 && this.desired.angularZ === 0) {
+      // Released before the Gateway accepted: nothing is held, so do not wait for an ACK. A late ACK
+      // still arms the stop in noteAck.
       this.phase = 'IDLE';
     } else {
       this.phase = 'WAITING_ACK';
