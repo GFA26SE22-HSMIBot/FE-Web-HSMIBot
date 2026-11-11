@@ -17,7 +17,7 @@ import type { PickedPose, PoseTool } from './SlamCanvas';
 const POLL_MS = 1000;
 const MISSION_POLL_MS = 5000;
 
-interface Props {
+export interface NavigationOpsPanelProps {
   isVI: boolean;
   houseId: number;
   robot: RobotStatus | null;
@@ -32,6 +32,7 @@ interface Props {
   draftPose: PickedPose | null;
   onDraftPoseChange: (pose: PickedPose | null) => void;
   onActiveGoalChange: (pose: PickedPose | null) => void;
+  layout?: 'floating' | 'sidebar';
 }
 
 type Failure = { message: string; code?: string };
@@ -56,8 +57,9 @@ const ErrorBox: React.FC<{ error: Failure | null }> = ({ error }) => error ? (
   </p>
 ) : null;
 
-export const NavigationOpsPanel: React.FC<Props> = ({
+export const NavigationOpsPanel: React.FC<NavigationOpsPanelProps> = ({
   isVI, houseId, robot, map, mapBlockReason, role, tool, onToolChange, draftPose, onDraftPoseChange, onActiveGoalChange,
+  layout = 'floating',
 }) => {
   const robotId = robot?.robotId ?? null;
   const [collapsed, setCollapsed] = useState(false);
@@ -253,9 +255,13 @@ export const NavigationOpsPanel: React.FC<Props> = ({
   );
 
   return (
-    <div className="absolute left-4 top-4 z-30 w-80 max-h-[calc(100%-5rem)] overflow-y-auto rounded-xl border border-slate-200 bg-white/95 text-xs text-slate-700 shadow-xl backdrop-blur-md"
+    <div
+      className={layout === 'sidebar'
+        ? "w-full rounded-2xl border border-slate-200 bg-white text-xs text-slate-700 shadow-xs"
+        : "absolute left-4 top-4 z-30 w-80 max-h-[calc(100%-5rem)] overflow-y-auto rounded-xl border border-slate-200 bg-white/95 text-xs text-slate-700 shadow-xl backdrop-blur-md"
+      }
       onMouseDown={event => event.stopPropagation()} onWheel={event => event.stopPropagation()}>
-      <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2">
+      <div className="flex items-center justify-between border-b border-slate-100 px-3.5 py-2.5">
         <span className="flex items-center gap-1.5 font-bold text-slate-900"><Navigation className="h-4 w-4 text-sky-600" />{isVI ? 'Điều hướng & định vị' : 'Navigation & localization'}</span>
         <button type="button" onClick={() => setCollapsed(v => !v)} className="rounded p-1 text-slate-400 hover:bg-slate-100" aria-label={collapsed ? (isVI ? 'Mở' : 'Expand') : (isVI ? 'Thu gọn' : 'Collapse')}>
           {collapsed ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
@@ -268,12 +274,12 @@ export const NavigationOpsPanel: React.FC<Props> = ({
             {toolButton('goal', <Crosshair className="h-3.5 w-3.5" />, isVI ? 'Đi tới điểm' : 'Go to point', !geometry)}
             {toolButton('initialPose', <LocateFixed className="h-3.5 w-3.5" />, isVI ? 'Đặt vị trí ban đầu' : 'Set initial pose', !geometry || isMember)}
           </div>
-          {isMember && <p className="text-[10px] text-slate-500">{isVI ? 'Chỉ OWNER được đặt vị trí ban đầu và xác nhận định vị.' : 'Only the OWNER can set the initial pose or confirm localization.'}</p>}
+          {isMember && <p className="text-[10px] text-slate-500">{isVI ? 'Chỉ Chủ nhà (Owner) mới có quyền đặt vị trí ban đầu và xác nhận định vị.' : 'Only the OWNER can set the initial pose or confirm localization.'}</p>}
           {blockedReason && <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800">{blockedReason}</p>}
 
           {tool !== 'none' && (
             <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5">
-              <p className="text-[11px] text-slate-600">{isVI ? 'Nhấp lên bản đồ để chọn vị trí, giữ chuột và kéo để chọn hướng (hoặc dùng thanh trượt).' : 'Click the map to pick a position, hold and drag to set the heading (or use the slider).'}</p>
+              <p className="text-[11px] text-slate-600">{isVI ? 'Nhấp lên bản đồ để chọn vị trí, kéo chuột để chỉnh hướng (hoặc dùng thanh trượt).' : 'Click the map to pick a position, hold and drag to set the heading (or use the slider).'}</p>
               <dl className="grid grid-cols-3 gap-1 font-mono text-[11px]">
                 <div><dt className="text-slate-400">x (m)</dt><dd className="font-bold">{draftPose ? draftPose.x.toFixed(3) : '—'}</dd></div>
                 <div><dt className="text-slate-400">y (m)</dt><dd className="font-bold">{draftPose ? draftPose.y.toFixed(3) : '—'}</dd></div>
@@ -292,13 +298,13 @@ export const NavigationOpsPanel: React.FC<Props> = ({
                 <button type="button" onClick={sendGoal} disabled={!!problem || !!blockedReason || goalBusy !== null}
                   className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-sky-600 px-3 py-2 text-xs font-bold text-white hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-40">
                   {goalBusy === 'send' ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Navigation className="h-3.5 w-3.5" />}
-                  {isVI ? 'Go — gửi mục tiêu' : 'Go — send goal'}
+                  {isVI ? 'Bắt đầu di chuyển' : 'Go — send goal'}
                 </button>
               ) : (
                 <>
                   <label className="flex items-start gap-2 text-[11px] text-slate-700">
                     <input type="checkbox" checked={saveAsStart} onChange={event => setSaveAsStart(event.target.checked)} className="mt-0.5 accent-violet-600" />
-                    <span>{isVI ? 'Lưu làm START pose (ghi đè START của bản đồ đang dùng trên Robot)' : 'Save as START pose (overwrites the START of the active robot map)'}</span>
+                    <span>{isVI ? 'Lưu làm điểm xuất phát ban đầu (START pose của bản đồ)' : 'Save as START pose (overwrites the START of the active robot map)'}</span>
                   </label>
                   <button type="button" onClick={sendInitialPose} disabled={!!problem || !!blockedReason || locBusy || locPending || isMember}
                     className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-bold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-40">
@@ -355,7 +361,7 @@ export const NavigationOpsPanel: React.FC<Props> = ({
             )}
             <p className="text-[10px] leading-4 text-slate-500">
               {isVI
-                ? 'Gửi vị trí ban đầu KHÔNG làm định vị thành READY. Trước khi xác nhận, hãy nhìn Robot thật và kiểm tra biểu tượng Robot trên bản đồ trùng vị trí và hướng thực tế.'
+                ? 'Sau khi gửi vị trí ban đầu, hãy quan sát robot thực tế và kiểm tra vị trí trên bản đồ đã khớp hay chưa trước khi nhấn xác nhận.'
                 : 'Sending an initial pose does NOT make localization READY. Before confirming, look at the real robot and check that the map marker matches its actual position and heading.'}
             </p>
             {!isMember && (
