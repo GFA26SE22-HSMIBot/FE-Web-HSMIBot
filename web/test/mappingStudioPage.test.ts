@@ -25,12 +25,12 @@ test('the mapping teleop pad reuses the Backend TELEOP path and the shared sessi
 });
 
 test('the studio shows teleop and polls the preview only in MAPPING mode', () => {
-  assert.match(page, /\{mapping && \(\s*<Card title="Điều khiển tay có giám sát"/);
+  assert.match(page, /\{mapping && \(\s*<Card title=\{vi \? 'Điều khiển tay có giám sát'/);
   assert.match(page, /if \(!houseId \|\| !robotId \|\| !mapping\) \{\s*showPreview\(null\);/);
   assert.match(page, /imageRendering: 'pixelated'/);
   assert.match(page, /projectPreviewPose\(meta, pose\)/);
   assert.match(page, /Chưa có dữ liệu bản đồ\./);
-  assert.match(page, /Active Map của House khác bản đồ Robot đang dùng: Mission, Direct Goal và Initial Pose sẽ bị từ chối ROBOT_MAP_MISMATCH/);
+  assert.match(page, /Bản đồ chính của nhà chưa khớp với bản đồ Robot đang sử dụng/);
   assert.match(page, /href="#navigation"/);
   assert.match(page, /robot\.operation\.ack/);
   assert.match(page, /navigationApi\.getLocalizationRequest/);
