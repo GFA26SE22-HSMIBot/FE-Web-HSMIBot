@@ -37,6 +37,7 @@
 - [x] **Task 4.4:** Cơ chế kích hoạt bản đồ (`Active Map`) với xác thực kiểm tra xung đột trạng thái Robot.
 - [x] **Task 4.5:** **[Tối ưu hóa]** Chuyển điều hướng & định vị vào tab riêng ở sidebar phải, tách riêng tab lớp bản đồ và loại bỏ tùy chọn vật cản LiDAR.
 - [x] **Task 4.6:** **[Tối ưu hóa & Sửa lỗi]** Khắc phục lỗi bất đồng bộ cache khi xóa Endpoint / Zone trên Slam Studio, tự động dọn dẹp state mồ côi, nâng độ ưu tiên Toast Alert (`z-[200]`) và ẩn toàn bộ mã kỹ thuật (`zoneKey`, `endpointKey`) khỏi giao diện người dùng.
+- [x] **Task 4.7:** **[An toàn SLAM]** Ràng buộc vị trí tạo Endpoints chỉ nằm trong khu vực màu trắng (Free Space) của bản đồ SLAM, tự động tìm điểm trắng an toàn khi tạo mới (`findNearestWhitePoint`), ngăn chặn đặt đè lên viền đen (tường/vật cản) hoặc ngoài viền đen (vùng xám/chưa quét), hoàn trả vị trí an toàn khi thả chuột và khóa nút lưu.
 
 ### Phase 5: Xưởng Lập Bản đồ Thời gian Thực (Mapping Studio / SLAM)
 - [x] **Task 5.1:** Gửi lệnh khởi động/dừng phiên quét SLAM thời gian thực tới Robot Gateway.
@@ -63,7 +64,7 @@
 - [x] **Task 8.3:** Phát cảnh báo âm thanh và hiệu ứng viền đỏ khi phát sinh sự cố nguy hiểm (`CRITICAL`).
 
 ### Phase 9: Nghiệm thu & Kiểm tra Chất lượng (Verification & Quality Assurance)
-- [x] **Task 9.1:** Đảm bảo 100% Unit Tests vượt qua bài kiểm tra tự động (`211/211 tests passed`).
+- [x] **Task 9.1:** Đảm bảo 100% Unit Tests vượt qua bài kiểm tra tự động (`218/218 tests passed`).
 - [x] **Task 9.2:** Đảm bảo quá trình đóng gói Production Build thành công không có lỗi (`0 errors`).
 - [x] **Task 9.3:** Thiết lập bộ 6 tài liệu chuẩn hóa Spec-Driven Engineering (`PRD`, `ARCHITECTURE`, `DESIGN`, `RULES`, `TASKS`, `PROGRESS`).
 - [x] **Task 9.4:** Trình báo cáo chi tiết để Người dùng nghiệm thu và nhận phê duyệt thực hiện lệnh commit / push lên nhánh main.

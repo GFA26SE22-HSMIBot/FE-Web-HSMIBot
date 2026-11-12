@@ -43,6 +43,8 @@ import { DeleteEndpointModal } from './DeleteEndpointModal';
 import { UnsavedDraftModal } from './UnsavedDraftModal';
 import { useAppTranslation } from '../../../i18n';
 import { EndpointGroupsPanel } from './EndpointGroupsPanel';
+import { MapGeometry } from '../mapGeometry';
+import { validatePointInWhiteArea, MapPixelBuffer } from '../utils/mapOccupancy';
 import { MapLifecyclePanel } from './MapLifecyclePanel';
 import { ZoneEndpointOrderPanel } from '../../patrol/ZoneEndpointOrderPanel';
 import { NavigationOpsPanel, NavigationOpsPanelProps } from './NavigationOpsPanel';
@@ -107,10 +109,14 @@ interface RealisticMappingSidebarProps {
   onMapDeleted?: () => void;
   /** MAP_ACTIVE / ACTIVATION_PENDING reason: delete is never offered for the Active Map. */
   deleteBlockedReason?: string | null;
+  mapGeometry?: MapGeometry;
+  mapPixelBuffer?: MapPixelBuffer | null;
 }
 
 export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = ({
   backendMap,
+  mapGeometry,
+  mapPixelBuffer = null,
   catalogItem = MAPS_CATALOG[DEFAULT_MAP_KEY],
   houseName = 'House A',
   onSwitchMap,
@@ -495,6 +501,15 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
     try {
       const x = draftEndpointPosition?.x ?? formEpX;
       const y = draftEndpointPosition?.y ?? formEpY;
+
+      if (mapGeometry) {
+        const val = validatePointInWhiteArea(mapGeometry, mapPixelBuffer ?? null, x, y, isVI);
+        if (!val.valid) {
+          onToast(val.message || (isVI ? '❌ Điểm phải nằm trong khu vực màu trắng của bản đồ!' : '❌ Waypoint must be in white area!'));
+          return;
+        }
+      }
+
       if (editingEndpoint) {
         await onUpdateEndpoint(editingEndpoint.endpointId, {
           name,
@@ -1163,6 +1178,30 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                   </div>
                 </div>
 
+                {/* Real-time White Area Occupancy Validation */}
+                {mapGeometry && (
+                  <div className="pt-0.5">
+                    {(() => {
+                      const curX = draftEndpointPosition?.x ?? formEpX;
+                      const curY = draftEndpointPosition?.y ?? formEpY;
+                      const val = validatePointInWhiteArea(mapGeometry, mapPixelBuffer ?? null, curX, curY, isVI);
+                      if (val.valid) {
+                        return (
+                          <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-medium">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                            <span>{isVI ? '✓ Vị trí hợp lệ (vùng trắng bản đồ)' : '✓ Valid position (white area)'}</span>
+                          </div>
+                        );
+                      }
+                      return (
+                        <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-medium">
+                          <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span>
+                          <span className="leading-tight">{val.message}</span>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
                 
                 <div className={editingEndpoint ? 'grid grid-cols-[auto_1fr] gap-2' : ''}>
                   {editingEndpoint && <button
@@ -1174,13 +1213,29 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                     disabled={isSaving}
                     className="px-3 py-2 border border-slate-200 hover:bg-slate-50 text-slate-600 rounded text-xs font-bold transition cursor-pointer"
                   >Hủy</button>}
-                  <button
-                    type="submit"
-                    disabled={isSaving || !draftEndpointPosition}
-                    className="w-full py-2 bg-sky-600 hover:bg-sky-500 text-white rounded text-xs font-bold flex items-center justify-center gap-1.5 transition mt-2 cursor-pointer shadow-sm"
-                  >
-                    {isSaving ? 'Đang lưu...' : editingEndpoint ? 'Lưu thay đổi' : 'Lưu điểm'}
-                  </button>
+                  {(() => {
+                    const isPointValid = !mapGeometry || validatePointInWhiteArea(
+                      mapGeometry,
+                      mapPixelBuffer ?? null,
+                      draftEndpointPosition?.x ?? formEpX,
+                      draftEndpointPosition?.y ?? formEpY,
+                      isVI
+                    ).valid;
+                    return (
+                      <button
+                        type="submit"
+                        disabled={isSaving || !draftEndpointPosition || !isPointValid}
+                        className={`w-full py-2 rounded text-xs font-bold flex items-center justify-center gap-1.5 transition mt-2 shadow-sm ${
+                          !isPointValid
+                            ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
+                            : 'bg-sky-600 hover:bg-sky-500 text-white cursor-pointer'
+                        }`}
+                        title={!isPointValid ? (isVI ? 'Điểm phải nằm trong khu vực màu trắng của bản đồ' : 'Waypoint must be placed in white area') : undefined}
+                      >
+                        {isSaving ? 'Đang lưu...' : editingEndpoint ? 'Lưu thay đổi' : 'Lưu điểm'}
+                      </button>
+                    );
+                  })()}
                 </div>
               </form>
             )}

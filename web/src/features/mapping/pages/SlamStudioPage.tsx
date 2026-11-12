@@ -38,6 +38,8 @@ import { PickedPose, PoseTool, SlamCanvas } from '../components/SlamCanvas';
 import { RealisticMappingSidebar } from '../components/RealisticMappingSidebar';
 import { MAPS_CATALOG, MapCatalogItem, DEFAULT_MAP_KEY } from '../data/mapsCatalog';
 import { NoMapEmptyState } from '../components/NoMapEmptyState';
+import { MapGeometry } from '../mapGeometry';
+import { loadMapImageData, validatePointInWhiteArea, findNearestWhitePoint, MapPixelBuffer } from '../utils/mapOccupancy';
 
 function nextDemoKey(prefix: 'ZONE' | 'EP', keys: string[]) {
   const pattern = new RegExp(`^${prefix}_(\\d+)$`);
@@ -196,6 +198,32 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     const saved = localStorage.getItem('hsmibot_active_map_key');
     return isDemo && saved && MAPS_CATALOG[saved] ? MAPS_CATALOG[saved].rasterUrl : null;
   });
+
+  const mapGeometry = useMemo<MapGeometry>(() => {
+    const originX = backendMap ? Number(backendMap.originX) : activeCatalog.originX;
+    const originY = backendMap ? Number(backendMap.originY) : activeCatalog.originY;
+    const resolution = backendMap ? Number(backendMap.resolution) : activeCatalog.resolution;
+    const width = backendMap ? backendMap.width : activeCatalog.width;
+    const height = backendMap ? backendMap.height : activeCatalog.height;
+    const originYaw = backendMap ? Number(backendMap.originYaw) : activeCatalog.originYaw;
+    return { originX, originY, resolution, width, height, originYaw };
+  }, [backendMap, activeCatalog]);
+
+  const [mapPixelBuffer, setMapPixelBuffer] = useState<MapPixelBuffer | null>(null);
+
+  useEffect(() => {
+    if (!mapRasterUrl) {
+      setMapPixelBuffer(null);
+      return;
+    }
+    let cancelled = false;
+    loadMapImageData(mapRasterUrl).then((buf) => {
+      if (!cancelled) setMapPixelBuffer(buf);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [mapRasterUrl]);
   const [backendZones, setBackendZones] = useState<ZoneView[]>(() => {
     const isDemo = localStorage.getItem('hsmibot_user_selected_demo') === 'true';
     const saved = localStorage.getItem('hsmibot_active_map_key');
@@ -591,6 +619,12 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   };
 
   const handleUpdateEndpoint = async (endpointId: number, req: EndpointUpdateRequest) => {
+    const val = validatePointInWhiteArea(mapGeometry, mapPixelBuffer, req.x, req.y, isVI);
+    if (!val.valid) {
+      showToast(val.message || (isVI ? '❌ Điểm phải nằm trong khu vực màu trắng của bản đồ!' : '❌ Waypoint must be located in white area!'));
+      throw new Error(val.message || 'Invalid endpoint location');
+    }
+
     if (isDemoSelected || !backendMap) {
       setBackendEndpoints(prev => prev.map(endpoint => endpoint.endpointId === endpointId
         ? { ...endpoint, name: req.name, endpointType: req.endpointType, frameId: req.frameId || 'map', x: req.x, y: req.y, yaw: req.yaw }
@@ -700,6 +734,12 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   };
 
   const handleCreateEndpoint = async (req: EndpointCreateRequest) => {
+    const val = validatePointInWhiteArea(mapGeometry, mapPixelBuffer, req.x, req.y, isVI);
+    if (!val.valid) {
+      showToast(val.message || (isVI ? '❌ Điểm phải nằm trong khu vực màu trắng của bản đồ!' : '❌ Waypoint must be located in white area!'));
+      throw new Error(val.message || 'Invalid endpoint location');
+    }
+
     if (isDemoSelected || !backendMap) {
       // Demo map mode: create in local state
       const newEp: EndpointView = {
@@ -736,12 +776,17 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     setDraftZonePolygon(null);
     setSelectedZoneId(null);
     setEditingZoneId(null);
-    const originX = backendMap ? Number(backendMap.originX) : activeCatalog.originX;
-    const originY = backendMap ? Number(backendMap.originY) : activeCatalog.originY;
-    const resolution = backendMap ? Number(backendMap.resolution) : activeCatalog.resolution;
-    const widthM = (backendMap ? backendMap.width : activeCatalog.width) * resolution;
-    const heightM = (backendMap ? backendMap.height : activeCatalog.height) * resolution;
-    setDraftEndpointPosition({ x: originX + widthM / 2, y: originY + heightM / 2 });
+    const originX = mapGeometry.originX;
+    const originY = mapGeometry.originY;
+    const resolution = mapGeometry.resolution;
+    const widthM = mapGeometry.width * resolution;
+    const heightM = mapGeometry.height * resolution;
+    const centerX = originX + widthM / 2;
+    const centerY = originY + heightM / 2;
+
+    // Automatically locate a valid white pixel so draft endpoint never spawns on wall or outside
+    const safePos = findNearestWhitePoint(mapGeometry, mapPixelBuffer, centerX, centerY);
+    setDraftEndpointPosition(safePos);
     setDraftEndpointYaw(0);
     setSelectedEndpointId(null);
     setShowEndpoints(true);
@@ -1113,6 +1158,8 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
               {/* The Canvas Component */}
               <SlamCanvas
                 mapRasterUrl={mapRasterUrl}
+                mapPixelBuffer={mapPixelBuffer}
+                isVI={isVI}
                 backendMap={backendMap}
                 catalogItem={activeCatalog}
                 backendZones={backendZones}
@@ -1369,6 +1416,8 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
               isCollapsed={isRightSidebarCollapsed}
               onToggleCollapse={handleToggleRightSidebar}
               backendMap={backendMap}
+              mapGeometry={mapGeometry}
+              mapPixelBuffer={mapPixelBuffer}
               catalogItem={activeCatalog}
               houseName={effectiveHouse?.house.houseName || 'House A'}
               onSwitchMap={handleSwitchMap}

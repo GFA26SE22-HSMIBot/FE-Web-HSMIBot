@@ -4,6 +4,7 @@ import { MapView, ZoneView, EndpointView } from '../../../services/mappingApi';
 import { ClassroomHumanCanvasLayer } from './ClassroomHumanCanvasLayer';
 import { MapCatalogItem, MAPS_CATALOG, DEFAULT_MAP_KEY } from '../data/mapsCatalog';
 import { arrowRotationDeg, isRotatedMap, MapGeometry, pctToWorld, robotMarkerRotationDeg, worldToPct, yawFromWorldVector } from '../mapGeometry';
+import { validatePointInWhiteArea, MapPixelBuffer } from '../utils/mapOccupancy';
 
 export type PoseTool = 'none' | 'goal' | 'initialPose';
 export interface PickedPose { x: number; y: number; yaw: number }
@@ -57,6 +58,8 @@ interface SlamCanvasProps {
   onDraftPoseChange?: (pose: PickedPose) => void;
   // Direct Goal currently tracked by the Backend; drawn with its heading.
   activeGoalPose?: PickedPose | null;
+  mapPixelBuffer?: MapPixelBuffer | null;
+  isVI?: boolean;
 }
 
 type DraftDrag = {
@@ -112,13 +115,16 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
   poseTool = 'none',
   draftPose = null,
   onDraftPoseChange,
-  activeGoalPose = null
+  activeGoalPose = null,
+  mapPixelBuffer = null,
+  isVI = true
 }) => {
   const canvasRef = useRef<HTMLDivElement>(null);
   const coordinateSvgRef = useRef<SVGSVGElement>(null);
   const draftSvgRef = useRef<SVGSVGElement>(null);
   const draftDragRef = useRef<DraftDrag | null>(null);
   const markerDragRef = useRef<MarkerDrag | null>(null);
+  const lastValidEndpointPosRef = useRef<{ x: number; y: number } | null>(null);
   const poseDragRef = useRef<PoseDrag | null>(null);
   const activeCatalog = catalogItem || MAPS_CATALOG[DEFAULT_MAP_KEY];
 
@@ -225,6 +231,9 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
     event.preventDefault();
     event.stopPropagation();
     markerDragRef.current = { pointerId: event.pointerId, marker };
+    if (marker === 'endpoint' && draftEndpointPosition) {
+      lastValidEndpointPosRef.current = draftEndpointPosition;
+    }
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
@@ -250,8 +259,24 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
 
   const finishMarkerDrag = (event: React.PointerEvent<HTMLDivElement>) => {
     if (markerDragRef.current?.pointerId !== event.pointerId) return;
+    const marker = markerDragRef.current.marker;
     markerDragRef.current = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+
+    // Validate if the dropped endpoint is in the white area
+    if (marker === 'endpoint' && draftEndpointPosition) {
+      const val = validatePointInWhiteArea(geometry, mapPixelBuffer ?? null, draftEndpointPosition.x, draftEndpointPosition.y, isVI);
+      if (!val.valid) {
+        if (lastValidEndpointPosRef.current) {
+          onDraftEndpointPositionChange?.(lastValidEndpointPosRef.current);
+        }
+        if (onToast) {
+          onToast(val.message || (isVI ? '⚠️ Vị trí không hợp lệ: Điểm chỉ được đặt trong khu vực màu trắng!' : '⚠️ Invalid waypoint position!'));
+        }
+      } else {
+        lastValidEndpointPosRef.current = draftEndpointPosition;
+      }
+    }
   };
 
   const startPoseDrag = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -293,6 +318,12 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
 
     // Khi đang thêm điểm đến (draft endpoint), click vào bất kỳ đâu trên bản đồ sẽ di chuyển điểm đến vị trí đó
     if (draftEndpointPosition && onDraftEndpointPositionChange) {
+      const val = validatePointInWhiteArea(geometry, mapPixelBuffer ?? null, metricX, metricY, isVI);
+      if (!val.valid) {
+        if (onToast) onToast(val.message || (isVI ? '⚠️ Vị trí không hợp lệ: Điểm chỉ được đặt trong khu vực màu trắng!' : '⚠️ Invalid waypoint position!'));
+        return;
+      }
+      lastValidEndpointPosRef.current = { x: metricX, y: metricY };
       onDraftEndpointPositionChange({ x: metricX, y: metricY });
       return;
     }
@@ -412,69 +443,88 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
         isInteractive
       />
 
-      {draftEndpointPosition && (
-        <div
-          className="absolute z-[60] -translate-x-1/2 -translate-y-1/2 touch-none select-none"
-          style={{ left: `${metricToPct(draftEndpointPosition.x, draftEndpointPosition.y).x}%`, top: `${metricToPct(draftEndpointPosition.x, draftEndpointPosition.y).y}%` }}
-          onClick={(event) => event.stopPropagation()}
-        >
-          {/* Orientation Pointer & Drag Handle */}
+      {(() => {
+        if (!draftEndpointPosition) return null;
+        const isDraftEndpointValid = !mapPixelBuffer || validatePointInWhiteArea(geometry, mapPixelBuffer, draftEndpointPosition.x, draftEndpointPosition.y, isVI).valid;
+        return (
           <div
-            className="absolute top-1/2 left-1/2 pointer-events-none"
-            style={{
-              transform: `rotate(${arrowRotationDeg(draftEndpointYaw)}deg)`,
-              transformOrigin: '0 0'
-            }}
+            className="absolute z-[60] -translate-x-1/2 -translate-y-1/2 touch-none select-none"
+            style={{ left: `${metricToPct(draftEndpointPosition.x, draftEndpointPosition.y).x}%`, top: `${metricToPct(draftEndpointPosition.x, draftEndpointPosition.y).y}%` }}
+            onClick={(event) => event.stopPropagation()}
           >
-            {/* Direction Line */}
+            {/* Orientation Pointer & Drag Handle */}
             <div
-              className="absolute left-0 top-0 h-1 bg-rose-500 rounded-full shadow-sm"
-              style={{ width: '42px', transform: 'translateY(-50%)' }}
-            />
-            {/* Arrowhead */}
+              className="absolute top-1/2 left-1/2 pointer-events-none"
+              style={{
+                transform: `rotate(${arrowRotationDeg(draftEndpointYaw)}deg)`,
+                transformOrigin: '0 0'
+              }}
+            >
+              {/* Direction Line */}
+              <div
+                className={`absolute left-0 top-0 h-1 rounded-full shadow-sm transition-colors ${
+                  isDraftEndpointValid ? 'bg-rose-500' : 'bg-red-500'
+                }`}
+                style={{ width: '42px', transform: 'translateY(-50%)' }}
+              />
+              {/* Arrowhead */}
+              <div
+                className={`absolute w-0 h-0 border-y-[6px] border-y-transparent shadow-sm transition-colors ${
+                  isDraftEndpointValid ? 'border-l-[10px] border-l-rose-500' : 'border-l-[10px] border-l-red-500'
+                }`}
+                style={{ left: '42px', top: '0', transform: 'translateY(-50%)' }}
+              />
+              {/* Interactive Yaw Rotate Handle */}
+              <div
+                className="absolute pointer-events-auto cursor-grab active:cursor-grabbing hover:scale-125 transition-transform"
+                style={{ left: '52px', top: '0', transform: 'translate(-50%, -50%)' }}
+                onPointerDown={(event) => startMarkerDrag(event, 'endpoint-yaw')}
+                onPointerMove={handleMarkerPointerMove}
+                onPointerUp={finishMarkerDrag}
+                onPointerCancel={finishMarkerDrag}
+                title={isVI ? "Kéo để xoay hướng điểm đến (Yaw)" : "Drag to rotate heading"}
+              >
+                <div className={`w-7 h-7 rounded-full bg-white border-2 shadow-lg flex items-center justify-center transition-colors ${
+                  isDraftEndpointValid ? 'border-rose-600 text-rose-600 ring-2 ring-rose-200' : 'border-red-600 text-red-600 ring-2 ring-red-200'
+                }`}>
+                  <Compass className="w-4 h-4 animate-spin-slow" />
+                </div>
+              </div>
+            </div>
+
+            {/* Center Position Handle (Drag to move position) */}
             <div
-              className="absolute w-0 h-0 border-y-[6px] border-y-transparent border-l-[10px] border-l-rose-500 shadow-sm"
-              style={{ left: '42px', top: '0', transform: 'translateY(-50%)' }}
-            />
-            {/* Interactive Yaw Rotate Handle */}
-            <div
-              className="absolute pointer-events-auto cursor-grab active:cursor-grabbing hover:scale-125 transition-transform"
-              style={{ left: '52px', top: '0', transform: 'translate(-50%, -50%)' }}
-              onPointerDown={(event) => startMarkerDrag(event, 'endpoint-yaw')}
+              className="relative cursor-grab active:cursor-grabbing z-10"
+              onPointerDown={(event) => startMarkerDrag(event, 'endpoint')}
               onPointerMove={handleMarkerPointerMove}
               onPointerUp={finishMarkerDrag}
               onPointerCancel={finishMarkerDrag}
-              title="Kéo để xoay hướng điểm đến (Yaw)"
+              title={isDraftEndpointValid
+                ? (isVI ? "Kéo điểm đến tới vị trí mong muốn" : "Drag waypoint to desired position")
+                : (isVI ? "Vị trí không hợp lệ (ngoài vùng trắng)" : "Invalid position (outside white area)")
+              }
             >
-              <div className="w-7 h-7 rounded-full bg-white border-2 border-rose-600 shadow-lg flex items-center justify-center text-rose-600 ring-2 ring-rose-200">
-                <Compass className="w-4 h-4 animate-spin-slow" />
+              <span className={`flex h-9 w-9 items-center justify-center rounded-full border-2 border-white text-white shadow-xl ring-2 transition-colors ${
+                isDraftEndpointValid ? 'bg-rose-600 ring-rose-300' : 'bg-red-600 ring-red-400 animate-pulse'
+              }`}>
+                <MapPin className="h-5 w-5" />
+              </span>
+            </div>
+
+            {/* Endpoint Name & Heading Badge */}
+            <div className={`absolute left-1/2 top-11 -translate-x-1/2 whitespace-nowrap rounded-lg px-2.5 py-1 text-center shadow-lg border pointer-events-none transition-colors ${
+              isDraftEndpointValid ? 'bg-white/95 border-slate-200' : 'bg-red-50/95 border-red-300'
+            }`}>
+              <div className={`text-[11px] font-bold leading-tight ${isDraftEndpointValid ? 'text-slate-800' : 'text-red-700'}`}>
+                {isDraftEndpointValid ? draftEndpointLabel : (isVI ? '⚠️ Ngoài vùng trắng' : '⚠️ Outside white area')}
+              </div>
+              <div className={`text-[9px] font-semibold leading-tight ${isDraftEndpointValid ? 'text-rose-600' : 'text-red-500'}`}>
+                {((draftEndpointYaw * 180 / Math.PI + 360) % 360).toFixed(0)}° ({draftEndpointYaw.toFixed(2)} rad)
               </div>
             </div>
           </div>
-
-          {/* Center Position Handle (Drag to move position) */}
-          <div
-            className="relative cursor-grab active:cursor-grabbing z-10"
-            onPointerDown={(event) => startMarkerDrag(event, 'endpoint')}
-            onPointerMove={handleMarkerPointerMove}
-            onPointerUp={finishMarkerDrag}
-            onPointerCancel={finishMarkerDrag}
-            title="Kéo điểm đến tới vị trí mong muốn"
-          >
-            <span className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-rose-600 text-white shadow-xl ring-2 ring-rose-300">
-              <MapPin className="h-5 w-5" />
-            </span>
-          </div>
-
-          {/* Endpoint Name & Heading Badge */}
-          <div className="absolute left-1/2 top-11 -translate-x-1/2 whitespace-nowrap rounded-lg bg-white/95 px-2.5 py-1 text-center shadow-lg border border-slate-200 pointer-events-none">
-            <div className="text-[11px] font-bold text-slate-800 leading-tight">{draftEndpointLabel}</div>
-            <div className="text-[9px] font-semibold text-rose-600 leading-tight">
-              {((draftEndpointYaw * 180 / Math.PI + 360) % 360).toFixed(0)}° ({draftEndpointYaw.toFixed(2)} rad)
-            </div>
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {draftZonePolygon && draftZonePolygon.length === 4 && (
         <svg
