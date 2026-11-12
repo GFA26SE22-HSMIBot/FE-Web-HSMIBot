@@ -34,6 +34,7 @@
 - [x] **Task 4.2:** Xây dựng công cụ giải mã Occupancy Grid PGM và kết xuất Canvas 2D thời gian thực.
 - [x] **Task 4.3:** Hỗ trợ đánh dấu điểm đích an ninh (`Endpoints`) và vùng tuần tra (`Zones`) trên Canvas.
 - [x] **Task 4.4:** Cơ chế kích hoạt bản đồ (`Active Map`) với xác thực kiểm tra xung đột trạng thái Robot.
+- [x] **Task 4.5:** **[Tối ưu hóa]** Chuyển điều hướng & định vị vào tab riêng ở sidebar phải, tách riêng tab lớp bản đồ và loại bỏ tùy chọn vật cản LiDAR.
 
 ### Phase 5: Xưởng Lập Bản đồ Thời gian Thực (Mapping Studio / SLAM)
 - [x] **Task 5.1:** Gửi lệnh khởi động/dừng phiên quét SLAM thời gian thực tới Robot Gateway.
@@ -57,7 +58,7 @@
 - [x] **Task 8.3:** Phát cảnh báo âm thanh và hiệu ứng viền đỏ khi phát sinh sự cố nguy hiểm (`CRITICAL`).
 
 ### Phase 9: Nghiệm thu & Kiểm tra Chất lượng (Verification & Quality Assurance)
-- [x] **Task 9.1:** Đảm bảo 100% Unit Tests vượt qua bài kiểm tra tự động (`205/205 tests passed`).
+- [x] **Task 9.1:** Đảm bảo 100% Unit Tests vượt qua bài kiểm tra tự động (`211/211 tests passed`).
 - [x] **Task 9.2:** Đảm bảo quá trình đóng gói Production Build thành công không có lỗi (`0 errors`).
 - [x] **Task 9.3:** Thiết lập bộ 6 tài liệu chuẩn hóa Spec-Driven Engineering (`PRD`, `ARCHITECTURE`, `DESIGN`, `RULES`, `TASKS`, `PROGRESS`).
 - [ ] **Task 9.4:** Trình báo cáo chi tiết để Người dùng nghiệm thu trước khi thực hiện lệnh commit và merge.

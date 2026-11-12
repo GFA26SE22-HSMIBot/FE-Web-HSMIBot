@@ -12,7 +12,7 @@
 | Hạng mục kiểm tra | Hiện trạng | Kết quả đo lường | Ghi chú kỹ thuật |
 | :--- | :---: | :---: | :--- |
 | **Giao diện & Chức năng** | Hoàn thành | 8/8 Phân hệ | Toàn bộ chức năng đã kết nối API Backend thực tế |
-| **Unit Tests (Vitest)** | Đạt chuẩn | **205 / 205 PASS (100%)** | Chạy kiểm thử tự động toàn diện, không có test fail |
+| **Unit Tests (Vitest)** | Đạt chuẩn | **211 / 211 PASS (100%)** | Chạy kiểm thử tự động toàn diện, không có test fail |
 | **Production Build** | Đạt chuẩn | **0 Lỗi (Build time: 21.3s)** | TypeScript strict mode, tối ưu hóa CSS và JS bundle |
 | **Tốc độ chuyển trang** | Tối ưu | **0ms (Instant)** | Nhờ kiến trúc SWR In-Memory Caching & Background Prefetch |
 | **Chớp nháy giao diện (FOUC)**| Đã triệt tiêu | **0% Chớp nháy** | Khung xương Skeleton Shimmer hiển thị ngay lập tức khi mount |
@@ -86,6 +86,14 @@
 
 ### 3.5. Khắc Phục Màn Hình Trắng Khi Chuyển Tab Bản Đồ (Mapping)
 - Tích hợp `houseMapsCache` trong hook `useHouseMaps.ts` giúp hiển thị ngay dữ liệu bản đồ đã có trong bộ nhớ.
+
+### 3.6. Tối Ưu Bố Cục Điều Hướng & Tinh Chỉnh Lớp Bản Đồ (#navigation)
+- **Hiện tượng:** Khối "Điều hướng & định vị" trước đây là modal nổi đè lên canvas bản đồ gây che khuất không gian; đồng thời tùy chọn vật cản LiDAR không còn phù hợp.
+- **Giải pháp:**
+  1. Đưa khối **Điều hướng & định vị** (`NavigationOpsPanel`) trọn vẹn vào một tab riêng biệt ở Sidebar bên phải (`RealisticMappingSidebar`), gỡ bỏ hoàn toàn modal nổi che canvas.
+  2. Tách tab **Chế độ & Lớp bản đồ** thành một tab độc lập riêng ở phía trên sidebar (biểu tượng Layers), tách rời khỏi tab Điều hướng.
+  3. Gỡ bỏ mục "Vật cản từ LiDAR (Obstacles)" khỏi giao diện tùy chọn lớp bản đồ ở cả chế độ Điều hướng (`navigate`) và Cấu hình bản đồ (`configure`).
+  4. Ẩn chỉ báo pin `| 🔋 —` sau trạng thái kết nối ROS 2 trên Header trang Điều hướng.
 
 ---
 
