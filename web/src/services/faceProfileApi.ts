@@ -84,6 +84,28 @@ export const faceProfileApi = {
    * Upload ảnh khuôn mặt (multipart/form-data)
    * Method: POST /api/houses/{houseId}/members/{memberId}/face-profile/images
    */
+  /**
+   * Đăng ký đúng 5 ảnh đã qua kiểm tra phía server. Ảnh cũ của profile bị thay.
+   * Method: POST /api/houses/{houseId}/members/{memberId}/face-profile/enrollment
+   */
+  async enrollFaceImages(
+    houseId: number,
+    memberId: number,
+    files: File[]
+  ): Promise<FaceProfileView> {
+    const formData = new FormData();
+    files.forEach((file, index) => formData.append(`slot${index + 1}`, file));
+    const res = await authApi.authFetch(
+      `/api/houses/${houseId}/members/${memberId}/face-profile/enrollment`,
+      { method: 'POST', body: formData }
+    );
+    const resJson = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(resJson?.message || 'Không thể đăng ký bộ ảnh khuôn mặt.');
+    }
+    return resJson.data as FaceProfileView;
+  },
+
   async uploadFaceImage(
     houseId: number,
     memberId: number,

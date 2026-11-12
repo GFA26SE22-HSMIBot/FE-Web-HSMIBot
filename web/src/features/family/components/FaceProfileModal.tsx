@@ -7,6 +7,13 @@ import { MemberView } from '../../../services/houseApi';
 import {
   faceProfileApi, FaceProfileView, FaceImageView, FaceStatus
 } from '../../../services/faceProfileApi';
+import {
+  ENROLLMENT_SLOT_COUNT,
+  enrollmentFileError,
+  enrollmentSlotFromMessage,
+  enrollmentSlotHints,
+  resizeEnrollmentImage,
+} from '../faceEnrollment';
 import { Language } from '../../../types';
 
 interface FaceProfileModalProps {
@@ -87,7 +94,8 @@ export const FaceProfileModal: React.FC<FaceProfileModalProps> = ({
   lang,
 }) => {
   const vi = lang === 'vi';
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const slotInputRefs = useRef<Array<HTMLInputElement | null>>([]);
+  const hints = enrollmentSlotHints(vi);
 
   const cacheKey = member && houseId ? `${houseId}:${member.houseMemberId}` : '';
   const initialCached = cacheKey ? faceProfileCache.get(cacheKey) : undefined;
@@ -99,6 +107,9 @@ export const FaceProfileModal: React.FC<FaceProfileModalProps> = ({
   const [loadingImages, setLoadingImages] = useState(false);
 
   const [uploading, setUploading] = useState(false);
+  const [slots, setSlots] = useState<Array<File | null>>(() => Array(ENROLLMENT_SLOT_COUNT).fill(null));
+  const [slotPreviews, setSlotPreviews] = useState<Array<string | null>>(() => Array(ENROLLMENT_SLOT_COUNT).fill(null));
+  const [slotErrors, setSlotErrors] = useState<string[]>(() => Array(ENROLLMENT_SLOT_COUNT).fill(''));
   const [togglingStatus, setTogglingStatus] = useState(false);
   const [deletingImageId, setDeletingImageId] = useState<number | null>(null);
 
@@ -211,6 +222,12 @@ export const FaceProfileModal: React.FC<FaceProfileModalProps> = ({
 
     setErrorMsg('');
     setSuccessMsg('');
+    setSlots(Array(ENROLLMENT_SLOT_COUNT).fill(null));
+    setSlotErrors(Array(ENROLLMENT_SLOT_COUNT).fill(''));
+    setSlotPreviews((current) => {
+      current.forEach((url) => { if (url) URL.revokeObjectURL(url); });
+      return Array(ENROLLMENT_SLOT_COUNT).fill(null);
+    });
 
     if (cached) {
       // INSTANT LOAD FROM CACHE: 0ms delay, no spinner!
@@ -287,37 +304,76 @@ export const FaceProfileModal: React.FC<FaceProfileModalProps> = ({
     }
   };
 
-  const handleUploadFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!canManage || !member) return;
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (!file.type.match(/^image\/(jpeg|png)$/)) {
-      setErrorMsg(vi ? 'Chỉ hỗ trợ tệp định dạng JPG hoặc PNG.' : 'Only JPG and PNG files are supported.');
+  const handlePickSlot = async (index: number, list: FileList | null) => {
+    const file = list?.[0];
+    if (!file || !canManage) return;
+    const problem = enrollmentFileError(file, vi);
+    if (problem) {
+      setSlotErrors((current) => current.map((item, i) => (i === index ? problem : item)));
+      setErrorMsg(problem);
       return;
     }
-
-    if (file.size > 10 * 1024 * 1024) {
-      setErrorMsg(vi ? 'Kích thước ảnh không được vượt quá 10MB.' : 'File size must not exceed 10MB.');
-      return;
-    }
-
     setUploading(true);
     setErrorMsg('');
     setSuccessMsg('');
-
     try {
-      await faceProfileApi.uploadFaceImage(houseId, member.houseMemberId, file);
-      setSuccessMsg(vi ? 'Tải ảnh khuôn mặt mẫu thành công.' : 'Sample face image uploaded.');
-      // Force reload profile and fetch new images, updating cache
-      await loadProfile({ silent: false, force: true });
+      const resized = await resizeEnrollmentImage(file);
+      const url = URL.createObjectURL(resized);
+      setSlotPreviews((current) => {
+        const next = [...current];
+        if (next[index]) URL.revokeObjectURL(next[index]);
+        next[index] = url;
+        return next;
+      });
+      setSlots((current) => current.map((item, i) => (i === index ? resized : item)));
+      setSlotErrors((current) => current.map((item, i) => (i === index ? '' : item)));
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : (vi ? 'Tải ảnh thất bại.' : 'Image upload failed.'));
+      const message = err instanceof Error ? err.message : (vi ? 'Không thu nhỏ được ảnh.' : 'Could not resize the photo.');
+      setSlotErrors((current) => current.map((item, i) => (i === index ? message : item)));
+      setErrorMsg(message);
     } finally {
       setUploading(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
+      const input = slotInputRefs.current[index];
+      if (input) input.value = '';
+    }
+  };
+
+  const handleEnroll = async () => {
+    if (!canManage || !member || slots.some((file) => !file) || slotErrors.some(Boolean)) return;
+    setUploading(true);
+    setErrorMsg('');
+    setSuccessMsg('');
+    setSlotErrors(Array(ENROLLMENT_SLOT_COUNT).fill(''));
+    try {
+      if (!hasProfile) {
+        const created = await faceProfileApi.createFaceProfile(houseId, member.houseMemberId);
+        setProfile(created);
+        setHasProfile(true);
       }
+      const updated = await faceProfileApi.enrollFaceImages(
+        houseId,
+        member.houseMemberId,
+        slots.filter((file): file is File => file !== null)
+      );
+      setSuccessMsg(vi
+        ? 'Đã kiểm tra và lưu 5 ảnh. Bạn có thể bật nhận diện.'
+        : 'Five photos passed validation and were saved. You can enable recognition.');
+      setSlots(Array(ENROLLMENT_SLOT_COUNT).fill(null));
+      setSlotPreviews((current) => {
+        current.forEach((url) => { if (url) URL.revokeObjectURL(url); });
+        return Array(ENROLLMENT_SLOT_COUNT).fill(null);
+      });
+      setProfile(updated);
+      await loadProfile({ silent: false, force: true });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : (vi ? 'Đăng ký khuôn mặt thất bại.' : 'Face registration failed.');
+      setErrorMsg(message);
+      const slot = enrollmentSlotFromMessage(message);
+      if (slot) {
+        setSlotErrors((current) => current.map((item, i) => (i === slot - 1 ? message : item)));
+      }
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -534,34 +590,10 @@ export const FaceProfileModal: React.FC<FaceProfileModalProps> = ({
                     </h4>
                     <p className="text-[11px] text-slate-500">
                       {vi
-                        ? 'Tối đa 5 ảnh góc chụp rõ nét, đủ ánh sáng (JPG hoặc PNG).'
-                        : 'Up to 5 clear, well-lit photos (JPG or PNG).'}
+                        ? 'Đăng ký đúng 5 ảnh JPG/PNG, mỗi ảnh dưới 5MB. Ảnh lớn được thu nhỏ trước khi gửi.'
+                        : 'Register exactly 5 JPG/PNG photos, each under 5MB. Large photos are resized before upload.'}
                     </p>
                   </div>
-
-                  {canManage && (profile?.images?.length || 0) < 5 && (
-                    <div>
-                      <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept="image/jpeg,image/png"
-                        className="hidden"
-                        onChange={(e) => void handleUploadFile(e)}
-                      />
-                      <button
-                        onClick={() => fileInputRef.current?.click()}
-                        disabled={uploading}
-                        className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-blue-300 hover:bg-blue-50/60 disabled:opacity-60"
-                      >
-                        {uploading ? (
-                          <LoaderCircle className="h-3.5 w-3.5 animate-spin text-blue-600" />
-                        ) : (
-                          <UploadCloud className="h-3.5 w-3.5 text-blue-600" />
-                        )}
-                        {vi ? 'Thêm ảnh mới' : 'Upload photo'}
-                      </button>
-                    </div>
-                  )}
                 </div>
 
                 {/* Grid */}
@@ -578,8 +610,8 @@ export const FaceProfileModal: React.FC<FaceProfileModalProps> = ({
                     </p>
                     <p className="text-[11px] text-slate-400 mt-0.5">
                       {vi
-                        ? 'Hãy tải lên ít nhất 1 ảnh để bật tính năng nhận diện an toàn.'
-                        : 'Upload at least 1 photo to activate face recognition.'}
+                        ? 'Chọn đủ 5 ô bên dưới. Hệ thống chỉ lưu khi cả bộ ảnh đạt yêu cầu.'
+                        : 'Fill all 5 slots below. Nothing is saved until the whole set passes.'}
                     </p>
                   </div>
                 ) : (
@@ -643,6 +675,56 @@ export const FaceProfileModal: React.FC<FaceProfileModalProps> = ({
                         </div>
                       );
                     })}
+                  </div>
+                )}
+
+                {canManage && (
+                  <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-3">
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                      {hints.map((hint, index) => {
+                        const preview = slotPreviews[index];
+                        const problem = slotErrors[index];
+                        return (
+                          <div key={hint + index} className="flex flex-col gap-1.5">
+                            <button
+                              type="button"
+                              disabled={uploading}
+                              onClick={() => slotInputRefs.current[index]?.click()}
+                              className={`relative flex aspect-square items-center justify-center overflow-hidden rounded-xl border bg-white text-center ${
+                                problem ? 'border-rose-300' : preview ? 'border-emerald-300' : 'border-dashed border-slate-300'
+                              }`}
+                            >
+                              {preview ? (
+                                <img src={preview} alt={hint} className="h-full w-full object-cover" />
+                              ) : (
+                                <span className="px-1.5 text-[10px] font-medium leading-4 text-slate-500">
+                                  <ImagePlus className="mx-auto mb-1 h-4 w-4 text-slate-400" />
+                                  {vi ? `Ô ${index + 1}` : `Slot ${index + 1}`}
+                                </span>
+                              )}
+                            </button>
+                            <input
+                              ref={(node) => { slotInputRefs.current[index] = node; }}
+                              type="file"
+                              accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+                              className="hidden"
+                              onChange={(event) => void handlePickSlot(index, event.target.files)}
+                            />
+                            <p className="text-[10px] leading-4 text-slate-500">{hint}</p>
+                            {problem && <p className="text-[10px] leading-4 text-rose-600">{problem}</p>}
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={uploading || slots.some((file) => !file) || slotErrors.some(Boolean)}
+                      onClick={() => void handleEnroll()}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-3 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+                    >
+                      {uploading ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <UploadCloud className="h-4 w-4" />}
+                      {vi ? `Lưu đăng ký (${slots.filter(Boolean).length}/5)` : `Save registration (${slots.filter(Boolean).length}/5)`}
+                    </button>
                   </div>
                 )}
               </div>
