@@ -12,7 +12,7 @@
 | Hạng mục kiểm tra | Hiện trạng | Kết quả đo lường | Ghi chú kỹ thuật |
 | :--- | :---: | :---: | :--- |
 | **Giao diện & Chức năng** | Hoàn thành | 8/8 Phân hệ | Toàn bộ chức năng đã kết nối API Backend thực tế |
-| **Unit Tests (Vitest)** | Đạt chuẩn | **211 / 211 PASS (100%)** | Chạy kiểm thử tự động toàn diện, không có test fail |
+| **Unit Tests (Vitest)** | Đạt chuẩn | **218 / 218 PASS (100%)** | Chạy kiểm thử tự động toàn diện, không có test fail |
 | **Production Build** | Đạt chuẩn | **0 Lỗi (Build time: 21.3s)** | TypeScript strict mode, tối ưu hóa CSS và JS bundle |
 | **Tốc độ chuyển trang** | Tối ưu | **0ms (Instant)** | Nhờ kiến trúc SWR In-Memory Caching & Background Prefetch |
 | **Chớp nháy giao diện (FOUC)**| Đã triệt tiêu | **0% Chớp nháy** | Khung xương Skeleton Shimmer hiển thị ngay lập tức khi mount |
@@ -143,9 +143,26 @@
      - `OWNER`: Toàn quyền chuyển đổi công tắc (Switches) và nhấn nút "Lưu chính sách". Tự động xử lý xung đột `POLICY_REVISION_CONFLICT`.
      - `MEMBER`: Chế độ chỉ đọc (Read-only) kèm ma trận vai trò rõ ràng để người thân hiểu rõ quyền hạn của mình.
 
+### 3.12. Ràng Buộc Tạo Điểm Trong Vùng Trắng SLAM (White Area Occupancy Constraint)
+- **Vấn đề:** Khi tạo điểm điều hướng (Endpoints) trên Canvas, người dùng có thể vô tình đặt đè lên viền đen (tường/vật cản) hoặc đặt ra ngoài viền đen (khu vực xám chưa quét/ngoài bản đồ), dẫn đến Robot không thể tìm đường hoặc va chạm.
+- **Giải pháp triển khai:**
+  1. Xây dựng module trích xuất và phân tích ma trận điểm ảnh raster (`mapOccupancy.ts`):
+     - Vùng trắng tự do (`VALID_WHITE`): Mức sáng $\ge 235$ (chuẩn ROS SLAM là 254).
+     - Viền đen / vật cản (`OBSTACLE_WALL`): Mức sáng $< 100$ (chuẩn ROS SLAM là 0).
+     - Vùng xám ngoài viền (`UNKNOWN_OUTSIDE`): Mức sáng từ $100$ đến $234$ (chuẩn ROS SLAM là 205).
+     - Kiểm tra bán kính 1 pixel lân cận để ngăn việc đặt điểm chạm sát mép tường.
+  2. Tự động tìm vị trí trắng an toàn gần nhất (`findNearestWhitePoint` bằng thuật toán BFS xoắn ốc) ngay khi nhấn "+ Thêm điểm", ngăn chặn điểm mới sinh ra đè lên tường.
+  3. Kiểm soát tương tác chuột trên Canvas (`SlamCanvas.tsx`):
+     - Click chuột vào vùng đen/ngoài viền sẽ bị từ chối và hiện thông báo hướng dẫn.
+     - Kéo thả điểm: Hiển thị cảnh báo trực quan thời gian thực (đổi màu ghim sang đỏ nhấp nháy kèm huy hiệu `⚠️ Ngoài vùng trắng`). Khi thả chuột ở vị trí không hợp lệ, ghim tự động bật về vị trí hợp lệ gần nhất.
+  4. Cảnh báo và khóa lưu ở Sidebar (`RealisticMappingSidebar.tsx`):
+     - Thanh trạng thái thời gian thực thông báo `✓ Vị trí hợp lệ` hoặc lý do chi tiết khi không hợp lệ.
+     - Vô hiệu hóa nút `Lưu điểm` nếu tọa độ nằm ngoài vùng trắng.
+  5. Đạt **218 / 218 Unit Tests PASS (100%)** với suite kiểm thử `mapOccupancy.test.ts`.
+
 ---
 
 ## 4. Kế Hoạch Tiếp Theo (Next Steps)
 
-1. Đã hoàn thành 100% kiểm thử tự động (`211/211 PASS`) và đóng gói Production (`0 errors`).
-2. Sẵn sàng nhận chỉ thị từ Người dùng để thực hiện commit và push nhánh `feat/family-member-permissions-subtabs`.
+1. Đã hoàn thành 100% kiểm thử tự động (`218/218 PASS`) và đóng gói Production (`0 errors`).
+2. Sẵn sàng commit và push trên nhánh `feat/endpoint-white-area-constraint`.
