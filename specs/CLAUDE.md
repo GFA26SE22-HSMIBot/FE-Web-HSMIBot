@@ -9,7 +9,7 @@
 - Typecheck & Lint: `cd web && npm run lint`
 
 ## Strict Guardrails (DO NOT BYPASS)
-1. **NEVER run `git commit`, `git push`, or `git merge`** without the user's explicit request. Always let the user review diffs first.
+1. **ALWAYS CREATE A NEW BRANCH FIRST (`feat/...`, `fix/...`) BEFORE COMMIT & PUSH** — NEVER commit or push directly to `main`/`master`. NEVER commit, push, or merge without the user's explicit request. Always provide a PR creation link.
 2. **NEVER mock data** over real backend endpoints (`BE-HSMIBot`).
 3. **NEVER trim passwords** (`password.trim()`) — preserve whitespace and comply with BCrypt 72-byte UTF-8 limit.
 4. **NEVER bypass RBAC** — verify `OWNER` vs `MEMBER` permissions for actions.

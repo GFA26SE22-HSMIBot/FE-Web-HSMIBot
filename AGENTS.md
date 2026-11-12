@@ -20,7 +20,7 @@ Trước khi thực hiện bất kỳ thay đổi nào vào mã nguồn, AI **PH
 
 ## 2. Điều Cấm Kỵ Tuyệt Đối Dành Cho AI (Strict Guardrails)
 
-- **CẤM TỰ Ý COMMIT / PUSH / MERGE:** Chỉ tạo hoặc chỉnh sửa file trong workspace để người dùng kiểm tra. Tuyệt đối không tự ý chạy `git commit`, `git push`, hoặc `git merge` nếu người dùng chưa ra lệnh bằng câu chữ rõ ràng.
+- **LUÔN TẠO NHÁNH MỚI TRƯỚC KHI COMMIT & PUSH (CẤM PUSH THẲNG VÀO MAIN):** Bất cứ khi nào người dùng yêu cầu commit & push, AI bắt buộc phải tạo nhánh mới (`feat/...`, `fix/...`), commit trên nhánh đó và push nhánh mới lên remote kèm đường link tạo Pull Request. Tuyệt đối không commit/push thẳng vào nhánh `main`. Không tự ý commit/push nếu người dùng chưa ra lệnh.
 - **KHÔNG CHỚP NHÁY (ZERO FOUC):** Luôn áp dụng cờ `hasLoadedOnce` và render Skeleton Shimmer ngay từ tick mount đầu tiên. Không bao giờ hiển thị khối rỗng "Chưa có dữ liệu" khi đang nạp từ server.
 - **XÁC MINH TOÀN DIỆN:** Trước khi thông báo hoàn thành một tính năng, luôn chạy:
   ```powershell

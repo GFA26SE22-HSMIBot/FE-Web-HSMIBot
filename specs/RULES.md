@@ -12,8 +12,10 @@ Tài liệu này chứa các quy tắc sống còn khi phát triển, sửa lỗ
 ## 1. Những Điều AI TUYỆT ĐỐI KHÔNG ĐƯỢC LÀM (Strict Don'ts)
 
 > [!CAUTION]
-> **ĐIỀU CẤM KỴ SỐ 1: KHÔNG TỰ Ý COMMIT / PUSH / MERGE MÃ NGUỒN**  
-> AI tuyệt đối **KHÔNG ĐƯỢC** tự ý chạy các lệnh `git commit`, `git push`, hoặc `git merge` trừ khi người dùng đã đích thân kiểm tra và yêu cầu bằng câu lệnh rõ ràng trong cuộc trò chuyện: *"hãy commit và push giúp tôi"*. Mọi thay đổi mã nguồn phải được giữ ở trạng thái Unstaged/Staged để người dùng xem lại diff trước.
+> **ĐIỀU CẤM KỴ SỐ 1: LUÔN TẠO NHÁNH MỚI TRƯỚC KHI COMMIT & PUSH — TUYỆT ĐỐI KHÔNG COMMIT/PUSH THẲNG VÀO MAIN**  
+> AI tuyệt đối **KHÔNG ĐƯỢC** commit hoặc push trực tiếp vào nhánh `main` (hoặc `master`).
+> Bất cứ khi nào người dùng yêu cầu commit và push (chỉ thực hiện khi nhận được chỉ thị rõ ràng từ người dùng), AI **BẮT BUỘC PHẢI LUÔN TẠO NHÁNH MỚI** (`git checkout -b feat/...` hoặc `fix/...`), sau đó mới tiến hành commit trên nhánh mới và push nhánh mới lên remote (`git push -u origin <tên-nhánh>`), kèm đường dẫn tạo Pull Request.
+> Tuyệt đối **KHÔNG ĐƯỢC** tự ý chạy các lệnh `git commit`, `git push`, hoặc `git merge` nếu chưa có chỉ thị từ người dùng. Mọi thay đổi mã nguồn phải được giữ ở trạng thái Unstaged/Staged để người dùng xem lại diff trước.
 
 > [!CAUTION]
 > **ĐIỀU CẤM KỴ SỐ 2: KHÔNG MOCK DỮ LIỆU ĐÈ LÊN API THỰC TẾ**  
