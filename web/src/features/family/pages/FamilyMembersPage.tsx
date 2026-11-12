@@ -2,16 +2,18 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   UserRound, UsersRound, UserPlus, Mail, Search, RefreshCw, Pencil, Check, X,
   Trash2, Clock3, ShieldCheck, House, LoaderCircle, LogOut, Send, RotateCw, ScanFace,
+  Ban,
 } from 'lucide-react';
 import { HouseDetail, HouseInvitationView, MemberView, houseApi } from '../../../services';
 import { Language } from '../../../types';
-import { FaceProfileModal } from '../components/FaceProfileModal';
+import { FaceProfileModal, prefetchFaceProfile } from '../components/FaceProfileModal';
 import { FaceGallerySyncPanel } from '../components/FaceGallerySyncPanel';
 
 interface FamilyMembersPageProps {
   lang: Language;
   selectedHouse: HouseDetail | null;
   onHouseLeft?: () => void;
+  onHouseUpdated?: () => void;
 }
 
 interface Notice { type: 'success' | 'error'; text: string }
@@ -23,7 +25,7 @@ interface FamilyCacheEntry {
 }
 const familyMembersCache = new Map<number, FamilyCacheEntry>();
 
-export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, selectedHouse, onHouseLeft }) => {
+export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, selectedHouse, onHouseLeft, onHouseUpdated }) => {
   const vi = lang === 'vi';
   const houseId = selectedHouse?.house.houseId;
   const isOwner = selectedHouse?.membership.role === 'OWNER';
@@ -32,6 +34,8 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
   const cached = houseId ? familyMembersCache.get(houseId) : undefined;
   const [members, setMembers] = useState<MemberView[]>(() => cached?.members || []);
   const [invitations, setInvitations] = useState<HouseInvitationView[]>(() => cached?.invitations || []);
+  const [myInvitations, setMyInvitations] = useState<HouseInvitationView[]>([]);
+  const [myInvActionLoadingId, setMyInvActionLoadingId] = useState<number | null>(null);
   const [hasLoadedOnce, setHasLoadedOnce] = useState<boolean>(() => Boolean(cached));
   const [loading, setLoading] = useState<boolean>(() => !cached);
   const [loadError, setLoadError] = useState('');
@@ -102,9 +106,17 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
       const invitationPromise = isOwner
         ? houseApi.listHouseInvitations(houseId, 'PENDING', 0, 100)
         : Promise.resolve({ items: [] as HouseInvitationView[] });
-      const [memberResult, invitationResult] = await Promise.all([memberPromise, invitationPromise]);
+      const myInvPromise = houseApi.listMyInvitations('PENDING', 0, 50).catch(() => ({ items: [] as HouseInvitationView[] }));
+
+      const [memberResult, invitationResult, myInvResult] = await Promise.all([
+        memberPromise,
+        invitationPromise,
+        myInvPromise,
+      ]);
       const activeMembers = (memberResult.items || []).filter((member) => member.status === 'ACTIVE');
       const pendingInvites = invitationResult.items || [];
+      const pendingMyInvites = myInvResult.items || [];
+
       familyMembersCache.set(houseId, {
         members: activeMembers,
         invitations: pendingInvites,
@@ -112,6 +124,7 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
       });
       setMembers(activeMembers);
       setInvitations(pendingInvites);
+      setMyInvitations(pendingMyInvites);
       setHasLoadedOnce(true);
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : (vi ? 'Không thể tải dữ liệu thành viên.' : 'Could not load member data.'));
@@ -119,6 +132,50 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
       setLoading(false);
     }
   }, [houseId, isOwner, vi]);
+
+  const handleAcceptMyInvitation = async (inv: HouseInvitationView) => {
+    setMyInvActionLoadingId(inv.invitationId);
+    try {
+      await houseApi.acceptInvitation(inv.invitationId);
+      setMyInvitations((prev) => prev.filter((item) => item.invitationId !== inv.invitationId));
+      setNotice({
+        type: 'success',
+        text: vi
+          ? `Bạn đã tham gia thành công ngôi nhà "${inv.houseName}"!`
+          : `Successfully joined "${inv.houseName}"!`,
+      });
+      onHouseUpdated?.();
+      await loadData();
+    } catch (err: any) {
+      setNotice({
+        type: 'error',
+        text: err?.message || (vi ? 'Chấp nhận lời mời thất bại.' : 'Failed to accept invitation.'),
+      });
+    } finally {
+      setMyInvActionLoadingId(null);
+    }
+  };
+
+  const handleRejectMyInvitation = async (inv: HouseInvitationView) => {
+    setMyInvActionLoadingId(inv.invitationId);
+    try {
+      await houseApi.rejectInvitation(inv.invitationId);
+      setMyInvitations((prev) => prev.filter((item) => item.invitationId !== inv.invitationId));
+      setNotice({
+        type: 'success',
+        text: vi
+          ? `Đã từ chối lời mời từ ngôi nhà "${inv.houseName}".`
+          : `Declined invitation from "${inv.houseName}".`,
+      });
+    } catch (err: any) {
+      setNotice({
+        type: 'error',
+        text: err?.message || (vi ? 'Từ chối lời mời thất bại.' : 'Failed to decline invitation.'),
+      });
+    } finally {
+      setMyInvActionLoadingId(null);
+    }
+  };
 
   useEffect(() => {
     if (houseId && familyMembersCache.has(houseId)) {
@@ -249,6 +306,81 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
 
         {notice && <div role="status" className={`mb-5 flex items-center justify-between rounded-xl border px-4 py-3 text-sm ${notice.type === 'error' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}><span>{notice.text}</span><button aria-label="Dismiss" onClick={() => setNotice(null)}><X className="h-4 w-4"/></button></div>}
 
+        {/* Banner: Lời mời tham gia ngôi nhà gửi đến tài khoản của bạn */}
+        {myInvitations.length > 0 && (
+          <div className="mb-6 space-y-3">
+            {myInvitations.map((inv) => {
+              const inviterDisplay = inv.invitedByEmail || inv.inviterName;
+              return (
+                <div
+                  key={inv.invitationId}
+                  className="relative overflow-hidden rounded-2xl border-2 border-amber-300 bg-gradient-to-r from-amber-50 via-orange-50/60 to-amber-50 p-4 sm:p-5 shadow-sm transition"
+                >
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-start gap-3.5 min-w-0">
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-md shadow-amber-500/25">
+                        <Mail className="h-5 w-5" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-800 uppercase tracking-wider">
+                            {vi ? 'Lời mời mới' : 'New Invitation'}
+                          </span>
+                          <span className="text-[11px] text-slate-500">
+                            {vi ? 'Hết hạn:' : 'Expires:'} {formatDate(inv.expiresAt)}
+                          </span>
+                        </div>
+                        <p className="mt-1.5 text-sm font-bold text-slate-900 leading-snug">
+                          {vi ? (
+                            <>
+                              Bạn có lời mời tham gia ngôi nhà <strong className="text-amber-900 underline decoration-amber-400 decoration-2">{inv.houseName}</strong>
+                              {inviterDisplay && <> từ <span className="font-mono text-slate-700 bg-white/80 px-2 py-0.5 rounded-lg border border-amber-200">{inviterDisplay}</span></>}
+                            </>
+                          ) : (
+                            <>
+                              You have an invitation to join <strong className="text-amber-900">{inv.houseName}</strong>
+                              {inviterDisplay && <> from <span className="font-mono text-slate-700 bg-white/80 px-2 py-0.5 rounded-lg border border-amber-200">{inviterDisplay}</span></>}
+                            </>
+                          )}
+                        </p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {vi ? 'Sau khi chấp nhận, bạn sẽ có quyền truy cập camera, bản đồ và gửi lệnh tuần tra trong ngôi nhà này.' : 'Once accepted, you will have access to live cameras, maps, and mission dispatch in this home.'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 shrink-0 self-end sm:self-center">
+                      <button
+                        type="button"
+                        onClick={() => void handleRejectMyInvitation(inv)}
+                        disabled={myInvActionLoadingId === inv.invitationId}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-rose-50 hover:border-rose-300 hover:text-rose-700 cursor-pointer disabled:opacity-50"
+                      >
+                        <Ban className="h-3.5 w-3.5 text-rose-500" />
+                        <span>{vi ? 'Từ chối' : 'Decline'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void handleAcceptMyInvitation(inv)}
+                        disabled={myInvActionLoadingId === inv.invitationId}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 py-2 text-xs font-bold text-white shadow-md shadow-emerald-600/20 transition hover:from-emerald-700 hover:to-teal-700 cursor-pointer disabled:opacity-50"
+                      >
+                        {myInvActionLoadingId === inv.invitationId ? (
+                          <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Check className="h-3.5 w-3.5" />
+                        )}
+                        <span>{vi ? 'Chấp nhận' : 'Accept'}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_350px]">
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="flex flex-col gap-4 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between">
@@ -306,7 +438,10 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
                       type="button"
                       title={vi ? 'Quản lý hồ sơ khuôn mặt' : 'Manage face profile'}
                       onClick={() => setSelectedFaceMember(member)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-indigo-300 hover:bg-indigo-50/70 hover:text-indigo-600"
+                      onMouseEnter={() => {
+                        if (houseId) void prefetchFaceProfile(houseId, member.houseMemberId);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-indigo-300 hover:bg-indigo-50/70 hover:text-indigo-600 cursor-pointer"
                     >
                       <ScanFace className="h-3.5 w-3.5 text-indigo-500" />
                       <span>{vi ? 'Khuôn mặt' : 'Face'}</span>

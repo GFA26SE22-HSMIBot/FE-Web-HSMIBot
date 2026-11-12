@@ -2,7 +2,7 @@
 
 > **Dự án:** HSMIBot — Autonomous Smart Butler & Home Inspection Robot  
 > **Phân hệ:** Web Application (`FE-Web-HSMIBot/web`)  
-> **Cập nhật:** 2026-11-11  
+> **Cập nhật:** 2026-11-12  
 > **Trạng thái:** Toàn diện 8 Phân hệ Cốt lõi & Đang hoàn thiện Tối ưu hóa  
 
 ---
@@ -35,6 +35,7 @@
 - [x] **Task 4.3:** Hỗ trợ đánh dấu điểm đích an ninh (`Endpoints`) và vùng tuần tra (`Zones`) trên Canvas.
 - [x] **Task 4.4:** Cơ chế kích hoạt bản đồ (`Active Map`) với xác thực kiểm tra xung đột trạng thái Robot.
 - [x] **Task 4.5:** **[Tối ưu hóa]** Chuyển điều hướng & định vị vào tab riêng ở sidebar phải, tách riêng tab lớp bản đồ và loại bỏ tùy chọn vật cản LiDAR.
+- [x] **Task 4.6:** **[Tối ưu hóa & Sửa lỗi]** Khắc phục lỗi bất đồng bộ cache khi xóa Endpoint / Zone trên Slam Studio, tự động dọn dẹp state mồ côi, nâng độ ưu tiên Toast Alert (`z-[200]`) và ẩn toàn bộ mã kỹ thuật (`zoneKey`, `endpointKey`) khỏi giao diện người dùng.
 
 ### Phase 5: Xưởng Lập Bản đồ Thời gian Thực (Mapping Studio / SLAM)
 - [x] **Task 5.1:** Gửi lệnh khởi động/dừng phiên quét SLAM thời gian thực tới Robot Gateway.
@@ -51,6 +52,7 @@
 - [x] **Task 7.2:** **[Tối ưu hóa]** Tích hợp bộ đệm `familyMembersCache` và Skeleton loading chống nhấp nháy.
 - [x] **Task 7.3:** Quản lý hồ sơ khuôn mặt người thân và tải lên ảnh mẫu chất lượng cao.
 - [x] **Task 7.4:** Đồng bộ ảnh và hash nhận diện xuống ổ SSD của Robot để AI nhận diện ngoại tuyến.
+- [x] **Task 7.5:** **[Tối ưu hóa]** Tích hợp bộ đệm In-Memory SWR Cache và cơ chế Tải trước ngầm (Hover Prefetch) cho Modal Khuôn mặt, mở modal phản hồi tức thì 0ms không phải tải lại.
 
 ### Phase 8: Giám sát Môi trường & Báo động Khẩn cấp (Environment & Incidents)
 - [x] **Task 8.1:** Hiển thị biểu đồ đo lường cảm biến khí khói MQ-2, MQ-135, Nhiệt độ và Độ ẩm.
@@ -61,4 +63,4 @@
 - [x] **Task 9.1:** Đảm bảo 100% Unit Tests vượt qua bài kiểm tra tự động (`211/211 tests passed`).
 - [x] **Task 9.2:** Đảm bảo quá trình đóng gói Production Build thành công không có lỗi (`0 errors`).
 - [x] **Task 9.3:** Thiết lập bộ 6 tài liệu chuẩn hóa Spec-Driven Engineering (`PRD`, `ARCHITECTURE`, `DESIGN`, `RULES`, `TASKS`, `PROGRESS`).
-- [ ] **Task 9.4:** Trình báo cáo chi tiết để Người dùng nghiệm thu trước khi thực hiện lệnh commit và merge.
+- [x] **Task 9.4:** Trình báo cáo chi tiết để Người dùng nghiệm thu và nhận phê duyệt thực hiện lệnh commit / push lên nhánh main.

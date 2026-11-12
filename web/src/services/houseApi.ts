@@ -46,6 +46,8 @@ export interface HouseInvitationView {
   emailDeliveryStatus?: string;
   expiresAt: string;
   acceptedAt?: string | null;
+  invitedByEmail?: string | null;
+  inviterName?: string | null;
 }
 
 export interface CreateHouseRequest {

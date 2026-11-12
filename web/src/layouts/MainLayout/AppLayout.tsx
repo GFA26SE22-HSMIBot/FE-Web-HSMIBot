@@ -761,7 +761,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       case 'mission_schedules':
         return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="schedules" />;
       case 'family_members':
-        return <FamilyMembersPage lang={lang} selectedHouse={selectedHouse} onHouseLeft={handleHouseLeft} />;
+        return <FamilyMembersPage lang={lang} selectedHouse={selectedHouse} onHouseLeft={handleHouseLeft} onHouseUpdated={handleHouseUpdated} />;
       case 'fire_matrix':
         return (
           <FireMatrixView

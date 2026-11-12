@@ -21,6 +21,7 @@ import {
   Flame,
   Settings,
   UserCheck,
+  Mail,
 } from 'lucide-react';
 import { Language, RobotTelemetry } from '../../types';
 import { NavTabId } from './Sidebar';
@@ -252,6 +253,11 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenNotifications,
   houses,
   selectedHouse,
+  onSelectHouse,
+  onOpenCreateHouse,
+  onOpenInvitations,
+  onOpenHouseSettings,
+  pendingInvitationsCount = 0,
   systemAdmin = false,
 }) => {
   const vi = lang === 'vi';
@@ -274,7 +280,7 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      {/* 2. Right: Active Robot Status Pill + Language Switcher (VI | EN) + Notification Bell */}
+      {/* 2. Right: Active Robot Status Pill + Language Switcher (VI | EN) + Invitations Mail Button + Notification Bell */}
       <div className="flex items-center space-x-2.5 shrink-0">
         {!systemAdmin && houses.length > 0 && (
           <div
@@ -323,6 +329,28 @@ export const Header: React.FC<HeaderProps> = ({
             🇺🇸 EN
           </button>
         </div>
+
+        {/* Nút Icon Hộp thư Lời mời tham gia Nhà (kế bên Chuông thông báo) */}
+        {!systemAdmin && (
+          <button
+            type="button"
+            onClick={onOpenInvitations}
+            className="relative p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200/80 text-slate-600 hover:text-slate-900 transition border border-slate-200 cursor-pointer"
+            title={
+              pendingInvitationsCount > 0
+                ? (vi ? `Bạn có ${pendingInvitationsCount} lời mời tham gia ngôi nhà đang chờ duyệt!` : `You have ${pendingInvitationsCount} pending house invitations!`)
+                : (vi ? 'Hộp thư lời mời tham gia ngôi nhà' : 'House invitations')
+            }
+            aria-label={vi ? 'Lời mời tham gia nhà' : 'House invitations'}
+          >
+            <Mail className="w-4 h-4" />
+            {pendingInvitationsCount > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 bg-rose-500 text-white rounded-full text-[9px] font-bold flex items-center justify-center animate-pulse shadow-xs">
+                {pendingInvitationsCount > 99 ? '99+' : pendingInvitationsCount}
+              </span>
+            )}
+          </button>
+        )}
 
         {/* Notifications Button */}
         <button

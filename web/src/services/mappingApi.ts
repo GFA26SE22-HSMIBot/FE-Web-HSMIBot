@@ -250,10 +250,12 @@ export const mappingApi = {
     return URL.createObjectURL(blob);
   },
 
-  async listZones(mapId: number): Promise<ZoneView[]> {
-    const cached = zonesMemoryCache.get(mapId);
-    if (cached && Date.now() - cached.time < CACHE_TTL_MS) {
-      return cached.data;
+  async listZones(mapId: number, bypassCache = false): Promise<ZoneView[]> {
+    if (!bypassCache) {
+      const cached = zonesMemoryCache.get(mapId);
+      if (cached && Date.now() - cached.time < CACHE_TTL_MS) {
+        return cached.data;
+      }
     }
     const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}/zones`);
     if (!res.ok) {
@@ -279,6 +281,8 @@ export const mappingApi = {
     });
     const body = await response.json().catch(() => null);
     if (!response.ok) throw new Error(body?.message || `Không lưu được điểm tuần tra (${response.status}).`);
+    zonesMemoryCache.delete(mapId);
+    endpointsMemoryCache.delete(mapId);
     return body?.data ?? body;
   },
 
@@ -309,6 +313,7 @@ export const mappingApi = {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.message || `Lỗi tạo vùng (${res.status})`);
     }
+    zonesMemoryCache.delete(mapId);
     const json = await res.json();
     return json.data;
   },
@@ -330,6 +335,7 @@ export const mappingApi = {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.message || `Lỗi cập nhật vùng (${res.status})`);
     }
+    zonesMemoryCache.delete(mapId);
     const json = await res.json();
     return json.data;
   },
@@ -342,12 +348,15 @@ export const mappingApi = {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.message || `Lỗi xóa vùng (${res.status})`);
     }
+    zonesMemoryCache.delete(mapId);
   },
 
-  async listEndpoints(mapId: number): Promise<EndpointView[]> {
-    const cached = endpointsMemoryCache.get(mapId);
-    if (cached && Date.now() - cached.time < CACHE_TTL_MS) {
-      return cached.data;
+  async listEndpoints(mapId: number, bypassCache = false): Promise<EndpointView[]> {
+    if (!bypassCache) {
+      const cached = endpointsMemoryCache.get(mapId);
+      if (cached && Date.now() - cached.time < CACHE_TTL_MS) {
+        return cached.data;
+      }
     }
     const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}/endpoints`);
     if (!res.ok) {
@@ -497,6 +506,7 @@ export const mappingApi = {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.message || `Lỗi tạo điểm (${res.status})`);
     }
+    endpointsMemoryCache.delete(mapId);
     const json = await res.json();
     return json.data;
   },
@@ -519,6 +529,7 @@ export const mappingApi = {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.message || `Lỗi cập nhật điểm (${res.status})`);
     }
+    endpointsMemoryCache.delete(mapId);
     const json = await res.json();
     return json.data;
   },
@@ -531,6 +542,7 @@ export const mappingApi = {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.message || `Lỗi xóa điểm (${res.status})`);
     }
+    endpointsMemoryCache.delete(mapId);
   },
 
   async exportConfiguration(mapId: number): Promise<Blob> {

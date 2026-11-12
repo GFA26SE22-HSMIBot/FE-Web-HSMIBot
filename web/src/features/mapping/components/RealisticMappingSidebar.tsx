@@ -815,9 +815,6 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                   <p className="mt-0.5 truncate text-sm font-semibold text-slate-900">
                     {selectedZone?.name || editingEndpoint?.name}
                   </p>
-                  <p className="mt-1 font-mono text-[10px] text-slate-500">
-                    {selectedZone ? selectedZone.zoneKey : editingEndpoint?.endpointKey}
-                  </p>
                   {selectedZone && <p className="mt-1 text-[10px] text-slate-500">{selectedZone.polygon.length} {isVI ? 'đỉnh vùng' : 'polygon points'} · {selectedZone.wallFollowingEnabled ? (isVI ? 'Bám tường' : 'Wall following') : (isVI ? 'Di chuyển tự do' : 'Free movement')}</p>}
                   {editingEndpoint && <p className="mt-1 font-mono text-[10px] text-slate-500">[{editingEndpoint.x.toFixed(2)}m, {editingEndpoint.y.toFixed(2)}m] · {editingEndpoint.yaw.toFixed(2)} rad</p>}
                 </div>
@@ -903,20 +900,6 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                 <div className="text-[11px] font-bold text-sky-700 uppercase font-mono border-b border-slate-100 pb-1.5 flex items-center justify-between">
                   <span>{editingZone ? 'Chỉnh Sửa Vùng Robot' : '+ Tạo Vùng Mới Cho Robot'}</span>
                   <span className="text-[9px] text-slate-400">Khung: map</span>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-slate-600">Mã Vùng (zoneKey)</label>
-                  {editingZone ? (
-                    <input
-                      type="text"
-                      value={formZoneKey}
-                      readOnly
-                      className="w-full bg-slate-50 border border-slate-300 rounded px-2.5 py-1 text-xs text-slate-900 font-mono outline-none"
-                    />
-                  ) : (
-                    <p className="rounded bg-slate-50 border border-slate-200 px-2.5 py-1 text-[11px] text-slate-500">Hệ thống tự cấp ZONE_0001, ZONE_0002, … và không dùng lại số đã xóa.</p>
-                  )}
                 </div>
 
                 <div className="space-y-1">
@@ -1045,7 +1028,6 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                           <span className="font-bold text-slate-900 truncate">{z.name}</span>
                         </div>
                         <div className="flex items-center gap-2 text-[10px] font-mono text-slate-500">
-                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 font-bold">{z.zoneKey}</span>
                           <span className="text-emerald-700 font-bold">{area.toFixed(1)} m²</span>
                           <span className="rounded bg-sky-50 px-1.5 py-0.5 text-sky-700 font-semibold">{z.zoneType === 'SPEED' ? 'Giới hạn tốc độ' : z.zoneType === 'NO_STOP' ? 'Cấm dừng' : 'Cấm vào'}</span>
                           <span>{z.wallFollowingEnabled ? '• Bám tường' : ''}</span>
@@ -1123,20 +1105,6 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
               <form onSubmit={handleSubmitEndpoint} className="bg-white border border-sky-400/80 rounded-xl p-3 space-y-2.5 shadow-md animate-in fade-in duration-200">
                 <div className="text-[11px] font-bold text-sky-700 uppercase font-mono border-b border-slate-100 pb-1.5">
                   {editingEndpoint ? 'Chỉnh Sửa Điểm Điều Hướng' : '+ Thêm Điểm Điều Hướng Mới'}
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-slate-600">Mã Điểm (endpointKey)</label>
-                  {editingEndpoint ? (
-                    <input
-                      type="text"
-                      value={formEpKey}
-                      readOnly
-                      className="w-full bg-slate-50 border border-slate-300 rounded px-2.5 py-1 text-xs text-slate-900 font-mono outline-none"
-                    />
-                  ) : (
-                    <p className="rounded bg-slate-50 border border-slate-200 px-2.5 py-1 text-[11px] text-slate-500">Hệ thống tự cấp EP_0001, EP_0002, … và không dùng lại số đã xóa.</p>
-                  )}
                 </div>
 
                 <div className="space-y-1">
@@ -1237,7 +1205,6 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                         <span className="font-bold text-slate-900 truncate">{ep.name}</span>
                       </div>
                       <div className="flex items-center gap-2 text-[10px] font-mono text-slate-500">
-                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 font-bold">{ep.endpointKey}</span>
                         <span className={`px-1.5 py-0.5 rounded font-bold ${ep.endpointType === 'CHARGER' ? 'bg-emerald-50 text-emerald-700' : ep.endpointType === 'PARK' ? 'bg-amber-50 text-amber-700' : 'bg-sky-50 text-sky-700'}`}>{ep.endpointType === 'CHARGER' ? (isVI ? 'Trạm sạc' : 'Charger') : ep.endpointType === 'PARK' ? (isVI ? 'Điểm đỗ' : 'Park') : (isVI ? 'Điểm đến' : 'Waypoint')}</span>
                         <span className="text-slate-800 font-medium">[{ep.x.toFixed(2)}m, {ep.y.toFixed(2)}m]</span>
                       </div>

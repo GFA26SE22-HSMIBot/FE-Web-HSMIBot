@@ -19,6 +19,64 @@ interface FaceProfileModalProps {
   lang: Language;
 }
 
+export interface CachedMemberFaceProfile {
+  profile: FaceProfileView | null;
+  hasProfile: boolean;
+  imageUrls: Record<number, string>;
+  fetchedAt: number;
+}
+
+// Module-level persistent caches that keep data across modal opens/closes & route switches
+export const faceProfileCache = new Map<string, CachedMemberFaceProfile>();
+export const faceImageBlobCache = new Map<number, string>();
+
+/**
+ * Prefetch member face profile into module cache
+ */
+export async function prefetchFaceProfile(houseId: number, memberId: number): Promise<void> {
+  if (!houseId || !memberId) return;
+  const key = `${houseId}:${memberId}`;
+  if (faceProfileCache.has(key)) return;
+
+  try {
+    const data = await faceProfileApi.getFaceProfile(houseId, memberId);
+    const newUrls: Record<number, string> = {};
+    if (data.images && data.images.length > 0) {
+      await Promise.all(
+        data.images.map(async (img) => {
+          let url = faceImageBlobCache.get(img.imageId);
+          if (!url) {
+            try {
+              const blob = await faceProfileApi.downloadFaceImage(houseId, memberId, img.imageId);
+              url = URL.createObjectURL(blob);
+              faceImageBlobCache.set(img.imageId, url);
+            } catch {
+              // ignore
+            }
+          }
+          if (url) newUrls[img.imageId] = url;
+        })
+      );
+    }
+    faceProfileCache.set(key, {
+      profile: data,
+      hasProfile: true,
+      imageUrls: newUrls,
+      fetchedAt: Date.now(),
+    });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : '';
+    if (msg.includes('FACE_PROFILE_NOT_FOUND') || msg.includes('Chưa có hồ sơ')) {
+      faceProfileCache.set(key, {
+        profile: null,
+        hasProfile: false,
+        imageUrls: {},
+        fetchedAt: Date.now(),
+      });
+    }
+  }
+}
+
 export const FaceProfileModal: React.FC<FaceProfileModalProps> = ({
   isOpen,
   onClose,
@@ -31,10 +89,13 @@ export const FaceProfileModal: React.FC<FaceProfileModalProps> = ({
   const vi = lang === 'vi';
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [loading, setLoading] = useState(false);
-  const [profile, setProfile] = useState<FaceProfileView | null>(null);
-  const [hasProfile, setHasProfile] = useState(true);
-  const [imageUrls, setImageUrls] = useState<Record<number, string>>({});
+  const cacheKey = member && houseId ? `${houseId}:${member.houseMemberId}` : '';
+  const initialCached = cacheKey ? faceProfileCache.get(cacheKey) : undefined;
+
+  const [loading, setLoading] = useState<boolean>(() => !initialCached);
+  const [profile, setProfile] = useState<FaceProfileView | null>(() => initialCached?.profile || null);
+  const [hasProfile, setHasProfile] = useState<boolean>(() => initialCached ? initialCached.hasProfile : true);
+  const [imageUrls, setImageUrls] = useState<Record<number, string>>(() => initialCached ? { ...initialCached.imageUrls } : {});
   const [loadingImages, setLoadingImages] = useState(false);
 
   const [uploading, setUploading] = useState(false);
@@ -48,94 +109,134 @@ export const FaceProfileModal: React.FC<FaceProfileModalProps> = ({
   // Can the current user modify this member's face profile?
   const canManage = isOwner || isSelf;
 
-  const cleanupImageUrls = useCallback((urls: Record<number, string>) => {
-    Object.values(urls).forEach((url) => {
-      try {
-        URL.revokeObjectURL(url);
-      } catch {
-        // ignore
-      }
-    });
-  }, []);
-
   const fetchImages = useCallback(async (memberId: number, images: FaceImageView[]) => {
     if (!images || images.length === 0) {
       setImageUrls({});
-      return;
+      return {};
     }
-    setLoadingImages(true);
     const newUrls: Record<number, string> = {};
+    const toDownload: FaceImageView[] = [];
 
-    await Promise.all(
-      images.map(async (img) => {
-        try {
-          const blob = await faceProfileApi.downloadFaceImage(houseId, memberId, img.imageId);
-          const objectUrl = URL.createObjectURL(blob);
-          newUrls[img.imageId] = objectUrl;
-        } catch {
-          // Keep placeholder if download fails
-        }
-      })
-    );
-
-    setImageUrls((prev) => {
-      cleanupImageUrls(prev);
-      return newUrls;
+    images.forEach((img) => {
+      const cachedUrl = faceImageBlobCache.get(img.imageId);
+      if (cachedUrl) {
+        newUrls[img.imageId] = cachedUrl;
+      } else {
+        toDownload.push(img);
+      }
     });
-    setLoadingImages(false);
-  }, [houseId, cleanupImageUrls]);
 
-  const loadProfile = useCallback(async () => {
+    if (toDownload.length > 0) {
+      setLoadingImages(true);
+      await Promise.all(
+        toDownload.map(async (img) => {
+          try {
+            const blob = await faceProfileApi.downloadFaceImage(houseId, memberId, img.imageId);
+            const objectUrl = URL.createObjectURL(blob);
+            faceImageBlobCache.set(img.imageId, objectUrl);
+            newUrls[img.imageId] = objectUrl;
+          } catch {
+            // Keep placeholder if download fails
+          }
+        })
+      );
+      setLoadingImages(false);
+    }
+
+    setImageUrls(newUrls);
+    return newUrls;
+  }, [houseId]);
+
+  const loadProfile = useCallback(async (options?: { silent?: boolean; force?: boolean }) => {
     if (!member || !houseId) return;
-    setLoading(true);
+    const key = `${houseId}:${member.houseMemberId}`;
+    const cached = faceProfileCache.get(key);
+
+    if (!options?.force && cached && !options?.silent) {
+      setProfile(cached.profile);
+      setHasProfile(cached.hasProfile);
+      setImageUrls({ ...cached.imageUrls });
+      setLoading(false);
+      setLoadingImages(false);
+      if (Date.now() - cached.fetchedAt < 60_000) {
+        return;
+      }
+    }
+
+    if (!options?.silent && !cached) {
+      setLoading(true);
+    }
     setErrorMsg('');
+
     try {
       const data = await faceProfileApi.getFaceProfile(houseId, member.houseMemberId);
       setProfile(data);
       setHasProfile(true);
-      await fetchImages(member.houseMemberId, data.images || []);
+      const urls = await fetchImages(member.houseMemberId, data.images || []);
+
+      faceProfileCache.set(key, {
+        profile: data,
+        hasProfile: true,
+        imageUrls: urls,
+        fetchedAt: Date.now(),
+      });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '';
       if (msg.includes('FACE_PROFILE_NOT_FOUND') || msg.includes('Chưa có hồ sơ')) {
         setHasProfile(false);
         setProfile(null);
-        setImageUrls((prev) => {
-          cleanupImageUrls(prev);
-          return {};
+        setImageUrls({});
+        faceProfileCache.set(key, {
+          profile: null,
+          hasProfile: false,
+          imageUrls: {},
+          fetchedAt: Date.now(),
         });
       } else {
-        setErrorMsg(msg || (vi ? 'Không thể tải hồ sơ khuôn mặt.' : 'Could not load face profile.'));
+        if (!options?.silent) {
+          setErrorMsg(msg || (vi ? 'Không thể tải hồ sơ khuôn mặt.' : 'Could not load face profile.'));
+        }
       }
     } finally {
       setLoading(false);
+      setLoadingImages(false);
     }
-  }, [houseId, member, fetchImages, cleanupImageUrls, vi]);
+  }, [houseId, member, fetchImages, vi]);
 
   useEffect(() => {
-    if (isOpen && member) {
-      setErrorMsg('');
-      setSuccessMsg('');
-      void loadProfile();
+    if (!isOpen || !member || !houseId) return;
+
+    const key = `${houseId}:${member.houseMemberId}`;
+    const cached = faceProfileCache.get(key);
+
+    setErrorMsg('');
+    setSuccessMsg('');
+
+    if (cached) {
+      // INSTANT LOAD FROM CACHE: 0ms delay, no spinner!
+      setProfile(cached.profile);
+      setHasProfile(cached.hasProfile);
+      setImageUrls({ ...cached.imageUrls });
+      setLoading(false);
+      setLoadingImages(false);
+
+      // SWR: Only silently refresh if cache is older than 60s
+      if (Date.now() - cached.fetchedAt > 60_000) {
+        void loadProfile({ silent: true });
+      }
     } else {
-      setImageUrls((prev) => {
-        cleanupImageUrls(prev);
-        return {};
-      });
+      // First time loading for this member: show loader
       setProfile(null);
+      setImageUrls({});
+      setLoading(true);
+      void loadProfile({ silent: false });
     }
-  }, [isOpen, member, loadProfile, cleanupImageUrls]);
-
-  // Clean up object URLs on unmount
-  useEffect(() => {
-    return () => {
-      cleanupImageUrls(imageUrls);
-    };
-  }, [cleanupImageUrls, imageUrls]);
+  }, [isOpen, member?.houseMemberId, houseId, loadProfile]);
 
   if (!isOpen || !member) return null;
 
   const handleCreateProfile = async () => {
-    if (!canManage) return;
+    if (!canManage || !member) return;
     setLoading(true);
     setErrorMsg('');
     setSuccessMsg('');
@@ -144,6 +245,13 @@ export const FaceProfileModal: React.FC<FaceProfileModalProps> = ({
       setProfile(created);
       setHasProfile(true);
       setSuccessMsg(vi ? 'Đã khởi tạo hồ sơ khuôn mặt thành công.' : 'Face profile created successfully.');
+      const key = `${houseId}:${member.houseMemberId}`;
+      faceProfileCache.set(key, {
+        profile: created,
+        hasProfile: true,
+        imageUrls: {},
+        fetchedAt: Date.now(),
+      });
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : (vi ? 'Không thể tạo hồ sơ.' : 'Could not create profile.'));
     } finally {
@@ -152,7 +260,7 @@ export const FaceProfileModal: React.FC<FaceProfileModalProps> = ({
   };
 
   const handleToggleStatus = async () => {
-    if (!profile || !canManage) return;
+    if (!profile || !canManage || !member) return;
     setTogglingStatus(true);
     setErrorMsg('');
     setSuccessMsg('');
@@ -166,6 +274,12 @@ export const FaceProfileModal: React.FC<FaceProfileModalProps> = ({
           ? (vi ? 'Đã bật nhận diện khuôn mặt cho thành viên.' : 'Face recognition enabled.')
           : (vi ? 'Đã tạm dừng nhận diện khuôn mặt.' : 'Face recognition paused.')
       );
+      const key = `${houseId}:${member.houseMemberId}`;
+      const existing = faceProfileCache.get(key);
+      if (existing) {
+        existing.profile = updated;
+        existing.fetchedAt = Date.now();
+      }
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : (vi ? 'Không thể cập nhật trạng thái.' : 'Failed to update status.'));
     } finally {
@@ -174,6 +288,7 @@ export const FaceProfileModal: React.FC<FaceProfileModalProps> = ({
   };
 
   const handleUploadFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!canManage || !member) return;
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -194,8 +309,8 @@ export const FaceProfileModal: React.FC<FaceProfileModalProps> = ({
     try {
       await faceProfileApi.uploadFaceImage(houseId, member.houseMemberId, file);
       setSuccessMsg(vi ? 'Tải ảnh khuôn mặt mẫu thành công.' : 'Sample face image uploaded.');
-      // Refresh profile and images
-      await loadProfile();
+      // Force reload profile and fetch new images, updating cache
+      await loadProfile({ silent: false, force: true });
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : (vi ? 'Tải ảnh thất bại.' : 'Image upload failed.'));
     } finally {
@@ -207,7 +322,7 @@ export const FaceProfileModal: React.FC<FaceProfileModalProps> = ({
   };
 
   const handleDeleteImage = async (imageId: number) => {
-    if (!canManage) return;
+    if (!canManage || !member) return;
     setDeletingImageId(imageId);
     setErrorMsg('');
     setSuccessMsg('');
@@ -215,7 +330,12 @@ export const FaceProfileModal: React.FC<FaceProfileModalProps> = ({
     try {
       await faceProfileApi.deleteFaceImage(houseId, member.houseMemberId, imageId);
       setSuccessMsg(vi ? 'Đã xóa ảnh khuôn mặt.' : 'Face image deleted.');
-      await loadProfile();
+      const oldUrl = faceImageBlobCache.get(imageId);
+      if (oldUrl) {
+        try { URL.revokeObjectURL(oldUrl); } catch {}
+        faceImageBlobCache.delete(imageId);
+      }
+      await loadProfile({ silent: false, force: true });
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : (vi ? 'Không thể xóa ảnh.' : 'Could not delete image.'));
     } finally {
@@ -545,7 +665,7 @@ export const FaceProfileModal: React.FC<FaceProfileModalProps> = ({
         {/* Footer */}
         <div className="flex items-center justify-between border-t border-slate-100 px-6 py-4 bg-slate-50/50">
           <button
-            onClick={() => void loadProfile()}
+            onClick={() => void loadProfile({ silent: false, force: true })}
             disabled={loading}
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800"
           >

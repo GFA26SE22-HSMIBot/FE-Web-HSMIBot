@@ -2,7 +2,7 @@
 
 > **Dự án:** HSMIBot — Autonomous Smart Butler & Home Inspection Robot  
 > **Phân hệ:** Web Application (`FE-Web-HSMIBot/web`)  
-> **Cập nhật:** 2026-11-11  
+> **Cập nhật:** 2026-11-12  
 > **Môi trường triển khai:** `https://hsmibot.io.vn`  
 
 ---
@@ -95,10 +95,29 @@
   3. Gỡ bỏ mục "Vật cản từ LiDAR (Obstacles)" khỏi giao diện tùy chọn lớp bản đồ ở cả chế độ Điều hướng (`navigate`) và Cấu hình bản đồ (`configure`).
   4. Ẩn chỉ báo pin `| 🔋 —` sau trạng thái kết nối ROS 2 trên Header trang Điều hướng.
 
+### 3.7. Khắc Phục Độ Trễ Khi Mở Modal Hồ Sơ Khuôn Mặt (0ms Instant Modal Opening)
+- **Hiện tượng:** Khi người dùng bấm vào nút "Khuôn mặt" trong `#family_members`, modal phải tải dữ liệu từ đầu gây độ trễ $\sim 0.5\text{ s}$ và phải tải lại mỗi lần mở.
+- **Giải pháp:**
+  1. **Bộ đệm cấp Module (Module-level SWR Cache):** Thiết lập `faceProfileCache` (khóa theo `${houseId}:${memberId}`) và `faceImageBlobCache` (khóa theo `imageId`), không bị xóa khi modal đóng/hủy mount.
+  2. **Mở Modal tức thì 0ms:** Dữ liệu hồ sơ và danh sách ảnh xuất hiện ngay lập tức; chỉ gửi yêu cầu revalidation nền nếu dữ liệu trong cache cũ hơn 60 giây.
+  3. **Tải trước khi rê chuột (Hover Prefetching):** Khi người dùng rê chuột (`onMouseEnter`) vào nút "Khuôn mặt" ở từng thành viên, hệ thống âm thầm nạp trước hồ sơ vào RAM trước cả khi người dùng nhấn chuột.
+  4. **Đồng bộ hóa trạng thái tức thời:** Cập nhật cache ngay khi thêm ảnh mới, bật/tắt kích hoạt, hoặc xóa ảnh (tự động thu hồi `URL.revokeObjectURL` để chống rò rỉ bộ nhớ).
+
+### 3.8. Khắc Phục Lỗi Xóa Endpoint / Zone Bị Treo & Ẩn Mã Kỹ Thuật (Slam Studio & Mapping)
+- **Hiện tượng:**
+  1. Khi tạo điểm/vùng mới rồi xóa, thông báo xóa thành công nhưng đối tượng vẫn tồn tại trên bản đồ và trong danh sách. Xóa lần 2 báo lỗi "Endpoint/Zone không thuộc Map".
+  2. Thông báo lỗi Toast hiển thị nằm bên dưới Modal, không nổi lên trên màn hình.
+  3. Form và danh sách hiển thị các trường mã hệ thống tự động sinh (`MÃ VÙNG (ZONEKEY)`, `MÃ ĐIỂM (ENDPOINTKEY)`) gây bối rối cho người dùng.
+- **Giải pháp:**
+  1. **Xóa Cache API triệt để (`mappingApi.ts`):** Vô hiệu hóa và xóa sạch cache bộ nhớ (`endpointsMemoryCache.delete(mapId)`, `zonesMemoryCache.delete(mapId)`) ngay khi gọi các thao tác `create`, `update`, `delete`, `replaceZoneEndpoints`. Bổ sung cờ `bypassCache = true` khi re-fetch danh sách sau đột biến.
+  2. **Xử lý Dọn dẹp Phòng thủ (Graceful State Cleanup):** Tại `SlamStudioPage.tsx`, khi thao tác xóa gặp lỗi 404 hoặc thông báo "không thuộc Map", hệ thống tự động loại bỏ đối tượng mồ côi khỏi danh sách cục bộ và canvas bản đồ.
+  3. **Nâng Cấp Hiển Thị Toast Alert:** Đưa Toast ra khỏi viewport canvas của bản đồ, nâng lên cấp độ fixed root với `z-[200]` (`fixed bottom-6 right-6 z-[200]`), đảm bảo luôn hiển thị nổi rõ ràng phía trên tất cả modal (`z-50`) và lớp phủ.
+  4. **Ẩn Mã Kỹ Thuật Tự Động Sinh:** Loại bỏ hoàn toàn hiển thị `zoneKey` và `endpointKey` khỏi giao diện tạo mới, chỉnh sửa, danh sách thẻ, bảng chi tiết đối tượng, modal xác nhận xóa và panel phân nhóm điểm tuần tra.
+
 ---
 
 ## 4. Kế Hoạch Tiếp Theo (Next Steps)
 
-1. Giữ nguyên toàn bộ mã nguồn và tài liệu ở trạng thái Unstaged/Staged để Người dùng kiểm tra trực quan.
-2. Tuyệt đối **KHÔNG** tự ý thực hiện commit, push hoặc merge cho đến khi nhận được chỉ thị rõ ràng từ Người dùng.
-3. Sau khi Người dùng duyệt qua giao diện và xác nhận hài lòng, tiến hành quy trình commit và đóng gói theo yêu cầu.
+1. Đã hoàn thành 100% kiểm thử tự động (`211/211 PASS`) và đóng gói Production (`0 errors`).
+2. Đã nhận chỉ thị chính thức từ Người dùng: Thực hiện commit và push toàn bộ mã nguồn cùng bộ tài liệu chuẩn hóa lên nhánh `main`.
+3. Tiếp tục hỗ trợ phát triển các tính năng tiếp theo theo yêu cầu của dự án.

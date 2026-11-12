@@ -527,7 +527,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     setIsSaving(true);
     try {
       const created = await mappingApi.createZone(backendMap.mapId, req);
-      const updatedZones = await mappingApi.listZones(backendMap.mapId);
+      const updatedZones = await mappingApi.listZones(backendMap.mapId, true);
       setBackendZones(updatedZones);
       showToast(isVI ? `✨ Đã lưu vùng "${created.name}" thành công!` : `✨ Saved zone "${created.name}" successfully!`);
       return created;
@@ -602,7 +602,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     setIsSaving(true);
     try {
       await mappingApi.updateEndpoint(backendMap.mapId, endpointId, req);
-      const updatedEndpoints = await mappingApi.listEndpoints(backendMap.mapId);
+      const updatedEndpoints = await mappingApi.listEndpoints(backendMap.mapId, true);
       setBackendEndpoints(updatedEndpoints);
       showToast(isVI ? `Đã lưu vị trí mới của điểm "${req.name}".` : `Saved the new position for "${req.name}".`);
     } catch (err: any) {
@@ -626,7 +626,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     setIsSaving(true);
     try {
       await mappingApi.updateZone(backendMap.mapId, zoneId, req);
-      const updatedZones = await mappingApi.listZones(backendMap.mapId);
+      const updatedZones = await mappingApi.listZones(backendMap.mapId, true);
       setBackendZones(updatedZones);
       showToast(isVI ? `Đã cập nhật vùng "${req.name}".` : `Updated zone "${req.name}".`);
     } catch (err: any) {
@@ -678,12 +678,20 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
       if (selectedZoneId === zoneId) setSelectedZoneId(null);
       // Immediately filter from state
       setBackendZones(prev => prev.filter(z => z.zoneId !== zoneId));
-      // Re-fetch from DB to guarantee sync
-      const updatedZones = await mappingApi.listZones(backendMap.mapId);
+      // Re-fetch from DB to guarantee sync with cache bypass
+      const updatedZones = await mappingApi.listZones(backendMap.mapId, true);
       setBackendZones(updatedZones);
       showToast(isVI ? `🗑️ Đã xóa vùng thành công khỏi Backend!` : `🗑️ Deleted zone from Backend!`);
     } catch (err: any) {
       console.error('handleDeleteZone failed:', err);
+      // If BE already deleted it (e.g. 404 or "không thuộc Map"), remove from state and invalidate cache
+      if (err.message?.includes('không thuộc Map') || err.message?.includes('not found') || err.message?.includes('404')) {
+        setBackendZones(prev => prev.filter(z => z.zoneId !== zoneId));
+        if (selectedZoneId === zoneId) setSelectedZoneId(null);
+        mappingApi.clearCache(undefined, backendMap.mapId);
+        showToast(isVI ? `🗑️ Đã xóa vùng khỏi bản đồ!` : `🗑️ Zone removed from map!`);
+        return;
+      }
       showToast(`❌ Lỗi xóa vùng: ${err.message || 'Không thể xóa vùng khỏi Backend'}`);
       throw err;
     } finally {
@@ -712,7 +720,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     setIsSaving(true);
     try {
       const created = await mappingApi.createEndpoint(backendMap.mapId, req);
-      const updatedEps = await mappingApi.listEndpoints(backendMap.mapId);
+      const updatedEps = await mappingApi.listEndpoints(backendMap.mapId, true);
       setBackendEndpoints(updatedEps);
       showToast(isVI ? `📍 Đã lưu điểm "${created.name}" thành công!` : `📍 Saved point "${created.name}" successfully!`);
     } catch (err: any) {
@@ -753,11 +761,18 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
       await mappingApi.deleteEndpoint(backendMap.mapId, endpointId);
       if (selectedEndpointId === endpointId) setSelectedEndpointId(null);
       setBackendEndpoints(prev => prev.filter(e => e.endpointId !== endpointId));
-      const updatedEps = await mappingApi.listEndpoints(backendMap.mapId);
+      const updatedEps = await mappingApi.listEndpoints(backendMap.mapId, true);
       setBackendEndpoints(updatedEps);
       showToast(isVI ? `🗑️ Đã xóa điểm thành công!` : `🗑️ Deleted point successfully!`);
     } catch (err: any) {
       console.error('handleDeleteEndpoint failed:', err);
+      if (err.message?.includes('không thuộc Map') || err.message?.includes('not found') || err.message?.includes('404')) {
+        setBackendEndpoints(prev => prev.filter(e => e.endpointId !== endpointId));
+        if (selectedEndpointId === endpointId) setSelectedEndpointId(null);
+        mappingApi.clearCache(undefined, backendMap.mapId);
+        showToast(isVI ? `🗑️ Đã xóa điểm khỏi bản đồ!` : `🗑️ Point removed from map!`);
+        return;
+      }
       showToast(`❌ Lỗi xóa điểm: ${err.message || 'Không thể xóa điểm'}`);
       throw err;
     } finally {
@@ -1042,25 +1057,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
           onMouseUp={handleMouseUp}
           onWheel={handleWheel}
         >
-          {/* Toast Alert: nằm ở góc phải bên dưới TRONG BẢN ĐỒ (map canvas) */}
-          {toastMsg && (
-            <div
-              className={`absolute bottom-6 right-6 z-40 max-w-sm px-4 py-3 rounded-2xl shadow-2xl border flex items-center gap-3 text-xs font-bold transition-all duration-300 animate-in fade-in slide-in-from-bottom-3 pointer-events-auto ${
-                toastMsg.startsWith('❌') || toastMsg.toLowerCase().includes('thất bại') || toastMsg.toLowerCase().includes('failed') || toastMsg.toLowerCase().includes('lỗi')
-                  ? 'bg-rose-50 text-rose-800 border-rose-200 ring-1 ring-rose-300'
-                  : 'bg-emerald-50 text-emerald-800 border-emerald-200 ring-1 ring-emerald-300'
-              }`}
-            >
-              <span className="flex-1 leading-snug">{toastMsg}</span>
-              <button
-                type="button"
-                onClick={() => setToastMsg(null)}
-                className="text-slate-400 hover:text-slate-700 cursor-pointer p-0.5 transition"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
+
           {isLoadingBackendMap ? (
             <div className="flex flex-col items-center justify-center space-y-3 z-10 text-slate-500 animate-in fade-in duration-150">
               <div className="w-9 h-9 border-3 border-sky-600 border-t-transparent rounded-full animate-spin" />
@@ -1478,6 +1475,26 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
           void houseMaps.refresh();
         }}
       />
+
+      {/* Toast Alert: Fixed on top of all modals, sidebars and map */}
+      {toastMsg && (
+        <div
+          className={`fixed bottom-6 right-6 z-[200] max-w-sm px-4 py-3 rounded-2xl shadow-2xl border flex items-center gap-3 text-xs font-bold transition-all duration-300 animate-in fade-in slide-in-from-bottom-3 pointer-events-auto ${
+            toastMsg.startsWith('❌') || toastMsg.toLowerCase().includes('thất bại') || toastMsg.toLowerCase().includes('failed') || toastMsg.toLowerCase().includes('lỗi')
+              ? 'bg-rose-50 text-rose-800 border-rose-200 ring-1 ring-rose-300'
+              : 'bg-emerald-50 text-emerald-800 border-emerald-200 ring-1 ring-emerald-300'
+          }`}
+        >
+          <span className="flex-1 leading-snug">{toastMsg}</span>
+          <button
+            type="button"
+            onClick={() => setToastMsg(null)}
+            className="text-slate-400 hover:text-slate-700 cursor-pointer p-0.5 transition"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
     </div>
   );
 };

@@ -12,9 +12,9 @@ Tệp này được cấu hình để tự động tiêm ngữ cảnh (Context I
 ## 1. Quy Trình Bắt Buộc Trước Khi Viết Code (Pre-Execution Protocol)
 
 Trước khi thực hiện bất kỳ thay đổi nào vào mã nguồn, AI **PHẢI** đọc và ghi nhớ các tài liệu kỹ thuật sau:
-1. **[RULES.md](RULES.md):** Quy tắc an toàn và các điều cấm kỵ (Tuyệt đối KHÔNG tự ý commit/merge, KHÔNG mock data, KHÔNG trim password, KHÔNG bypass RBAC, KHÔNG cache dữ liệu an toàn E-Stop/Teleop).
-2. **[ARCHITECTURE.md](ARCHITECTURE.md):** Kiến trúc Feature-Sliced, cơ chế làm mới phiên tự động, bộ đệm SWR In-Memory Caching và giải mã bản đồ Canvas 2D.
-3. **[DESIGN.md](DESIGN.md):** Hệ thống thiết kế Cyber-Clean, bảng màu chuẩn, khung xương Skeleton Shimmer và quy chuẩn Empty State không chớp nháy.
+1. **[RULES.md](specs/RULES.md):** Quy tắc an toàn và các điều cấm kỵ (Tuyệt đối KHÔNG tự ý commit/merge, KHÔNG mock data, KHÔNG trim password, KHÔNG bypass RBAC, KHÔNG cache dữ liệu an toàn E-Stop/Teleop).
+2. **[ARCHITECTURE.md](specs/ARCHITECTURE.md):** Kiến trúc Feature-Sliced, cơ chế làm mới phiên tự động, bộ đệm SWR In-Memory Caching và giải mã bản đồ Canvas 2D.
+3. **[DESIGN.md](specs/DESIGN.md):** Hệ thống thiết kế Cyber-Clean, bảng màu chuẩn, khung xương Skeleton Shimmer và quy chuẩn Empty State không chớp nháy.
 
 ---
 
@@ -33,6 +33,6 @@ Trước khi thực hiện bất kỳ thay đổi nào vào mã nguồn, AI **PH
 ## 3. Quy Trình Sau Khi Hoàn Thành Nhiệm Vụ (Post-Execution Protocol)
 
 Sau khi hoàn thành công việc và xác nhận kiểm thử thành công:
-1. Cập nhật trạng thái công việc tương ứng trong **[TASKS.md](TASKS.md)** (`[x]`).
-2. Cập nhật nhật ký phát triển và lỗi đã khắc phục trong **[PROGRESS.md](PROGRESS.md)**.
+1. Cập nhật trạng thái công việc tương ứng trong **[TASKS.md](specs/TASKS.md)** (`[x]`).
+2. Cập nhật nhật ký phát triển và lỗi đã khắc phục trong **[PROGRESS.md](specs/PROGRESS.md)**.
 3. Báo cáo lại ngắn gọn cho Người dùng những file đã thay đổi và chờ Người dùng kiểm tra trực quan.

@@ -17,8 +17,9 @@
 6. **NO FOUC (Flash of Unstyled Empty Content)** — always render Skeleton Shimmer on mount; never show "No data" while loading.
 
 ## Documentation References
-- Read `RULES.md` for full engineering rules.
-- Read `ARCHITECTURE.md` for tech stack, SWR cache, and data flows.
-- Read `DESIGN.md` for color tokens, typography, skeleton, and modal patterns.
-- Read `TASKS.md` for module roadmap.
-- Read `PROGRESS.md` for current implementation status and resolved bugs.
+- Read `specs/RULES.md` for full engineering rules.
+- Read `specs/ARCHITECTURE.md` for tech stack, SWR cache, and data flows.
+- Read `specs/DESIGN.md` for color tokens, typography, skeleton, and modal patterns.
+- Read `specs/TASKS.md` for module roadmap.
+- Read `specs/PROGRESS.md` for current implementation status and resolved bugs.
+- Read `specs/PRD.md` for product requirements.

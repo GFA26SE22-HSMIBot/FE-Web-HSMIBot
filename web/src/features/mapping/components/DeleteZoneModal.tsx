@@ -105,12 +105,6 @@ export const DeleteZoneModal: React.FC<DeleteZoneModalProps> = ({
                 <span className="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0" />
                 <span>{zone.name}</span>
               </div>
-              <div className="text-xs font-mono text-slate-500 mt-0.5 flex items-center gap-1">
-                <span>Mã định danh:</span>
-                <span className="font-bold text-slate-700 bg-white px-1.5 py-0.5 rounded border border-slate-200">
-                  {zone.zoneKey}
-                </span>
-              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200 text-xs">
