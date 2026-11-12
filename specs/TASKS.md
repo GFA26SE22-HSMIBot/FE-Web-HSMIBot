@@ -15,6 +15,7 @@
 - [x] **Task 1.3:** Tích hợp Google OAuth (Google Identity Services) với chữ ký số RS256 và cờ `email_verified=true`.
 - [x] **Task 1.4:** Thiết lập cơ chế tự động làm mới phiên đăng nhập (Silent Refresh) với HttpOnly Cookie `hsmibot_refresh` và hàng đợi `refreshQueue`.
 - [x] **Task 1.5:** Xây dựng trang hồ sơ cá nhân (`/profile`): Cập nhật Họ tên, Số điện thoại, Đổi mật khẩu.
+- [x] **Task 1.6:** **[Tối ưu hóa]** Xây dựng bộ khung Skeleton Shimmer toàn trang (AppLayoutSkeleton phong cách YouTube/FB) khi đăng nhập, triệt tiêu 100% hiện tượng chớp nháy màn hình "chưa tạo nhà" hoặc sidebar bị khóa.
 
 ### Phase 2: Giám sát Trực tiếp & Điều khiển Robot (Live Camera & Teleoperation)
 - [x] **Task 2.1:** Kết xuất luồng hình ảnh MJPEG từ camera Robot với xử lý stream boundary chuẩn.
@@ -53,6 +54,7 @@
 - [x] **Task 7.3:** Quản lý hồ sơ khuôn mặt người thân và tải lên ảnh mẫu chất lượng cao.
 - [x] **Task 7.4:** Đồng bộ ảnh và hash nhận diện xuống ổ SSD của Robot để AI nhận diện ngoại tuyến.
 - [x] **Task 7.5:** **[Tối ưu hóa]** Tích hợp bộ đệm In-Memory SWR Cache và cơ chế Tải trước ngầm (Hover Prefetch) cho Modal Khuôn mặt, mở modal phản hồi tức thì 0ms không phải tải lại.
+- [x] **Task 7.6:** **[Tối ưu hóa UX]** Tối ưu hóa hiển thị lời mời tham gia nhà: hiển thị nổi bật lời mời mới nhất ở đầu trang, gom nhóm thu gọn các lời mời khác (chống tràn layout kể cả khi có 100 lời mời), và bổ sung tìm kiếm nhanh email lời mời đã gửi.
 
 ### Phase 8: Giám sát Môi trường & Báo động Khẩn cấp (Environment & Incidents)
 - [x] **Task 8.1:** Hiển thị biểu đồ đo lường cảm biến khí khói MQ-2, MQ-135, Nhiệt độ và Độ ẩm.

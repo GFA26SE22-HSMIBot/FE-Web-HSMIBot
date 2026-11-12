@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   UserRound, UsersRound, UserPlus, Mail, Search, RefreshCw, Pencil, Check, X,
   Trash2, Clock3, ShieldCheck, House, LoaderCircle, LogOut, Send, RotateCw, ScanFace,
-  Ban,
+  Ban, ChevronDown, ChevronUp,
 } from 'lucide-react';
 import { HouseDetail, HouseInvitationView, MemberView, houseApi } from '../../../services';
 import { Language } from '../../../types';
@@ -52,6 +52,8 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [selectedFaceMember, setSelectedFaceMember] = useState<MemberView | null>(null);
+  const [showAllMyInvitations, setShowAllMyInvitations] = useState(false);
+  const [inviteFilterQuery, setInviteFilterQuery] = useState('');
 
   const copy = {
     eyebrow: vi ? 'KHÔNG GIAN GIA ĐÌNH' : 'FAMILY SPACE',
@@ -198,6 +200,11 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
     return value ? members.filter((member) => member.displayName.toLocaleLowerCase().includes(value)) : members;
   }, [members, query]);
 
+  const visiblePendingInvitations = useMemo(() => {
+    const q = inviteFilterQuery.trim().toLowerCase();
+    return q ? invitations.filter((inv) => inv.invitedEmail.toLowerCase().includes(q)) : invitations;
+  }, [invitations, inviteFilterQuery]);
+
   const runAction = async (key: string, action: () => Promise<void>) => {
     setBusy(key);
     setNotice(null);
@@ -306,80 +313,146 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
 
         {notice && <div role="status" className={`mb-5 flex items-center justify-between rounded-xl border px-4 py-3 text-sm ${notice.type === 'error' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}><span>{notice.text}</span><button aria-label="Dismiss" onClick={() => setNotice(null)}><X className="h-4 w-4"/></button></div>}
 
-        {/* Banner: Lời mời tham gia ngôi nhà gửi đến tài khoản của bạn */}
-        {myInvitations.length > 0 && (
-          <div className="mb-6 space-y-3">
-            {myInvitations.map((inv) => {
-              const inviterDisplay = inv.invitedByEmail || inv.inviterName;
-              return (
-                <div
-                  key={inv.invitationId}
-                  className="relative overflow-hidden rounded-2xl border-2 border-amber-300 bg-gradient-to-r from-amber-50 via-orange-50/60 to-amber-50 p-4 sm:p-5 shadow-sm transition"
-                >
-                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-start gap-3.5 min-w-0">
-                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-md shadow-amber-500/25">
-                        <Mail className="h-5 w-5" />
+        {/* Banner: Lời mời tham gia ngôi nhà gửi đến tài khoản của bạn (Tối ưu hiển thị lời mời mới nhất, chống tràn trang khi có nhiều lời mời) */}
+        {myInvitations.length > 0 && (() => {
+          const primaryInv = myInvitations[0];
+          const otherInvs = myInvitations.slice(1);
+          const inviterDisplay = primaryInv.invitedByEmail || primaryInv.inviterName;
+
+          return (
+            <div className="mb-6 overflow-hidden rounded-2xl border-2 border-amber-300 bg-gradient-to-r from-amber-50 via-orange-50/60 to-amber-50 p-4 sm:p-5 shadow-sm transition">
+              {/* Primary / Latest Invitation */}
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3.5 min-w-0">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-md shadow-amber-500/25">
+                    <Mail className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-800 uppercase tracking-wider">
+                        {vi ? 'Lời mời mới nhất' : 'Latest Invitation'}
                       </span>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-800 uppercase tracking-wider">
-                            {vi ? 'Lời mời mới' : 'New Invitation'}
-                          </span>
-                          <span className="text-[11px] text-slate-500">
-                            {vi ? 'Hết hạn:' : 'Expires:'} {formatDate(inv.expiresAt)}
-                          </span>
-                        </div>
-                        <p className="mt-1.5 text-sm font-bold text-slate-900 leading-snug">
-                          {vi ? (
-                            <>
-                              Bạn có lời mời tham gia ngôi nhà <strong className="text-amber-900 underline decoration-amber-400 decoration-2">{inv.houseName}</strong>
-                              {inviterDisplay && <> từ <span className="font-mono text-slate-700 bg-white/80 px-2 py-0.5 rounded-lg border border-amber-200">{inviterDisplay}</span></>}
-                            </>
-                          ) : (
-                            <>
-                              You have an invitation to join <strong className="text-amber-900">{inv.houseName}</strong>
-                              {inviterDisplay && <> from <span className="font-mono text-slate-700 bg-white/80 px-2 py-0.5 rounded-lg border border-amber-200">{inviterDisplay}</span></>}
-                            </>
-                          )}
-                        </p>
-                        <p className="mt-1 text-xs text-slate-500">
-                          {vi ? 'Sau khi chấp nhận, bạn sẽ có quyền truy cập camera, bản đồ và gửi lệnh tuần tra trong ngôi nhà này.' : 'Once accepted, you will have access to live cameras, maps, and mission dispatch in this home.'}
-                        </p>
-                      </div>
+                      <span className="text-[11px] text-slate-500">
+                        {vi ? 'Hết hạn:' : 'Expires:'} {formatDate(primaryInv.expiresAt)}
+                      </span>
+                      {otherInvs.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAllMyInvitations((prev) => !prev)}
+                          className="inline-flex items-center gap-1 rounded-full bg-amber-200/90 hover:bg-amber-300 px-2.5 py-0.5 text-[10px] font-bold text-amber-950 transition cursor-pointer"
+                        >
+                          <span>{vi ? `+${otherInvs.length} lời mời khác` : `+${otherInvs.length} more`}</span>
+                          {showAllMyInvitations ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                        </button>
+                      )}
                     </div>
-
-                    <div className="flex items-center gap-2.5 shrink-0 self-end sm:self-center">
-                      <button
-                        type="button"
-                        onClick={() => void handleRejectMyInvitation(inv)}
-                        disabled={myInvActionLoadingId === inv.invitationId}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-rose-50 hover:border-rose-300 hover:text-rose-700 cursor-pointer disabled:opacity-50"
-                      >
-                        <Ban className="h-3.5 w-3.5 text-rose-500" />
-                        <span>{vi ? 'Từ chối' : 'Decline'}</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => void handleAcceptMyInvitation(inv)}
-                        disabled={myInvActionLoadingId === inv.invitationId}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 py-2 text-xs font-bold text-white shadow-md shadow-emerald-600/20 transition hover:from-emerald-700 hover:to-teal-700 cursor-pointer disabled:opacity-50"
-                      >
-                        {myInvActionLoadingId === inv.invitationId ? (
-                          <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Check className="h-3.5 w-3.5" />
-                        )}
-                        <span>{vi ? 'Chấp nhận' : 'Accept'}</span>
-                      </button>
-                    </div>
+                    <p className="mt-1.5 text-sm font-bold text-slate-900 leading-snug">
+                      {vi ? (
+                        <>
+                          Bạn có lời mời tham gia ngôi nhà <strong className="text-amber-900 underline decoration-amber-400 decoration-2">{primaryInv.houseName}</strong>
+                          {inviterDisplay && <> từ <span className="font-mono text-slate-700 bg-white/80 px-2 py-0.5 rounded-lg border border-amber-200">{inviterDisplay}</span></>}
+                        </>
+                      ) : (
+                        <>
+                          You have an invitation to join <strong className="text-amber-900">{primaryInv.houseName}</strong>
+                          {inviterDisplay && <> from <span className="font-mono text-slate-700 bg-white/80 px-2 py-0.5 rounded-lg border border-amber-200">{inviterDisplay}</span></>}
+                        </>
+                      )}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {vi ? 'Sau khi chấp nhận, bạn sẽ có quyền truy cập camera, bản đồ và gửi lệnh tuần tra trong ngôi nhà này.' : 'Once accepted, you will have access to live cameras, maps, and mission dispatch in this home.'}
+                    </p>
                   </div>
                 </div>
-              );
-            })}
-          </div>
-        )}
+
+                <div className="flex items-center gap-2.5 shrink-0 self-end sm:self-center">
+                  <button
+                    type="button"
+                    onClick={() => void handleRejectMyInvitation(primaryInv)}
+                    disabled={myInvActionLoadingId === primaryInv.invitationId}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-rose-50 hover:border-rose-300 hover:text-rose-700 cursor-pointer disabled:opacity-50"
+                  >
+                    <Ban className="h-3.5 w-3.5 text-rose-500" />
+                    <span>{vi ? 'Từ chối' : 'Decline'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleAcceptMyInvitation(primaryInv)}
+                    disabled={myInvActionLoadingId === primaryInv.invitationId}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 py-2 text-xs font-bold text-white shadow-md shadow-emerald-600/20 transition hover:from-emerald-700 hover:to-teal-700 cursor-pointer disabled:opacity-50"
+                  >
+                    {myInvActionLoadingId === primaryInv.invitationId ? (
+                      <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Check className="h-3.5 w-3.5" />
+                    )}
+                    <span>{vi ? 'Chấp nhận' : 'Accept'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Danh sách các lời mời còn lại (chống tràn trang kể cả khi có 100 lời mời) */}
+              {showAllMyInvitations && otherInvs.length > 0 && (
+                <div className="mt-4 pt-3.5 border-t border-amber-200/90 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs text-amber-900 font-semibold px-1">
+                    <span>{vi ? `Danh sách lời mời đang chờ khác (${otherInvs.length})` : `Other pending invitations (${otherInvs.length})`}</span>
+                    <span className="text-[11px] text-amber-800 font-normal">{vi ? 'Cuộn để xem thêm' : 'Scroll for more'}</span>
+                  </div>
+                  <div className="max-h-72 overflow-y-auto pr-1 space-y-2">
+                    {otherInvs.map((inv) => {
+                      const otherInviter = inv.invitedByEmail || inv.inviterName;
+                      return (
+                        <div
+                          key={inv.invitationId}
+                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl bg-white/90 border border-amber-200 shadow-2xs hover:bg-white transition"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-slate-900 truncate">
+                              {inv.houseName}
+                              {otherInviter && (
+                                <span className="font-normal text-slate-600 ml-1.5 text-[11px]">
+                                  ({vi ? 'từ' : 'from'} <span className="font-mono text-slate-700">{otherInviter}</span>)
+                                </span>
+                              )}
+                            </p>
+                            <p className="text-[10px] text-slate-500 mt-0.5">
+                              {vi ? 'Hết hạn:' : 'Expires:'} {formatDate(inv.expiresAt)}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => void handleRejectMyInvitation(inv)}
+                              disabled={myInvActionLoadingId === inv.invitationId}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 transition cursor-pointer disabled:opacity-50"
+                            >
+                              <Ban className="h-3 w-3 text-rose-500" />
+                              <span>{vi ? 'Từ chối' : 'Decline'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleAcceptMyInvitation(inv)}
+                              disabled={myInvActionLoadingId === inv.invitationId}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 transition cursor-pointer disabled:opacity-50"
+                            >
+                              {myInvActionLoadingId === inv.invitationId ? (
+                                <LoaderCircle className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <Check className="h-3 w-3" />
+                              )}
+                              <span>{vi ? 'Chấp nhận' : 'Accept'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_350px]">
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -457,7 +530,90 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
 
           <aside className="space-y-5">
             <FaceGallerySyncPanel houseId={houseId} vi={vi} />
-            {isOwner && <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><div className="flex items-center justify-between border-b border-slate-100 p-5"><div><h2 className="text-sm font-semibold text-slate-900">{copy.pending}</h2><p className="mt-1 text-xs text-slate-500">{!hasLoadedOnce ? <span className="inline-block h-3 w-12 bg-slate-200 rounded animate-pulse align-middle" /> : `${invitations.length} ${vi ? 'lời mời' : 'invitations'}`}</p></div><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-50 text-violet-600"><Mail className="h-4 w-4"/></span></div>{invitations.length === 0 ? (!hasLoadedOnce ? <div className="p-4 space-y-3 animate-pulse"><div className="h-14 rounded-xl bg-slate-100" /><div className="h-14 rounded-xl bg-slate-100" /></div> : <p className="px-5 py-8 text-center text-xs text-slate-500">{copy.emptyInvites}</p>) : <div className="divide-y divide-slate-100">{invitations.map((invitation) => <div key={invitation.invitationId} className="p-4"><p className="truncate text-sm font-medium text-slate-800">{invitation.invitedEmail}</p><p className="mt-1 text-[11px] text-slate-500">{copy.expires} {formatDate(invitation.expiresAt)}</p>{invitation.emailDeliveryStatus && <p className="mt-1 text-[11px] text-slate-400">{invitation.emailDeliveryStatus}</p>}<div className="mt-3 flex gap-2"><button disabled={busy === `resend-${invitation.invitationId}`} onClick={() => void handleInvitation(invitation, 'resend')} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"><RotateCw className="h-3.5 w-3.5"/>{copy.resend}</button><button disabled={busy === `revoke-${invitation.invitationId}`} onClick={() => setConfirmRevoke(invitation)} className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50">{copy.revoke}</button></div></div>)}</div>}</section>}
+            {isOwner && (
+              <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <div className="flex items-center justify-between border-b border-slate-100 p-5">
+                  <div>
+                    <h2 className="text-sm font-semibold text-slate-900">{copy.pending}</h2>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {!hasLoadedOnce ? (
+                        <span className="inline-block h-3 w-12 bg-slate-200 rounded animate-pulse align-middle" />
+                      ) : (
+                        `${invitations.length} ${vi ? 'lời mời' : 'invitations'}`
+                      )}
+                    </p>
+                  </div>
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
+                    <Mail className="h-4 w-4" />
+                  </span>
+                </div>
+
+                {invitations.length > 4 && (
+                  <div className="border-b border-slate-100 bg-slate-50/60 p-2.5">
+                    <div className="relative">
+                      <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                      <input
+                        type="text"
+                        value={inviteFilterQuery}
+                        onChange={(e) => setInviteFilterQuery(e.target.value)}
+                        placeholder={vi ? 'Tìm theo email...' : 'Search email...'}
+                        className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-2.5 text-xs outline-none focus:border-blue-400"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {invitations.length === 0 ? (
+                  !hasLoadedOnce ? (
+                    <div className="p-4 space-y-3 animate-pulse">
+                      <div className="h-14 rounded-xl bg-slate-100" />
+                      <div className="h-14 rounded-xl bg-slate-100" />
+                    </div>
+                  ) : (
+                    <p className="px-5 py-8 text-center text-xs text-slate-500">{copy.emptyInvites}</p>
+                  )
+                ) : visiblePendingInvitations.length === 0 ? (
+                  <p className="px-5 py-6 text-center text-xs text-slate-400">
+                    {vi ? 'Không tìm thấy lời mời phù hợp.' : 'No matching invitations found.'}
+                  </p>
+                ) : (
+                  <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto pr-0.5">
+                    {visiblePendingInvitations.map((invitation) => (
+                      <div key={invitation.invitationId} className="p-4 hover:bg-slate-50/60 transition">
+                        <p className="truncate text-sm font-medium text-slate-800" title={invitation.invitedEmail}>
+                          {invitation.invitedEmail}
+                        </p>
+                        <p className="mt-1 text-[11px] text-slate-500">
+                          {copy.expires} {formatDate(invitation.expiresAt)}
+                        </p>
+                        {invitation.emailDeliveryStatus && (
+                          <p className="mt-0.5 text-[11px] text-slate-400">
+                            {invitation.emailDeliveryStatus}
+                          </p>
+                        )}
+                        <div className="mt-3 flex gap-2">
+                          <button
+                            disabled={busy === `resend-${invitation.invitationId}`}
+                            onClick={() => void handleInvitation(invitation, 'resend')}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 cursor-pointer shadow-2xs"
+                          >
+                            <RotateCw className="h-3.5 w-3.5" />
+                            {copy.resend}
+                          </button>
+                          <button
+                            disabled={busy === `revoke-${invitation.invitationId}`}
+                            onClick={() => setConfirmRevoke(invitation)}
+                            className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          >
+                            {copy.revoke}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
             {selectedHouse.membership.role === 'MEMBER' && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="text-sm font-semibold text-slate-900">{copy.leave}</h2><p className="mt-1 text-xs leading-5 text-slate-500">{vi ? 'Thao tác này sẽ gỡ quyền truy cập của bạn khỏi ngôi nhà.' : 'This removes your access to this home.'}</p>{confirmLeave ? <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3"><p className="text-xs text-amber-800">{copy.leaveQuestion}</p><div className="mt-3 flex gap-2"><button onClick={() => void handleLeave()} disabled={busy === 'leave'} className="rounded-lg bg-rose-600 px-3 py-2 text-xs font-semibold text-white">{busy === 'leave' ? '…' : copy.confirm}</button><button onClick={() => setConfirmLeave(false)} className="rounded-lg px-3 py-2 text-xs text-slate-600">{copy.cancel}</button></div></div> : <button onClick={() => setConfirmLeave(true)} className="mt-4 inline-flex items-center gap-2 rounded-xl border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50"><LogOut className="h-4 w-4"/>{copy.leave}</button>}</section>}
             <div className="rounded-2xl border border-blue-100 bg-blue-50/70 p-4"><div className="flex gap-3"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-blue-600"/><p className="text-xs leading-5 text-blue-900">{vi ? 'Hồ sơ người thân chỉ là thông tin trong nhà. Để thành viên đăng nhập từ tài khoản riêng, hãy gửi lời mời bằng email.' : 'A family profile is only a household record. To give someone account access, send an email invitation.'}</p></div></div>
           </aside>

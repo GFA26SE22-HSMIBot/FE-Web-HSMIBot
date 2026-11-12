@@ -114,10 +114,22 @@
   3. **Nâng Cấp Hiển Thị Toast Alert:** Đưa Toast ra khỏi viewport canvas của bản đồ, nâng lên cấp độ fixed root với `z-[200]` (`fixed bottom-6 right-6 z-[200]`), đảm bảo luôn hiển thị nổi rõ ràng phía trên tất cả modal (`z-50`) và lớp phủ.
   4. **Ẩn Mã Kỹ Thuật Tự Động Sinh:** Loại bỏ hoàn toàn hiển thị `zoneKey` và `endpointKey` khỏi giao diện tạo mới, chỉnh sửa, danh sách thẻ, bảng chi tiết đối tượng, modal xác nhận xóa và panel phân nhóm điểm tuần tra.
 
+### 3.9. Khung Xương Toàn Trang Chuẩn YouTube/FB Khi Vừa Đăng Nhập (AppLayoutSkeleton)
+- **Hiện tượng:** Khi vừa đăng nhập hoặc tải lại trang, trong 1-2 giây chờ API nạp danh sách ngôi nhà, giao diện bị giật nháy hiển thị sidebar bị khóa (các icon ổ khóa) và màn hình rỗng "Chưa tạo ngôi nhà nào" (Onboarding) trước khi bật sang Dashboard.
+- **Giải pháp:**
+  1. Xây dựng component `AppLayoutSkeleton` mô phỏng cấu trúc 1:1 của hệ thống (Sidebar 260px, Header 64px, Dashboard 4 stat cards + camera/telemetry cards).
+  2. Áp dụng hiệu ứng nhịp đập mượt mà `animate-pulse` với các khối bo tròn tinh tế và huy hiệu nổi *"Đang đồng bộ không gian ngôi nhà..."*.
+  3. Kích hoạt tại tầng cao nhất của `AppLayout`: hiển thị ngay khi `isLoadingHouses && houses.length === 0`, triệt tiêu 100% hiện tượng chớp nháy.
+
+### 3.10. Tối Ưu Bố Cục Lời Mời Gia Đình Chống Tràn Trang (Multi-Invitation UX)
+- **Hiện tượng:** Khi tài khoản nhận được nhiều lời mời tham gia ngôi nhà khác, hoặc chủ nhà gửi hàng chục lời mời cho người thân, các card xếp chồng vô hạn làm vỡ layout và đẩy danh sách thành viên xuống đáy.
+- **Giải pháp:**
+  1. **Lời mời nhận được (`myInvitations`):** Luôn hiển thị nổi bật lời mời mới nhất ở đầu trang kèm 2 nút hành động nhanh. Nếu có từ 2 lời mời trở lên, gom nhóm vào huy hiệu thu gọn `+ N lời mời khác` và danh sách cuộn trượt mượt mà `max-h-72 overflow-y-auto`.
+  2. **Lời mời đã gửi (`invitations`):** Bổ sung ô tìm kiếm email nhanh khi có $\ge 5$ lời mời và cố định chiều cao `max-h-80 overflow-y-auto` ở cột bên phải.
+
 ---
 
 ## 4. Kế Hoạch Tiếp Theo (Next Steps)
 
-1. Đã hoàn thành 100% kiểm thử tự động (`211/211 PASS`) và đóng gói Production (`0 errors`).
-2. Đã nhận chỉ thị chính thức từ Người dùng: Thực hiện commit và push toàn bộ mã nguồn cùng bộ tài liệu chuẩn hóa lên nhánh `main`.
-3. Tiếp tục hỗ trợ phát triển các tính năng tiếp theo theo yêu cầu của dự án.
+1. Hoàn thành kiểm thử tự động 100% (`211/211 PASS`) và đóng gói build (`0 errors`).
+2. Tiến hành tạo sub-tab nội bộ (Segmented Control) trong `FamilyMembersPage` để quản lý phân quyền thành viên (`access-policy` của BE: xem live stream, lịch sử, media).
