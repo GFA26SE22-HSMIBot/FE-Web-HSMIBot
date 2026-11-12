@@ -22,6 +22,7 @@ import { robotApi } from '../../services/robotApi';
 import { REALTIME_EVENT, REALTIME_RESYNC, RealtimeEvent, TELEMETRY_EVENTS } from '../../services/realtimeClient';
 import { incidentSeverity } from '../../services/alertSeverity';
 import { CreateHouseModal, InvitationsModal, HouseOnboardingView, HouseSettingsModal } from '../../features/house';
+import { AppLayoutSkeleton } from './AppLayoutSkeleton';
 
 const SystemAdminPage = React.lazy(() => import('../../features/admin').then((module) => ({ default: module.SystemAdminPage })));
 
@@ -815,6 +816,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         );
     }
   };
+
+  // 1. YouTube / Facebook-style Full-Page Skeleton Shimmer:
+  // Khi vừa đăng nhập và đang tải danh sách ngôi nhà lần đầu, hiển thị UI xám mờ toàn màn hình.
+  // Triệt tiêu hoàn toàn 1-2 giây giật nháy màn hình "chưa tạo nhà" hoặc sidebar bị khóa.
+  if (!isSystemAdmin && isLoadingHouses && houses.length === 0) {
+    return <AppLayoutSkeleton lang={lang} />;
+  }
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-slate-50 font-sans text-slate-900">
