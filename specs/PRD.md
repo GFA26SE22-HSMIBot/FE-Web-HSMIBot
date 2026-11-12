@@ -25,6 +25,15 @@ Hệ thống phân định nghiêm ngặt quyền hạn theo mô hình RBAC kế
 | **Thành viên gia đình (Member)** | `MEMBER` | - Giám sát camera trực tiếp (`Live Stream`), theo dõi tọa độ robot trên bản đồ.<br>- Xem danh sách bản ghi hình ảnh, video an ninh và tải về máy cá nhân.<br>- Nhận thông báo sự cố tức thời (Báo cháy, rò rỉ khí gas, phát hiện người lạ).<br>- Yêu cầu Robot thực thi các kịch bản tuần tra có sẵn (không được chỉnh sửa kịch bản gốc). |
 | **Quản trị hệ thống (System Admin)** | `ADMIN` | - Quản lý tài khoản toàn hệ thống, theo dõi nhật ký hoạt động tổng quát.<br>- *Lưu ý:* Admin hệ thống **không** được can thiệp vào dữ liệu riêng tư bên trong ngôi nhà của gia chủ. |
 
+### 2.1. Chiến Lược Phân Bổ Nền Tảng (Platform Partitioning Strategy)
+
+Hệ thống được thiết kế theo kiến trúc phân tách ranh giới rõ ràng giữa 2 nền tảng Web và Mobile App:
+
+| Nền Tảng (Platform) | Đối tượng Phục vụ | Trọng tâm Chức năng (Focus & Scope) |
+| :--- | :--- | :--- |
+| **Web Portal (`FE-Web-HSMIBot`)** | **Chủ nhà (`OWNER`)** & Admin hệ thống | **Trung tâm Điều phối Kỹ thuật Cao:**<br>- Tạo và quản lý thông tin ngôi nhà, chuyển giao quyền sở hữu.<br>- Xưởng quét bản đồ SLAM Mapping Studio thời gian thực.<br>- Cấu hình không gian: Đa bản đồ (Multi-Map), điểm an ninh (Endpoints), phân vùng tuần tra (Zones).<br>- Soạn thảo kịch bản tuần tra đa bước phức tạp (Workflow Builder: `MOVE_TO_POINT`, `PATROL_ZONE`, `CHECK_IF`, `WAIT`).<br>- Lập lịch trình tự động (Patrol Scheduler).<br>- Mời, đổi tên, loại thành viên và **cấu hình chính sách phân quyền cho MEMBER (`HouseAccessPolicy`)**.<br>- Quản lý hồ sơ nhận diện khuôn mặt người thân và đồng bộ SSD Robot. |
+| **Mobile App (Ứng dụng Di động)** | **Thành viên gia đình (`MEMBER`)** | **Ứng dụng Tiêu dùng Tiện lợi Hàng ngày:**<br>- Nhận thông báo đẩy (Push Notifications) khẩn cấp khi phát hiện cháy, rò rỉ khí gas, hoặc người lạ.<br>- Xem luồng video MJPEG trực tiếp từ camera Robot (nếu Owner cấp quyền `memberLiveViewEnabled`).<br>- Xem và tải ảnh chụp bằng chứng, clip video 10s (nếu Owner cấp quyền `memberMediaEnabled`).<br>- Theo dõi nhật ký tuần tra và sự cố (nếu Owner cấp quyền `memberHistoryEnabled`).<br>- Kích hoạt nhanh các kịch bản tuần tra định sẵn (Quick Presets) bằng một chạm.<br>- *Lưu ý:* Thành viên trên Mobile App **không** can thiệp vào bản đồ, không chỉnh sửa kịch bản, và không thay đổi chính sách của ngôi nhà. |
+
 ---
 
 ## 3. Các Phân hệ Chức năng Cốt lõi (Core Functional Requirements)

@@ -127,9 +127,25 @@
   1. **Lời mời nhận được (`myInvitations`):** Luôn hiển thị nổi bật lời mời mới nhất ở đầu trang kèm 2 nút hành động nhanh. Nếu có từ 2 lời mời trở lên, gom nhóm vào huy hiệu thu gọn `+ N lời mời khác` và danh sách cuộn trượt mượt mà `max-h-72 overflow-y-auto`.
   2. **Lời mời đã gửi (`invitations`):** Bổ sung ô tìm kiếm email nhanh khi có $\ge 5$ lời mời và cố định chiều cao `max-h-80 overflow-y-auto` ở cột bên phải.
 
+### 3.11. Tích Hợp Sub-Tabs Phân Quyền Thành Viên Trong Không Gian Gia Đình (Family Access Policy & Roles)
+- **Bối cảnh & Yêu cầu:** Cần giao diện quản lý phân quyền thành viên do chủ nhà (`OWNER`) cấu hình ở Backend (`/api/houses/{houseId}/access-policy`). Thay vì tách rời làm phình Sidebar bên trái, áp dụng **Phương án B: Thiết lập Sub-Tabs Segmented Control ngay trong trang `FamilyMembersPage`**.
+- **Giải pháp:**
+  1. **Thanh điều hướng Sub-Tabs (Segmented Control):** Tích hợp ở đầu trang `#family_members` với 2 tab:
+     - `Thành viên & Khuôn mặt`: Danh sách người thân, nhận diện khuôn mặt, tải ảnh, đồng bộ SSD và gửi lời mời.
+     - `Phân quyền & Vai trò`: Phân cấp vai trò `OWNER` vs `MEMBER` và bảng cấu hình chính sách truy cập.
+  2. **Tích hợp API Backend Thực Tế:**
+     - `GET /api/houses/{houseId}/access-policy`: Lấy chính sách hiện tại kèm số phiên bản `revision`.
+     - `PUT /api/houses/{houseId}/access-policy`: OWNER cập nhật 3 quyền hạn cốt lõi:
+       - `memberLiveViewEnabled`: Quyền xem trực tiếp camera Robot và theo dõi tọa độ trên bản đồ.
+       - `memberMediaEnabled`: Quyền truy cập kho media, xem ảnh snapshot và video 10s.
+       - `memberHistoryEnabled`: Quyền xem lịch sử nhiệm vụ tuần tra và cảnh báo sự cố an ninh.
+  3. **Phân quyền hiển thị:**
+     - `OWNER`: Toàn quyền chuyển đổi công tắc (Switches) và nhấn nút "Lưu chính sách". Tự động xử lý xung đột `POLICY_REVISION_CONFLICT`.
+     - `MEMBER`: Chế độ chỉ đọc (Read-only) kèm ma trận vai trò rõ ràng để người thân hiểu rõ quyền hạn của mình.
+
 ---
 
 ## 4. Kế Hoạch Tiếp Theo (Next Steps)
 
-1. Hoàn thành kiểm thử tự động 100% (`211/211 PASS`) và đóng gói build (`0 errors`).
-2. Tiến hành tạo sub-tab nội bộ (Segmented Control) trong `FamilyMembersPage` để quản lý phân quyền thành viên (`access-policy` của BE: xem live stream, lịch sử, media).
+1. Đã hoàn thành 100% kiểm thử tự động (`211/211 PASS`) và đóng gói Production (`0 errors`).
+2. Sẵn sàng nhận chỉ thị từ Người dùng để thực hiện commit và push nhánh `feat/family-member-permissions-subtabs`.

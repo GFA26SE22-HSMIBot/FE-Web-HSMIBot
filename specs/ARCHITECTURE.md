@@ -22,6 +22,19 @@
 
 ---
 
+## 1.1. Phân Định Kiến Trúc Nền Tảng (Platform Architecture Boundaries)
+
+Hệ thống HSMIBot phân định kiến trúc rõ rệt giữa hai phân hệ máy trạm và di động:
+1. **Web Application (`FE-Web-HSMIBot` — Dành cho Chủ nhà `OWNER`):**
+   - Đóng vai trò là **Bàn điều khiển trung tâm (Master Command Center)** với mật độ thông tin cao, hỗ trợ chuột và bàn phím.
+   - Chịu trách nhiệm toàn bộ các tính năng quản trị chuyên sâu: Quét bản đồ SLAM thời gian thực (Mapping Studio), thiết lập đa bản đồ, cấu hình điểm an ninh và phân vùng, bộ dựng kịch bản tuần tra (Workflow Builder), lịch trình tự động (Scheduler), quản lý thành viên gia đình và thiết lập chính sách phân quyền cho Member (`HouseAccessPolicy`).
+2. **Mobile Application (Dành cho Thành viên `MEMBER`):**
+   - Đóng vai trò là **Trợ lý gia đình di động (Consumer Household Assistant)** tối ưu cho màn hình cảm ứng điện thoại.
+   - Chịu trách nhiệm trải nghiệm tiêu dùng thường nhật: Nhận thông báo đẩy (Push Notifications FCM) khi có rò rỉ khí gas, khói hoặc người lạ; xem camera trực tiếp và vị trí robot (khi được Owner cho phép); xem thư viện ảnh/video clip (khi được Owner cho phép); và kích hoạt nhanh các kịch bản tuần tra mẫu (Quick Presets) bằng 1 chạm.
+   - Tuyệt đối không tích hợp các luồng quản trị nặng (SLAM, sửa bản đồ, soạn kịch bản, chỉnh phân quyền) vào Mobile App.
+
+---
+
 ## 2. Cấu trúc Thư mục Dự án (Feature-Sliced Directory Structure)
 
 Mã nguồn frontend được tổ chức theo kiến trúc phân tách tính năng (**Feature-Sliced Architecture**), đảm bảo tính module hóa cao, dễ dàng bảo trì và mở rộng:

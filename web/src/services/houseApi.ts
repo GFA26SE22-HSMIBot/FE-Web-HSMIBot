@@ -50,6 +50,13 @@ export interface HouseInvitationView {
   inviterName?: string | null;
 }
 
+export interface HouseAccessPolicy {
+  memberLiveViewEnabled: boolean;
+  memberHistoryEnabled: boolean;
+  memberMediaEnabled: boolean;
+  revision: number;
+}
+
 export interface CreateHouseRequest {
   houseName: string;
   address?: string | null;
@@ -552,5 +559,51 @@ export const houseApi = {
     }
 
     return resJson.data as SensorThresholdView;
+  },
+
+  /**
+   * Xem chính sách phân quyền chung cho MEMBER trong House
+   * Method: GET /api/houses/{houseId}/access-policy
+   */
+  async getAccessPolicy(houseId: number): Promise<HouseAccessPolicy> {
+    const res = await authApi.authFetch(`/api/houses/${houseId}/access-policy`, {
+      method: 'GET',
+    });
+
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      throw new Error(resJson?.message || 'Không thể lấy chính sách phân quyền.');
+    }
+
+    return resJson.data as HouseAccessPolicy;
+  },
+
+  /**
+   * OWNER cập nhật chính sách phân quyền cho MEMBER trong House
+   * Method: PUT /api/houses/{houseId}/access-policy
+   */
+  async updateAccessPolicy(houseId: number, data: HouseAccessPolicy): Promise<HouseAccessPolicy> {
+    const res = await authApi.authFetch(`/api/houses/${houseId}/access-policy`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(data),
+    });
+
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      let errorMsg = resJson?.message;
+      if (resJson?.code === 'POLICY_REVISION_CONFLICT') {
+        errorMsg = 'Chính sách đã bị thay đổi bởi phiên khác; vui lòng tải lại.';
+      } else if (resJson?.code === 'HOUSE_OWNER_REQUIRED') {
+        errorMsg = 'Chỉ Chủ sở hữu (OWNER) mới có quyền cập nhật chính sách.';
+      }
+      throw new Error(errorMsg || 'Không thể cập nhật chính sách phân quyền.');
+    }
+
+    return resJson.data as HouseAccessPolicy;
   },
 };
