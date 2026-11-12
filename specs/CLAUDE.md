@@ -23,3 +23,4 @@
 - Read `specs/TASKS.md` for module roadmap.
 - Read `specs/PROGRESS.md` for current implementation status and resolved bugs.
 - Read `specs/PRD.md` for product requirements.
+- Read `specs/BACKEND_API_PROPOSALS.md` for backend API proposals & per-member permissions.

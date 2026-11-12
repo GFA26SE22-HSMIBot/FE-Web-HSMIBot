@@ -46,6 +46,12 @@ Tài liệu này chứa các quy tắc sống còn khi phát triển, sửa lỗ
 > 3. Cảnh báo cháy nổ khí gas tức thời (**Environment Critical Episodes**).  
 > Các dữ liệu này bắt buộc phải giao tiếp thời gian thực không độ trễ.
 
+> [!CAUTION]
+> **ĐIỀU CẤM KỴ SỐ 7: TUÂN THỦ RANH GIỚI NỀN TẢNG — WEB DÀNH CHO OWNER, MOBILE APP DÀNH CHO MEMBER**  
+> Định hướng sản phẩm quy định rõ ràng ranh giới nền tảng giữa Web và Mobile App:
+> 1. **Web Frontend (`FE-Web-HSMIBot`):** Nền tảng trung tâm chỉ huy kỹ thuật cao dành riêng cho **Chủ nhà (OWNER)** (và Quản trị hệ thống `ADMIN`). Bao gồm toàn bộ các tính năng quản trị phức tạp: Lập bản đồ SLAM Studio, phân vùng an ninh (Zones/Endpoints), bộ soạn kịch bản tuần tra đa bước (Workflow Builder), lịch trình tuần tra (Scheduler), mời/gỡ thành viên, và cấu hình chính sách phân quyền truy cập (`HouseAccessPolicy`).
+> 2. **Mobile App:** Nền tảng di động tiêu dùng tiện lợi dành riêng cho **Thành viên gia đình (MEMBER)**. Tập trung vào trải nghiệm nhận thông báo đẩy tức thời (Push Notification báo cháy, khí gas, người lạ), xem camera trực tiếp (nếu Owner cho phép), xem thư viện ảnh/video clip 10s (nếu Owner cho phép), và kích hoạt các kịch bản tuần tra nhanh định sẵn. Tuyệt đối không đưa các công cụ quản trị nặng (SLAM, sửa bản đồ, soạn kịch bản, chỉnh phân quyền) sang phía Mobile App.
+
 ---
 
 ## 2. Quy Tắc Viết Code Chuẩn Mực (Code Standards & Best Practices)

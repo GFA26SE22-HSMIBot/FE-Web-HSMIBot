@@ -55,6 +55,7 @@
 - [x] **Task 7.4:** Đồng bộ ảnh và hash nhận diện xuống ổ SSD của Robot để AI nhận diện ngoại tuyến.
 - [x] **Task 7.5:** **[Tối ưu hóa]** Tích hợp bộ đệm In-Memory SWR Cache và cơ chế Tải trước ngầm (Hover Prefetch) cho Modal Khuôn mặt, mở modal phản hồi tức thì 0ms không phải tải lại.
 - [x] **Task 7.6:** **[Tối ưu hóa UX]** Tối ưu hóa hiển thị lời mời tham gia nhà: hiển thị nổi bật lời mời mới nhất ở đầu trang, gom nhóm thu gọn các lời mời khác (chống tràn layout kể cả khi có 100 lời mời), và bổ sung tìm kiếm nhanh email lời mời đã gửi.
+- [x] **Task 7.7:** Xây dựng hệ thống Sub-Tabs nội bộ trong Không gian Gia đình (`FamilyMembersPage`): Tích hợp tab `Thành viên & Khuôn mặt` và tab `Phân quyền & Vai trò`, kết nối trực tiếp API Backend (`/api/houses/{houseId}/access-policy`) để quản lý quyền xem trực tiếp camera, lịch sử cảnh báo và thư viện media của MEMBER.
 
 ### Phase 8: Giám sát Môi trường & Báo động Khẩn cấp (Environment & Incidents)
 - [x] **Task 8.1:** Hiển thị biểu đồ đo lường cảm biến khí khói MQ-2, MQ-135, Nhiệt độ và Độ ẩm.

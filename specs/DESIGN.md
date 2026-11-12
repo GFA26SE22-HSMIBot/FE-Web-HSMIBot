@@ -13,6 +13,7 @@ Giao diện **HSMIBot OS** được xây dựng theo phong cách **Cyber-Clean &
 1. **Rõ ràng & Chính xác:** Dành cho hệ thống vận hành robot gia đình, dữ liệu trạng thái (pin, cảm biến, tọa độ) phải nổi bật, trực quan, không gây hiểu lầm.
 2. **Phản hồi tức thì (Zero-Latency Feel):** Sử dụng các hiệu ứng chuyển cảnh mượt mà, khung xương Skeleton Shimmer và bộ đệm SWR để người dùng cảm thấy ứng dụng luôn phản hồi ngay lập tức.
 3. **An toàn trực quan:** Các thao tác nguy hiểm (Dừng khẩn cấp, Xóa ảnh, Hủy nhiệm vụ) sử dụng sắc đỏ cảnh báo nổi bật kèm bước xác nhận kép.
+4. **Tối ưu hóa Bàn Điều Khiển cho Gia Chủ (Owner-Centric Desktop Density):** Vì Web phục vụ độc quyền cho vai trò `OWNER`, bố cục được thiết kế với mật độ dữ liệu cao (High Information Density), hỗ trợ đa cột, Canvas 2D tương tác bản đồ, thanh công cụ kỹ thuật và bảng chuyển đổi phân quyền Sub-Tabs trực quan. Ngược lại, phía Mobile App phục vụ cho `MEMBER` sẽ ưu tiên giao diện đơn giản, một cột, nút bấm to và thông báo đẩy.
 
 ---
 

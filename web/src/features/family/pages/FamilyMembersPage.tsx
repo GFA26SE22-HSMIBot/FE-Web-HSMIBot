@@ -8,6 +8,7 @@ import { HouseDetail, HouseInvitationView, MemberView, houseApi } from '../../..
 import { Language } from '../../../types';
 import { FaceProfileModal, prefetchFaceProfile } from '../components/FaceProfileModal';
 import { FaceGallerySyncPanel } from '../components/FaceGallerySyncPanel';
+import { FamilyPermissionsTab } from '../components/FamilyPermissionsTab';
 
 interface FamilyMembersPageProps {
   lang: Language;
@@ -54,6 +55,7 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
   const [selectedFaceMember, setSelectedFaceMember] = useState<MemberView | null>(null);
   const [showAllMyInvitations, setShowAllMyInvitations] = useState(false);
   const [inviteFilterQuery, setInviteFilterQuery] = useState('');
+  const [activeTab, setActiveTab] = useState<'members' | 'permissions'>('members');
 
   const copy = {
     eyebrow: vi ? 'KHÔNG GIAN GIA ĐÌNH' : 'FAMILY SPACE',
@@ -309,7 +311,69 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
   return (
     <div className="min-h-full bg-[#f6f8fc] px-4 py-6 md:px-8 md:py-9">
       <div className="mx-auto max-w-6xl">
-        <h1 className="sr-only">{copy.title}</h1>
+        {/* Header & Sub-Tabs Navigation (Segmented Control) */}
+        <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/80 pb-5">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-blue-600">
+                {copy.eyebrow}
+              </span>
+              <span className="text-slate-300">•</span>
+              <span className="text-xs text-slate-500 font-medium">
+                {selectedHouse.house.houseName}
+              </span>
+            </div>
+            <h1 className="text-xl font-extrabold text-slate-900 mt-1">
+              {activeTab === 'members'
+                ? (vi ? 'Thành viên & Hồ sơ gia đình' : 'Family Members & Profiles')
+                : (vi ? 'Phân quyền & Vai trò truy cập' : 'Access Policy & Member Roles')}
+            </h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {activeTab === 'members'
+                ? copy.subtitle
+                : (vi
+                    ? 'Quản lý chính sách cho phép thành viên xem camera, lịch sử sự kiện và kho ảnh media.'
+                    : 'Manage access policies for camera live view, event logs, and media archives.')}
+            </p>
+          </div>
+
+          {/* Segmented Control Buttons */}
+          <div className="inline-flex rounded-2xl bg-slate-200/80 p-1 shadow-inner self-start sm:self-auto shrink-0">
+            <button
+              type="button"
+              onClick={() => setActiveTab('members')}
+              className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition cursor-pointer ${
+                activeTab === 'members'
+                  ? 'bg-white text-blue-700 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <UsersRound className="h-4 w-4" />
+              <span>{vi ? 'Thành viên & Khuôn mặt' : 'Members & Faces'}</span>
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                activeTab === 'members' ? 'bg-blue-100 text-blue-800' : 'bg-slate-300/80 text-slate-700'
+              }`}>
+                {members.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('permissions')}
+              className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition cursor-pointer ${
+                activeTab === 'permissions'
+                  ? 'bg-white text-indigo-700 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <ShieldCheck className="h-4 w-4" />
+              <span>{vi ? 'Phân quyền & Vai trò' : 'Roles & Permissions'}</span>
+              {isOwner && (
+                <span className="w-2 h-2 rounded-full bg-amber-500 ring-2 ring-white" title={vi ? 'Bạn là Chủ nhà' : 'You are Owner'} />
+              )}
+            </button>
+          </div>
+        </div>
 
         {notice && <div role="status" className={`mb-5 flex items-center justify-between rounded-xl border px-4 py-3 text-sm ${notice.type === 'error' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}><span>{notice.text}</span><button aria-label="Dismiss" onClick={() => setNotice(null)}><X className="h-4 w-4"/></button></div>}
 
@@ -454,8 +518,18 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
           );
         })()}
 
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_350px]">
-          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        {activeTab === 'permissions' ? (
+          houseId ? (
+            <FamilyPermissionsTab
+              houseId={houseId}
+              isOwner={isOwner}
+              members={members}
+              lang={lang}
+            />
+          ) : null
+        ) : (
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_350px]">
+            <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="flex flex-col gap-4 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600"><UsersRound className="h-5 w-5"/></div><div><h2 className="font-semibold text-slate-900">{copy.members}</h2><p className="text-xs text-slate-500">{!hasLoadedOnce ? <span className="inline-block h-3 w-16 bg-slate-200 rounded animate-pulse align-middle" /> : `${members.length} ${copy.active}`}</p></div></div>
               <div className="flex flex-wrap gap-2">
@@ -618,6 +692,7 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
             <div className="rounded-2xl border border-blue-100 bg-blue-50/70 p-4"><div className="flex gap-3"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-blue-600"/><p className="text-xs leading-5 text-blue-900">{vi ? 'Hồ sơ người thân chỉ là thông tin trong nhà. Để thành viên đăng nhập từ tài khoản riêng, hãy gửi lời mời bằng email.' : 'A family profile is only a household record. To give someone account access, send an email invitation.'}</p></div></div>
           </aside>
         </div>
+      )}
 
         {confirmRemove && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/35 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirmRemove(null); }}><div role="dialog" aria-modal="true" aria-labelledby="remove-member-title" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl"><div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-rose-50 text-rose-600"><Trash2 className="h-5 w-5"/></div><h2 id="remove-member-title" className="font-semibold text-slate-900">{copy.removeQuestion}</h2><p className="mt-2 text-sm text-slate-500">{confirmRemove.displayName}</p><div className="mt-6 flex justify-end gap-2"><button onClick={() => setConfirmRemove(null)} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600">{copy.cancel}</button><button onClick={() => void handleRemove()} disabled={busy === `remove-${confirmRemove.houseMemberId}`} className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy === `remove-${confirmRemove.houseMemberId}` ? '…' : copy.confirm}</button></div></div></div>}
         {confirmRevoke && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/35 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirmRevoke(null); }}><div role="dialog" aria-modal="true" aria-labelledby="revoke-invitation-title" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl"><div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-amber-50 text-amber-600"><Mail className="h-5 w-5"/></div><h2 id="revoke-invitation-title" className="font-semibold text-slate-900">{copy.cancelInvite}</h2><p className="mt-2 text-sm text-slate-500">{confirmRevoke.invitedEmail}</p><div className="mt-6 flex justify-end gap-2"><button onClick={() => setConfirmRevoke(null)} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600">{copy.cancel}</button><button onClick={() => void handleInvitation(confirmRevoke, 'revoke')} disabled={busy === `revoke-${confirmRevoke.invitationId}`} className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy === `revoke-${confirmRevoke.invitationId}` ? '…' : copy.confirm}</button></div></div></div>}
