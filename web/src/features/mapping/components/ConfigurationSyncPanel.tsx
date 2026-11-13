@@ -3,6 +3,7 @@ import { RefreshCw, CheckCircle2, AlertTriangle, AlertCircle, Cpu, X, WifiOff, C
 import { configurationSyncApi } from '../../../services/configurationSyncApi';
 import { ConfigurationTracker, SyncView } from '../configurationTracker';
 import { useAppTranslation } from '../../../i18n';
+import { formatDateTime } from '../../../utils/dateTime';
 
 const getStatusConfig = (isVI: boolean): Record<string, { text: string; badgeClass: string; dotClass: string }> => ({
   APPLIED: {
@@ -136,7 +137,7 @@ export function ConfigurationSyncDetails({ view, owner, sync, refresh, onClose }
             <p className="truncate">{isVI ? 'Yêu cầu:' : 'Request:'} <span className="font-mono text-slate-700">{s.requestId}</span></p>
             <div className="flex items-center justify-between">
               <span>{isVI ? 'Trạng thái:' : 'Status:'} <b className="text-slate-700">{s.requestStatus}</b></span>
-              <span>{isVI ? 'Lần áp dụng gần nhất:' : 'Last applied:'} {s.lastSyncAt ? new Date(s.lastSyncAt).toLocaleString(isVI ? 'vi-VN' : 'en-US') : (isVI ? 'Chưa có' : 'None')}</span>
+              <span>{isVI ? 'Lần áp dụng gần nhất:' : 'Last applied:'} {s.lastSyncAt ? formatDateTime(s.lastSyncAt, isVI) : (isVI ? 'Chưa có' : 'None')}</span>
             </div>
           </div>
         )}

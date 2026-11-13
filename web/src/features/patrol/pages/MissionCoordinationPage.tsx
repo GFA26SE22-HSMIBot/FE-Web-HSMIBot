@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 
 import { Language } from '../../../types';
+import { parseBackendDate } from '../../../utils/dateTime';
 
 import { HouseDetail } from '../../../services/houseApi';
 
@@ -151,7 +152,8 @@ function formatDate(value: string | null | undefined, vi: boolean) {
 
   if (!value) return '—';
 
-  const date = new Date(value);
+  const date = parseBackendDate(value);
+  if (!date) return value;
 
   return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(vi ? 'vi-VN' : 'en-US', {
 
