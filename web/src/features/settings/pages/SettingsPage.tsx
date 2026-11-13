@@ -13,7 +13,6 @@ import {
   Flame,
   User,
   Save,
-  RotateCcw,
   Check,
   AlertTriangle,
   Search,
@@ -34,7 +33,7 @@ import {
 } from 'lucide-react';
 import { Language } from '../../../types';
 import { useAppTranslation } from '../../../i18n';
-import { formatDateTime, formatDateOnly, formatTimeOnly } from '../../../utils/dateTime';
+import { formatDateOnly, formatTimeOnly } from '../../../utils/dateTime';
 import {
   HouseDetail,
   houseApi,
@@ -48,8 +47,6 @@ import {
   RobotView,
   RobotStatus,
   robotApi,
-  configurationSyncApi,
-  ConfigurationStatus,
 } from '../../../services';
 
 interface SettingsViewProps {
@@ -109,9 +106,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   // =========================================================================
   const [robots, setRobots] = useState<RobotView[]>([]);
   const [robotStatuses, setRobotStatuses] = useState<RobotStatus[]>([]);
-  const [syncStatus, setSyncStatus] = useState<ConfigurationStatus | null>(null);
   const [isLoadingRobots, setIsLoadingRobots] = useState(false);
-  const [isSyncing, setIsSyncing] = useState(false);
 
   const primaryRobot = robots[0] || null;
   const primaryStatus = robotStatuses.find(s => s.robotId === primaryRobot?.robotId) || robotStatuses[0] || null;
@@ -126,38 +121,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       ]);
       setRobots(robotList);
       setRobotStatuses(statusList);
-
-      const targetRobot = robotList[0];
-      if (targetRobot) {
-        const controller = new AbortController();
-        try {
-          const cfg = await configurationSyncApi.status(houseId, targetRobot.robotId, controller.signal);
-          setSyncStatus(cfg);
-        } catch {
-          setSyncStatus(null);
-        }
-      }
     } catch {
       // ignore
     } finally {
       setIsLoadingRobots(false);
     }
   }, [houseId]);
-
-  const handleSyncNow = async () => {
-    if (!houseId || !primaryRobot || isSyncing || !isOwner) return;
-    setIsSyncing(true);
-    const controller = new AbortController();
-    try {
-      const res = await configurationSyncApi.sync(houseId, primaryRobot.robotId, controller.signal);
-      setSyncStatus(res);
-      showToast(vi ? 'Đã yêu cầu đồng bộ cấu hình với Robot (Sync Now)!' : 'Config sync requested with Robot!');
-    } catch (err: any) {
-      showToast(err.message || (vi ? 'Lỗi đồng bộ cấu hình' : 'Config sync failed'), false);
-    } finally {
-      setIsSyncing(false);
-    }
-  };
 
   // =========================================================================
   // 2. HOUSE PROFILE STATE (REAL)
@@ -691,18 +660,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {activeCategory === 'robot' && isOwner && primaryRobot && (
-                  <button
-                    type="button"
-                    onClick={handleSyncNow}
-                    disabled={isSyncing}
-                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition flex items-center space-x-1.5 shadow-xs cursor-pointer disabled:opacity-50"
-                  >
-                    {isSyncing ? <LoaderCircle className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
-                    <span>{vi ? 'Đồng bộ (Sync Now)' : 'Sync Now'}</span>
-                  </button>
-                )}
-
                 {activeCategory === 'house' && isOwner && (
                   <button
                     type="button"
@@ -937,39 +894,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         </div>
                       </div>
 
-                      {/* Configuration Sync Status */}
-                      {syncStatus && (
-                        <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-3">
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center space-x-2">
-                              <RefreshCw className="w-4 h-4 text-blue-600" />
-                              <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                                {vi ? 'Đồng Bộ Cấu Hình Robot (World Model)' : 'World Model Configuration Sync'}
-                              </h3>
-                            </div>
-                            <span className="text-xs font-extrabold font-mono bg-blue-100 text-blue-800 px-2.5 py-0.5 rounded-lg">
-                              {syncStatus.status}
-                            </span>
-                          </div>
-
-                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-                            <div>
-                              <span className="text-[11px] text-slate-400 block">{vi ? 'Bản cấu hình Backend' : 'Desired Version'}</span>
-                              <span className="font-bold font-mono text-slate-900">v{syncStatus.desiredVersion}</span>
-                            </div>
-                            <div>
-                              <span className="text-[11px] text-slate-400 block">{vi ? 'Robot đã nạp' : 'Applied Version'}</span>
-                              <span className="font-bold font-mono text-slate-900">v{syncStatus.appliedVersion ?? '—'}</span>
-                            </div>
-                            <div>
-                              <span className="text-[11px] text-slate-400 block">{vi ? 'Đồng bộ lần cuối' : 'Last Synced At'}</span>
-                              <span className="font-bold font-mono text-slate-900 truncate block">
-                                {syncStatus.lastSyncAt ? formatDateTime(syncStatus.lastSyncAt, vi) : '—'}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      )}
                     </>
                   )}
                 </div>

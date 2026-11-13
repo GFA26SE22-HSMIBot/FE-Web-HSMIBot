@@ -4,9 +4,14 @@ export type PointOccupancyStatus = 'VALID_WHITE' | 'OBSTACLE_WALL' | 'UNKNOWN_OU
 
 /**
  * Robot costmap inflation radius (HSMIBot nav2_params.yaml). It is not below the collision-monitor stop-zone
- * circumradius (0.266 m): an endpoint closer to a mapped wall makes the final in-place turn trip the stop zone.
+ * circumradius (0.223 m): an endpoint closer to a mapped wall makes the final in-place turn trip the stop zone.
  */
-export const SAFE_CLEARANCE_M = 0.27;
+export const SAFE_CLEARANCE_M = 0.225;
+
+/** Float32 clearance: a cell exactly 4.5 px (0.225 m at 5 cm) from a wall is stored as 0.2249999. */
+export function isSafeClearance(metres: number): boolean {
+  return metres >= SAFE_CLEARANCE_M - 1e-6;
+}
 
 export interface PointValidationResult {
   valid: boolean;
@@ -311,7 +316,7 @@ export function validateEndpointPlacement(
   const base = validatePointInWhiteArea(geometry, buffer, x, y, isVI);
   if (!base.valid || !clearance) return base;
   const metres = clearanceAt(clearance, geometry, x, y);
-  if (metres === null || metres >= SAFE_CLEARANCE_M) return base;
+  if (metres === null || isSafeClearance(metres)) return base;
   return {
     valid: false,
     status: 'TOO_CLOSE_TO_WALL',
@@ -327,7 +332,7 @@ export function safeAreaOverlayPixels(field: ClearanceField): Uint8ClampedArray 
   for (let i = 0; i < field.metres.length; i++) {
     const metres = field.metres[i];
     if (metres <= 0) continue;
-    const safe = metres >= SAFE_CLEARANCE_M;
+    const safe = isSafeClearance(metres);
     pixels.set(safe ? [16, 185, 129, 70] : [244, 63, 94, 115], i * 4);
   }
   return pixels;

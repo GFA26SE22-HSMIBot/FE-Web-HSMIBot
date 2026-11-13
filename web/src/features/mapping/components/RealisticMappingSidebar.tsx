@@ -44,7 +44,7 @@ import { UnsavedDraftModal } from './UnsavedDraftModal';
 import { useAppTranslation } from '../../../i18n';
 import { EndpointGroupsPanel } from './EndpointGroupsPanel';
 import { MapGeometry } from '../mapGeometry';
-import { clearanceAt, ClearanceField, MapPixelBuffer, SAFE_CLEARANCE_M, validateEndpointPlacement } from '../utils/mapOccupancy';
+import { clearanceAt, ClearanceField, isSafeClearance, MapPixelBuffer, SAFE_CLEARANCE_M, validateEndpointPlacement } from '../utils/mapOccupancy';
 import { MapLifecyclePanel } from './MapLifecyclePanel';
 import { ZoneEndpointOrderPanel } from '../../patrol/ZoneEndpointOrderPanel';
 import { NavigationOpsPanel, NavigationOpsPanelProps } from './NavigationOpsPanel';
@@ -1292,7 +1292,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
               {backendEndpoints.map((ep) => {
                 const isSelected = selectedEndpointId === ep.endpointId;
                 const epClearance = activeClearance && mapGeometry ? clearanceAt(activeClearance, mapGeometry, ep.x, ep.y) : null;
-                const isTooClose = epClearance !== null && epClearance < SAFE_CLEARANCE_M;
+                const isTooClose = epClearance !== null && !isSafeClearance(epClearance);
                 return (
                   <div
                     key={ep.endpointId}
