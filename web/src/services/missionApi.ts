@@ -206,13 +206,12 @@ export const missionApi = {
         return cached.data;
       }
     }
-    const response = await authApi.authFetch(`/api/houses/${houseId}/robots`);
-    if (response.status === 404 || response.status === 403) return [];
-    if (!response.ok) throw new Error(await errorMessage(response, 'Không thể tải danh sách robot của nhà.'));
-    const body = await response.json();
-    const result = (body?.data ?? []) as HouseRobotSummary[];
-    robotsMemoryCache.set(houseId, { data: result, timestamp: Date.now() });
-    return result;
+    let shared = robotsInFlight.get(houseId);
+    if (!shared) {
+      shared = fetchHouseRobots(houseId).finally(() => robotsInFlight.delete(houseId));
+      robotsInFlight.set(houseId, shared);
+    }
+    return shared;
   },
 
   async get(missionId: number): Promise<MissionView> {
@@ -417,3 +416,15 @@ export const missionApi = {
     };
   },
 };
+
+const robotsInFlight = new Map<number, Promise<HouseRobotSummary[]>>();
+
+async function fetchHouseRobots(houseId: number): Promise<HouseRobotSummary[]> {
+  const response = await authApi.authFetch(`/api/houses/${houseId}/robots`);
+  if (response.status === 404 || response.status === 403) return [];
+  if (!response.ok) throw new Error(await errorMessage(response, 'Không thể tải danh sách robot của nhà.'));
+  const body = await response.json();
+  const result = (body?.data ?? []) as HouseRobotSummary[];
+  robotsMemoryCache.set(houseId, { data: result, timestamp: Date.now() });
+  return result;
+}

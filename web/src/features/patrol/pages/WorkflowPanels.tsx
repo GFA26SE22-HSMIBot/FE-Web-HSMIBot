@@ -4965,7 +4965,7 @@ function StepEditorDialog({
 
               </label>
 
-              {mapId && selectedZone && <ZoneEndpointOrderPanel key={selectedZone.zoneId} mapId={mapId} zoneId={selectedZone.zoneId} endpoints={endpoints} vi={vi} />}
+              {mapId && selectedZone && <ZoneEndpointOrderPanel key={selectedZone.zoneId} mapId={mapId} zoneId={selectedZone.zoneId} endpoints={endpoints} polygon={selectedZone.polygon} zoneType={selectedZone.zoneType} vi={vi} />}
 
               <fieldset className="space-y-2"><legend className="text-xs font-semibold">{vi ? 'Cảm biến tại mỗi điểm' : 'Sensors at every stop'}</legend>
 

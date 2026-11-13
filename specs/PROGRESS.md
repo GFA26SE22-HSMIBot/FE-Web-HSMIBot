@@ -272,6 +272,13 @@
   2. Gỡ panel "Đồng bộ Robot" (Sync Now) khỏi trang Cấu hình bản đồ và nút Sync Now + thẻ "Đồng Bộ Cấu Hình Robot (World Model)" khỏi Cài đặt → Robot. Mission không cần Sync: Backend gửi toạ độ (và vùng tốc độ) kèm mỗi lệnh. Component/API Sync giữ nguyên trong mã (không gắn vào giao diện), Backend/Robot không đổi.
 - **Kiểm thử:** `npm run test` **230/230 PASS** (ngưỡng ≥ bán kính vùng dừng mới, ô đúng 0.225 m hợp lệ, 0.175 m bị chặn, lớp phủ xanh tại ngưỡng), `npm run build` OK.
 
+### 3.21. Danh Sách Endpoint Của Zone & Giảm Tải `/robots`
+- **Bối cảnh:** Chủ nhà muốn waypoint/điểm dừng/dock là điểm độc lập (chỉ cấm đặt trong KEEP_OUT, Backend PR #106) và khi cấu hình Zone chỉ được chọn đúng các điểm nằm trong Zone. Hộp thoại "Khởi tạo nhiệm vụ mới" có lúc kẹt "Đang tải quy trình…" > 40 s: trong 5 phút có 755 lượt `GET /api/houses/10/robots` (layout poll 3.5 s + mỗi sự kiện realtime, panel chủ nhà 3 s) trong khi Backend chỉ có 3 kết nối DB.
+- **Thay đổi:**
+  1. `zoneEndpointCandidates`: danh sách "Thêm waypoint" của Zone chỉ gồm WAYPOINT nằm trong polygon của Zone trên bản đồ (tính cả viền 5 cm), chưa thuộc Zone khác; dock (CHARGER) và điểm dừng (PARK) không hiện. Zone KEEP_OUT không nhận điểm tuần tra. Áp dụng ở Cấu hình bản đồ và trình soạn PATROL_ZONE.
+  2. `robotApi.listHouseRobots` dùng chung request đang chạy và dùng lại kết quả < 10 s (xoá khi đăng ký robot); `missionApi.listRobots` dùng chung request đang chạy. Trạng thái online vẫn lấy từ `/robots/status`.
+- **Kiểm thử:** test mới `zoneEndpointCandidates.test.ts` (5) và `robotStatusShared.test.ts` (+2) PASS, `tsc --noEmit` OK, `npm run build` OK; bộ test đầy đủ chạy trên CI.
+
 ---
 
 ## 4. Kế Hoạch Tiếp Theo (Next Steps)
