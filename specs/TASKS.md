@@ -49,6 +49,8 @@
 - [x] **Task 6.1:** Bộ công cụ kéo thả/ghép nối kịch bản tuần tra (`MOVE_TO_POINT`, `PATROL_ZONE`, `CHECK_IF`, `WAIT`).
 - [x] **Task 6.2:** Giám sát tiến độ thực thi nhiệm vụ theo thời gian thực ($n/m$ bước và kết quả `STEP_RESULT`).
 - [x] **Task 6.3:** Tích hợp nút Hủy nhiệm vụ tức thời (**Cancel Mission**) và xử lý phản hồi lệnh hủy.
+- [x] **Task 6.4:** **[Đồng bộ Sub-Tabs UI]** Gộp 6 tab con phân mảnh trên Sidebar (`mission_workflows`, `mission_schedules`, `mission_list`, `mission_test`, `mission_events`, `mission_history`) vào 1 trang duy nhất `MissionCoordinationPage` với thanh Sub-navigation Segmented Pill chuẩn mẫu `#incidents` (Nhiệm Vụ Đang Chạy | Quy Trình & Lịch Trình | Sự Kiện Trực Tiếp | Không Gian Mô Phỏng). Giúp Sidebar gọn gàng 1 màn hình và thống nhất trải nghiệm chuyển tab.
+- [x] **Task 6.5:** **[Đồng bộ Sub-Tabs Camera]** Tích hợp thanh Sub-navigation Segmented Pill đồng bộ trên đầu trang `LiveTeleopVoicePage` (Camera Trực Tiếp & Lái Tay | Thư Viện Bản Ghi), rút gọn mục Camera trên Sidebar thành 1 mục duy nhất.
 
 ### Phase 7: Gia đình & Nhận diện Khuôn mặt Ngoại tuyến (Family & Face SSD Sync)
 - [x] **Task 7.1:** Quản lý danh sách thành viên gia đình, gửi lời mời gia nhập nhà qua Email.

@@ -195,6 +195,27 @@
   3. Đạt **220 / 220 Unit Tests PASS (100%)** và `npm run build` thành công.
   4. Lập tài liệu phân tích và kế hoạch tích hợp WebSocket toàn diện hệ thống: `docs/WEBSOCKET_SYSTEM_AUDIT_PLAN.md`.
 
+### 3.16. Chuẩn Hóa Kiến Trúc Sub-Tabs Đồng Bộ & Tối Giản Sidebar
+- **Bối cảnh & Yêu cầu:** Sidebar bên trái có tới 18 mục con cuộn dài, đặc biệt cụm "Điều phối nhiệm vụ" bị chia nhỏ thành 6 tab con và Camera có 2 tab con. Cần gộp lại vào trang chính và thiết kế thanh Sub-navigation Segmented Pill chuẩn đồng bộ 100% với mẫu trang Nhật ký sự cố (`#incidents`).
+- **Giải pháp triển khai:**
+  1. **Cụm "Điều phối nhiệm vụ" (`MissionCoordinationPage.tsx`):**
+     - Tích hợp thanh Sub-Tabs Segmented Pill phía trên theo đúng chuẩn `bg-slate-100 p-1.5 rounded-2xl border border-slate-200 shadow-inner`:
+       - `Nhiệm Vụ Đang Chạy`: Quản lý nhiệm vụ, tiến độ và lịch sử.
+       - `Quy Trình & Lịch Trình`: Bộ soạn thảo kịch bản kẹp chung với lịch tuần tra tự động.
+       - `Sự Kiện Trực Tiếp`: Dòng log/event real-time từ ROS 2.
+       - `Không Gian Mô Phỏng`: Kiểm thử kịch bản với Gazebo / 2D Canvas.
+     - Trên Sidebar: Rút gọn 6 mục con (`mission_workflows`, `mission_schedules`, `mission_list`, `mission_test`, `mission_events`, `mission_history`) thành **1 mục duy nhất: "Điều phối nhiệm vụ"**.
+  2. **Cụm "Camera Giám sát" (`LiveTeleopVoicePage.tsx`):**
+     - Bổ sung thanh Sub-Tabs Segmented Pill đồng bộ ngay trên đầu trang: `Camera Trực Tiếp & Lái Tay` và `Thư Viện Bản Ghi`.
+     - Rút gọn mục Camera trên Sidebar thành 1 mục duy nhất.
+  3. **Tổ chức Codebase & Đặt tên File:**
+     - Các file component, pages và hooks được giữ đúng cấu trúc Feature-Sliced (`features/patrol/`, `features/camera/`, `features/mapping/`).
+     - Tên file phản ánh trực tiếp chức năng nghiệp vụ, dễ đọc, dễ bảo trì.
+  4. **Kiểm thử & Biên dịch:**
+     - Toàn bộ **220 / 220 Unit Tests PASS (100%)**.
+     - `npm run build` thành công đạt chuẩn Production (0 lỗi).
+     - Nhánh triển khai: `feat/sync-subtabs-and-simplify-sidebar`.
+
 ---
 
 ## 4. Kế Hoạch Tiếp Theo (Next Steps)

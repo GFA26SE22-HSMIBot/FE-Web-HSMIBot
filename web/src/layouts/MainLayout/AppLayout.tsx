@@ -750,17 +750,17 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           />
         );
       case 'mission_list':
-        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="missions" />;
+        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="missions" onSectionChange={(sec) => handleSelectTab(sec === 'workflows' ? 'mission_workflows' : sec === 'schedules' ? 'mission_schedules' : sec === 'events' ? 'mission_events' : sec === 'test' ? 'mission_test' : sec === 'history' ? 'mission_history' : 'mission_list')} />;
       case 'mission_events':
-        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="events" />;
+        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="events" onSectionChange={(sec) => handleSelectTab(sec === 'workflows' ? 'mission_workflows' : sec === 'schedules' ? 'mission_schedules' : sec === 'events' ? 'mission_events' : sec === 'test' ? 'mission_test' : sec === 'history' ? 'mission_history' : 'mission_list')} />;
       case 'mission_history':
-        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="history" />;
+        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="history" onSectionChange={(sec) => handleSelectTab(sec === 'workflows' ? 'mission_workflows' : sec === 'schedules' ? 'mission_schedules' : sec === 'events' ? 'mission_events' : sec === 'test' ? 'mission_test' : sec === 'history' ? 'mission_history' : 'mission_list')} />;
       case 'mission_test':
-        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="test" />;
+        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="test" onSectionChange={(sec) => handleSelectTab(sec === 'workflows' ? 'mission_workflows' : sec === 'schedules' ? 'mission_schedules' : sec === 'events' ? 'mission_events' : sec === 'test' ? 'mission_test' : sec === 'history' ? 'mission_history' : 'mission_list')} />;
       case 'mission_workflows':
-        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="workflows" />;
+        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="workflows" onSectionChange={(sec) => handleSelectTab(sec === 'workflows' ? 'mission_workflows' : sec === 'schedules' ? 'mission_schedules' : sec === 'events' ? 'mission_events' : sec === 'test' ? 'mission_test' : sec === 'history' ? 'mission_history' : 'mission_list')} />;
       case 'mission_schedules':
-        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="schedules" />;
+        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="schedules" onSectionChange={(sec) => handleSelectTab(sec === 'workflows' ? 'mission_workflows' : sec === 'schedules' ? 'mission_schedules' : sec === 'events' ? 'mission_events' : sec === 'test' ? 'mission_test' : sec === 'history' ? 'mission_history' : 'mission_list')} />;
       case 'family_members':
         return <FamilyMembersPage lang={lang} selectedHouse={selectedHouse} onHouseLeft={handleHouseLeft} onHouseUpdated={handleHouseUpdated} />;
       case 'fire_matrix':
