@@ -44,7 +44,10 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
   const [showAddForm, setShowAddForm] = useState(false);
   const [showInviteForm, setShowInviteForm] = useState(false);
   const [newName, setNewName] = useState('');
+  const [newEmail, setNewEmail] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
+  const [linkingMember, setLinkingMember] = useState<MemberView | null>(null);
+  const [linkingEmail, setLinkingEmail] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingName, setEditingName] = useState('');
@@ -222,12 +225,69 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
   const handleAddMember = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!houseId || !newName.trim()) return;
+    const trimmedName = newName.trim();
+    const trimmedEmail = newEmail.trim().toLowerCase();
+
     await runAction('add', async () => {
-      await houseApi.createHouseMember(houseId, { displayName: newName.trim() });
+      const created = await houseApi.createHouseMember(houseId, { displayName: trimmedName });
+      let invited = false;
+      if (trimmedEmail) {
+        try {
+          await houseApi.inviteMember(houseId, {
+            email: trimmedEmail,
+            targetMemberId: created.houseMemberId,
+          });
+          invited = true;
+        } catch (inviteErr: any) {
+          setNotice({
+            type: 'error',
+            text: inviteErr?.message
+              ? (vi ? `Đã tạo hồ sơ "${trimmedName}" nhưng chưa gửi được lời mời liên kết: ${inviteErr.message}` : `Created "${trimmedName}", but invite failed: ${inviteErr.message}`)
+              : (vi ? 'Đã tạo hồ sơ nhưng chưa gửi được lời mời liên kết tài khoản.' : 'Profile created, but failed to send link invite.'),
+          });
+          familyMembersCache.delete(houseId);
+          setNewName('');
+          setNewEmail('');
+          setShowAddForm(false);
+          await loadData();
+          return;
+        }
+      }
+
       familyMembersCache.delete(houseId);
       setNewName('');
+      setNewEmail('');
       setShowAddForm(false);
-      setNotice({ type: 'success', text: vi ? 'Đã thêm thành viên vào gia đình.' : 'Family member added.' });
+      setNotice({
+        type: 'success',
+        text: invited
+          ? (vi ? `Đã thêm hồ sơ "${trimmedName}" và gửi lời mời liên kết tài khoản tới ${trimmedEmail}.` : `Profile "${trimmedName}" created and invite sent to ${trimmedEmail}.`)
+          : (vi ? 'Đã thêm thành viên vào gia đình.' : 'Family member added.'),
+      });
+      await loadData();
+    });
+  };
+
+  const handleLinkAccount = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!houseId || !linkingMember || !linkingEmail.trim()) return;
+    const target = linkingMember;
+    const targetEmail = linkingEmail.trim().toLowerCase();
+
+    await runAction(`link-${target.houseMemberId}`, async () => {
+      await houseApi.inviteMember(houseId, {
+        email: targetEmail,
+        targetMemberId: target.houseMemberId,
+      });
+      familyMembersCache.delete(houseId);
+      setLinkingMember(null);
+      setLinkingEmail('');
+      setNotice({
+        type: 'success',
+        text: vi
+          ? `Đã gửi lời mời liên kết tài khoản ${targetEmail} cho hồ sơ "${target.displayName}".`
+          : `Account link invitation sent to ${targetEmail} for "${target.displayName}".`,
+      });
       await loadData();
     });
   };
@@ -540,8 +600,95 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
             </div>
 
             {(showAddForm || showInviteForm) && <div className="border-b border-blue-100 bg-blue-50/50 p-5">
-              {showAddForm ? <form onSubmit={handleAddMember} className="space-y-3"><div><h3 className="text-sm font-semibold text-slate-900">{copy.addProfile}</h3><p className="mt-1 text-xs text-slate-500">{copy.addHint}</p></div><div className="flex flex-col gap-2 sm:flex-row"><input autoFocus required value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={100} placeholder={copy.name} className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"/><button disabled={busy === 'add'} className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{busy === 'add' ? <LoaderCircle className="h-4 w-4 animate-spin"/> : <UserPlus className="h-4 w-4"/>}{copy.add}</button><button type="button" onClick={() => setShowAddForm(false)} className="rounded-xl px-3 py-2 text-sm text-slate-500 hover:bg-white">{copy.cancel}</button></div></form> :
-                <form onSubmit={handleInvite} className="space-y-3"><div><h3 className="text-sm font-semibold text-slate-900">{copy.invite}</h3><p className="mt-1 text-xs text-slate-500">{copy.inviteHint}</p></div><div className="flex flex-col gap-2 sm:flex-row"><input autoFocus required type="email" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder={copy.email} className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"/><button disabled={busy === 'invite'} className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{busy === 'invite' ? <LoaderCircle className="h-4 w-4 animate-spin"/> : <Send className="h-4 w-4"/>}{copy.sendInvite}</button><button type="button" onClick={() => setShowInviteForm(false)} className="rounded-xl px-3 py-2 text-sm text-slate-500 hover:bg-white">{copy.cancel}</button></div></form>}
+              {showAddForm ? (
+                <form onSubmit={handleAddMember} className="space-y-3">
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-900">{copy.addProfile}</h3>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {vi
+                        ? 'Tạo hồ sơ người thân trong nhà. Bạn có thể nhập thêm email để kết nối tài khoản ngay, hoặc để trống nếu người thân chưa có tài khoản.'
+                        : 'Create a family member profile. You can optionally enter an email to link an account right away.'}
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                        {copy.name} <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        autoFocus
+                        required
+                        value={newName}
+                        onChange={(e) => setNewName(e.target.value)}
+                        maxLength={100}
+                        placeholder={vi ? 'Ví dụ: Bé An, Mẹ, Ông...' : 'e.g. John, Mom...'}
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                        {vi ? 'Email tài khoản (không bắt buộc)' : 'Account Email (optional)'}
+                      </label>
+                      <input
+                        type="email"
+                        value={newEmail}
+                        onChange={(e) => setNewEmail(e.target.value)}
+                        placeholder={vi ? 'email@vidu.com để kết nối tài khoản' : 'email@example.com to link account'}
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="submit"
+                      disabled={busy === 'add'}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60 cursor-pointer shadow-xs"
+                    >
+                      {busy === 'add' ? <LoaderCircle className="h-4 w-4 animate-spin"/> : <UserPlus className="h-4 w-4"/>}
+                      {newEmail.trim() ? (vi ? 'Tạo & Gửi lời mời kết nối' : 'Create & Invite') : copy.add}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setShowAddForm(false); setNewName(''); setNewEmail(''); }}
+                      className="rounded-xl px-3 py-2 text-sm text-slate-500 hover:bg-white cursor-pointer"
+                    >
+                      {copy.cancel}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <form onSubmit={handleInvite} className="space-y-3">
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-900">{copy.invite}</h3>
+                    <p className="mt-1 text-xs text-slate-500">{copy.inviteHint}</p>
+                  </div>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <input
+                      autoFocus
+                      required
+                      type="email"
+                      value={inviteEmail}
+                      onChange={(e) => setInviteEmail(e.target.value)}
+                      placeholder={copy.email}
+                      className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                    />
+                    <button
+                      disabled={busy === 'invite'}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60 cursor-pointer shadow-xs"
+                    >
+                      {busy === 'invite' ? <LoaderCircle className="h-4 w-4 animate-spin"/> : <Send className="h-4 w-4"/>}
+                      {copy.sendInvite}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowInviteForm(false)}
+                      className="rounded-xl px-3 py-2 text-sm text-slate-500 hover:bg-white cursor-pointer"
+                    >
+                      {copy.cancel}
+                    </button>
+                  </div>
+                </form>
+              )}
             </div>}
 
             <div className="border-b border-slate-100 p-4"><div className="relative max-w-sm"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"/><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={copy.search} className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-blue-400 focus:bg-white"/></div></div>
@@ -578,24 +725,94 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
                 const canEdit = isOwner || isSelf;
                 const canRemove = isOwner && member.role !== 'OWNER';
                 const isEditing = editingId === member.houseMemberId;
+                const hasAccount = Boolean(member.accountId);
+                const pendingInvite = invitations.find(
+                  (inv) => inv.targetMemberId === member.houseMemberId && inv.status === 'PENDING'
+                );
+
                 return <article key={member.houseMemberId} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between hover:bg-slate-50/70">
-                  <div className="flex min-w-0 items-center gap-3"><div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${member.role === 'OWNER' ? 'bg-amber-50 text-amber-600' : 'bg-slate-100 text-slate-600'}`}><UserRound className="h-5 w-5"/></div><div className="min-w-0">{isEditing ? <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); void handleRename(member); }}><input autoFocus required value={editingName} onChange={(e) => setEditingName(e.target.value)} className="w-48 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm outline-none focus:border-blue-500"/><button disabled={busy === `rename-${member.houseMemberId}`} aria-label={copy.save} className="rounded-lg bg-blue-600 p-2 text-white"><Check className="h-4 w-4"/></button><button type="button" aria-label={copy.cancel} onClick={() => setEditingId(null)} className="rounded-lg border border-slate-200 p-2 text-slate-500"><X className="h-4 w-4"/></button></form> : <><div className="flex flex-wrap items-center gap-2"><p className="truncate text-sm font-semibold text-slate-900">{member.displayName}</p>{isSelf && <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">{vi ? 'Bạn' : 'You'}</span>}</div><div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500"><span className={`inline-flex items-center gap-1 ${member.role === 'OWNER' ? 'text-amber-700' : ''}`}>{member.role === 'OWNER' ? <ShieldCheck className="h-3.5 w-3.5"/> : <UserRound className="h-3.5 w-3.5"/>}{member.role === 'OWNER' ? copy.owner : copy.member}</span>{member.joinedAt && <span className="inline-flex items-center gap-1"><Clock3 className="h-3.5 w-3.5"/>{copy.joined} {formatDate(member.joinedAt)}</span>}</div></>}</div></div>
-                  {!isEditing && <div className="flex items-center gap-1.5 self-end sm:self-auto">
-                    <button
-                      type="button"
-                      title={vi ? 'Quản lý hồ sơ khuôn mặt' : 'Manage face profile'}
-                      onClick={() => setSelectedFaceMember(member)}
-                      onMouseEnter={() => {
-                        if (houseId) void prefetchFaceProfile(houseId, member.houseMemberId);
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-indigo-300 hover:bg-indigo-50/70 hover:text-indigo-600 cursor-pointer"
-                    >
-                      <ScanFace className="h-3.5 w-3.5 text-indigo-500" />
-                      <span>{vi ? 'Khuôn mặt' : 'Face'}</span>
-                    </button>
-                    {canEdit && <button title={copy.edit} onClick={() => { setEditingId(member.houseMemberId); setEditingName(member.displayName); }} className="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600"><Pencil className="h-4 w-4"/></button>}
-                    {canRemove && <button title={copy.remove} onClick={() => setConfirmRemove(member)} className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"><Trash2 className="h-4 w-4"/></button>}
-                  </div>}
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${member.role === 'OWNER' ? 'bg-amber-50 text-amber-600' : 'bg-slate-100 text-slate-600'}`}>
+                      <UserRound className="h-5 w-5"/>
+                    </div>
+                    <div className="min-w-0">
+                      {isEditing ? (
+                        <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); void handleRename(member); }}>
+                          <input autoFocus required value={editingName} onChange={(e) => setEditingName(e.target.value)} className="w-48 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm outline-none focus:border-blue-500"/>
+                          <button disabled={busy === `rename-${member.houseMemberId}`} aria-label={copy.save} className="rounded-lg bg-blue-600 p-2 text-white cursor-pointer"><Check className="h-4 w-4"/></button>
+                          <button type="button" aria-label={copy.cancel} onClick={() => setEditingId(null)} className="rounded-lg border border-slate-200 p-2 text-slate-500 cursor-pointer"><X className="h-4 w-4"/></button>
+                        </form>
+                      ) : (
+                        <>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="truncate text-sm font-semibold text-slate-900">{member.displayName}</p>
+                            {isSelf && <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">{vi ? 'Bạn' : 'You'}</span>}
+                            
+                            {/* Trạng thái tài khoản */}
+                            {member.role === 'OWNER' ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 ring-1 ring-amber-200">
+                                <ShieldCheck className="h-3 w-3 text-amber-600" />
+                                {copy.owner}
+                              </span>
+                            ) : hasAccount ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200" title={vi ? `ID tài khoản: ${member.accountId}` : `Account ID: ${member.accountId}`}>
+                                <Check className="h-3 w-3 text-emerald-600" />
+                                {vi ? 'Đã có tài khoản' : 'Account linked'}
+                              </span>
+                            ) : pendingInvite ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 ring-1 ring-indigo-200" title={pendingInvite.invitedEmail}>
+                                <Clock3 className="h-3 w-3 text-indigo-500" />
+                                {vi ? `Đã mời: ${pendingInvite.invitedEmail}` : `Invited: ${pendingInvite.invitedEmail}`}
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-500">
+                                {vi ? 'Chưa liên kết tài khoản' : 'No account'}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                            <span className={`inline-flex items-center gap-1 ${member.role === 'OWNER' ? 'text-amber-700' : ''}`}>
+                              {member.role === 'OWNER' ? <ShieldCheck className="h-3.5 w-3.5"/> : <UserRound className="h-3.5 w-3.5"/>}
+                              {member.role === 'OWNER' ? copy.owner : copy.member}
+                            </span>
+                            {member.joinedAt && <span className="inline-flex items-center gap-1"><Clock3 className="h-3.5 w-3.5"/>{copy.joined} {formatDate(member.joinedAt)}</span>}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {!isEditing && (
+                    <div className="flex items-center gap-1.5 self-end sm:self-auto">
+                      {/* Nút gửi lời mời liên kết tài khoản cho hồ sơ chưa có tài khoản */}
+                      {isOwner && !hasAccount && !pendingInvite && (
+                        <button
+                          type="button"
+                          title={vi ? 'Gửi lời mời liên kết tài khoản email cho hồ sơ này' : 'Send invitation to link email account'}
+                          onClick={() => { setLinkingMember(member); setLinkingEmail(''); }}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/70 px-2.5 py-1.5 text-xs font-semibold text-blue-700 shadow-2xs transition hover:bg-blue-100 hover:border-blue-300 cursor-pointer"
+                        >
+                          <Mail className="h-3.5 w-3.5 text-blue-600" />
+                          <span>{vi ? 'Liên kết Email' : 'Link Account'}</span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        title={vi ? 'Quản lý hồ sơ khuôn mặt' : 'Manage face profile'}
+                        onClick={() => setSelectedFaceMember(member)}
+                        onMouseEnter={() => {
+                          if (houseId) void prefetchFaceProfile(houseId, member.houseMemberId);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-indigo-300 hover:bg-indigo-50/70 hover:text-indigo-600 cursor-pointer"
+                      >
+                        <ScanFace className="h-3.5 w-3.5 text-indigo-500" />
+                        <span>{vi ? 'Khuôn mặt' : 'Face'}</span>
+                      </button>
+                      {canEdit && <button title={copy.edit} onClick={() => { setEditingId(member.houseMemberId); setEditingName(member.displayName); }} className="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600 cursor-pointer"><Pencil className="h-4 w-4"/></button>}
+                      {canRemove && <button title={copy.remove} onClick={() => setConfirmRemove(member)} className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"><Trash2 className="h-4 w-4"/></button>}
+                    </div>
+                  )}
                 </article>;
               })}
             </div>
@@ -652,38 +869,49 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
                   </p>
                 ) : (
                   <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto pr-0.5">
-                    {visiblePendingInvitations.map((invitation) => (
-                      <div key={invitation.invitationId} className="p-4 hover:bg-slate-50/60 transition">
-                        <p className="truncate text-sm font-medium text-slate-800" title={invitation.invitedEmail}>
-                          {invitation.invitedEmail}
-                        </p>
-                        <p className="mt-1 text-[11px] text-slate-500">
-                          {copy.expires} {formatDate(invitation.expiresAt)}
-                        </p>
-                        {invitation.emailDeliveryStatus && (
-                          <p className="mt-0.5 text-[11px] text-slate-400">
-                            {invitation.emailDeliveryStatus}
+                    {visiblePendingInvitations.map((invitation) => {
+                      const linkedMember = invitation.targetMemberId
+                        ? members.find((m) => m.houseMemberId === invitation.targetMemberId)
+                        : null;
+
+                      return (
+                        <div key={invitation.invitationId} className="p-4 hover:bg-slate-50/60 transition">
+                          <p className="truncate text-sm font-medium text-slate-800" title={invitation.invitedEmail}>
+                            {invitation.invitedEmail}
                           </p>
-                        )}
-                        <div className="mt-3 flex gap-2">
-                          <button
-                            disabled={busy === `resend-${invitation.invitationId}`}
-                            onClick={() => void handleInvitation(invitation, 'resend')}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 cursor-pointer shadow-2xs"
-                          >
-                            <RotateCw className="h-3.5 w-3.5" />
-                            {copy.resend}
-                          </button>
-                          <button
-                            disabled={busy === `revoke-${invitation.invitationId}`}
-                            onClick={() => setConfirmRevoke(invitation)}
-                            className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 cursor-pointer"
-                          >
-                            {copy.revoke}
-                          </button>
+                          {linkedMember && (
+                            <p className="mt-0.5 text-[11px] font-semibold text-blue-600">
+                              {vi ? `→ Hồ sơ: ${linkedMember.displayName}` : `→ Profile: ${linkedMember.displayName}`}
+                            </p>
+                          )}
+                          <p className="mt-1 text-[11px] text-slate-500">
+                            {copy.expires} {formatDate(invitation.expiresAt)}
+                          </p>
+                          {invitation.emailDeliveryStatus && (
+                            <p className="mt-0.5 text-[11px] text-slate-400">
+                              {invitation.emailDeliveryStatus}
+                            </p>
+                          )}
+                          <div className="mt-3 flex gap-2">
+                            <button
+                              disabled={busy === `resend-${invitation.invitationId}`}
+                              onClick={() => void handleInvitation(invitation, 'resend')}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 cursor-pointer shadow-2xs"
+                            >
+                              <RotateCw className="h-3.5 w-3.5" />
+                              {copy.resend}
+                            </button>
+                            <button
+                              disabled={busy === `revoke-${invitation.invitationId}`}
+                              onClick={() => setConfirmRevoke(invitation)}
+                              className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 cursor-pointer"
+                            >
+                              {copy.revoke}
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </section>
@@ -693,6 +921,68 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
           </aside>
         </div>
       )}
+
+        {/* Modal liên kết tài khoản cho hồ sơ người thân */}
+        {linkingMember && (
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/40 p-4"
+            role="presentation"
+            onMouseDown={(event) => { if (event.target === event.currentTarget) setLinkingMember(null); }}
+          >
+            <div role="dialog" aria-modal="true" className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+              <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
+                <Mail className="h-5 w-5" />
+              </div>
+              <h2 className="text-base font-bold text-slate-900">
+                {vi ? `Liên kết tài khoản cho "${linkingMember.displayName}"` : `Link account for "${linkingMember.displayName}"`}
+              </h2>
+              <p className="mt-1.5 text-xs text-slate-500 leading-relaxed">
+                {vi
+                  ? 'Gửi lời mời tham gia qua email. Khi người thân chấp nhận lời mời, tài khoản đăng nhập của họ sẽ được liên kết trực tiếp vào hồ sơ này (giữ nguyên dữ liệu khuôn mặt và quyền hạn).'
+                  : 'Send an email invitation. When accepted, their login account will link to this profile while preserving face profile data and permissions.'}
+              </p>
+
+              <form onSubmit={handleLinkAccount} className="mt-4 space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    {vi ? 'Email người nhận' : 'Recipient Email'} <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    autoFocus
+                    required
+                    type="email"
+                    value={linkingEmail}
+                    onChange={(e) => setLinkingEmail(e.target.value)}
+                    placeholder="nguoithan@example.com"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => { setLinkingMember(null); setLinkingEmail(''); }}
+                    className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  >
+                    {copy.cancel}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busy === `link-${linkingMember.houseMemberId}`}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60 cursor-pointer shadow-xs"
+                  >
+                    {busy === `link-${linkingMember.houseMemberId}` ? (
+                      <LoaderCircle className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Send className="h-4 w-4" />
+                    )}
+                    <span>{vi ? 'Gửi lời mời liên kết' : 'Send link invite'}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
 
         {confirmRemove && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/35 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirmRemove(null); }}><div role="dialog" aria-modal="true" aria-labelledby="remove-member-title" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl"><div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-rose-50 text-rose-600"><Trash2 className="h-5 w-5"/></div><h2 id="remove-member-title" className="font-semibold text-slate-900">{copy.removeQuestion}</h2><p className="mt-2 text-sm text-slate-500">{confirmRemove.displayName}</p><div className="mt-6 flex justify-end gap-2"><button onClick={() => setConfirmRemove(null)} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600">{copy.cancel}</button><button onClick={() => void handleRemove()} disabled={busy === `remove-${confirmRemove.houseMemberId}`} className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy === `remove-${confirmRemove.houseMemberId}` ? '…' : copy.confirm}</button></div></div></div>}
         {confirmRevoke && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/35 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirmRevoke(null); }}><div role="dialog" aria-modal="true" aria-labelledby="revoke-invitation-title" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl"><div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-amber-50 text-amber-600"><Mail className="h-5 w-5"/></div><h2 id="revoke-invitation-title" className="font-semibold text-slate-900">{copy.cancelInvite}</h2><p className="mt-2 text-sm text-slate-500">{confirmRevoke.invitedEmail}</p><div className="mt-6 flex justify-end gap-2"><button onClick={() => setConfirmRevoke(null)} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600">{copy.cancel}</button><button onClick={() => void handleInvitation(confirmRevoke, 'revoke')} disabled={busy === `revoke-${confirmRevoke.invitationId}`} className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy === `revoke-${confirmRevoke.invitationId}` ? '…' : copy.confirm}</button></div></div></div>}
