@@ -38,7 +38,7 @@ const CameraWorkspace: React.FC<{
   selectedHouse?: HouseDetail | null;
   activeSubTab?: 'live' | 'captures';
   onSubTabChange?: (tab: 'live' | 'captures') => void;
-}> = ({ lang, houseId, selectedHouse, activeSubTab = 'live' }) => {
+}> = ({ lang, houseId, selectedHouse, activeSubTab = 'live', onSubTabChange }) => {
   const vi = lang === 'vi';
   const [zoom, setZoom] = useState(1);
   const [notice, setNotice] = useState('');
