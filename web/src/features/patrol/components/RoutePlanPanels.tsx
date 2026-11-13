@@ -1,0 +1,100 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { LoaderCircle, RefreshCw } from 'lucide-react';
+import { routePlanApi, type MissionRouteView, type WorkflowRoutePreview } from '../../../services/routePlanApi';
+import { TERMINAL_MISSIONS } from '../workflowContract';
+import { MissionRouteMap } from './MissionRouteMap';
+
+const POLL_MS = 2000;
+
+/** Route plan, per-target progress and live robot position of one Mission; polls while the Mission runs. */
+export const MissionRoutePanel: React.FC<{ missionId: number; missionStatus?: string | null; vi: boolean }> = ({ missionId, missionStatus, vi }) => {
+  const [view, setView] = useState<MissionRouteView | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const terminal = missionStatus ? TERMINAL_MISSIONS.has(missionStatus) : false;
+
+  useEffect(() => {
+    let alive = true;
+    const controller = new AbortController();
+    const load = async () => {
+      try {
+        const next = await routePlanApi.missionRoute(missionId, controller.signal);
+        if (alive) { setView(next); setError(null); }
+      } catch (cause) {
+        if (alive && !controller.signal.aborted) setError(cause instanceof Error ? cause.message : String(cause));
+      } finally {
+        if (alive) setLoading(false);
+      }
+    };
+    setLoading(true);
+    void load();
+    const timer = terminal ? null : window.setInterval(load, POLL_MS);
+    return () => { alive = false; controller.abort(); if (timer) window.clearInterval(timer); };
+  }, [missionId, terminal]);
+
+  if (loading && !view) return <p className="text-xs text-slate-500"><LoaderCircle className="mr-1 inline h-3.5 w-3.5 animate-spin" />{vi ? 'Đang tải lộ trình…' : 'Loading route…'}</p>;
+  if (error && !view) return <p className="text-xs text-rose-600">{error}</p>;
+  if (!view) return null;
+  if (!view.plan) {
+    return (
+      <p className="text-xs text-slate-500">
+        {vi
+          ? 'Nhiệm vụ này không có kế hoạch lộ trình (không có bước di chuyển, hoặc bắt đầu trước khi hệ thống lưu kế hoạch).'
+          : 'This Mission has no route plan (no navigation steps, or it started before plans were recorded).'}
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-2">
+      {error && <p className="text-[11px] text-amber-700">{vi ? 'Không cập nhật được, đang hiện dữ liệu gần nhất:' : 'Refresh failed, showing last data:'} {error}</p>}
+      <MissionRouteMap plan={view.plan} view={view} vi={vi} />
+    </div>
+  );
+};
+
+/** On-demand preview of the route a saved Workflow would produce now, with the issues that would block a Mission. */
+export const WorkflowRoutePreviewPanel: React.FC<{ houseId: number; workflowId: number; vi: boolean; stale?: boolean }> = ({ houseId, workflowId, vi, stale }) => {
+  const [preview, setPreview] = useState<WorkflowRoutePreview | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      setPreview(await routePlanApi.workflowPreview(houseId, workflowId));
+      setError(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setLoading(false);
+    }
+  }, [houseId, workflowId]);
+
+  useEffect(() => { setPreview(null); setError(null); }, [houseId, workflowId]);
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[11px] text-slate-600">
+          {vi ? 'Lộ trình Backend sẽ chốt nếu bắt đầu Mission ngay bây giờ (theo bản đã lưu).' : 'The route the Backend would freeze if a Mission started now (saved version).'}
+        </p>
+        <button type="button" onClick={() => void load()} disabled={loading}
+          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+          {loading ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+          {preview ? (vi ? 'Làm mới' : 'Refresh') : (vi ? 'Xem trước lộ trình' : 'Preview route')}
+        </button>
+      </div>
+      {stale && preview && <p className="text-[11px] text-amber-700">{vi ? 'Có thay đổi chưa lưu; bản xem trước chưa phản ánh chúng.' : 'Unsaved changes are not reflected in this preview.'}</p>}
+      {error && <p className="text-[11px] text-rose-600">{error}</p>}
+      {preview && !preview.plan && (
+        <ul className="space-y-1 text-[11px] text-rose-700">
+          {preview.issues.length
+            ? preview.issues.map(issue => <li key={`${issue.code}|${issue.message}`}><span className="font-mono">{issue.code}</span> — {issue.message}</li>)
+            : <li>{vi ? 'Quy trình không có bước di chuyển nên không có lộ trình.' : 'This workflow has no navigation steps, so there is no route.'}</li>}
+        </ul>
+      )}
+      {preview?.plan && <MissionRouteMap plan={preview.plan} issues={preview.issues} vi={vi} />}
+      {preview?.plan && preview.valid && <p className="text-[11px] font-semibold text-emerald-700">{vi ? 'Không có lỗi chặn Mission.' : 'No blocking issues.'}</p>}
+    </div>
+  );
+};

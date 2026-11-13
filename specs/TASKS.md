@@ -51,6 +51,8 @@
 - [x] **Task 6.3:** Tích hợp nút Hủy nhiệm vụ tức thời (**Cancel Mission**) và xử lý phản hồi lệnh hủy.
 - [x] **Task 6.4:** **[Đồng bộ Sub-Tabs UI]** Chuẩn hóa thanh Sub-navigation Segmented Pill trên đầu trang `MissionCoordinationPage` chuẩn mẫu `#incidents`, gồm 4 tab độc lập, rõ ràng: `Nhiệm Vụ Đang Chạy`, `Quy Trình`, `Lịch Trình`, và `Không Gian Mô Phỏng`. Đã loại bỏ hoàn toàn tab `Sự kiện trực tiếp` (events) do không còn cần thiết. Rút gọn Sidebar thành 1 mục duy nhất: "Điều phối nhiệm vụ".
 - [x] **Task 6.5:** **[Đồng bộ Sub-Tabs Camera]** Tích hợp thanh Sub-navigation Segmented Pill đồng bộ trên đầu trang `LiveTeleopVoicePage` (Camera Trực Tiếp & Lái Tay | Thư Viện Bản Ghi), rút gọn mục Camera trên Sidebar thành 1 mục duy nhất.
+- [x] **Task 6.6:** **[Workflow/Mission Route Plan]** Editor: WAIT 1..3600 giây (đơn vị giây/phút), DOCK chỉ chọn Endpoint CHARGER/PARK (không khẳng định đang sạc), PATROL_ZONE `returnToStart` (mặc định không quay lại), bỏ state ZIGZAG/WALL_FOLLOWING chết. Xem trước lộ trình Workflow (`GET /api/houses/{h}/workflows/{w}/route-preview`) và tab "Lộ trình" trong chi tiết Mission (`GET /api/missions/{id}/route-plan`, poll 2 s): bản đồ thật, Zone theo luật (SPEED_LIMIT/NO_STOP/KEEP_OUT), thứ tự target qua nhiều Zone, trạng thái từng target theo bằng chứng Backend, đường Nav2 hiện tại, vị trí đã ghi nhận (mẫu thưa), giới hạn tốc độ đang áp dụng; không dựng dữ liệu giả.
+- [ ] **Task 6.7:** Chạy thử trình duyệt với Backend thật (chưa làm: không có Backend/Robot chạy trong phiên này).
 
 ### Phase 7: Gia đình & Nhận diện Khuôn mặt Ngoại tuyến (Family & Face SSD Sync)
 - [x] **Task 7.1:** Quản lý danh sách thành viên gia đình, gửi lời mời gia nhập nhà qua Email.

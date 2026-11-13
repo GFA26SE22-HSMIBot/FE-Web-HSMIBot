@@ -217,6 +217,15 @@
      - `npm run build` thành công đạt chuẩn Production (0 lỗi).
      - Nhánh triển khai: `feat/sync-subtabs-and-simplify-sidebar`.
 
+### 3.17. Workflow & Mission Route Plan (Multi-Zone, Zone Rules)
+- **Bối cảnh:** Backend chốt "Mission Route Plan" khi Mission bắt đầu (thứ tự Endpoint qua nhiều Zone, luật Zone SPEED_LIMIT / NO_STOP / KEEP_OUT) và mở hai API đọc: `GET /api/missions/{id}/route-plan`, `GET /api/houses/{h}/workflows/{w}/route-preview`. Robot nhận WAIT 1..3600 giây, DOCK (đi tới Endpoint CHARGER/PARK), PATROL_ZONE `return_to_start`.
+- **Thay đổi:**
+  1. `workflowContract.ts`: thêm DOCK vào action chỉnh sửa được; WAIT nhận số nguyên 1..3600 (chuyển đổi giây/phút); kiểm tra `returnToStart` boolean và `dockEndpointKey`.
+  2. `WorkflowPanels.tsx`, `WorkflowEditorPage.tsx`: trình soạn WAIT có thời lượng + đơn vị, DOCK lọc Endpoint CHARGER/PARK, PATROL có ô "Quay lại Endpoint đầu tiên"; bỏ state `pathPattern`/`coverageRequired` không còn dùng. Editor (chế độ sửa) có thẻ "Xem trước lộ trình" kèm lỗi sẽ chặn Mission.
+  3. Mới: `services/routePlanApi.ts`, `features/patrol/routePlanView.ts` (hàm thuần), `components/MissionRouteMap.tsx` (SVG trên ảnh bản đồ thật), `components/RoutePlanPanels.tsx`; tab "Lộ trình" trong chi tiết Mission.
+  4. Đường nối các target là đường thẳng xấp xỉ và được ghi rõ; đường đi thật chỉ lấy từ telemetry (plan Nav2 hiện tại, vị trí đã ghi nhận). Robot chưa gửi vận tốc nên UI ghi "giới hạn suy ra", không hiện vận tốc giả.
+- **Kiểm thử:** `npm run lint` OK, `npm run test` **224/224 PASS**, `npm run build` OK. Chưa kiểm thử trình duyệt với Backend/Robot thật.
+
 ---
 
 ## 4. Kế Hoạch Tiếp Theo (Next Steps)

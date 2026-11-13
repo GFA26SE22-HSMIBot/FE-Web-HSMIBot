@@ -19,13 +19,15 @@ test('MOVE_TO_POINT accepts the 1..600 s Nav2 deadline while PATROL_ZONE keeps 1
   assert.ok(validateStepWrite(patrol(600)).length);
 });
 
-test('WAIT is exactly one second', () => {
+test('WAIT defaults to one second and accepts whole seconds 1..3600 (Robot/Backend contract)', () => {
   const wait = waitStepWrite();
   assert.equal(wait.action, 'WAIT');
   assert.equal(wait.stepType, 'CONDITION');
   assert.deepEqual(wait.staticConfig, { schemaVersion: 1, durationSeconds: 1 });
   assert.deepEqual(validateStepWrite(wait), []);
-  assert.ok(validateStepWrite({ ...wait, staticConfig: { schemaVersion: 1, durationSeconds: 5 } }).length);
+  for (const ok of [1, 5, 60, 3600]) assert.deepEqual(validateStepWrite({ ...wait, staticConfig: { schemaVersion: 1, durationSeconds: ok } }), [], String(ok));
+  for (const bad of [0, 3601, 1.5, '5']) assert.ok(validateStepWrite({ ...wait, staticConfig: { schemaVersion: 1, durationSeconds: bad } }).length, String(bad));
+  assert.ok(validateStepWrite({ ...wait, staticConfig: { schemaVersion: 1, durationSeconds: 5, duration_seconds: 5 } }).length);
 });
 
 test('quick navigation composite keeps endpoint/WAIT order, activates on save and validates every step', () => {
@@ -45,6 +47,7 @@ test('quick navigation composite keeps endpoint/WAIT order, activates on save an
   assert.equal(steps[0].timeoutSeconds, 600);
   assert.equal(steps[0].name, 'Đi tới Bếp');
   assert.deepEqual(steps[1].staticConfig, { schemaVersion: 1, durationSeconds: 1 });
+  assert.deepEqual(buildQuickNavigationComposite('x', [{ kind: 'MOVE', endpointKey: 'A' }, { kind: 'WAIT', seconds: 90 }]).steps![1].staticConfig, { schemaVersion: 1, durationSeconds: 90 });
   assert.equal(steps[3].staticConfig.endpointKey, 'DOOR');
   for (const step of steps) {
     assert.deepEqual(validateStepWrite(step), []);

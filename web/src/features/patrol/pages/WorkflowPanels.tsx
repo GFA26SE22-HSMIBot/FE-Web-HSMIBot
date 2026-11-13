@@ -28,7 +28,7 @@ import {
 
 import { EndpointView, ZoneView, mappingApi } from '../../../services/mappingApi';
 
-import { detectionMode, EDITABLE_ACTIONS, maxTimeoutSeconds, MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS, MOVE_TO_POINT_MAX_TIMEOUT_SECONDS, PATROL_ZONE_MAX_TIMEOUT_SECONDS, validateStepWrite, visionConfig } from '../workflowContract';
+import { detectionMode, DOCK_ENDPOINT_TYPES, EDITABLE_ACTIONS, maxTimeoutSeconds, MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS, MOVE_TO_POINT_MAX_TIMEOUT_SECONDS, PATROL_ZONE_MAX_TIMEOUT_SECONDS, validateStepWrite, visionConfig, WAIT_MAX_SECONDS, WAIT_MIN_SECONDS, waitDisplay, waitSeconds, type WaitUnit } from '../workflowContract';
 
 import { personEvidenceSample } from '../workflowSamples';
 
@@ -270,9 +270,7 @@ type StepEditorDraft = {
 
   zoneKey: string;
 
-  pathPattern: 'ZIGZAG' | 'WALL_FOLLOWING';
-
-  coverageRequired: number;
+  returnToStart: boolean;
 
   maxSpeed: number;
 
@@ -285,6 +283,8 @@ type StepEditorDraft = {
   // CONDITION / WAIT
 
   waitDurationSeconds: number;
+
+  waitUnit: WaitUnit;
 
   // CONDITION / CHECK_IF
 
@@ -370,9 +370,7 @@ const newStepDraft = (taskId: number, endpointKey = ''): StepEditorDraft => ({
 
   zoneKey: '',
 
-  pathPattern: 'ZIGZAG',
-
-  coverageRequired: 80,
+  returnToStart: false,
 
   maxSpeed: 0.15,
 
@@ -383,6 +381,8 @@ const newStepDraft = (taskId: number, endpointKey = ''): StepEditorDraft => ({
   retryDelaySeconds: 0,
 
   waitDurationSeconds: 1,
+
+  waitUnit: 'SECONDS',
 
   leftOperand: 'detected',
 
@@ -1162,7 +1162,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
   const editable = isOwner && selected?.status === 'DRAFT';
 
-  const navigateCapability = capabilities?.navigate as { actions?: string[]; pathPatterns?: string[]; maxSpeedMps?: number } | undefined;
+  const navigateCapability = capabilities?.navigate as { actions?: string[]; maxSpeedMps?: number } | undefined;
 
   const navigationActions = (navigateStepType?.actions || []).filter(action => action.action in actionNames);
 
@@ -1962,9 +1962,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
       zoneKey: String(config.zoneKey || config.zone_id || zones[0]?.zoneKey || ''),
 
-      pathPattern: (config.pathPattern || config.path_pattern) === 'WALL_FOLLOWING' ? 'WALL_FOLLOWING' : 'ZIGZAG',
-
-      coverageRequired: Number(config.coverageRequired ?? config.coverage_required ?? 80),
+      returnToStart: config.returnToStart === true,
 
       maxSpeed: Number(config.maxSpeed ?? config.max_speed ?? 0.15),
 
@@ -1974,7 +1972,9 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
       retryDelaySeconds: step.retryDelaySeconds ?? 0,
 
-      waitDurationSeconds: Number(config.durationSeconds ?? config.duration_seconds ?? 1),
+      waitDurationSeconds: waitDisplay(Number(config.durationSeconds ?? config.duration_seconds ?? 1)).value,
+
+      waitUnit: waitDisplay(Number(config.durationSeconds ?? config.duration_seconds ?? 1)).unit,
 
       leftOperand: String(config.leftOperand ?? config.left_operand ?? 'detected'),
 
@@ -2084,13 +2084,15 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
       } else if (draft.action === 'DOCK') {
 
+        timeoutSeconds = Math.min(timeoutSeconds, MOVE_TO_POINT_MAX_TIMEOUT_SECONDS);
+
         staticConfig = { schemaVersion: 1, dockEndpointKey: draft.endpointKey, maxSpeed: draft.maxSpeed };
 
       } else {
 
         timeoutSeconds = Math.min(timeoutSeconds, PATROL_ZONE_MAX_TIMEOUT_SECONDS);
 
-        staticConfig = { schemaVersion: 1, zoneKey: draft.zoneKey, maxSpeed: draft.maxSpeed, sensors: draft.sensors };
+        staticConfig = { schemaVersion: 1, zoneKey: draft.zoneKey, maxSpeed: draft.maxSpeed, sensors: draft.sensors, returnToStart: draft.returnToStart };
 
       }
 
@@ -2100,7 +2102,17 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
       retryDelaySeconds = 0;
 
-      staticConfig = { schemaVersion: 1, durationSeconds: 1 };
+      const seconds = waitSeconds(Number(draft.waitDurationSeconds), draft.waitUnit);
+
+      if (!Number.isInteger(seconds) || seconds < WAIT_MIN_SECONDS || seconds > WAIT_MAX_SECONDS) {
+
+        setNotice({ ok: false, text: vi ? `Thời gian chờ phải là số giây nguyên từ ${WAIT_MIN_SECONDS} đến ${WAIT_MAX_SECONDS} (tối đa 60 phút).` : `Wait must be a whole number of seconds between ${WAIT_MIN_SECONDS} and ${WAIT_MAX_SECONDS} (60 minutes max).` });
+
+        return;
+
+      }
+
+      staticConfig = { schemaVersion: 1, durationSeconds: seconds };
 
     } else if (draft.action === 'CHECK_IF') {
 
@@ -2736,7 +2748,6 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
           actions={navigationActions}
 
-          pathPatterns={navigateCapability?.pathPatterns || ['ZIGZAG', 'WALL_FOLLOWING']}
 
           maxSpeedLimit={maxSpeedLimit}
 
@@ -4504,8 +4515,6 @@ function StepEditorDialog({
 
   actions: fallbackNavigateActions,
 
-  pathPatterns,
-
   maxSpeedLimit,
 
   vi,
@@ -4532,8 +4541,6 @@ function StepEditorDialog({
 
   actions: StepTypeAction[];
 
-  pathPatterns: string[];
-
   maxSpeedLimit: number;
 
   vi: boolean;
@@ -4550,7 +4557,7 @@ function StepEditorDialog({
 
   const defaultActionsByStepType: Record<StepEditorDraft['stepType'], StepEditorDraft['action'][]> = {
 
-    NAVIGATE: ['MOVE_TO_POINT', 'PATROL_ZONE'],
+    NAVIGATE: ['MOVE_TO_POINT', 'PATROL_ZONE', 'DOCK'],
 
     CONDITION: ['WAIT', 'CHECK_IF'],
 
@@ -4594,11 +4601,11 @@ function StepEditorDialog({
 
   const speedDefinition = fieldDefinition('maxSpeed');
 
-  const patternDefinition = fieldDefinition('pathPattern');
+  const destinationEndpoints = draft.action === 'DOCK' ? endpoints.filter(endpoint => DOCK_ENDPOINT_TYPES.has(endpoint.endpointType)) : endpoints;
 
-  const coverageDefinition = fieldDefinition('coverageRequired');
+  const waitTotalSeconds = waitSeconds(Number(draft.waitDurationSeconds), draft.waitUnit);
 
-  const availablePatterns = patternDefinition?.allowedValues?.length ? patternDefinition.allowedValues : pathPatterns;
+  const waitValid = Number.isInteger(waitTotalSeconds) && waitTotalSeconds >= WAIT_MIN_SECONDS && waitTotalSeconds <= WAIT_MAX_SECONDS;
 
   const set = <K extends keyof StepEditorDraft>(key: K, value: StepEditorDraft[K]) => onChange({ ...draft, [key]: value });
 
@@ -4687,6 +4694,8 @@ function StepEditorDialog({
     (isZone && !draft.zoneKey) ||
 
     (isNavEndpoint && !draft.endpointKey) ||
+
+    (draft.action === 'WAIT' && !waitValid) ||
 
     (draft.action === 'READ_ENVIRONMENT' && draft.sensors.length === 0) ||
 
@@ -4946,7 +4955,15 @@ function StepEditorDialog({
 
               </label>
 
-              <p className="text-xs text-slate-600">{vi ? 'Robot đi qua các Endpoint được gán cho Zone theo thứ tự rồi trở về điểm đầu. Mỗi điểm đọc cảm biến và chụp/upload khi thấy người.' : 'Robot visits the Zone endpoints in order and returns to the first. At every stop it reads sensors and captures/uploads on person detection.'}</p>
+              <p className="text-xs text-slate-600">{vi ? 'Backend chốt danh sách Endpoint của Zone theo thứ tự khi Mission bắt đầu; Robot chỉ nhận toạ độ. Mỗi điểm đọc cảm biến và chụp/upload khi thấy người.' : 'Backend freezes the Zone endpoints in order when the Mission starts; the robot only receives coordinates. At every stop it reads sensors and captures/uploads on person detection.'}</p>
+
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
+
+                <input type="checkbox" checked={draft.returnToStart} onChange={event => set('returnToStart', event.target.checked)} />
+
+                {vi ? 'Quay lại Endpoint đầu tiên sau khi đi hết (chỉ khi Zone có từ 2 điểm)' : 'Return to the first endpoint at the end (only when the Zone has 2+ endpoints)'}
+
+              </label>
 
               {mapId && selectedZone && <ZoneEndpointOrderPanel key={selectedZone.zoneId} mapId={mapId} zoneId={selectedZone.zoneId} endpoints={endpoints} vi={vi} />}
 
@@ -4972,17 +4989,31 @@ function StepEditorDialog({
 
                 <option value="">{vi ? 'Chọn điểm trên bản đồ' : 'Choose a map endpoint'}</option>
 
-                {endpoints.map(endpoint => (
+                {destinationEndpoints.map(endpoint => (
 
                   <option key={endpoint.endpointId} value={endpoint.endpointKey}>
 
-                    {endpoint.name || endpoint.endpointKey}
+                    {endpoint.name || endpoint.endpointKey}{draft.action === 'DOCK' ? ` · ${endpoint.endpointType}` : ''}
 
                   </option>
 
                 ))}
 
               </select>
+
+              {draft.action === 'DOCK' && (
+
+                <span className="mt-1 block text-[10px] font-normal leading-4 text-slate-500">
+
+                  {destinationEndpoints.length
+
+                    ? (vi ? 'Chỉ Endpoint loại CHARGER hoặc PARK. Robot báo đã tới nơi; trạng thái sạc chưa được xác minh.' : 'CHARGER or PARK endpoints only. The robot reports arrival; charging is not verified.')
+
+                    : (vi ? 'Map chưa có Endpoint loại CHARGER hoặc PARK. Hãy tạo trong Mapping Studio.' : 'This map has no CHARGER or PARK endpoint. Create one in Mapping Studio.')}
+
+                </span>
+
+              )}
 
             </label>
 
@@ -5026,7 +5057,7 @@ function StepEditorDialog({
 
               <label className="text-xs font-semibold text-slate-700">
 
-                {vi ? draft.action === 'PATROL_ZONE' ? 'Timeout mỗi chặng (giây)' : draft.action === 'MOVE_TO_POINT' ? 'Thời hạn thực thi Nav2 (1–600 giây)' : 'Thời gian chờ tối đa (giây)' : draft.action === 'PATROL_ZONE' ? 'Timeout per leg (seconds)' : draft.action === 'MOVE_TO_POINT' ? 'Nav2 execution deadline (1–600 s)' : 'Timeout (seconds)'}
+                {vi ? draft.action === 'PATROL_ZONE' ? 'Timeout mỗi chặng (giây)' : 'Thời hạn thực thi Nav2 (1–600 giây)' : draft.action === 'PATROL_ZONE' ? 'Timeout per leg (seconds)' : 'Nav2 execution deadline (1–600 s)'}
 
                 <input
 
@@ -5070,17 +5101,59 @@ function StepEditorDialog({
 
               <p className="font-semibold text-slate-800">
 
-                {vi ? 'Chờ ổn định tại chỗ (WAIT — 1 giây)' : 'Hold position (WAIT — 1 second)'}
+                {vi ? 'Chờ tại chỗ (WAIT)' : 'Hold position (WAIT)'}
 
               </p>
 
-              <p className="mt-1 text-[11px] text-slate-500">
+              <div className="mt-2 grid gap-3 sm:grid-cols-2">
 
-                {vi
+                <label className="text-xs font-semibold text-slate-700">
 
-                  ? 'Theo hợp đồng WaitHandler v2, bước WAIT dừng chờ đúng 1 giây trên Robot với retryCount = 0.'
+                  {vi ? 'Thời lượng' : 'Duration'}
 
-                  : 'Per WaitHandler v2 contract, WAIT pauses for 1 second on the robot with retryCount = 0.'}
+                  <input
+
+                    className={`${field} mt-1`}
+
+                    type="number"
+
+                    min="1"
+
+                    max={draft.waitUnit === 'MINUTES' ? WAIT_MAX_SECONDS / 60 : WAIT_MAX_SECONDS}
+
+                    step="1"
+
+                    value={draft.waitDurationSeconds}
+
+                    onChange={event => set('waitDurationSeconds', Number(event.target.value))}
+
+                  />
+
+                </label>
+
+                <label className="text-xs font-semibold text-slate-700">
+
+                  {vi ? 'Đơn vị' : 'Unit'}
+
+                  <select className={`${field} mt-1`} value={draft.waitUnit} onChange={event => set('waitUnit', event.target.value as WaitUnit)}>
+
+                    <option value="SECONDS">{vi ? 'giây' : 'seconds'}</option>
+
+                    <option value="MINUTES">{vi ? 'phút' : 'minutes'}</option>
+
+                  </select>
+
+                </label>
+
+              </div>
+
+              <p className={`mt-2 text-[11px] ${waitValid ? 'text-slate-500' : 'font-semibold text-rose-600'}`}>
+
+                {waitValid
+
+                  ? (vi ? `Robot đứng yên ${waitTotalSeconds} giây rồi chuyển bước. Không được đặt WAIT trong Zone cấm dừng (NO_STOP); hủy Mission sẽ dừng chờ ngay.` : `The robot holds for ${waitTotalSeconds}s, then continues. WAIT inside a NO_STOP zone is refused; cancelling the Mission ends the wait immediately.`)
+
+                  : (vi ? `Chỉ nhận số nguyên ${WAIT_MIN_SECONDS}–${WAIT_MAX_SECONDS} giây (tối đa 60 phút).` : `Whole seconds ${WAIT_MIN_SECONDS}–${WAIT_MAX_SECONDS} only (60 minutes max).`)}
 
               </p>
 
