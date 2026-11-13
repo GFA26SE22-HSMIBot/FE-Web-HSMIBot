@@ -1704,27 +1704,26 @@ export const MissionCoordinationView: React.FC<MissionCoordinationViewProps> = (
                 type="button"
                 onClick={() => onSectionChange?.('workflows')}
                 className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                  activeSection === 'workflows' || activeSection === 'schedules'
+                  activeSection === 'workflows'
                     ? 'bg-white text-blue-700 shadow-sm border border-slate-200'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 <Workflow className="w-3.5 h-3.5" />
-                <span>{vi ? 'Quy Trình & Lịch Trình' : 'Workflows & Schedules'}</span>
+                <span>{vi ? 'Quy Trình' : 'Workflows'}</span>
               </button>
 
               <button
                 type="button"
-                onClick={() => onSectionChange?.('events')}
+                onClick={() => onSectionChange?.('schedules')}
                 className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                  activeSection === 'events'
+                  activeSection === 'schedules'
                     ? 'bg-white text-blue-700 shadow-sm border border-slate-200'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <Radio className="w-3.5 h-3.5" />
-                <span>{vi ? 'Sự Kiện Trực Tiếp' : 'Live Events'}</span>
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <CalendarClock className="w-3.5 h-3.5" />
+                <span>{vi ? 'Lịch Trình' : 'Schedules'}</span>
               </button>
 
               <button

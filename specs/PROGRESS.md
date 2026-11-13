@@ -196,15 +196,16 @@
   4. Lập tài liệu phân tích và kế hoạch tích hợp WebSocket toàn diện hệ thống: `docs/WEBSOCKET_SYSTEM_AUDIT_PLAN.md`.
 
 ### 3.16. Chuẩn Hóa Kiến Trúc Sub-Tabs Đồng Bộ & Tối Giản Sidebar
-- **Bối cảnh & Yêu cầu:** Sidebar bên trái có tới 18 mục con cuộn dài, đặc biệt cụm "Điều phối nhiệm vụ" bị chia nhỏ thành 6 tab con và Camera có 2 tab con. Cần gộp lại vào trang chính và thiết kế thanh Sub-navigation Segmented Pill chuẩn đồng bộ 100% với mẫu trang Nhật ký sự cố (`#incidents`).
+- **Bối cảnh & Yêu cầu:** Sidebar bên trái có tới 18 mục con cuộn dài, đặc biệt cụm "Điều phối nhiệm vụ" bị chia nhỏ thành 6 tab con và Camera có 2 tab con. Cần gộp lại vào trang chính và thiết kế thanh Sub-navigation Segmented Pill chuẩn đồng bộ 100% với mẫu trang Nhật ký sự cố (`#incidents`). Loại bỏ hoàn toàn tab `Sự kiện` (`#mission-coordination/events`) không cần thiết, và tách riêng `Quy Trình` vs `Lịch Trình`.
 - **Giải pháp triển khai:**
   1. **Cụm "Điều phối nhiệm vụ" (`MissionCoordinationPage.tsx`):**
      - Tích hợp thanh Sub-Tabs Segmented Pill phía trên theo đúng chuẩn `bg-slate-100 p-1.5 rounded-2xl border border-slate-200 shadow-inner`:
        - `Nhiệm Vụ Đang Chạy`: Quản lý nhiệm vụ, tiến độ và lịch sử.
-       - `Quy Trình & Lịch Trình`: Bộ soạn thảo kịch bản kẹp chung với lịch tuần tra tự động.
-       - `Sự Kiện Trực Tiếp`: Dòng log/event real-time từ ROS 2.
+       - `Quy Trình`: Soạn thảo và quản lý các kịch bản tuần tra.
+       - `Lịch Trình`: Quản lý lịch chạy tự động theo thời gian/lặp lại (Cron Scheduler).
        - `Không Gian Mô Phỏng`: Kiểm thử kịch bản với Gazebo / 2D Canvas.
-     - Trên Sidebar: Rút gọn 6 mục con (`mission_workflows`, `mission_schedules`, `mission_list`, `mission_test`, `mission_events`, `mission_history`) thành **1 mục duy nhất: "Điều phối nhiệm vụ"**.
+     - Đã loại bỏ hoàn toàn tab `Sự kiện` (`events`) khỏi thanh Sub-Tabs.
+     - Rút gọn Sidebar bên trái thành **1 mục duy nhất: "Điều phối nhiệm vụ"**.
   2. **Cụm "Camera Giám sát" (`LiveTeleopVoicePage.tsx`):**
      - Bổ sung thanh Sub-Tabs Segmented Pill đồng bộ ngay trên đầu trang: `Camera Trực Tiếp & Lái Tay` và `Thư Viện Bản Ghi`.
      - Rút gọn mục Camera trên Sidebar thành 1 mục duy nhất.
