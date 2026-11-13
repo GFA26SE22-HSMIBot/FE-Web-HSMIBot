@@ -755,12 +755,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div className="flex flex-col items-center space-y-2">
             <div
               onClick={() => onSelectTab('profile')}
-              className="w-9 h-9 rounded-full overflow-hidden border border-slate-300 hover:ring-2 hover:ring-blue-500 cursor-pointer shadow-xs"
+              className="w-9 h-9 rounded-full overflow-hidden border border-slate-300 hover:ring-2 hover:ring-blue-500 cursor-pointer shadow-xs bg-slate-100"
               title={currentUser.name}
             >
               <img
-                src={currentUser.avatar}
+                src={currentUser.avatar || '/avatars/robot-blue.jpg'}
                 alt={currentUser.name}
+                referrerPolicy="no-referrer"
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).src = '/avatars/robot-blue.jpg';
+                }}
                 className="w-full h-full object-cover"
               />
             </div>
@@ -785,9 +789,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
               title={t('common:viewUserProfile')}
             >
               <img
-                src={currentUser.avatar}
+                src={currentUser.avatar || '/avatars/robot-blue.jpg'}
                 alt={currentUser.name}
-                className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
+                referrerPolicy="no-referrer"
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).src = '/avatars/robot-blue.jpg';
+                }}
+                className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0 bg-slate-100"
               />
               <span
                 className={`text-xs font-bold truncate ${currentTab === 'profile' ? 'text-blue-700' : 'text-slate-900'}`}
