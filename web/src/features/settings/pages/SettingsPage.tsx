@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { Language } from '../../../types';
 import { useAppTranslation } from '../../../i18n';
+import { formatDateTime, formatDateOnly, formatTimeOnly } from '../../../utils/dateTime';
 import {
   HouseDetail,
   houseApi,
@@ -857,7 +858,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             <span className="text-[11px] text-slate-400 block">{vi ? 'Tín hiệu gần nhất' : 'Last Reported'}</span>
                             <span className="font-bold font-mono text-slate-800 truncate block">
                               {primaryStatus?.lastSeenAt
-                                ? new Date(primaryStatus.lastSeenAt).toLocaleTimeString('vi-VN')
+                                ? formatTimeOnly(primaryStatus.lastSeenAt, vi)
                                 : '—'}
                             </span>
                           </div>
@@ -963,7 +964,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             <div>
                               <span className="text-[11px] text-slate-400 block">{vi ? 'Đồng bộ lần cuối' : 'Last Synced At'}</span>
                               <span className="font-bold font-mono text-slate-900 truncate block">
-                                {syncStatus.lastSyncAt ? new Date(syncStatus.lastSyncAt).toLocaleString('vi-VN') : '—'}
+                                {syncStatus.lastSyncAt ? formatDateTime(syncStatus.lastSyncAt, vi) : '—'}
                               </span>
                             </div>
                           </div>
@@ -1390,7 +1391,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             <div className="min-w-0">
                               <h4 className="text-xs font-bold text-slate-900 truncate">{mem.displayName}</h4>
                               <p className="text-[10px] text-slate-500 font-mono">
-                                {vi ? 'Gia nhập:' : 'Joined:'} {mem.joinedAt ? new Date(mem.joinedAt).toLocaleDateString('vi-VN') : '—'}
+                                {vi ? 'Gia nhập:' : 'Joined:'} {formatDateOnly(mem.joinedAt, vi)}
                               </p>
                             </div>
                           </div>
@@ -1420,7 +1421,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             <div className="min-w-0">
                               <span className="text-xs font-bold text-slate-800 block truncate">{inv.invitedEmail}</span>
                               <span className="text-[10px] text-slate-400 block font-mono">
-                                {vi ? 'Hết hạn:' : 'Expires:'} {new Date(inv.expiresAt).toLocaleDateString('vi-VN')}
+                                {vi ? 'Hết hạn:' : 'Expires:'} {formatDateOnly(inv.expiresAt, vi)}
                               </span>
                             </div>
 

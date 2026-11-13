@@ -217,9 +217,38 @@
      - `npm run build` thành công đạt chuẩn Production (0 lỗi).
      - Nhánh triển khai: `feat/sync-subtabs-and-simplify-sidebar`.
 
+### 3.17. Đồng Bộ Chuẩn Hóa Múi Giờ Hệ Thống (UTC vs GMT+7 Timezone Synchronization)
+- **Bối cảnh & Vấn đề phát hiện:**
+  - Người dùng phản ánh thời gian bản ghi trong tab Thư viện bản ghi hiển thị `07:31:39 10/11/2026`, trong khi thời điểm Robot chụp thực tế diễn ra vào buổi chiều (lớn hơn mốc thời gian đó 7 tiếng).
+- **Nguyên nhân cốt lõi (Root Cause):**
+  - Phía Backend (`BE-HSMIBot`): Toàn bộ cơ sở dữ liệu (`spring.jpa.properties.hibernate.jdbc.time_zone=UTC`) và Entity (`Media.capturedAt`, `createdAt`, `Alert.createdAt`, v.v.) được lưu trữ chuẩn xác theo UTC (`ZoneOffset.UTC`).
+  - Khi Jackson serialize các trường `LocalDateTime` sang JSON, theo mặc định của Java/Spring Boot sẽ sinh ra chuỗi ISO không có hậu tố `Z` (ví dụ `"2026-11-10T07:31:39"`).
+  - Phía Frontend (`FE-Web-HSMIBot`): Trình duyệt khi gặp chuỗi ISO không có hậu tố `Z` (`new Date(isoStr)`) sẽ mặc định coi đó là **Giờ Local của máy tính** (Local Time), dẫn đến việc hiển thị giữ nguyên `07:31:39` thay vì quy đổi sang giờ Việt Nam (+7 tiếng $\rightarrow$ `14:31:39 GMT+7`).
+- **Giải pháp xử lý:**
+  1. Tạo module tiện ích thời gian dùng chung `web/src/utils/dateTime.ts` với các hàm chuẩn hóa:
+     - `parseBackendDate(value)`: Tự động phát hiện các chuỗi ISO từ Backend chưa có ký tự `Z`/offset múi giờ và chuẩn hóa thành chuỗi UTC trước khi tạo đối tượng `Date`.
+     - `formatDateTime(value, vi)`: Định dạng ngày giờ đầy đủ (`DD/MM/YYYY HH:mm:ss`) theo giờ địa phương Việt Nam.
+     - `formatDateOnly(value, vi)`: Định dạng ngày tháng năm an toàn, không bị lệch ngày qua nửa đêm.
+     - `formatTimeOnly(value, vi)`: Định dạng giờ phút giây (`HH:mm:ss`).
+  2. Rà soát và cập nhật đồng bộ toàn bộ các trang và component hiển thị thời gian trong hệ thống:
+     - `RobotCaptureGallery.tsx`: Thời gian chụp ảnh/video và thông tin chi tiết modal.
+     - `IncidentsPage.tsx`: Cột thời gian sự cố, thời gian gửi/nhận/đọc thông báo cảnh báo.
+     - `NotificationsDrawer.tsx`: Thời gian xuất hiện thông báo nhanh trên khay chuông.
+     - `FamilyMembersPage.tsx`: Thời gian gia nhập và hạn lời mời thành viên.
+     - `WorkflowSchedulesPanel.tsx`: Thời gian kích hoạt lịch trình tiếp theo và lịch sử chạy.
+     - `MissionCoordinationPage.tsx`: Thời gian bắt đầu, kết thúc và nhật ký sự kiện nhiệm vụ.
+     - `UserProfilePage.tsx`: Thời gian tạo tài khoản, xác minh email và cập nhật hồ sơ.
+     - `SystemAdminPage.tsx`: Thời gian ghi nhận nhật ký kiểm toán bảo mật (Audit log).
+     - `ConfigurationSyncPanel.tsx` & `SettingsPage.tsx`: Thời gian đồng bộ cấu hình Robot và tín hiệu gần nhất (`lastSeenAt`).
+     - `EnvironmentSensors.tsx` & `FireMatrixPage.tsx`: Thời gian Backend ghi nhận telemetry môi trường và đo lường an toàn.
+  3. **Kiểm tra chất lượng:**
+     - Toàn bộ **220 / 220 Unit Tests PASS (100%)**.
+     - `npm run build` thành công, 0 lỗi TypeScript/Vite.
+     - Nhánh làm việc: `feat/sync-subtabs-and-simplify-sidebar`.
+
 ---
 
 ## 4. Kế Hoạch Tiếp Theo (Next Steps)
 
-1. Đã hoàn thành 100% kiểm thử tự động (`218/218 PASS`) và đóng gói Production (`0 errors`).
-2. Sẵn sàng commit và push trên nhánh `feat/endpoint-white-area-constraint`.
+1. Đã hoàn thành 100% kiểm thử tự động (`220/220 PASS`) và đóng gói Production (`0 errors`).
+2. Sẵn sàng commit và push trên nhánh `feat/sync-subtabs-and-simplify-sidebar`.

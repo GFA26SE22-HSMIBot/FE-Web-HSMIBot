@@ -6,6 +6,7 @@ import {
   MapPin, Play
 } from 'lucide-react';
 import type { Language } from '../../../types';
+import { formatDateTime } from '../../../utils/dateTime';
 import { robotApi } from '../../../services/robotApi';
 import {
   captureApi,
@@ -651,17 +652,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
     return () => { cancelled = true; };
   }, [displayedCaptures, hasRemoteImage]);
 
-  const formatTimestamp = (utcStr: string) => {
-    try {
-      const d = new Date(utcStr);
-      return d.toLocaleString(vi ? 'vi-VN' : 'en-US', {
-        hour: '2-digit', minute: '2-digit', second: '2-digit',
-        day: '2-digit', month: '2-digit', year: 'numeric'
-      });
-    } catch {
-      return utcStr;
-    }
-  };
+  const formatTimestamp = (utcStr: string) => formatDateTime(utcStr, vi);
 
   const formatBytes = (bytes?: number | null) => {
     if (!bytes || bytes <= 0) return '0 B';

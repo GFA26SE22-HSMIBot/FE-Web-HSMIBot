@@ -69,7 +69,8 @@
 - [x] **Task 8.3:** Phát cảnh báo âm thanh và hiệu ứng viền đỏ khi phát sinh sự cố nguy hiểm (`CRITICAL`).
 
 ### Phase 9: Nghiệm thu & Kiểm tra Chất lượng (Verification & Quality Assurance)
-- [x] **Task 9.1:** Đảm bảo 100% Unit Tests vượt qua bài kiểm tra tự động (`218/218 tests passed`).
+- [x] **Task 9.1:** Đảm bảo 100% Unit Tests vượt qua bài kiểm tra tự động (`220/220 tests passed`).
 - [x] **Task 9.2:** Đảm bảo quá trình đóng gói Production Build thành công không có lỗi (`0 errors`).
 - [x] **Task 9.3:** Thiết lập bộ 6 tài liệu chuẩn hóa Spec-Driven Engineering (`PRD`, `ARCHITECTURE`, `DESIGN`, `RULES`, `TASKS`, `PROGRESS`).
 - [x] **Task 9.4:** Trình báo cáo chi tiết để Người dùng nghiệm thu và nhận phê duyệt thực hiện lệnh commit / push lên nhánh main.
+- [x] **Task 9.5:** **[Đồng bộ Múi giờ Toàn diện BE - FE]** Khắc phục lỗi hiển thị thời gian chụp bản ghi và các mốc thời gian trên FE bị thụt lùi 7 tiếng (ví dụ hiển thị `07:31:39` thay vì `14:31:39` giờ Việt Nam). Xây dựng tiện ích chuẩn hóa `web/src/utils/dateTime.ts` tự động bù múi giờ UTC/GMT+7 cho mọi trường `LocalDateTime` trả về từ Backend (Thư viện bản ghi, Nhật ký sự cố & Cảnh báo, Lịch trình, Hồ sơ người dùng, Quản trị hệ thống, Trạng thái cảm biến môi trường).

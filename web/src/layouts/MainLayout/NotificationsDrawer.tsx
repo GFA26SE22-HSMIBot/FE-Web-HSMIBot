@@ -19,6 +19,7 @@ import {
   PlusCircle
 } from 'lucide-react';
 import { Language, SecurityIncident } from '../../types';
+import { formatTimeOnly } from '../../utils/dateTime';
 import { alertApi, AlertResponse } from '../../services/alertApi';
 import { alertSeverityTone } from '../../services/alertSeverity';
 
@@ -258,7 +259,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                         {isVI ? 'Nguồn:' : 'Source:'} {alert.source || 'ROBOT'}
                       </span>
                       <span className="text-[10px] text-slate-400 font-mono">
-                        {new Date(alert.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        {formatTimeOnly(alert.createdAt, isVI)}
                       </span>
                     </div>
 

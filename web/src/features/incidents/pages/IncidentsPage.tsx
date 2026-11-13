@@ -24,6 +24,7 @@ import {
   Filter
 } from 'lucide-react';
 import { useAppTranslation } from '../../../i18n';
+import { formatDateTime } from '../../../utils/dateTime';
 import {
   alertApi,
   AlertResponse,
@@ -971,22 +972,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
   const unreadCount = useMemo(() => alerts.filter(a => !a.readAt).length, [alerts]);
 
   // Format Helper
-  const formatDate = (dateStr?: string | null) => {
-    if (!dateStr) return '—';
-    try {
-      const d = new Date(dateStr);
-      return d.toLocaleString(isVI ? 'vi-VN' : 'en-US', {
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit'
-      });
-    } catch {
-      return dateStr;
-    }
-  };
+  const formatDate = (dateStr?: string | null) => formatDateTime(dateStr, isVI);
 
   // Badges
   const renderSeverityBadge = (sev: string) => {

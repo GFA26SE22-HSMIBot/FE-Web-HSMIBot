@@ -26,6 +26,7 @@ import {
   Loader2
 } from 'lucide-react';
 import { Language, UserProfile } from '../../../types';
+import { formatDateTime } from '../../../utils/dateTime';
 import { BackendAccount, authApi } from '../../../services/authApi';
 import { accountApi } from '../../../services/accountApi';
 
@@ -421,21 +422,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
   ];
 
   // Format UTC dates cleanly
-  const formatDate = (isoString?: string | null) => {
-    if (!isoString) return '—';
-    try {
-      const d = new Date(isoString);
-      return d.toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US', {
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    } catch {
-      return isoString;
-    }
-  };
+  const formatDate = (isoString?: string | null) => formatDateTime(isoString, lang === 'vi');
 
   if (isLoading) {
     return (

@@ -7,6 +7,7 @@ import {
 import { HouseDetail, HouseInvitationView, MemberView, houseApi } from '../../../services';
 import { REALTIME_EVENT, RealtimeEvent } from '../../../services/realtimeClient';
 import { Language } from '../../../types';
+import { formatDateOnly } from '../../../utils/dateTime';
 import { FaceProfileModal, prefetchFaceProfile } from '../components/FaceProfileModal';
 import { FaceGallerySyncPanel } from '../components/FaceGallerySyncPanel';
 import { FamilyPermissionsTab } from '../components/FamilyPermissionsTab';
@@ -389,7 +390,7 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
     });
   };
 
-  const formatDate = (value?: string | null) => value ? new Date(value).toLocaleDateString(vi ? 'vi-VN' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+  const formatDate = (value?: string | null) => formatDateOnly(value, vi);
 
   if (!selectedHouse) {
     return <section className="min-h-full bg-slate-50 p-6 md:p-10"><div className="mx-auto max-w-3xl rounded-3xl border border-slate-200 bg-white p-10 text-center shadow-sm"><House className="mx-auto mb-4 h-11 w-11 text-blue-500"/><h1 className="text-xl font-bold text-slate-900">{copy.noHouse}</h1><p className="mx-auto mt-2 max-w-md text-sm text-slate-500">{copy.noHouseHint}</p></div></section>;
