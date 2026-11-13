@@ -1,13 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { mappingApi, EndpointView } from '../../services/mappingApi';
-import { ArrowUp, ArrowDown, Trash2, Plus, Check, Loader2, Navigation, AlertCircle } from 'lucide-react';
+import { mappingApi, EndpointView, Point, ZoneType } from '../../services/mappingApi';
+import { ArrowUp, ArrowDown, Trash2, Check, Loader2, Navigation, AlertCircle } from 'lucide-react';
+import { zoneEndpointCandidates } from './zoneEndpointCandidates';
 
 export const ZoneEndpointOrderPanel: React.FC<{
   mapId: number;
   zoneId: number;
   endpoints: EndpointView[];
   vi: boolean;
-}> = ({ mapId, zoneId, endpoints, vi }) => {
+  polygon?: Point[];
+  zoneType?: ZoneType;
+}> = ({ mapId, zoneId, endpoints, vi, polygon, zoneType }) => {
   const [ordered, setOrdered] = useState<EndpointView[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -45,6 +48,8 @@ export const ZoneEndpointOrderPanel: React.FC<{
       controller.abort();
     };
   }, [mapId, zoneId, reload]);
+
+  const candidates = zoneEndpointCandidates(endpoints, zoneId, ordered, polygon);
 
   const change = (value: EndpointView[]) => {
     setOrdered(value);
@@ -167,37 +172,42 @@ export const ZoneEndpointOrderPanel: React.FC<{
             </div>
           )}
 
-          {/* ADD ENDPOINT DROPDOWN */}
-          <div className="flex items-center gap-1.5 pt-1">
-            <select
-              aria-label={vi ? 'Thêm Endpoint vào Zone' : 'Add endpoint to Zone'}
-              className="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-sky-500"
-              value=""
-              disabled={saving || loadFailed || ordered.length >= 16}
-              onChange={(e) => {
-                const endpoint = endpoints.find((x) => x.endpointId === Number(e.target.value));
-                if (endpoint) change([...ordered, endpoint]);
-              }}
-            >
-              <option value="">{vi ? '+ Thêm điểm vào lộ trình...' : '+ Add waypoint to route...'}</option>
-              {endpoints
-                .filter((e) => !ordered.some((x) => x.endpointId === e.endpointId))
-                .map((e) => (
-                  <option
-                    key={e.endpointId}
-                    value={e.endpointId}
-                    disabled={e.zoneId != null && e.zoneId !== zoneId}
-                  >
+          {zoneType === 'KEEP_OUT' ? (
+            <p className="rounded-lg bg-rose-50 p-2 text-[11px] text-rose-700">
+              {vi
+                ? 'Zone cấm vào không nhận điểm tuần tra: Robot không được đi vào Zone này.'
+                : 'A keep-out Zone takes no patrol waypoints: the robot may not enter it.'}
+            </p>
+          ) : (
+            <div className="space-y-1 pt-1">
+              <select
+                aria-label={vi ? 'Thêm Endpoint vào Zone' : 'Add endpoint to Zone'}
+                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-sky-500"
+                value=""
+                disabled={saving || loadFailed || ordered.length >= 16 || candidates.length === 0}
+                onChange={(e) => {
+                  const endpoint = candidates.find((x) => x.endpointId === Number(e.target.value));
+                  if (endpoint) change([...ordered, endpoint]);
+                }}
+              >
+                <option value="">
+                  {candidates.length === 0
+                    ? vi ? 'Không còn waypoint nào nằm trong Zone' : 'No more waypoints inside this Zone'
+                    : vi ? '+ Thêm waypoint nằm trong Zone...' : '+ Add a waypoint inside this Zone...'}
+                </option>
+                {candidates.map((e) => (
+                  <option key={e.endpointId} value={e.endpointId}>
                     {e.name} ({e.endpointKey})
-                    {e.zoneId != null && e.zoneId !== zoneId
-                      ? vi
-                        ? ' · đã thuộc Zone khác'
-                        : ' · in other Zone'
-                      : ''}
                   </option>
                 ))}
-            </select>
-          </div>
+              </select>
+              <p className="text-[10px] text-slate-400">
+                {vi
+                  ? 'Chỉ hiện waypoint nằm trong Zone trên bản đồ; dock, điểm dừng và waypoint của Zone khác không hiện.'
+                  : 'Only waypoints inside this Zone on the map; docks, stop points and other Zones’ waypoints are hidden.'}
+              </p>
+            </div>
+          )}
 
           {/* ACTION BUTTONS & FEEDBACK */}
           <div className="flex items-center justify-between pt-1 gap-2">

@@ -207,14 +207,23 @@ export const robotApi = {
     return (json?.data || json) as RobotCameraStatus;
   },
 
-  async listHouseRobots(houseId: number, signal?: AbortSignal): Promise<RobotView[]> {
-    const res = await authApi.authFetch(`/api/houses/${houseId}/robots`, { signal });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || `Lỗi tải danh sách robot (${res.status})`);
+  /**
+   * The robot list rarely changes while the layout, pages and panels all poll it every few seconds; the
+   * Backend answers from a three-connection database pool. Callers for one House share the request in
+   * flight and reuse an answer younger than HOUSE_ROBOTS_FRESH_MS. Live online state comes from
+   * listHouseRobotStatus, not from here.
+   */
+  listHouseRobots(houseId: number, signal?: AbortSignal): Promise<RobotView[]> {
+    const recent = houseRobotsRecent.get(houseId);
+    if (recent && Date.now() - recent.at < HOUSE_ROBOTS_FRESH_MS) return Promise.resolve(recent.robots);
+    let shared = houseRobotsInFlight.get(houseId);
+    if (!shared) {
+      shared = fetchHouseRobots(houseId)
+        .then(robots => { houseRobotsRecent.set(houseId, { robots, at: Date.now() }); return robots; })
+        .finally(() => houseRobotsInFlight.delete(houseId));
+      houseRobotsInFlight.set(houseId, shared);
     }
-    const json = await res.json();
-    return json.data || [];
+    return signal ? abortable(shared, signal) : shared;
   },
 
   async createHouseRobot(houseId: number, body: RobotCreateRequest): Promise<RobotView> {
@@ -227,6 +236,7 @@ export const robotApi = {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.message || `Không thể đăng ký robot (${res.status})`);
     }
+    houseRobotsRecent.delete(houseId);
     const json = await res.json();
     return json.data;
   },
@@ -257,6 +267,19 @@ export const robotApi = {
 };
 
 const houseStatusInFlight = new Map<number, Promise<RobotStatus[]>>();
+const HOUSE_ROBOTS_FRESH_MS = 10_000;
+const houseRobotsInFlight = new Map<number, Promise<RobotView[]>>();
+const houseRobotsRecent = new Map<number, { robots: RobotView[]; at: number }>();
+
+async function fetchHouseRobots(houseId: number): Promise<RobotView[]> {
+  const res = await authApi.authFetch(`/api/houses/${houseId}/robots`);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || `Lỗi tải danh sách robot (${res.status})`);
+  }
+  const json = await res.json();
+  return json.data || [];
+}
 
 async function fetchHouseRobotStatus(houseId: number): Promise<RobotStatus[]> {
   const res = await authApi.authFetch(`/api/houses/${houseId}/robots/status`);

@@ -1077,6 +1077,8 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                           mapId={backendMap.mapId}
                           zoneId={z.zoneId}
                           endpoints={backendEndpoints}
+                          polygon={z.polygon}
+                          zoneType={z.zoneType}
                           vi={isVI}
                         />
                       </div>
