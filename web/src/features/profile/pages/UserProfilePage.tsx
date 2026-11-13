@@ -258,10 +258,32 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
     }
   };
 
-  // Avatar Selection / Preset Handler
-  const handleAvatarSelect = (url: string) => {
+  // Avatar Selection / Preset Handler - Automatically saves to Backend so it changes immediately
+  const handleAvatarSelect = async (url: string) => {
     setEditForm(prev => ({ ...prev, avatarUrl: url }));
     setShowAvatarPickerModal(false);
+
+    if (account) {
+      setIsSaving(true);
+      try {
+        const updated = await accountApi.updateProfile({
+          fullName: account.fullName,
+          phone: account.phone || null,
+          avatarUrl: url || null,
+        });
+
+        setAccount(updated);
+        onUpdateUser({
+          name: updated.fullName,
+          avatar: updated.avatarUrl || toAbsoluteUrl('/avatars/robot-blue.jpg'),
+        });
+        showToast(isVI ? 'Đã đổi ảnh đại diện thành công.' : 'Avatar updated successfully.');
+      } catch (err: any) {
+        showToast(err?.message || (isVI ? 'Đổi ảnh đại diện thất bại.' : 'Failed to update avatar.'), 'error');
+      } finally {
+        setIsSaving(false);
+      }
+    }
   };
 
   // Password Strength Calculation (Unicode >= 8 chars)
@@ -484,6 +506,10 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
                   <img
                     src={account.avatarUrl || toAbsoluteUrl('/avatars/robot-blue.jpg')}
                     alt={account.fullName || 'User Avatar'}
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).src = toAbsoluteUrl('/avatars/robot-blue.jpg');
+                    }}
                     className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
                   />
                 </div>
@@ -1123,10 +1149,6 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
               </button>
             </div>
 
-            <div className="p-3 bg-blue-50 border border-blue-200/80 rounded-2xl text-[11px] text-blue-800 leading-relaxed">
-              <strong>Quy chuẩn Backend:</strong> Ảnh đại diện phải là đường dẫn URL bắt đầu bằng <code className="bg-white/80 px-1 py-0.5 rounded font-mono text-blue-900 font-bold">http://</code> hoặc <code className="bg-white/80 px-1 py-0.5 rounded font-mono text-blue-900 font-bold">https://</code> (tối đa 255 ký tự). Backend chưa hỗ trợ upload trực tiếp file từ máy tính.
-            </div>
-
             <div className="space-y-2">
               <div className="text-xs font-bold text-slate-700">{t('user:avatarPresetChoice')}</div>
               <div className="grid grid-cols-5 gap-2.5">
@@ -1134,10 +1156,15 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
                   <button
                     key={idx}
                     type="button"
-                    onClick={() => handleAvatarSelect(url)}
-                    className="w-14 h-14 rounded-2xl overflow-hidden border-2 border-transparent hover:border-blue-600 hover:scale-105 transition cursor-pointer"
+                    onClick={() => void handleAvatarSelect(url)}
+                    className="w-14 h-14 rounded-2xl overflow-hidden border-2 border-transparent hover:border-blue-600 hover:scale-105 transition cursor-pointer bg-slate-100"
                   >
-                    <img src={url} alt={`Preset ${idx}`} className="w-full h-full object-cover" />
+                    <img
+                      src={url}
+                      alt={`Preset ${idx}`}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
                   </button>
                 ))}
               </div>
@@ -1167,24 +1194,24 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
                   onClick={() => {
                     const trimmed = tempAvatarInput.trim();
                     if (!trimmed) {
-                      setAvatarInputError('Vui lòng nhập đường dẫn URL ảnh.');
+                      setAvatarInputError(isVI ? 'Vui lòng nhập đường dẫn URL ảnh.' : 'Please enter image URL.');
                       return;
                     }
                     if (!/^https?:\/\/[^\s]+/i.test(trimmed)) {
-                      setAvatarInputError('URL phải bắt đầu bằng http:// hoặc https://');
+                      setAvatarInputError(isVI ? 'Đường dẫn ảnh phải bắt đầu bằng http:// hoặc https://' : 'URL must start with http:// or https://');
                       return;
                     }
                     if (trimmed.length > 255) {
-                      setAvatarInputError('URL không được vượt quá 255 ký tự.');
+                      setAvatarInputError(isVI ? 'Đường dẫn ảnh không được vượt quá 255 ký tự.' : 'URL must not exceed 255 characters.');
                       return;
                     }
-                    handleAvatarSelect(trimmed);
+                    void handleAvatarSelect(trimmed);
                     setTempAvatarInput('');
                     setAvatarInputError(null);
                   }}
                   className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition cursor-pointer shadow-xs"
                 >
-                  Áp dụng
+                  {isVI ? 'Áp dụng' : 'Apply'}
                 </button>
               </div>
             </div>
