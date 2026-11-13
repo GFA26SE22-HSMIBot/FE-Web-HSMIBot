@@ -39,7 +39,15 @@ import { RealisticMappingSidebar } from '../components/RealisticMappingSidebar';
 import { MAPS_CATALOG, MapCatalogItem, DEFAULT_MAP_KEY } from '../data/mapsCatalog';
 import { NoMapEmptyState } from '../components/NoMapEmptyState';
 import { MapGeometry } from '../mapGeometry';
-import { loadMapImageData, validatePointInWhiteArea, findNearestWhitePoint, MapPixelBuffer } from '../utils/mapOccupancy';
+import {
+  computeClearanceField,
+  findNearestWhitePoint,
+  loadMapImageData,
+  MapPixelBuffer,
+  SAFE_CLEARANCE_M,
+  safeAreaOverlayUrl,
+  validateEndpointPlacement
+} from '../utils/mapOccupancy';
 
 function nextDemoKey(prefix: 'ZONE' | 'EP', keys: string[]) {
   const pattern = new RegExp(`^${prefix}_(\\d+)$`);
@@ -224,6 +232,18 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
       cancelled = true;
     };
   }, [mapRasterUrl]);
+
+  const [isSafeAreaEnabled, setIsSafeAreaEnabled] = useState<boolean>(() => localStorage.getItem('hsmibot_endpoint_safe_area') !== 'false');
+  const handleToggleSafeArea = (enabled: boolean) => {
+    setIsSafeAreaEnabled(enabled);
+    localStorage.setItem('hsmibot_endpoint_safe_area', String(enabled));
+  };
+  const clearanceField = useMemo(
+    () => (mapPixelBuffer ? computeClearanceField(mapGeometry, mapPixelBuffer) : null),
+    [mapGeometry, mapPixelBuffer]
+  );
+  const activeClearance = isSafeAreaEnabled ? clearanceField : null;
+  const safeAreaUrl = useMemo(() => (activeClearance ? safeAreaOverlayUrl(activeClearance) : null), [activeClearance]);
   const [backendZones, setBackendZones] = useState<ZoneView[]>(() => {
     const isDemo = localStorage.getItem('hsmibot_user_selected_demo') === 'true';
     const saved = localStorage.getItem('hsmibot_active_map_key');
@@ -619,7 +639,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   };
 
   const handleUpdateEndpoint = async (endpointId: number, req: EndpointUpdateRequest) => {
-    const val = validatePointInWhiteArea(mapGeometry, mapPixelBuffer, req.x, req.y, isVI);
+    const val = validateEndpointPlacement(mapGeometry, mapPixelBuffer, activeClearance, req.x, req.y, isVI);
     if (!val.valid) {
       showToast(val.message || (isVI ? '❌ Điểm phải nằm trong khu vực màu trắng của bản đồ!' : '❌ Waypoint must be located in white area!'));
       throw new Error(val.message || 'Invalid endpoint location');
@@ -734,7 +754,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   };
 
   const handleCreateEndpoint = async (req: EndpointCreateRequest) => {
-    const val = validatePointInWhiteArea(mapGeometry, mapPixelBuffer, req.x, req.y, isVI);
+    const val = validateEndpointPlacement(mapGeometry, mapPixelBuffer, activeClearance, req.x, req.y, isVI);
     if (!val.valid) {
       showToast(val.message || (isVI ? '❌ Điểm phải nằm trong khu vực màu trắng của bản đồ!' : '❌ Waypoint must be located in white area!'));
       throw new Error(val.message || 'Invalid endpoint location');
@@ -785,7 +805,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     const centerY = originY + heightM / 2;
 
     // Automatically locate a valid white pixel so draft endpoint never spawns on wall or outside
-    const safePos = findNearestWhitePoint(mapGeometry, mapPixelBuffer, centerX, centerY);
+    const safePos = findNearestWhitePoint(mapGeometry, mapPixelBuffer, centerX, centerY, activeClearance);
     setDraftEndpointPosition(safePos);
     setDraftEndpointYaw(0);
     setSelectedEndpointId(null);
@@ -1159,6 +1179,8 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
               <SlamCanvas
                 mapRasterUrl={mapRasterUrl}
                 mapPixelBuffer={mapPixelBuffer}
+                clearanceField={activeClearance}
+                safeAreaUrl={activeViewMode === 'configure' ? safeAreaUrl : null}
                 isVI={isVI}
                 backendMap={backendMap}
                 catalogItem={activeCatalog}
@@ -1352,6 +1374,10 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                       <input type="checkbox" checked={showEndpoints} onChange={event => setShowEndpoints(event.target.checked)} className="h-4 w-4 accent-rose-600" />
                     </label>
                     <label className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-2 text-xs text-slate-700 hover:bg-slate-50">
+                      <span>{isVI ? 'Vùng an toàn đặt điểm' : 'Endpoint safe area'} <span className="text-slate-400">≥ {SAFE_CLEARANCE_M} m</span></span>
+                      <input type="checkbox" checked={isSafeAreaEnabled} onChange={event => handleToggleSafeArea(event.target.checked)} className="h-4 w-4 accent-emerald-600" />
+                    </label>
+                    <label className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-2 text-xs text-slate-700 hover:bg-slate-50">
                       <span>Lưới & trục X/Y</span>
                       <input type="checkbox" checked={showMetricGrid} onChange={event => setShowMetricGrid(event.target.checked)} className="h-4 w-4 accent-emerald-600" />
                     </label>
@@ -1418,6 +1444,9 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
               backendMap={backendMap}
               mapGeometry={mapGeometry}
               mapPixelBuffer={mapPixelBuffer}
+              clearanceField={clearanceField}
+              isSafeAreaEnabled={isSafeAreaEnabled}
+              onToggleSafeArea={handleToggleSafeArea}
               catalogItem={activeCatalog}
               houseName={effectiveHouse?.house.houseName || 'House A'}
               onSwitchMap={handleSwitchMap}

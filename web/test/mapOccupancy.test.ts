@@ -3,7 +3,12 @@ import assert from 'node:assert/strict';
 import {
   validatePointInWhiteArea,
   findNearestWhitePoint,
-  MapPixelBuffer
+  MapPixelBuffer,
+  SAFE_CLEARANCE_M,
+  clearanceAt,
+  computeClearanceField,
+  safeAreaOverlayPixels,
+  validateEndpointPlacement
 } from '../src/features/mapping/utils/mapOccupancy';
 import { MapGeometry } from '../src/features/mapping/mapGeometry';
 
@@ -105,4 +110,91 @@ test('findNearestWhitePoint returns original coordinate if already in white area
   const safe = findNearestWhitePoint(geometry, buffer, 0.25, 0.25);
   assert.equal(safe.x, 0.25);
   assert.equal(safe.y, 0.25);
+});
+
+// 30 x 30 cells at 5 cm (1.5 m square): walls on the outer ring, an unknown 3x3 patch and a single wall pixel inside.
+const room: MapGeometry = { resolution: 0.05, originX: 0, originY: 0, width: 30, height: 30 };
+const WALL = 0;
+const UNKNOWN = 205;
+function roomBuffer(): MapPixelBuffer {
+  const gray = new Array(30 * 30).fill(254);
+  for (let i = 0; i < 30; i++) {
+    gray[i] = gray[29 * 30 + i] = gray[i * 30] = gray[i * 30 + 29] = WALL;
+  }
+  for (let r = 4; r < 7; r++) for (let c = 20; c < 23; c++) gray[r * 30 + c] = UNKNOWN;
+  gray[22 * 30 + 6] = WALL;
+  const data = new Uint8Array(30 * 30 * 4);
+  gray.forEach((g, i) => data.set([g, g, g, 255], i * 4));
+  return { data, width: 30, height: 30 };
+}
+const cellCentre = (col: number, row: number) => ({ x: (col + 0.5) * 0.05, y: (30 - row - 0.5) * 0.05 });
+
+test('computeClearanceField equals the brute-force distance to the nearest non-free pixel edge', () => {
+  const buffer = roomBuffer();
+  const field = computeClearanceField(room, buffer);
+  const blocked: number[] = [];
+  for (let i = 0; i < 900; i++) if (buffer.data[i * 4] !== 254) blocked.push(i);
+  for (let i = 0; i < 900; i++) {
+    const c = i % 30;
+    const r = Math.floor(i / 30);
+    if (buffer.data[i * 4] !== 254) {
+      assert.equal(field.metres[i], 0);
+      continue;
+    }
+    const nearest = Math.min(...blocked.map(j => Math.hypot((j % 30) - c, Math.floor(j / 30) - r)));
+    assert.ok(Math.abs(field.metres[i] - (nearest - 0.5) * 0.05) < 1e-6, `cell ${c},${r}`);
+  }
+});
+
+test('SAFE_CLEARANCE_M is not below the robot collision stop-zone circumradius', () => {
+  assert.ok(SAFE_CLEARANCE_M >= Math.hypot(0.20, 0.175));
+});
+
+test('validateEndpointPlacement without a clearance field is the white-area check', () => {
+  const buffer = createTestBuffer();
+  for (const [x, y] of [[0.25, 0.25], [0.25, 0.40], [0.25, 0.45], [-1, 5], [0.25, 0.35]]) {
+    assert.deepEqual(validateEndpointPlacement(geometry, buffer, null, x, y), validatePointInWhiteArea(geometry, buffer, x, y));
+  }
+});
+
+test('safe area rejects white points closer than SAFE_CLEARANCE_M to walls or unknown space', () => {
+  const buffer = roomBuffer();
+  const field = computeClearanceField(room, buffer);
+  // Wall ring at col 0: centre-to-centre 6 cells = 0.275 m to the wall edge, 5 cells = 0.225 m.
+  const six = cellCentre(6, 15);
+  const five = cellCentre(5, 15);
+  assert.ok(Math.abs(clearanceAt(field, room, six.x, six.y)! - 0.275) < 1e-6);
+  assert.equal(validateEndpointPlacement(room, buffer, field, six.x, six.y).valid, true);
+  const tooClose = validateEndpointPlacement(room, buffer, field, five.x, five.y);
+  assert.equal(validatePointInWhiteArea(room, buffer, five.x, five.y).valid, true, 'white, so only the safe area rejects it');
+  assert.equal(tooClose.valid, false);
+  assert.equal(tooClose.status, 'TOO_CLOSE_TO_WALL');
+  assert.match(tooClose.message!, /0\.2\d m.*vùng an toàn/);
+  // Two cells below the unknown patch (rows 4..6): free and far from walls, still too close to unknown space.
+  const nearUnknown = cellCentre(21, 9);
+  assert.ok(clearanceAt(field, room, nearUnknown.x, nearUnknown.y)! < SAFE_CLEARANCE_M);
+  assert.equal(validateEndpointPlacement(room, buffer, field, nearUnknown.x, nearUnknown.y).status, 'TOO_CLOSE_TO_WALL');
+  // Walls are still reported as walls.
+  const wall = cellCentre(6, 22);
+  assert.equal(validateEndpointPlacement(room, buffer, field, wall.x, wall.y).status, 'OBSTACLE_WALL');
+});
+
+test('findNearestWhitePoint with a clearance field lands inside the safe area', () => {
+  const buffer = roomBuffer();
+  const field = computeClearanceField(room, buffer);
+  const start = cellCentre(2, 15);
+  const plain = findNearestWhitePoint(room, buffer, start.x, start.y);
+  assert.deepEqual(plain, start, 'already white without the safe area');
+  const safe = findNearestWhitePoint(room, buffer, start.x, start.y, field);
+  assert.equal(validateEndpointPlacement(room, buffer, field, safe.x, safe.y).valid, true);
+});
+
+test('safeAreaOverlayPixels: safe green, too-close red, walls and unknown transparent', () => {
+  const buffer = roomBuffer();
+  const pixels = safeAreaOverlayPixels(computeClearanceField(room, buffer));
+  const at = (col: number, row: number) => Array.from(pixels.slice((row * 30 + col) * 4, (row * 30 + col) * 4 + 4));
+  assert.deepEqual(at(15, 15), [16, 185, 129, 70]);
+  assert.deepEqual(at(2, 15), [244, 63, 94, 115]);
+  assert.equal(at(0, 15)[3], 0);
+  assert.equal(at(21, 5)[3], 0);
 });

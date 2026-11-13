@@ -1,6 +1,12 @@
 import { MapGeometry, worldToPixel, pixelToWorld } from '../mapGeometry';
 
-export type PointOccupancyStatus = 'VALID_WHITE' | 'OBSTACLE_WALL' | 'UNKNOWN_OUTSIDE' | 'OUT_OF_BOUNDS';
+export type PointOccupancyStatus = 'VALID_WHITE' | 'OBSTACLE_WALL' | 'UNKNOWN_OUTSIDE' | 'OUT_OF_BOUNDS' | 'TOO_CLOSE_TO_WALL';
+
+/**
+ * Robot costmap inflation radius (HSMIBot nav2_params.yaml). It is not below the collision-monitor stop-zone
+ * circumradius (0.266 m): an endpoint closer to a mapped wall makes the final in-place turn trip the stop zone.
+ */
+export const SAFE_CLEARANCE_M = 0.27;
 
 export interface PointValidationResult {
   valid: boolean;
@@ -51,6 +57,31 @@ export async function loadMapImageData(imageUrl: string): Promise<MapPixelBuffer
   });
 }
 
+function pixelStatus(buffer: MapPixelBuffer, pxCol: number, pxRow: number): PointOccupancyStatus {
+  if (pxCol < 0 || pxCol >= buffer.width || pxRow < 0 || pxRow >= buffer.height) {
+    return 'OUT_OF_BOUNDS';
+  }
+  const idx = (pxRow * buffer.width + pxCol) * 4;
+  const red = buffer.data[idx];
+  const green = buffer.data[idx + 1];
+  const blue = buffer.data[idx + 2];
+  const alpha = buffer.data[idx + 3];
+
+  // Transparent pixel is outside
+  if (alpha < 128) return 'OUT_OF_BOUNDS';
+
+  const brightness = (red + green + blue) / 3;
+
+  // Black obstacle / wall: brightness < 100
+  if (brightness < 100) return 'OBSTACLE_WALL';
+
+  // White area (free space): brightness >= 235 (typically 254 in ROS SLAM)
+  if (brightness >= 235) return 'VALID_WHITE';
+
+  // Unknown gray area: typically 205 in ROS SLAM
+  return 'UNKNOWN_OUTSIDE';
+}
+
 /**
  * Validates whether a metric (x, y) coordinate is located in the white free area of the map,
  * and NOT on top of black walls (obstacles) or outside the black border (unknown/unmapped area).
@@ -97,30 +128,7 @@ export function validatePointInWhiteArea(
     };
   }
 
-  const getPixelStatus = (pxCol: number, pxRow: number): PointOccupancyStatus => {
-    if (pxCol < 0 || pxCol >= buffer.width || pxRow < 0 || pxRow >= buffer.height) {
-      return 'OUT_OF_BOUNDS';
-    }
-    const idx = (pxRow * buffer.width + pxCol) * 4;
-    const red = buffer.data[idx];
-    const green = buffer.data[idx + 1];
-    const blue = buffer.data[idx + 2];
-    const alpha = buffer.data[idx + 3];
-
-    // Transparent pixel is outside
-    if (alpha < 128) return 'OUT_OF_BOUNDS';
-
-    const brightness = (red + green + blue) / 3;
-
-    // Black obstacle / wall: brightness < 100
-    if (brightness < 100) return 'OBSTACLE_WALL';
-
-    // White area (free space): brightness >= 235 (typically 254 in ROS SLAM)
-    if (brightness >= 235) return 'VALID_WHITE';
-
-    // Unknown gray area: typically 205 in ROS SLAM
-    return 'UNKNOWN_OUTSIDE';
-  };
+  const getPixelStatus = (pxCol: number, pxRow: number) => pixelStatus(buffer, pxCol, pxRow);
 
   const centerStatus = getPixelStatus(c, r);
 
@@ -174,7 +182,8 @@ export function findNearestWhitePoint(
   geometry: MapGeometry,
   buffer: MapPixelBuffer | null,
   startX: number,
-  startY: number
+  startY: number,
+  clearance: ClearanceField | null = null
 ): { x: number; y: number } {
   if (!buffer || buffer.width <= 0 || buffer.height <= 0) return { x: startX, y: startY };
 
@@ -182,7 +191,7 @@ export function findNearestWhitePoint(
   const startC = Math.floor(centerPixel.col);
   const startR = Math.floor(centerPixel.row);
 
-  const initialCheck = validatePointInWhiteArea(geometry, buffer, startX, startY);
+  const initialCheck = validateEndpointPlacement(geometry, buffer, clearance, startX, startY);
   if (initialCheck.valid) return { x: startX, y: startY };
 
   // Spiral / BFS search outward up to radius 120 pixels
@@ -196,7 +205,7 @@ export function findNearestWhitePoint(
         if (curC < 0 || curC >= buffer.width || curR < 0 || curR >= buffer.height) continue;
 
         const candidateWorld = pixelToWorld(geometry, curC + 0.5, curR + 0.5);
-        const check = validatePointInWhiteArea(geometry, buffer, candidateWorld.x, candidateWorld.y);
+        const check = validateEndpointPlacement(geometry, buffer, clearance, candidateWorld.x, candidateWorld.y);
         if (check.valid) {
           return candidateWorld;
         }
@@ -205,4 +214,132 @@ export function findNearestWhitePoint(
   }
 
   return { x: startX, y: startY };
+}
+
+/** Per-pixel distance (metres) from a free pixel centre to the nearest wall, unknown or off-map pixel edge. */
+export interface ClearanceField {
+  metres: Float32Array;
+  width: number;
+  height: number;
+}
+
+const FAR = 1e20;
+
+// Felzenszwalb & Huttenlocher exact 1-D squared Euclidean distance transform.
+function squaredDistance1d(f: Float64Array, n: number, d: Float64Array, v: Int32Array, z: Float64Array) {
+  let k = 0;
+  v[0] = 0;
+  z[0] = -Infinity;
+  z[1] = Infinity;
+  for (let q = 1; q < n; q++) {
+    let s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+    while (s <= z[k]) {
+      k--;
+      s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+    }
+    k++;
+    v[k] = q;
+    z[k] = s;
+    z[k + 1] = Infinity;
+  }
+  k = 0;
+  for (let q = 0; q < n; q++) {
+    while (z[k + 1] < q) k++;
+    d[q] = (q - v[k]) * (q - v[k]) + f[v[k]];
+  }
+}
+
+/**
+ * Unknown (grey) and off-map space count as obstacles: Nav2 never plans through them and a wall may lie there.
+ * Non-free pixels get 0.
+ */
+export function computeClearanceField(geometry: MapGeometry, buffer: MapPixelBuffer): ClearanceField {
+  const { width, height } = buffer;
+  const metresPerPixel = geometry.resolution * (geometry.width / width);
+  const grid = new Float64Array(width * height);
+  for (let i = 0; i < width * height; i++) {
+    grid[i] = pixelStatus(buffer, i % width, Math.floor(i / width)) === 'VALID_WHITE' ? FAR : 0;
+  }
+  const n = Math.max(width, height);
+  const f = new Float64Array(n);
+  const d = new Float64Array(n);
+  const v = new Int32Array(n);
+  const z = new Float64Array(n + 1);
+  for (let c = 0; c < width; c++) {
+    for (let r = 0; r < height; r++) f[r] = grid[r * width + c];
+    squaredDistance1d(f, height, d, v, z);
+    for (let r = 0; r < height; r++) grid[r * width + c] = d[r];
+  }
+  for (let r = 0; r < height; r++) {
+    for (let c = 0; c < width; c++) f[c] = grid[r * width + c];
+    squaredDistance1d(f, width, d, v, z);
+    for (let c = 0; c < width; c++) grid[r * width + c] = d[c];
+  }
+  const metres = new Float32Array(width * height);
+  for (let i = 0; i < width * height; i++) {
+    if (grid[i] === 0) continue;
+    const c = i % width;
+    const r = Math.floor(i / width);
+    const toObstacle = Math.sqrt(grid[i]) - 0.5;
+    const toEdge = Math.min(c + 0.5, width - c - 0.5, r + 0.5, height - r - 0.5);
+    metres[i] = Math.min(toObstacle, toEdge) * metresPerPixel;
+  }
+  return { metres, width, height };
+}
+
+/** Clearance (metres) at a world point, or null when it is off the raster. */
+export function clearanceAt(field: ClearanceField, geometry: MapGeometry, x: number, y: number): number | null {
+  const { col, row } = worldToPixel(geometry, x, y);
+  const c = Math.floor(col * (field.width / geometry.width));
+  const r = Math.floor(row * (field.height / geometry.height));
+  if (!Number.isFinite(c) || !Number.isFinite(r) || c < 0 || c >= field.width || r < 0 || r >= field.height) return null;
+  return field.metres[r * field.width + c];
+}
+
+/**
+ * White-area check plus, when a clearance field is given (safe-area mode on), at least SAFE_CLEARANCE_M from any
+ * wall or unknown space. Without a field this is exactly validatePointInWhiteArea.
+ */
+export function validateEndpointPlacement(
+  geometry: MapGeometry,
+  buffer: MapPixelBuffer | null,
+  clearance: ClearanceField | null,
+  x: number,
+  y: number,
+  isVI = true
+): PointValidationResult {
+  const base = validatePointInWhiteArea(geometry, buffer, x, y, isVI);
+  if (!base.valid || !clearance) return base;
+  const metres = clearanceAt(clearance, geometry, x, y);
+  if (metres === null || metres >= SAFE_CLEARANCE_M) return base;
+  return {
+    valid: false,
+    status: 'TOO_CLOSE_TO_WALL',
+    message: isVI
+      ? `Điểm chỉ cách tường/vùng chưa quét ${metres.toFixed(2)} m, cần ≥ ${SAFE_CLEARANCE_M} m (vùng an toàn). Robot có thể bị dừng khẩn cấp khi xoay tại đây.`
+      : `Point is only ${metres.toFixed(2)} m from a wall/unmapped area; the safe area needs ≥ ${SAFE_CLEARANCE_M} m. The robot may emergency-stop while turning here.`
+  };
+}
+
+/** RGBA overlay at raster resolution: safe free space green, free space too close to walls red, the rest clear. */
+export function safeAreaOverlayPixels(field: ClearanceField): Uint8ClampedArray {
+  const pixels = new Uint8ClampedArray(field.width * field.height * 4);
+  for (let i = 0; i < field.metres.length; i++) {
+    const metres = field.metres[i];
+    if (metres <= 0) continue;
+    const safe = metres >= SAFE_CLEARANCE_M;
+    pixels.set(safe ? [16, 185, 129, 70] : [244, 63, 94, 115], i * 4);
+  }
+  return pixels;
+}
+
+export function safeAreaOverlayUrl(field: ClearanceField): string | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = field.width;
+  canvas.height = field.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.putImageData(new ImageData(safeAreaOverlayPixels(field), field.width, field.height), 0, 0);
+  return canvas.toDataURL('image/png');
 }

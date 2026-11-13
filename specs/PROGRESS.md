@@ -255,6 +255,16 @@
   4. Đường nối các target là đường thẳng xấp xỉ và được ghi rõ; đường đi thật chỉ lấy từ telemetry (plan Nav2 hiện tại, vị trí đã ghi nhận). Robot chưa gửi vận tốc nên UI ghi "giới hạn suy ra", không hiện vận tốc giả.
 - **Kiểm thử:** `npm run lint` OK, `npm run test` **224/224 PASS**, `npm run build` OK. Chưa kiểm thử trình duyệt với Backend/Robot thật.
 
+### 3.19. Vùng An Toàn Đặt Điểm Đích (Endpoint Safe Area)
+- **Bối cảnh:** Mission 34 (PATROL): EP_PN2_02 cách tường ~0.17 m trên bản đồ quét gốc. Khi robot xoay tại chỗ về hướng điểm đích, tường lọt vào vùng dừng của collision monitor (±0.20 × ±0.175 m, bán kính ngoại tiếp ≈ 0.266 m), robot dừng khẩn cấp và phải khởi động lại stack. Ràng buộc "vùng trắng" (3.12) không bắt được trường hợp này.
+- **Thay đổi:**
+  1. `utils/mapOccupancy.ts`: `computeClearanceField` (biến đổi khoảng cách Euclid chính xác Felzenszwalb trên ảnh bản đồ thật; tường, vùng xám chưa quét và ngoài ảnh đều tính là vật cản), `clearanceAt`, `validateEndpointPlacement` (vùng trắng + cách ≥ `SAFE_CLEARANCE_M` = 0.27 m, bằng `inflation_radius` của Robot), lớp phủ xanh/đỏ `safeAreaOverlayUrl`. `findNearestWhitePoint` nhận thêm clearance để điểm nháp mới sinh trong vùng an toàn.
+  2. `SlamStudioPage.tsx`: công tắc "Vùng an toàn đặt điểm" (mặc định BẬT, lưu `localStorage.hsmibot_endpoint_safe_area`), cũng có trong menu "Lớp hiển thị". Khi bật: chặn tạo/sửa Endpoint quá sát tường; khi tắt: giữ nguyên ràng buộc vùng trắng cũ.
+  3. `SlamCanvas.tsx`: lớp phủ an toàn (chỉ ở chế độ cấu hình, nhìn thấy ở Map Robot / Đối chiếu); kéo-thả/click điểm nháp dùng cùng luật.
+  4. `RealisticMappingSidebar.tsx`: thẻ bật/tắt + chú giải trong tab Điểm đích; nhãn "Sát tường x.xx m" cho Endpoint đã lưu nằm ngoài vùng an toàn; nút lưu hiện đúng lý do.
+- **Giới hạn:** chỉ dựa trên bản đồ tĩnh; vật cản mới (đồ đạc) chưa có trên bản đồ vẫn do LiDAR/collision monitor của Robot xử lý. Không đổi contract Backend.
+- **Kiểm thử:** `npm run lint` OK, `npm run test` **230/230 PASS** (khoảng cách so khớp brute-force, ngưỡng 0.27 m ≥ bán kính vùng dừng, tắt công tắc = luật cũ), `npm run build` OK.
+
 ---
 
 ## 4. Kế Hoạch Tiếp Theo (Next Steps)
