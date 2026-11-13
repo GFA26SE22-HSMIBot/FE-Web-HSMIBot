@@ -5,6 +5,7 @@ import {
   Ban, ChevronDown, ChevronUp,
 } from 'lucide-react';
 import { HouseDetail, HouseInvitationView, MemberView, houseApi } from '../../../services';
+import { REALTIME_EVENT, RealtimeEvent } from '../../../services/realtimeClient';
 import { Language } from '../../../types';
 import { FaceProfileModal, prefetchFaceProfile } from '../components/FaceProfileModal';
 import { FaceGallerySyncPanel } from '../components/FaceGallerySyncPanel';
@@ -200,7 +201,8 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
     void loadData();
   }, [loadData, houseId]);
 
-  // Tự động làm mới khi người dùng quay lại tab hoặc định kỳ mỗi 8s để cập nhật ngay khi người được mời bấm chấp nhận
+  // Lắng nghe WebSocket Realtime STOMP topic (/topic/houses/{id}/members)
+  // và tự động làm mới khi người dùng quay lại tab (window focus)
   useEffect(() => {
     if (!houseId) return;
 
@@ -209,15 +211,19 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
     };
     window.addEventListener('focus', handleFocus);
 
-    const interval = setInterval(() => {
-      if (document.visibilityState === 'visible') {
+    const handleRealtime = (e: Event) => {
+      const customEvent = e as CustomEvent<RealtimeEvent>;
+      const detail = customEvent.detail;
+      if (!detail) return;
+      if (detail.houseId === houseId && detail.eventType.startsWith('member.') || detail.eventType.startsWith('invitation.')) {
         void loadData();
       }
-    }, 8000);
+    };
+    window.addEventListener(REALTIME_EVENT, handleRealtime);
 
     return () => {
       window.removeEventListener('focus', handleFocus);
-      clearInterval(interval);
+      window.removeEventListener(REALTIME_EVENT, handleRealtime);
     };
   }, [loadData, houseId]);
 
