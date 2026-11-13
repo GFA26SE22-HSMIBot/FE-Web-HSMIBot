@@ -200,6 +200,27 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
     void loadData();
   }, [loadData, houseId]);
 
+  // Tự động làm mới khi người dùng quay lại tab hoặc định kỳ mỗi 8s để cập nhật ngay khi người được mời bấm chấp nhận
+  useEffect(() => {
+    if (!houseId) return;
+
+    const handleFocus = () => {
+      void loadData();
+    };
+    window.addEventListener('focus', handleFocus);
+
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void loadData();
+      }
+    }, 8000);
+
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      clearInterval(interval);
+    };
+  }, [loadData, houseId]);
+
   const visibleMembers = useMemo(() => {
     const value = query.trim().toLocaleLowerCase();
     return value ? members.filter((member) => member.displayName.toLocaleLowerCase().includes(value)) : members;
