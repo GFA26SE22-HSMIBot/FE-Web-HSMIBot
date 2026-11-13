@@ -1,7 +1,7 @@
 import type { WorkflowDefinition, WorkflowStep, WorkflowStepWrite, StepTypeCatalogItem } from '../../services/workflowApi';
 
 /** Frontend editors only expose the actions whose input forms they implement. Backend remains authoritative. */
-export const EDITABLE_ACTIONS = new Set(['MOVE_TO_POINT', 'PATROL_ZONE', 'WAIT', 'CHECK_IF', 'READ_ENVIRONMENT', 'ANALYZE_VISION', 'PLAY_AUDIO', 'CAPTURE_MEDIA', 'LOG_EVENT', 'PUSH_ALERT']);
+export const EDITABLE_ACTIONS = new Set(['MOVE_TO_POINT', 'PATROL_ZONE', 'DOCK', 'WAIT', 'CHECK_IF', 'READ_ENVIRONMENT', 'ANALYZE_VISION', 'PLAY_AUDIO', 'CAPTURE_MEDIA', 'LOG_EVENT', 'PUSH_ALERT']);
 export const TERMINAL_MISSIONS = new Set(['COMPLETED', 'FAILED', 'CANCELLED']);
 export const detectionMode = (mode: string) => mode === 'PERSON_DETECTION' || mode === 'FACE_DETECTION';
 export const integerInRange = (value: number, min: number, max: number) => Number.isInteger(value) && value >= min && value <= max;
@@ -63,17 +63,31 @@ export function captureOnlyMode(workflow: WorkflowDefinition): 'SNAPSHOT' | 'VID
 export const MOVE_TO_POINT_MAX_TIMEOUT_SECONDS = 600;
 export const MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS = 600;
 export const PATROL_ZONE_MAX_TIMEOUT_SECONDS = 120;
-/** The Robot WAIT contract is exactly one second; longer waits repeat the step. */
-export const WAIT_DURATION_SECONDS = 1;
+/** WAIT holds position for a whole number of seconds; Backend and Robot both refuse values outside 1..3600. */
+export const WAIT_MIN_SECONDS = 1;
+export const WAIT_MAX_SECONDS = 3600;
+export const WAIT_DEFAULT_SECONDS = 1;
+/** DOCK targets an Endpoint of one of these types; arrival is reported, charging is never claimed. */
+export const DOCK_ENDPOINT_TYPES = new Set(['CHARGER', 'PARK']);
+export type WaitUnit = 'SECONDS' | 'MINUTES';
+
+export function waitSeconds(value: number, unit: WaitUnit): number {
+  return unit === 'MINUTES' ? value * 60 : value;
+}
+
+/** Shows whole minutes when the duration is an exact multiple of 60 s, seconds otherwise. */
+export function waitDisplay(seconds: number): { value: number; unit: WaitUnit } {
+  return seconds >= 60 && seconds % 60 === 0 ? { value: seconds / 60, unit: 'MINUTES' } : { value: seconds, unit: 'SECONDS' };
+}
 
 export function maxTimeoutSeconds(action: string): number {
-  if (action === 'MOVE_TO_POINT') return MOVE_TO_POINT_MAX_TIMEOUT_SECONDS;
+  if (action === 'MOVE_TO_POINT' || action === 'DOCK') return MOVE_TO_POINT_MAX_TIMEOUT_SECONDS;
   if (action === 'PATROL_ZONE') return PATROL_ZONE_MAX_TIMEOUT_SECONDS;
   return action === 'ANALYZE_VISION' ? 30 : 86400;
 }
 
-export function waitStepWrite(name = 'Chờ 1 giây'): WorkflowStepWrite {
-  return stepWrite('WAIT', 'CONDITION', name, { durationSeconds: WAIT_DURATION_SECONDS }, 10);
+export function waitStepWrite(seconds = WAIT_DEFAULT_SECONDS, name = `Chờ ${seconds} giây`): WorkflowStepWrite {
+  return stepWrite('WAIT', 'CONDITION', name, { durationSeconds: seconds }, 10);
 }
 
 export function stepWrite(action: string, stepType: string, name: string, config: Record<string, unknown>, timeoutSeconds = 30): WorkflowStepWrite {
@@ -89,11 +103,16 @@ export function validateStepWrite(step: WorkflowStepWrite): string[] {
   if (!integerInRange(step.timeoutSeconds ?? maxTimeoutSeconds(step.action), 1, maxTimeoutSeconds(step.action))) errors.push('timeoutSeconds không hợp lệ / Invalid timeout');
   if (step.retryCount !== 0 || step.retryDelaySeconds !== 0) errors.push('Automatic step retry is unavailable');
   if (Object.keys(step.inputContract).length || Object.keys(step.outputMapping).length) errors.push('Input/output mapping is unavailable');
-  if (step.action === 'MOVE_TO_POINT' || step.action === 'PATROL_ZONE') {
-    text(step.action === 'PATROL_ZONE' ? 'zoneKey' : 'endpointKey', 255);
+  if (step.action === 'MOVE_TO_POINT' || step.action === 'PATROL_ZONE' || step.action === 'DOCK') {
+    text(step.action === 'PATROL_ZONE' ? 'zoneKey' : step.action === 'DOCK' ? 'dockEndpointKey' : 'endpointKey', 255);
     if (typeof c.maxSpeed !== 'number' || !Number.isFinite(c.maxSpeed) || c.maxSpeed <= 0 || c.maxSpeed > 0.2) errors.push('maxSpeed: >0..0.2 m/s');
   }
-  if (step.action === 'WAIT' && c.durationSeconds !== 1) errors.push('WAIT: durationSeconds = 1');
+  if (step.action === 'PATROL_ZONE' && 'returnToStart' in c && typeof c.returnToStart !== 'boolean') errors.push('returnToStart: true / false');
+  if (step.action === 'WAIT') {
+    if ('duration_seconds' in c) errors.push('WAIT: durationSeconds only');
+    if (typeof c.durationSeconds !== 'number') errors.push(`durationSeconds: ${WAIT_MIN_SECONDS}..${WAIT_MAX_SECONDS} (integer)`);
+    else integer('durationSeconds', WAIT_MIN_SECONDS, WAIT_MAX_SECONDS);
+  }
   if (step.action === 'READ_ENVIRONMENT' || step.action === 'PATROL_ZONE') {
     const sensors = c.sensors;
     if (!Array.isArray(sensors) || !sensors.length || new Set(sensors).size !== sensors.length || sensors.some(s => !['SMOKE','TEMPERATURE','HUMIDITY','AIR_QUALITY'].includes(s))) errors.push('sensors không hợp lệ / Invalid sensors');

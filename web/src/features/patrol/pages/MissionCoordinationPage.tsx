@@ -1,4 +1,5 @@
 import React, { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MissionRoutePanel } from '../components/RoutePlanPanels';
 
 import {
   Activity, AlertCircle, Bot, Camera, Check, CheckCircle2,
@@ -2746,7 +2747,7 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
 }) {
 
-  const [activeTab, setActiveTab] = useState<'progress' | 'logs' | 'record'>(isHistory ? 'logs' : 'progress');
+  const [activeTab, setActiveTab] = useState<'progress' | 'route' | 'logs' | 'record'>(isHistory ? 'logs' : 'progress');
 
   useEffect(() => {
 
@@ -3024,7 +3025,7 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
           {/* TABS NAVIGATION */}
 
-          <div className={`mt-4 grid ${isHistory ? 'grid-cols-2' : 'grid-cols-3'} gap-1 rounded-xl bg-slate-100/90 p-1`}>
+          <div className={`mt-4 grid ${isHistory ? 'grid-cols-3' : 'grid-cols-4'} gap-1 rounded-xl bg-slate-100/90 p-1`}>
 
             {([
 
@@ -3036,11 +3037,15 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
                     { key: 'progress' as const, vi: 'Chi tiết các bước', en: 'Steps Breakdown' },
 
+                    { key: 'route' as const, vi: 'Lộ trình', en: 'Route' },
+
                   ]
 
                 : [
 
                     { key: 'progress' as const, vi: 'Tiến trình', en: 'Progress' },
+
+                    { key: 'route' as const, vi: 'Lộ trình', en: 'Route' },
 
                     { key: 'logs' as const, vi: 'Lịch sử & Log', en: 'History' },
 
@@ -3233,6 +3238,16 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
               </section>
 
             </>
+
+          )}
+
+          {activeTab === 'route' && (
+
+            <div className="mt-4">
+
+              <MissionRoutePanel missionId={mission.id} missionStatus={mission.status} vi={vi} />
+
+            </div>
 
           )}
 

@@ -6,7 +6,7 @@
 export const MISSION_ERROR_MESSAGES: Record<string, string> = {
   ROBOT_MAP_UNAVAILABLE: 'Robot chưa nạp bản đồ hoặc bản đồ chưa sẵn sàng.',
   ROBOT_CONFIGURATION_NOT_APPLIED: 'Robot chưa áp dụng cấu hình được yêu cầu. Vui lòng kiểm tra trạng thái cấu hình của Robot.',
-  WORKFLOW_ACTION_NOT_EXECUTABLE: 'Quy trình chứa thao tác chưa được hỗ trợ thực thi trên Robot (chỉ hỗ trợ: MOVE_TO_POINT, WAIT, CHECK_IF, READ_ENVIRONMENT, ANALYZE_VISION, PLAY_AUDIO TTS, LOG_EVENT, PUSH_ALERT).',
+  WORKFLOW_ACTION_NOT_EXECUTABLE: 'Quy trình chứa thao tác chưa được hỗ trợ thực thi trên Robot (chỉ hỗ trợ: MOVE_TO_POINT, PATROL_ZONE, DOCK, WAIT, CHECK_IF, READ_ENVIRONMENT, ANALYZE_VISION, PLAY_AUDIO TTS, LOG_EVENT, PUSH_ALERT).',
   WORKFLOW_ACTION_RETIRED: 'Thao tác chụp ảnh/video (CAPTURE_MEDIA) trong quy trình đã ngưng hoạt động. Vui lòng chuyển sang dùng tính năng Chụp ảnh độc lập trên Robot.',
   WORKFLOW_NOT_ACTIVE: 'Quy trình chưa được kích hoạt (ACTIVE). Vui lòng kích hoạt quy trình trước khi tạo nhiệm vụ.',
   WORKFLOW_STATIC_CONFIG_INVALID: 'Cấu hình bước trong quy trình không hợp lệ (điểm đến, tốc độ ≤ 0.20 m/s hoặc thời hạn). Vui lòng kiểm tra lại các bước.',

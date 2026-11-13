@@ -3,7 +3,7 @@ import { MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS, stepWrite, validateStepWrite, wa
 
 export type QuickNavigationItem =
   | { kind: 'MOVE'; endpointKey: string; label?: string }
-  | { kind: 'WAIT' };
+  | { kind: 'WAIT'; seconds?: number };
 
 export interface QuickNavigationOptions {
   maxSpeed?: number;
@@ -14,7 +14,7 @@ export interface QuickNavigationOptions {
 
 /**
  * Builds the composite Workflow for "Tạo Mission Navigation nhanh": an ordered list of
- * MOVE_TO_POINT Endpoints interleaved with fixed one-second WAIT steps, activated on save.
+ * MOVE_TO_POINT Endpoints interleaved with WAIT steps (1 s unless given), activated on save.
  * Throws a Vietnamese message when the list cannot form a valid workflow.
  */
 export function buildQuickNavigationComposite(name: string, items: QuickNavigationItem[], options: QuickNavigationOptions = {}): WorkflowCompositeWrite {
@@ -25,7 +25,7 @@ export function buildQuickNavigationComposite(name: string, items: QuickNavigati
   const timeoutSeconds = options.timeoutSeconds ?? MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS;
   let moveNo = 0;
   const steps: WorkflowStepWrite[] = items.map((item, index) => {
-    if (item.kind === 'WAIT') return waitStepWrite();
+    if (item.kind === 'WAIT') return waitStepWrite(item.seconds);
     moveNo += 1;
     const endpointKey = item.endpointKey.trim();
     if (!endpointKey) throw new Error(`Bước ${index + 1}: chưa chọn Endpoint.`);

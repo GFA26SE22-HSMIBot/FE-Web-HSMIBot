@@ -33,7 +33,8 @@ import {
   WorkflowStepWrite,
   workflowApi
 } from '../../../services/workflowApi';
-import { MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS, MOVE_TO_POINT_MAX_TIMEOUT_SECONDS, WAIT_DURATION_SECONDS } from '../workflowContract';
+import { WorkflowRoutePreviewPanel } from '../components/RoutePlanPanels';
+import { DOCK_ENDPOINT_TYPES, MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS, MOVE_TO_POINT_MAX_TIMEOUT_SECONDS, WAIT_DEFAULT_SECONDS, WAIT_MAX_SECONDS, WAIT_MIN_SECONDS, waitDisplay, waitSeconds, type WaitUnit } from '../workflowContract';
 
 interface Props {
   lang: Language;
@@ -74,7 +75,12 @@ interface UIWorkflowStep {
   audioContent: string;
   sensors: string[];
   description: string;
+  waitValue?: number;
+  waitUnit?: WaitUnit;
+  returnToStart?: boolean;
 }
+
+const stepWaitSeconds = (step: UIWorkflowStep) => waitSeconds(Number(step.waitValue ?? WAIT_DEFAULT_SECONDS), step.waitUnit ?? 'SECONDS');
 
 export const WorkflowEditorPage: React.FC<Props> = ({
   lang,
@@ -91,6 +97,8 @@ export const WorkflowEditorPage: React.FC<Props> = ({
   onSaved
 }) => {
   const vi = lang === 'vi';
+  const dockEndpoints = endpoints.filter(ep => DOCK_ENDPOINT_TYPES.has(ep.endpointType));
+  const defaultDockKey = dockEndpoints[0]?.endpointKey || '';
 
   // Chuyển đổi dữ liệu từ initialWorkflow (nếu có ở mode edit)
   const [name, setName] = useState(initialWorkflow?.name || '');
@@ -121,7 +129,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           name: s.name,
           action: safeAction,
           stepType: s.stepType || 'NAVIGATE',
-          endpointKey: String(c.endpointKey || c.dockEndpointKey || endpoints[0]?.endpointKey || ''),
+          endpointKey: String(c.endpointKey || c.dockEndpointKey || (safeAction === 'DOCK' ? '' : endpoints[0]?.endpointKey) || ''),
           zoneKey: String(c.zoneKey || zones[0]?.zoneKey || ''),
           maxSpeed: Number(c.maxSpeed ?? 0.15),
           timeoutSeconds: s.timeoutSeconds ?? (safeAction === 'MOVE_TO_POINT' ? MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS : 60),
@@ -129,13 +137,18 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           captureDurationSeconds: Number(c.durationSeconds ?? c.duration_seconds ?? 5),
           audioContent: String(c.content ?? ''),
           sensors: Array.isArray(c.sensors) ? c.sensors.map(String) : ['SMOKE', 'TEMPERATURE'],
-          description: s.description || ''
+          description: s.description || '',
+          waitValue: waitDisplay(Number(c.durationSeconds ?? c.duration_seconds ?? WAIT_DEFAULT_SECONDS)).value,
+          waitUnit: waitDisplay(Number(c.durationSeconds ?? c.duration_seconds ?? WAIT_DEFAULT_SECONDS)).unit,
+          returnToStart: c.returnToStart === true
         });
       });
     });
     return result;
   });
 
+  const [savedSteps] = useState(() => JSON.stringify(steps));
+  const stepsDirty = JSON.stringify(steps) !== savedSteps;
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -192,7 +205,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           name: vi ? 'Quay về trạm sạc' : 'Return to Charger',
           action: 'DOCK',
           stepType: 'NAVIGATE',
-          endpointKey: endpoints.find(e => e.endpointKey.toLowerCase().includes('dock'))?.endpointKey || firstEp,
+          endpointKey: defaultDockKey,
           maxSpeed: 0.15,
           timeoutSeconds: 90,
           captureMode: 'SNAPSHOT',
@@ -235,7 +248,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           name: vi ? 'Về dock sạc pin' : 'Return to Dock',
           action: 'DOCK',
           stepType: 'NAVIGATE',
-          endpointKey: firstEp,
+          endpointKey: defaultDockKey,
           maxSpeed: 0.15,
           timeoutSeconds: 90,
           captureMode: 'SNAPSHOT',
@@ -278,7 +291,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           name: vi ? 'Quay về vị trí chờ' : 'Return to Charger',
           action: 'DOCK',
           stepType: 'NAVIGATE',
-          endpointKey: firstEp,
+          endpointKey: defaultDockKey,
           maxSpeed: 0.15,
           timeoutSeconds: 90,
           captureMode: 'SNAPSHOT',
@@ -353,7 +366,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
     } else if (action === 'WAIT') {
       newStep = {
         id: Math.random().toString(),
-        name: vi ? 'Chờ 1 giây' : 'Wait 1 second',
+        name: vi ? 'Chờ tại chỗ' : 'Hold position',
         action: 'WAIT',
         stepType: 'CONDITION',
         maxSpeed: 0.15,
@@ -361,7 +374,9 @@ export const WorkflowEditorPage: React.FC<Props> = ({
         captureMode: 'SNAPSHOT',
         audioContent: '',
         sensors: [],
-        description: ''
+        description: '',
+        waitValue: WAIT_DEFAULT_SECONDS,
+        waitUnit: 'SECONDS'
       };
     } else if (action === 'PLAY_AUDIO') {
       newStep = {
@@ -382,7 +397,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
         name: vi ? `Quay về trạm sạc` : `Return to Dock`,
         action: 'DOCK',
         stepType: 'NAVIGATE',
-        endpointKey: endpoints.find(e => e.endpointKey.toLowerCase().includes('dock'))?.endpointKey || firstEp,
+        endpointKey: defaultDockKey,
         maxSpeed: 0.15,
         timeoutSeconds: 90,
         captureMode: 'SNAPSHOT',
@@ -458,11 +473,16 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           schemaVersion: 1,
           zoneKey: s.zoneKey,
           maxSpeed: speed,
-          sensors: s.sensors && s.sensors.length ? s.sensors : ['SMOKE', 'TEMPERATURE']
+          sensors: s.sensors && s.sensors.length ? s.sensors : ['SMOKE', 'TEMPERATURE'],
+          returnToStart: s.returnToStart === true
         };
       } else if (s.action === 'DOCK') {
-        if (!s.endpointKey) {
-          setErrorMsg(vi ? `Bước ${i + 1} (${s.name}): Chưa chọn trạm sạc.` : `Step ${i + 1}: No dock endpoint selected.`);
+        if (!s.endpointKey || !dockEndpoints.some(ep => ep.endpointKey === s.endpointKey)) {
+          setErrorMsg(vi ? `Bước ${i + 1} (${s.name}): Chưa chọn Endpoint loại CHARGER hoặc PARK.` : `Step ${i + 1}: Choose a CHARGER or PARK endpoint.`);
+          return;
+        }
+        if (!Number.isInteger(s.timeoutSeconds) || s.timeoutSeconds < 1 || s.timeoutSeconds > MOVE_TO_POINT_MAX_TIMEOUT_SECONDS) {
+          setErrorMsg(vi ? `Bước ${i + 1} (${s.name}): Thời hạn Nav2 phải là số nguyên 1–${MOVE_TO_POINT_MAX_TIMEOUT_SECONDS} giây.` : `Step ${i + 1}: Nav2 deadline must be an integer 1–${MOVE_TO_POINT_MAX_TIMEOUT_SECONDS} s.`);
           return;
         }
         staticConfig = {
@@ -493,9 +513,14 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           sampleIntervalMs: 500
         };
       } else if (s.action === 'WAIT') {
+        const seconds = stepWaitSeconds(s);
+        if (!Number.isInteger(seconds) || seconds < WAIT_MIN_SECONDS || seconds > WAIT_MAX_SECONDS) {
+          setErrorMsg(vi ? `Bước ${i + 1} (${s.name}): Thời gian chờ phải là số giây nguyên ${WAIT_MIN_SECONDS}–${WAIT_MAX_SECONDS} (tối đa 60 phút).` : `Step ${i + 1}: Wait must be whole seconds ${WAIT_MIN_SECONDS}–${WAIT_MAX_SECONDS} (60 min max).`);
+          return;
+        }
         staticConfig = {
           schemaVersion: 1,
-          durationSeconds: WAIT_DURATION_SECONDS
+          durationSeconds: seconds
         };
       } else if (s.action === 'PLAY_AUDIO') {
         staticConfig = {
@@ -681,7 +706,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                           )}
                           {step.action === 'READ_ENVIRONMENT' && (vi ? 'Quét cảm biến' : 'Environment')}
                           {step.action === 'PLAY_AUDIO' && (vi ? 'Phát giọng nói' : 'Voice')}
-                          {step.action === 'WAIT' && (vi ? 'Chờ 1 giây' : 'Wait 1 s')}
+                          {step.action === 'WAIT' && (vi ? `Chờ ${stepWaitSeconds(step)} giây` : `Wait ${stepWaitSeconds(step)} s`)}
                           {step.action === 'DOCK' && (vi ? 'Về trạm sạc' : 'Dock')}
                         </span>
                       </div>
@@ -791,6 +816,15 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                               ))}
                             </select>
                           </div>
+                          <label className="sm:col-span-2 flex items-center gap-2 text-xs font-semibold text-slate-700">
+                            <input
+                              type="checkbox"
+                              checked={step.returnToStart === true}
+                              onChange={e => updateStep(step.id, { returnToStart: e.target.checked })}
+                              className="rounded border-slate-300 text-sky-600"
+                            />
+                            {vi ? 'Quay lại Endpoint đầu tiên sau khi đi hết (Zone có từ 2 điểm)' : 'Return to the first endpoint at the end (Zones with 2+ endpoints)'}
+                          </label>
                           <div className="space-y-1 sm:col-span-2">
                             <label className="text-[11px] font-medium text-slate-500">
                               {vi ? 'Cảm biến kích hoạt trong khu vực' : 'Active Sensors'}
@@ -833,19 +867,25 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                       {step.action === 'DOCK' && (
                         <div className="space-y-1.5 sm:col-span-2">
                           <label className="text-xs font-semibold text-slate-700">
-                            {vi ? 'Trạm sạc tự động *' : 'Select Dock Station *'}
+                            {vi ? 'Điểm đỗ (Endpoint CHARGER / PARK) *' : 'Dock endpoint (CHARGER / PARK) *'}
                           </label>
                           <select
                             value={step.endpointKey || ''}
                             onChange={e => updateStep(step.id, { endpointKey: e.target.value })}
                             className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-800 outline-none focus:border-sky-500 font-medium"
                           >
-                            {endpoints.map(ep => (
+                            <option value="">{vi ? 'Chọn điểm đỗ' : 'Choose a dock endpoint'}</option>
+                            {dockEndpoints.map(ep => (
                               <option key={ep.endpointKey} value={ep.endpointKey}>
-                                {ep.name || ep.endpointKey}
+                                {ep.name || ep.endpointKey} · {ep.endpointType}
                               </option>
                             ))}
                           </select>
+                          <p className="text-[10px] leading-4 text-slate-500">
+                            {dockEndpoints.length
+                              ? (vi ? 'Robot đi tới điểm đỗ và báo đã tới nơi; trạng thái sạc pin chưa được xác minh.' : 'The robot drives to the dock endpoint and reports arrival; charging is not verified.')
+                              : (vi ? 'Bản đồ chưa có Endpoint loại CHARGER hoặc PARK. Hãy tạo trong Mapping Studio.' : 'This map has no CHARGER or PARK endpoint. Create one in Mapping Studio.')}
+                          </p>
                         </div>
                       )}
 
@@ -943,11 +983,36 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                       )}
 
                       {step.action === 'WAIT' && (
-                        <p className="sm:col-span-2 text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
-                          {vi
-                            ? 'Robot dừng tại chỗ đúng 1 giây. Thời lượng này cố định theo hợp đồng Robot và không chỉnh được; muốn chờ lâu hơn hãy thêm nhiều bước "Chờ 1 giây" liên tiếp.'
-                            : 'The robot holds position for exactly 1 second. The duration is fixed by the robot contract; add several "Wait 1 second" steps to wait longer.'}
-                        </p>
+                        <>
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-medium text-slate-500">{vi ? 'Thời lượng chờ' : 'Wait duration'}</label>
+                            <input
+                              type="number"
+                              min={1}
+                              max={step.waitUnit === 'MINUTES' ? WAIT_MAX_SECONDS / 60 : WAIT_MAX_SECONDS}
+                              step={1}
+                              value={step.waitValue ?? WAIT_DEFAULT_SECONDS}
+                              onChange={e => updateStep(step.id, { waitValue: Number(e.target.value) })}
+                              className="h-8.5 w-full rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 text-xs text-slate-700"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-medium text-slate-500">{vi ? 'Đơn vị' : 'Unit'}</label>
+                            <select
+                              value={step.waitUnit ?? 'SECONDS'}
+                              onChange={e => updateStep(step.id, { waitUnit: e.target.value as WaitUnit })}
+                              className="h-8.5 w-full rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 text-xs text-slate-700"
+                            >
+                              <option value="SECONDS">{vi ? 'giây' : 'seconds'}</option>
+                              <option value="MINUTES">{vi ? 'phút' : 'minutes'}</option>
+                            </select>
+                          </div>
+                          <p className="sm:col-span-2 text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                            {vi
+                              ? `Robot đứng yên ${stepWaitSeconds(step)} giây (cho phép ${WAIT_MIN_SECONDS}–${WAIT_MAX_SECONDS} giây). WAIT trong Zone cấm dừng (NO_STOP) sẽ bị từ chối khi bắt đầu Mission; hủy Mission dừng chờ ngay.`
+                              : `The robot holds for ${stepWaitSeconds(step)} s (allowed ${WAIT_MIN_SECONDS}–${WAIT_MAX_SECONDS} s). WAIT inside a NO_STOP zone is refused at Mission start; cancelling ends the wait immediately.`}
+                          </p>
+                        </>
                       )}
 
                       {step.action === 'PLAY_AUDIO' && (
@@ -1010,7 +1075,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                 onClick={() => addQuickStep('WAIT')}
                 className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-white hover:border-sky-300 hover:text-sky-700 transition"
               >
-                {vi ? 'Chờ 1 giây' : 'Wait 1 second'}
+                {vi ? 'Chờ tại chỗ' : 'Wait'}
               </button>
               <button
                 type="button"
@@ -1061,6 +1126,15 @@ export const WorkflowEditorPage: React.FC<Props> = ({
               />
             </div>
           </div>
+
+          {mode === 'edit' && initialWorkflow && (
+            <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs space-y-2">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                {vi ? 'Xem trước lộ trình' : 'Route preview'}
+              </h4>
+              <WorkflowRoutePreviewPanel houseId={houseId} workflowId={initialWorkflow.workflowId} vi={vi} stale={stepsDirty} />
+            </div>
+          )}
 
           {/* Card Tùy chọn kích hoạt */}
           <div className="rounded-2xl border border-emerald-200/90 bg-emerald-50/50 p-4 shadow-2xs">
