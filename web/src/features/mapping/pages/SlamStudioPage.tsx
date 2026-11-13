@@ -1,4 +1,3 @@
-import { ConfigurationSyncPanel } from '../components/ConfigurationSyncPanel';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { 
   Layers, 
@@ -1034,18 +1033,8 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
           </div>
         </div>
 
-        {/* Right: Sync + Robot Status + VI-EN + Bell */}
+        {/* Right: Robot Status + VI-EN + Bell */}
         <div className="flex items-center gap-2.5 shrink-0">
-          {/* Configuration Sync Popover Button */}
-          {isLiveMap && effectiveHouse && liveRobot.status && (
-            <ConfigurationSyncPanel
-              houseId={effectiveHouse.house.houseId}
-              robotId={liveRobot.status.robotId}
-              owner={isHouseOwner}
-              revision={JSON.stringify([backendMap, backendZones, backendEndpoints])}
-            />
-          )}
-
           {/* Robot Active Status Pill pushed right next to VI-EN */}
           <div
             className={`hidden sm:flex items-center space-x-2 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${

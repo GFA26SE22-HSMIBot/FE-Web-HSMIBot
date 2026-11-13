@@ -265,6 +265,13 @@
 - **Giới hạn:** chỉ dựa trên bản đồ tĩnh; vật cản mới (đồ đạc) chưa có trên bản đồ vẫn do LiDAR/collision monitor của Robot xử lý. Không đổi contract Backend.
 - **Kiểm thử:** `npm run lint` OK, `npm run test` **230/230 PASS** (khoảng cách so khớp brute-force, ngưỡng 0.27 m ≥ bán kính vùng dừng, tắt công tắc = luật cũ), `npm run build` OK.
 
+### 3.20. Thu Hẹp Dải Đỏ (0.225 m) & Gỡ Panel "Đồng bộ Robot"
+- **Bối cảnh:** Chủ nhà thấy dải đỏ sát tường quá rộng. Robot (HSMIBot PR #60) thu vùng dừng khẩn cấp còn lề 2 cm (±0.17 × ±0.145 m, bán kính ngoại tiếp 0.223 m) và `inflation_radius` 0.225 m. Trên bản đồ `home_20261111_mvp`, vùng đặt điểm được tăng từ 30.0 % lên 43.9 % ô trống.
+- **Thay đổi:**
+  1. `SAFE_CLEARANCE_M` = 0.225 m; `isSafeClearance` chấp nhận đúng ngưỡng dù trường khoảng cách lưu Float32 (0.225 → 0.2249999), dùng chung cho kiểm tra đặt điểm, lớp phủ và nhãn "Sát tường".
+  2. Gỡ panel "Đồng bộ Robot" (Sync Now) khỏi trang Cấu hình bản đồ và nút Sync Now + thẻ "Đồng Bộ Cấu Hình Robot (World Model)" khỏi Cài đặt → Robot. Mission không cần Sync: Backend gửi toạ độ (và vùng tốc độ) kèm mỗi lệnh. Component/API Sync giữ nguyên trong mã (không gắn vào giao diện), Backend/Robot không đổi.
+- **Kiểm thử:** `npm run test` **230/230 PASS** (ngưỡng ≥ bán kính vùng dừng mới, ô đúng 0.225 m hợp lệ, 0.175 m bị chặn, lớp phủ xanh tại ngưỡng), `npm run build` OK.
+
 ---
 
 ## 4. Kế Hoạch Tiếp Theo (Next Steps)
