@@ -1,15 +1,10 @@
 import React, { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
-
   Activity, AlertCircle, Bot, Camera, Check, CheckCircle2,
-
   ChevronLeft, ChevronRight, CircleDashed, ClipboardList, Clock3, Compass,
-
   Eye, FileText, History, Layers, LoaderCircle, MapPin, Play, Plus, Radio,
-
-  RefreshCw, Search, ShieldAlert, Sparkles, X,
-
+  RefreshCw, Search, ShieldAlert, Sparkles, X, Workflow, CalendarClock, FlaskConical,
 } from 'lucide-react';
 
 import { Language } from '../../../types';
@@ -53,13 +48,10 @@ import {
 export type MissionSection = 'missions' | 'events' | 'history' | 'test' | 'workflows' | 'schedules';
 
 interface MissionCoordinationViewProps {
-
   lang: Language;
-
   selectedHouse: HouseDetail | null;
-
   activeSection: MissionSection;
-
+  onSectionChange?: (section: MissionSection) => void;
 }
 
 const PAGE_SIZE = 20;
@@ -254,7 +246,7 @@ function parseDetails(details?: string | null) {
 const missionPageCache = new Map<string, MissionPage<MissionView>>();
 const eventPageCache = new Map<string, MissionPage<MissionEventView>>();
 
-const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, selectedHouse, activeSection }) => {
+const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, selectedHouse, activeSection, onSectionChange }) => {
 
   const vi = lang === 'vi';
 
@@ -1684,13 +1676,94 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 };
 
 export const MissionCoordinationView: React.FC<MissionCoordinationViewProps> = (props) => {
+  const vi = props.lang === 'vi';
+  const activeSection = props.activeSection;
+  const onSectionChange = props.onSectionChange;
 
-  if (props.activeSection === 'workflows') return <WorkflowDefinitionsPanel lang={props.lang} houseId={props.selectedHouse?.house.houseId} isOwner={props.selectedHouse?.membership.role === 'OWNER'} />;
+  return (
+    <div className="flex flex-col min-h-full">
+      {/* Thanh Sub-navigation Tabs đồng bộ chuẩn phong cách #incidents */}
+      <div className="bg-[#f5f8fc] px-4 pt-5 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-[1440px]">
+          <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
+            <div className="flex flex-wrap items-center bg-slate-100 p-1.5 rounded-2xl border border-slate-200 shadow-inner">
+              <button
+                type="button"
+                onClick={() => onSectionChange?.('missions')}
+                className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  activeSection === 'missions' || activeSection === 'history'
+                    ? 'bg-white text-blue-700 shadow-sm border border-slate-200'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <ClipboardList className="w-3.5 h-3.5" />
+                <span>{vi ? 'Nhiệm Vụ Đang Chạy' : 'Missions'}</span>
+              </button>
 
-  if (props.activeSection === 'schedules') return <WorkflowSchedulesPanel lang={props.lang} houseId={props.selectedHouse?.house.houseId} isOwner={props.selectedHouse?.membership.role === 'OWNER'} />;
+              <button
+                type="button"
+                onClick={() => onSectionChange?.('workflows')}
+                className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  activeSection === 'workflows'
+                    ? 'bg-white text-blue-700 shadow-sm border border-slate-200'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Workflow className="w-3.5 h-3.5" />
+                <span>{vi ? 'Quy Trình' : 'Workflows'}</span>
+              </button>
 
-  return <MissionMissionsView {...props} />;
+              <button
+                type="button"
+                onClick={() => onSectionChange?.('schedules')}
+                className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  activeSection === 'schedules'
+                    ? 'bg-white text-blue-700 shadow-sm border border-slate-200'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <CalendarClock className="w-3.5 h-3.5" />
+                <span>{vi ? 'Lịch Trình' : 'Schedules'}</span>
+              </button>
 
+              <button
+                type="button"
+                onClick={() => onSectionChange?.('test')}
+                className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  activeSection === 'test'
+                    ? 'bg-white text-blue-700 shadow-sm border border-slate-200'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <FlaskConical className="w-3.5 h-3.5" />
+                <span>{vi ? 'Không Gian Mô Phỏng' : 'Simulation'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex-1">
+        {props.activeSection === 'workflows' && (
+          <WorkflowDefinitionsPanel
+            lang={props.lang}
+            houseId={props.selectedHouse?.house.houseId}
+            isOwner={props.selectedHouse?.membership.role === 'OWNER'}
+          />
+        )}
+        {props.activeSection === 'schedules' && (
+          <WorkflowSchedulesPanel
+            lang={props.lang}
+            houseId={props.selectedHouse?.house.houseId}
+            isOwner={props.selectedHouse?.membership.role === 'OWNER'}
+          />
+        )}
+        {props.activeSection !== 'workflows' && props.activeSection !== 'schedules' && (
+          <MissionMissionsView {...props} />
+        )}
+      </div>
+    </div>
+  );
 };
 
 function ErrorState({ error, retry, onRetry }: { error: string; retry: string; onRetry: () => void }) {

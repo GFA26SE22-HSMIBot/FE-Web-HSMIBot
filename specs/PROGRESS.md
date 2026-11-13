@@ -160,6 +160,63 @@
      - Vô hiệu hóa nút `Lưu điểm` nếu tọa độ nằm ngoài vùng trắng.
   5. Đạt **218 / 218 Unit Tests PASS (100%)** với suite kiểm thử `mapOccupancy.test.ts`.
 
+### 3.13. Tính Năng Liên Kết Tài Khoản Cho Người Thân & Cập Nhật Lời Mời Ngay Khi Tạo
+- **Bối cảnh:** Khi chủ nhà tạo hồ sơ cho người thân trong gia đình (`POST /api/houses/{id}/members`), hồ sơ ban đầu chưa gắn với tài khoản đăng nhập (`account: null`). Nếu người thân muốn dùng app để xem nhà, trước đây chưa có luồng liên kết tài khoản cho hồ sơ này.
+- **Giải pháp triển khai:**
+  1. Hỗ trợ trường nhập email tùy chọn ngay trong Form tạo thành viên. Nếu có nhập email, sau khi tạo hồ sơ thành công, hệ thống tự động gọi API `POST /api/houses/{id}/invitations` kèm `targetMemberId` để gửi lời mời liên kết.
+  2. Bổ sung huy hiệu trực quan trên từng thẻ thành viên:
+     - `Đã liên kết`: Hiển thị badge xanh kèm tên đăng nhập / email của người đó.
+     - `Chưa liên kết`: Hiển thị nút "Liên kết Email". Khi nhấn vào, mở modal nhập email để gửi lời mời liên kết ngay lập tức.
+  3. Xử lý các mã lỗi nghiệp vụ chuẩn xác từ Backend (như `ACCOUNT_ALREADY_MEMBER_HISTORY` - tài khoản đã có lịch sử membership trước đó).
+  4. Nhánh triển khai: `feat/link-member-account`.
+
+### 3.14. Khắc Phục Lỗi Hiển Thị Avatar Google & Tối Ưu UX Đổi Ảnh Đại Diện
+- **Vấn đề:** 
+  1. Người dùng đăng nhập bằng Google nhưng avatar hiển thị ảnh vỡ hoặc không tải được do chính sách bảo mật Referrer Policy của Google CDN (`lh3.googleusercontent.com` trả về 403 Forbidden khi có header Referer từ domain khác).
+  2. Modal đổi ảnh đại diện chứa khung ghi chú thuật ngữ Backend phức tạp ("Quy chuẩn Backend: Ảnh đại diện phải là đường dẫn URL...", "Backend chưa hỗ trợ upload...") gây khó hiểu cho người dùng. Ngoài ra, việc chọn avatar có sẵn không tự động lưu.
+- **Giải pháp triển khai:**
+  1. Bổ sung thẻ `<meta name="referrer" content="no-referrer">` vào `index.html` và thêm thuộc tính `referrerPolicy="no-referrer"` kèm xử lý sự kiện `onError` dự phòng (tự động chuyển sang avatar chữ cái đầu phong cách Google) trên Sidebar và trang Profile.
+  2. Loại bỏ hoàn toàn khối ghi chú kỹ thuật khỏi Modal đổi avatar.
+  3. Tự động gọi API `accountApi.updateProfile({ avatarUrl })` và cập nhật ngay lập tức khi người dùng click vào một trong các avatar có sẵn hoặc nhập URL mới, phản hồi tức thì và hiển thị Toast thông báo thành công.
+  4. Nhánh triển khai: `feat/fix-avatar-loading-and-change`.
+
+### 3.15. Tích Hợp WebSocket Realtime (STOMP) Cho Thành Viên Gia Đình & Lời Mời
+- **Bối cảnh:** Trước đây khi chủ nhà gửi lời mời, người thân chấp nhận lời mời ở tab khác thì trang chủ nhà không tự cập nhật, phải F5 lại trang hoặc dựa vào polling ngầm 8s (tốn tài nguyên và chậm).
+- **Giải pháp triển khai:**
+  1. **Backend (`BE-HSMIBot`):**
+     - Mở STOMP destination: `/topic/houses/{houseId}/members` với cơ chế xác thực quyền thành viên tự động.
+     - Bắn sự kiện thời gian thực: `invitation.created`, `invitation.accepted`, `invitation.rejected`, `invitation.revoked` (trong `InvitationService`), và `member.added`, `member.renamed`, `member.removed` (trong `HouseService`).
+     - Nhánh: `feat/ws-family-members`.
+  2. **Frontend (`FE-Web-HSMIBot`):**
+     - Đăng ký kênh `members` trong `realtimeClient.ts`.
+     - Trong `FamilyMembersPage.tsx`: Hủy bỏ hoàn toàn `setInterval(..., 8000)`, lắng nghe trực tiếp sự kiện `hsmibot:realtime` từ topic `members`. Khi có bất kỳ thay đổi nào từ phía thành viên hoặc lời mời, trang tự động cập nhật ngay lập tức (0ms).
+     - Kết hợp sự kiện `window.addEventListener('focus')` để tự động làm mới dự phòng khi người dùng chuyển tab quay lại.
+     - Nhánh: `feat/ws-family-members-fe`.
+  3. Đạt **220 / 220 Unit Tests PASS (100%)** và `npm run build` thành công.
+  4. Lập tài liệu phân tích và kế hoạch tích hợp WebSocket toàn diện hệ thống: `docs/WEBSOCKET_SYSTEM_AUDIT_PLAN.md`.
+
+### 3.16. Chuẩn Hóa Kiến Trúc Sub-Tabs Đồng Bộ & Tối Giản Sidebar
+- **Bối cảnh & Yêu cầu:** Sidebar bên trái có tới 18 mục con cuộn dài, đặc biệt cụm "Điều phối nhiệm vụ" bị chia nhỏ thành 6 tab con và Camera có 2 tab con. Cần gộp lại vào trang chính và thiết kế thanh Sub-navigation Segmented Pill chuẩn đồng bộ 100% với mẫu trang Nhật ký sự cố (`#incidents`). Loại bỏ hoàn toàn tab `Sự kiện` (`#mission-coordination/events`) không cần thiết, và tách riêng `Quy Trình` vs `Lịch Trình`.
+- **Giải pháp triển khai:**
+  1. **Cụm "Điều phối nhiệm vụ" (`MissionCoordinationPage.tsx`):**
+     - Tích hợp thanh Sub-Tabs Segmented Pill phía trên theo đúng chuẩn `bg-slate-100 p-1.5 rounded-2xl border border-slate-200 shadow-inner`:
+       - `Nhiệm Vụ Đang Chạy`: Quản lý nhiệm vụ, tiến độ và lịch sử.
+       - `Quy Trình`: Soạn thảo và quản lý các kịch bản tuần tra.
+       - `Lịch Trình`: Quản lý lịch chạy tự động theo thời gian/lặp lại (Cron Scheduler).
+       - `Không Gian Mô Phỏng`: Kiểm thử kịch bản với Gazebo / 2D Canvas.
+     - Đã loại bỏ hoàn toàn tab `Sự kiện` (`events`) khỏi thanh Sub-Tabs.
+     - Rút gọn Sidebar bên trái thành **1 mục duy nhất: "Điều phối nhiệm vụ"**.
+  2. **Cụm "Camera Giám sát" (`LiveTeleopVoicePage.tsx`):**
+     - Bổ sung thanh Sub-Tabs Segmented Pill đồng bộ ngay trên đầu trang: `Camera Trực Tiếp & Lái Tay` và `Thư Viện Bản Ghi`.
+     - Rút gọn mục Camera trên Sidebar thành 1 mục duy nhất.
+  3. **Tổ chức Codebase & Đặt tên File:**
+     - Các file component, pages và hooks được giữ đúng cấu trúc Feature-Sliced (`features/patrol/`, `features/camera/`, `features/mapping/`).
+     - Tên file phản ánh trực tiếp chức năng nghiệp vụ, dễ đọc, dễ bảo trì.
+  4. **Kiểm thử & Biên dịch:**
+     - Toàn bộ **220 / 220 Unit Tests PASS (100%)**.
+     - `npm run build` thành công đạt chuẩn Production (0 lỗi).
+     - Nhánh triển khai: `feat/sync-subtabs-and-simplify-sidebar`.
+
 ---
 
 ## 4. Kế Hoạch Tiếp Theo (Next Steps)
