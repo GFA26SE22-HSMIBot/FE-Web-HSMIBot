@@ -1,5 +1,6 @@
 import React from 'react';
 import { Droplets, Flame, Thermometer, Wind } from 'lucide-react';
+import { parseBackendDate } from '../../../utils/dateTime';
 import { EnvironmentMeasurement, MeasurementView, measurementFreshness } from '../environmentMeasurements';
 import {
   hasLiveReading, LIVE_SENSOR_KEYS, LiveEnvironmentView, LiveSensorKey, SENSOR_DESCRIPTORS,
@@ -112,7 +113,7 @@ export function LiveEnvironmentStatus({ view, vi, refresh, onViewDetails }: {
           • {vi ? 'Backend nhận: ' : 'Received by Backend: '}
           <time dateTime={environment.receivedAt}>{new Intl.DateTimeFormat(vi ? 'vi-VN' : 'en-GB', {
             dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Ho_Chi_Minh',
-          }).format(new Date(environment.receivedAt))} (UTC+7)</time>
+          }).format(parseBackendDate(environment.receivedAt) || new Date(environment.receivedAt))} (UTC+7)</time>
         </span>}
         <span className="text-slate-400 font-medium hidden md:inline">
           • {vi ? `Ngưỡng dữ liệu cũ: ${STALE_THRESHOLD_MS / 1000} giây. ` : `Stale window: ${STALE_THRESHOLD_MS / 1000} s. `}
@@ -227,7 +228,7 @@ export function EnvironmentMeasurementStatus({ view, now, vi, refresh }: {
           {vi ? 'Backend ghi nhận: ' : 'Recorded by Backend: '}
           {measurement.completedAt ? <time dateTime={measurement.completedAt}>{new Intl.DateTimeFormat(vi ? 'vi-VN' : 'en-GB', {
             dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Ho_Chi_Minh',
-          }).format(new Date(measurement.completedAt))} (UTC+7)</time> : '—'}
+          }).format(parseBackendDate(measurement.completedAt) || new Date(measurement.completedAt))} (UTC+7)</time> : '—'}
           {' · '}Mission #{measurement.missionId ?? '—'} · Step #{measurement.stepId ?? '—'}
         </p>
         <p className={freshness === 'stale' ? 'font-semibold text-amber-700' : 'text-slate-500'}>

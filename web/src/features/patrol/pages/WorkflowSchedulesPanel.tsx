@@ -5,7 +5,8 @@ import {
   Layers, ArrowRight, ShieldCheck, X, LoaderCircle, Sparkles, Filter,
   Check, ChevronRight, AlertTriangle
 } from 'lucide-react';
-import { Language } from '../../../types';
+import { Language } from '../../../types';
+import { parseBackendDate } from '../../../utils/dateTime';
 import {
   scheduleApi, ScheduleView, ScheduleWrite, ScheduleExecution,
   workflowApi, WorkflowDefinition,
@@ -30,8 +31,8 @@ const CRON_PRESETS = [
 
 function formatDateTime(value: string | null | undefined, vi: boolean) {
   if (!value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
+  const date = parseBackendDate(value);
+  if (!date || Number.isNaN(date.getTime())) return value ?? '—';
   return new Intl.DateTimeFormat(vi ? 'vi-VN' : 'en-US', {
     day: '2-digit', month: '2-digit', year: 'numeric',
     hour: '2-digit', minute: '2-digit'
@@ -79,7 +80,7 @@ function buildPatrolCron(mode: 'DAILY' | 'WEEKLY', times: string[], days: string
 
 function wallDate(value?: string | null): string {
   if (!value) return '';
-  const date = new Date(value.endsWith('Z') ? value : `${value}Z`);
+  const date = parseBackendDate(value);
   if (Number.isNaN(date.getTime())) return value.slice(0, 10);
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
 }

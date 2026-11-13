@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { useAppTranslation } from '../../../i18n';
 import { Language } from '../../../types';
+import { parseBackendDate } from '../../../utils/dateTime';
 import { 
   HouseDetail, 
   SensorMetric, 
@@ -557,7 +558,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
               {isVI ? 'Cập nhật lần cuối: ' : 'Last updated: '}
               {new Intl.DateTimeFormat(isVI ? 'vi-VN' : 'en-GB', {
                 timeStyle: 'medium', timeZone: 'Asia/Ho_Chi_Minh',
-              }).format(new Date(liveEnvironment.view.environment.receivedAt))}
+              }).format(parseBackendDate(liveEnvironment.view.environment.receivedAt) || new Date(liveEnvironment.view.environment.receivedAt))}
             </span>
           )}
         </div>
@@ -575,7 +576,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
               <div className="p-3 bg-white rounded-xl border border-slate-200/80">
                 <span className="text-slate-400 text-[10px] font-bold uppercase block">{isVI ? 'Thời gian máy chủ ghi nhận' : 'Server Timestamp'}</span>
                 <span className="font-mono text-slate-800 text-[11px]">
-                  {liveEnvironment.view.environment?.receivedAt ? new Date(liveEnvironment.view.environment.receivedAt).toLocaleString(isVI ? 'vi-VN' : 'en-GB', { timeZone: 'Asia/Ho_Chi_Minh' }) : '—'}
+                  {liveEnvironment.view.environment?.receivedAt ? (parseBackendDate(liveEnvironment.view.environment.receivedAt)?.toLocaleString(isVI ? 'vi-VN' : 'en-GB', { timeZone: 'Asia/Ho_Chi_Minh' }) ?? '—') : '—'}
                 </span>
               </div>
               <div className="p-3 bg-white rounded-xl border border-slate-200/80">

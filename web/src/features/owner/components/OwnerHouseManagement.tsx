@@ -36,6 +36,7 @@ import {
   Gauge
 } from 'lucide-react';
 import { useAppTranslation } from '../../../i18n';
+import { formatDateTime, formatDateOnly } from '../../../utils/dateTime';
 import { 
   HouseDetail, 
   MemberView, 
@@ -781,7 +782,7 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
                   <div>
                     <span className="font-bold text-slate-900">{inv.invitedEmail}</span>
                     <span className="text-[10px] text-slate-400 ml-2">
-                      (Hết hạn: {new Date(inv.expiresAt).toLocaleDateString('vi-VN')})
+                      (Hết hạn: {formatDateOnly(inv.expiresAt, true)})
                     </span>
                     {inv.emailDeliveryStatus && (
                       <span className={`ml-2 px-1.5 py-0.5 rounded text-[9px] font-bold ${
@@ -1311,7 +1312,7 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
                     <div>Cập nhật cuối:</div>
                     <div className="font-semibold text-slate-600">
                       {(live?.lastSeenAt || robot.lastSeenAt)
-                        ? new Date(live?.lastSeenAt || robot.lastSeenAt || '').toLocaleString('vi-VN')
+                        ? formatDateTime(live?.lastSeenAt || robot.lastSeenAt, true)
                         : 'Chưa ghi nhận'}
                     </div>
                   </div>
@@ -1376,7 +1377,7 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
                 {memberToDelete.joinedAt && (
                   <p className="text-[10px] text-slate-400 mt-0.5 flex items-center space-x-1">
                     <Clock className="w-3 h-3 text-slate-400 inline" />
-                    <span>Tham gia: {new Date(memberToDelete.joinedAt).toLocaleDateString('vi-VN')}</span>
+                    <span>Tham gia: {formatDateOnly(memberToDelete.joinedAt, true)}</span>
                   </p>
                 )}
               </div>
@@ -1480,7 +1481,7 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
                 {inviteToRevoke.expiresAt && (
                   <p className="text-[10px] text-slate-400 mt-1.5 flex items-center space-x-1">
                     <Clock className="w-3 h-3 text-slate-400 inline" />
-                    <span>Hạn lời mời: {new Date(inviteToRevoke.expiresAt).toLocaleDateString('vi-VN')}</span>
+                    <span>Hạn lời mời: {formatDateOnly(inviteToRevoke.expiresAt, true)}</span>
                   </p>
                 )}
               </div>

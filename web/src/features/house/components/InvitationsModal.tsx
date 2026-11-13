@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Mail, Check, Ban, Clock, Loader2, Home, RefreshCw, AlertCircle } from 'lucide-react';
 import { houseApi, HouseInvitationView } from '../../../services';
 import { useAppTranslation } from '../../../i18n';
+import { formatDateTime } from '../../../utils/dateTime';
 
 interface InvitationsModalProps {
   isOpen: boolean;
@@ -98,20 +99,7 @@ export const InvitationsModal: React.FC<InvitationsModalProps> = ({
     }
   };
 
-  const formatDate = (dateStr: string) => {
-    try {
-      const d = new Date(dateStr);
-      return d.toLocaleDateString('vi-VN', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    } catch {
-      return dateStr;
-    }
-  };
+  const formatDate = (dateStr: string) => formatDateTime(dateStr, isVI);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in duration-200">
