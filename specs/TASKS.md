@@ -16,6 +16,7 @@
 - [x] **Task 1.4:** Thiết lập cơ chế tự động làm mới phiên đăng nhập (Silent Refresh) với HttpOnly Cookie `hsmibot_refresh` và hàng đợi `refreshQueue`.
 - [x] **Task 1.5:** Xây dựng trang hồ sơ cá nhân (`/profile`): Cập nhật Họ tên, Số điện thoại, Đổi mật khẩu.
 - [x] **Task 1.6:** **[Tối ưu hóa]** Xây dựng bộ khung Skeleton Shimmer toàn trang (AppLayoutSkeleton phong cách YouTube/FB) khi đăng nhập, triệt tiêu 100% hiện tượng chớp nháy màn hình "chưa tạo nhà" hoặc sidebar bị khóa.
+- [x] **Task 1.7:** **[Sửa lỗi Avatar]** Khắc phục lỗi avatar Google bị chặn hiển thị (403 Forbidden do `googleusercontent.com` referrer policy) bằng `no-referrer` toàn trang và fallback chữ cái đầu. Tối ưu UX modal Đổi ảnh đại diện: loại bỏ thuật ngữ kỹ thuật BE, lưu ngay khi người dùng chọn avatar có sẵn hoặc nhập URL.
 
 ### Phase 2: Giám sát Trực tiếp & Điều khiển Robot (Live Camera & Teleoperation)
 - [x] **Task 2.1:** Kết xuất luồng hình ảnh MJPEG từ camera Robot với xử lý stream boundary chuẩn.
@@ -57,6 +58,8 @@
 - [x] **Task 7.5:** **[Tối ưu hóa]** Tích hợp bộ đệm In-Memory SWR Cache và cơ chế Tải trước ngầm (Hover Prefetch) cho Modal Khuôn mặt, mở modal phản hồi tức thì 0ms không phải tải lại.
 - [x] **Task 7.6:** **[Tối ưu hóa UX]** Tối ưu hóa hiển thị lời mời tham gia nhà: hiển thị nổi bật lời mời mới nhất ở đầu trang, gom nhóm thu gọn các lời mời khác (chống tràn layout kể cả khi có 100 lời mời), và bổ sung tìm kiếm nhanh email lời mời đã gửi.
 - [x] **Task 7.7:** Xây dựng hệ thống Sub-Tabs nội bộ trong Không gian Gia đình (`FamilyMembersPage`): Tích hợp tab `Thành viên & Khuôn mặt` và tab `Phân quyền & Vai trò`, kết nối trực tiếp API Backend (`/api/houses/{houseId}/access-policy`) để quản lý quyền xem trực tiếp camera, lịch sử cảnh báo và thư viện media của MEMBER.
+- [x] **Task 7.8:** **[Liên kết Tài khoản]** Bổ sung tính năng liên kết tài khoản cho hồ sơ người thân đã tạo nhưng chưa có tài khoản: Tích hợp badge trạng thái liên kết (`Đã liên kết` / `Chưa liên kết`), modal nhập email mời liên kết trực tiếp, và hỗ trợ mời email ngay khi tạo hồ sơ thành viên mới.
+- [x] **Task 7.9:** **[WebSocket Realtime]** Tích hợp STOMP WebSocket topic `/topic/houses/{id}/members`, thay thế hoàn toàn cơ chế Polling 8s. Tự động cập nhật tức thì (0ms) khi người được mời bấm chấp nhận hoặc chủ nhà cập nhật thành viên, kết hợp window focus listener.
 
 ### Phase 8: Giám sát Môi trường & Báo động Khẩn cấp (Environment & Incidents)
 - [x] **Task 8.1:** Hiển thị biểu đồ đo lường cảm biến khí khói MQ-2, MQ-135, Nhiệt độ và Độ ẩm.
