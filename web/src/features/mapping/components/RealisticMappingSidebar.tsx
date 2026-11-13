@@ -44,7 +44,7 @@ import { UnsavedDraftModal } from './UnsavedDraftModal';
 import { useAppTranslation } from '../../../i18n';
 import { EndpointGroupsPanel } from './EndpointGroupsPanel';
 import { MapGeometry } from '../mapGeometry';
-import { validatePointInWhiteArea, MapPixelBuffer } from '../utils/mapOccupancy';
+import { clearanceAt, ClearanceField, MapPixelBuffer, SAFE_CLEARANCE_M, validateEndpointPlacement } from '../utils/mapOccupancy';
 import { MapLifecyclePanel } from './MapLifecyclePanel';
 import { ZoneEndpointOrderPanel } from '../../patrol/ZoneEndpointOrderPanel';
 import { NavigationOpsPanel, NavigationOpsPanelProps } from './NavigationOpsPanel';
@@ -111,12 +111,18 @@ interface RealisticMappingSidebarProps {
   deleteBlockedReason?: string | null;
   mapGeometry?: MapGeometry;
   mapPixelBuffer?: MapPixelBuffer | null;
+  clearanceField?: ClearanceField | null;
+  isSafeAreaEnabled?: boolean;
+  onToggleSafeArea?: (enabled: boolean) => void;
 }
 
 export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = ({
   backendMap,
   mapGeometry,
   mapPixelBuffer = null,
+  clearanceField = null,
+  isSafeAreaEnabled = false,
+  onToggleSafeArea,
   catalogItem = MAPS_CATALOG[DEFAULT_MAP_KEY],
   houseName = 'House A',
   onSwitchMap,
@@ -174,6 +180,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
   deleteBlockedReason = null
 }) => {
   const { isVI } = useAppTranslation();
+  const activeClearance = isSafeAreaEnabled ? clearanceField : null;
   const [activeTab, setActiveTab] = useState<'navigate' | 'zones' | 'endpoints' | 'layers' | 'groups'>(
     activeViewMode === 'configure' ? 'layers' : 'navigate'
   );
@@ -503,7 +510,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
       const y = draftEndpointPosition?.y ?? formEpY;
 
       if (mapGeometry) {
-        const val = validatePointInWhiteArea(mapGeometry, mapPixelBuffer ?? null, x, y, isVI);
+        const val = validateEndpointPlacement(mapGeometry, mapPixelBuffer ?? null, activeClearance, x, y, isVI);
         if (!val.valid) {
           onToast(val.message || (isVI ? '❌ Điểm phải nằm trong khu vực màu trắng của bản đồ!' : '❌ Waypoint must be in white area!'));
           return;
@@ -1115,6 +1122,40 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
               </button>
             </div>
 
+            {onToggleSafeArea && (
+              <div className={`rounded-xl border p-3 space-y-2 ${isSafeAreaEnabled ? 'border-emerald-300 bg-emerald-50/60' : 'border-slate-200 bg-white'}`}>
+                <label className="flex items-start justify-between gap-3 cursor-pointer">
+                  <span className="flex items-start gap-2">
+                    <Shield className={`w-4 h-4 mt-0.5 shrink-0 ${isSafeAreaEnabled ? 'text-emerald-600' : 'text-slate-400'}`} />
+                    <span>
+                      <span className="block text-xs font-bold text-slate-800">{isVI ? 'Vùng an toàn đặt điểm' : 'Endpoint safe area'}</span>
+                      <span className="block text-[10px] leading-snug text-slate-500">
+                        {isVI
+                          ? `Chỉ cho đặt điểm cách tường/vùng chưa quét ≥ ${SAFE_CLEARANCE_M} m trên bản đồ quét gốc, để robot xoay tại điểm mà không bị dừng khẩn cấp.`
+                          : `Only allow endpoints ≥ ${SAFE_CLEARANCE_M} m from walls/unmapped space on the raw map, so the robot can turn there without an emergency stop.`}
+                      </span>
+                    </span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    aria-label={isVI ? 'Bật vùng an toàn đặt điểm' : 'Enable endpoint safe area'}
+                    checked={isSafeAreaEnabled}
+                    onChange={(e) => onToggleSafeArea(e.target.checked)}
+                    className="w-4 h-4 mt-0.5 accent-emerald-600 rounded cursor-pointer shrink-0"
+                  />
+                </label>
+                {isSafeAreaEnabled && (
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-600 pl-6">
+                    <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-500/60" />{isVI ? 'Đặt được' : 'Allowed'}</span>
+                    <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-rose-500/60" />{isVI ? `Quá sát (< ${SAFE_CLEARANCE_M} m)` : `Too close (< ${SAFE_CLEARANCE_M} m)`}</span>
+                    {!clearanceField && <span className="text-amber-700">{isVI ? 'Đang chờ ảnh bản đồ…' : 'Waiting for the map image…'}</span>}
+                    <span className="basis-full text-slate-400">{isVI ? 'Lớp màu hiện ở chế độ Map Robot / Đối chiếu.' : 'Shown in Robot SLAM / Overlay view.'}</span>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Create Endpoint Form */}
             {(isCreatingEndpoint || editingEndpoint) && (
               <form onSubmit={handleSubmitEndpoint} className="bg-white border border-sky-400/80 rounded-xl p-3 space-y-2.5 shadow-md animate-in fade-in duration-200">
@@ -1184,12 +1225,16 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                     {(() => {
                       const curX = draftEndpointPosition?.x ?? formEpX;
                       const curY = draftEndpointPosition?.y ?? formEpY;
-                      const val = validatePointInWhiteArea(mapGeometry, mapPixelBuffer ?? null, curX, curY, isVI);
+                      const val = validateEndpointPlacement(mapGeometry, mapPixelBuffer ?? null, activeClearance, curX, curY, isVI);
                       if (val.valid) {
                         return (
                           <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-medium">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                            <span>{isVI ? '✓ Vị trí hợp lệ (vùng trắng bản đồ)' : '✓ Valid position (white area)'}</span>
+                            <span>
+                              {activeClearance
+                                ? (isVI ? `✓ Vị trí hợp lệ (trong vùng an toàn ≥ ${SAFE_CLEARANCE_M} m)` : `✓ Valid position (inside the ≥ ${SAFE_CLEARANCE_M} m safe area)`)
+                                : (isVI ? '✓ Vị trí hợp lệ (vùng trắng bản đồ)' : '✓ Valid position (white area)')}
+                            </span>
                           </div>
                         );
                       }
@@ -1214,13 +1259,15 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                     className="px-3 py-2 border border-slate-200 hover:bg-slate-50 text-slate-600 rounded text-xs font-bold transition cursor-pointer"
                   >Hủy</button>}
                   {(() => {
-                    const isPointValid = !mapGeometry || validatePointInWhiteArea(
+                    const pointCheck = mapGeometry ? validateEndpointPlacement(
                       mapGeometry,
                       mapPixelBuffer ?? null,
+                      activeClearance,
                       draftEndpointPosition?.x ?? formEpX,
                       draftEndpointPosition?.y ?? formEpY,
                       isVI
-                    ).valid;
+                    ) : null;
+                    const isPointValid = !pointCheck || pointCheck.valid;
                     return (
                       <button
                         type="submit"
@@ -1230,7 +1277,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                             ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
                             : 'bg-sky-600 hover:bg-sky-500 text-white cursor-pointer'
                         }`}
-                        title={!isPointValid ? (isVI ? 'Điểm phải nằm trong khu vực màu trắng của bản đồ' : 'Waypoint must be placed in white area') : undefined}
+                        title={!isPointValid ? (pointCheck?.message || (isVI ? 'Điểm phải nằm trong khu vực màu trắng của bản đồ' : 'Waypoint must be placed in white area')) : undefined}
                       >
                         {isSaving ? 'Đang lưu...' : editingEndpoint ? 'Lưu thay đổi' : 'Lưu điểm'}
                       </button>
@@ -1244,6 +1291,8 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
             <div className="space-y-2">
               {backendEndpoints.map((ep) => {
                 const isSelected = selectedEndpointId === ep.endpointId;
+                const epClearance = activeClearance && mapGeometry ? clearanceAt(activeClearance, mapGeometry, ep.x, ep.y) : null;
+                const isTooClose = epClearance !== null && epClearance < SAFE_CLEARANCE_M;
                 return (
                   <div
                     key={ep.endpointId}
@@ -1263,6 +1312,14 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                         <span className={`px-1.5 py-0.5 rounded font-bold ${ep.endpointType === 'CHARGER' ? 'bg-emerald-50 text-emerald-700' : ep.endpointType === 'PARK' ? 'bg-amber-50 text-amber-700' : 'bg-sky-50 text-sky-700'}`}>{ep.endpointType === 'CHARGER' ? (isVI ? 'Trạm sạc' : 'Charger') : ep.endpointType === 'PARK' ? (isVI ? 'Điểm đỗ' : 'Park') : (isVI ? 'Điểm đến' : 'Waypoint')}</span>
                         <span className="text-slate-800 font-medium">[{ep.x.toFixed(2)}m, {ep.y.toFixed(2)}m]</span>
                       </div>
+                      {isTooClose && (
+                        <div
+                          className="inline-flex items-center gap-1 rounded bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700"
+                          title={isVI ? `Robot có thể bị dừng khẩn cấp khi xoay tại điểm này. Kéo điểm vào vùng xanh.` : 'The robot may emergency-stop while turning here. Drag it into the green area.'}
+                        >
+                          {isVI ? `Sát tường ${epClearance.toFixed(2)} m < ${SAFE_CLEARANCE_M} m` : `Near wall ${epClearance.toFixed(2)} m < ${SAFE_CLEARANCE_M} m`}
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0 pt-0.5">

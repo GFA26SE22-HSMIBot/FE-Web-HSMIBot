@@ -4,7 +4,7 @@ import { MapView, ZoneView, EndpointView } from '../../../services/mappingApi';
 import { ClassroomHumanCanvasLayer } from './ClassroomHumanCanvasLayer';
 import { MapCatalogItem, MAPS_CATALOG, DEFAULT_MAP_KEY } from '../data/mapsCatalog';
 import { arrowRotationDeg, isRotatedMap, MapGeometry, pctToWorld, robotMarkerRotationDeg, worldToPct, yawFromWorldVector } from '../mapGeometry';
-import { validatePointInWhiteArea, MapPixelBuffer } from '../utils/mapOccupancy';
+import { ClearanceField, MapPixelBuffer, validateEndpointPlacement } from '../utils/mapOccupancy';
 
 export type PoseTool = 'none' | 'goal' | 'initialPose';
 export interface PickedPose { x: number; y: number; yaw: number }
@@ -59,6 +59,9 @@ interface SlamCanvasProps {
   // Direct Goal currently tracked by the Backend; drawn with its heading.
   activeGoalPose?: PickedPose | null;
   mapPixelBuffer?: MapPixelBuffer | null;
+  /** Set while safe-area mode is on: endpoints must keep SAFE_CLEARANCE_M from walls and unknown space. */
+  clearanceField?: ClearanceField | null;
+  safeAreaUrl?: string | null;
   isVI?: boolean;
 }
 
@@ -117,6 +120,8 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
   onDraftPoseChange,
   activeGoalPose = null,
   mapPixelBuffer = null,
+  clearanceField = null,
+  safeAreaUrl = null,
   isVI = true
 }) => {
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -265,7 +270,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
 
     // Validate if the dropped endpoint is in the white area
     if (marker === 'endpoint' && draftEndpointPosition) {
-      const val = validatePointInWhiteArea(geometry, mapPixelBuffer ?? null, draftEndpointPosition.x, draftEndpointPosition.y, isVI);
+      const val = validateEndpointPlacement(geometry, mapPixelBuffer ?? null, clearanceField, draftEndpointPosition.x, draftEndpointPosition.y, isVI);
       if (!val.valid) {
         if (lastValidEndpointPosRef.current) {
           onDraftEndpointPositionChange?.(lastValidEndpointPosRef.current);
@@ -318,7 +323,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
 
     // Khi đang thêm điểm đến (draft endpoint), click vào bất kỳ đâu trên bản đồ sẽ di chuyển điểm đến vị trí đó
     if (draftEndpointPosition && onDraftEndpointPositionChange) {
-      const val = validatePointInWhiteArea(geometry, mapPixelBuffer ?? null, metricX, metricY, isVI);
+      const val = validateEndpointPlacement(geometry, mapPixelBuffer ?? null, clearanceField, metricX, metricY, isVI);
       if (!val.valid) {
         if (onToast) onToast(val.message || (isVI ? '⚠️ Vị trí không hợp lệ: Điểm chỉ được đặt trong khu vực màu trắng!' : '⚠️ Invalid waypoint position!'));
         return;
@@ -421,6 +426,15 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
         </div>
       )}
 
+      {safeAreaUrl && (
+        <img
+          src={safeAreaUrl}
+          alt={isVI ? 'Vùng an toàn đặt điểm đích' : 'Endpoint safe area'}
+          data-testid="safe-area-overlay"
+          className="absolute inset-0 w-full h-full object-fill [image-rendering:pixelated] rounded-xl pointer-events-none select-none z-[11]"
+        />
+      )}
+
       {/* =========================================================================
           LAYER 2: ARCHITECTURAL HUMAN VECTOR FLOORPLAN / ROBOT OVERLAYS
           ========================================================================= */}
@@ -445,7 +459,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
 
       {(() => {
         if (!draftEndpointPosition) return null;
-        const isDraftEndpointValid = !mapPixelBuffer || validatePointInWhiteArea(geometry, mapPixelBuffer, draftEndpointPosition.x, draftEndpointPosition.y, isVI).valid;
+        const isDraftEndpointValid = !mapPixelBuffer || validateEndpointPlacement(geometry, mapPixelBuffer, clearanceField, draftEndpointPosition.x, draftEndpointPosition.y, isVI).valid;
         return (
           <div
             className="absolute z-[60] -translate-x-1/2 -translate-y-1/2 touch-none select-none"
