@@ -34,7 +34,7 @@ import {
   workflowApi
 } from '../../../services/workflowApi';
 import { WorkflowRoutePreviewPanel } from '../components/RoutePlanPanels';
-import { DOCK_ENDPOINT_TYPES, MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS, MOVE_TO_POINT_MAX_TIMEOUT_SECONDS, WAIT_DEFAULT_SECONDS, WAIT_MAX_SECONDS, WAIT_MIN_SECONDS, waitDisplay, waitSeconds, type WaitUnit } from '../workflowContract';
+import { DOCK_ENDPOINT_TYPES, MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS, MOVE_TO_POINT_MAX_TIMEOUT_SECONDS, PATROL_DWELL_DEFAULT_SECONDS, PATROL_DWELL_MAX_SECONDS, PATROL_DWELL_MIN_SECONDS, WAIT_DEFAULT_SECONDS, WAIT_MAX_SECONDS, WAIT_MIN_SECONDS, waitDisplay, waitSeconds, type WaitUnit } from '../workflowContract';
 
 interface Props {
   lang: Language;
@@ -78,6 +78,7 @@ interface UIWorkflowStep {
   waitValue?: number;
   waitUnit?: WaitUnit;
   returnToStart?: boolean;
+  dwellSeconds?: number;
 }
 
 const stepWaitSeconds = (step: UIWorkflowStep) => waitSeconds(Number(step.waitValue ?? WAIT_DEFAULT_SECONDS), step.waitUnit ?? 'SECONDS');
@@ -140,7 +141,8 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           description: s.description || '',
           waitValue: waitDisplay(Number(c.durationSeconds ?? c.duration_seconds ?? WAIT_DEFAULT_SECONDS)).value,
           waitUnit: waitDisplay(Number(c.durationSeconds ?? c.duration_seconds ?? WAIT_DEFAULT_SECONDS)).unit,
-          returnToStart: c.returnToStart === true
+          returnToStart: c.returnToStart === true,
+          dwellSeconds: Number(c.dwellSeconds ?? PATROL_DWELL_DEFAULT_SECONDS)
         });
       });
     });
@@ -303,6 +305,26 @@ export const WorkflowEditorPage: React.FC<Props> = ({
     }
   };
 
+  const waitStep = (): UIWorkflowStep => ({
+    id: Math.random().toString(),
+    name: vi ? 'Chờ tại chỗ' : 'Hold position',
+    action: 'WAIT',
+    stepType: 'CONDITION',
+    maxSpeed: 0.15,
+    timeoutSeconds: 10,
+    captureMode: 'SNAPSHOT',
+    audioContent: '',
+    sensors: [],
+    description: '',
+    waitValue: WAIT_DEFAULT_SECONDS,
+    waitUnit: 'SECONDS'
+  });
+
+  /** A hold between two steps, e.g. to scan for a person after arriving at a point. */
+  const insertWaitAfter = (index: number) => {
+    setSteps(prev => [...prev.slice(0, index + 1), waitStep(), ...prev.slice(index + 1)]);
+  };
+
   const addQuickStep = (action: QuickStepType) => {
     const firstEp = endpoints[0]?.endpointKey || '';
     const firstZone = zones[0]?.zoneKey || '';
@@ -333,8 +355,9 @@ export const WorkflowEditorPage: React.FC<Props> = ({
         timeoutSeconds: 90,
         captureMode: 'SNAPSHOT',
         audioContent: '',
-        sensors: ['SMOKE', 'TEMPERATURE'],
-        description: ''
+        sensors: [],
+        description: '',
+        dwellSeconds: PATROL_DWELL_DEFAULT_SECONDS
       };
     } else if (action === 'CAPTURE_MEDIA') {
       newStep = {
@@ -364,20 +387,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
         description: ''
       };
     } else if (action === 'WAIT') {
-      newStep = {
-        id: Math.random().toString(),
-        name: vi ? 'Chờ tại chỗ' : 'Hold position',
-        action: 'WAIT',
-        stepType: 'CONDITION',
-        maxSpeed: 0.15,
-        timeoutSeconds: 10,
-        captureMode: 'SNAPSHOT',
-        audioContent: '',
-        sensors: [],
-        description: '',
-        waitValue: WAIT_DEFAULT_SECONDS,
-        waitUnit: 'SECONDS'
-      };
+      newStep = waitStep();
     } else if (action === 'PLAY_AUDIO') {
       newStep = {
         id: Math.random().toString(),
@@ -469,12 +479,18 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           setErrorMsg(vi ? `Bước ${i + 1} (${s.name}): Chưa chọn khu vực tuần tra.` : `Step ${i + 1}: No zone selected.`);
           return;
         }
+        const dwell = Number(s.dwellSeconds ?? PATROL_DWELL_DEFAULT_SECONDS);
+        if (!Number.isInteger(dwell) || dwell < PATROL_DWELL_MIN_SECONDS || dwell > PATROL_DWELL_MAX_SECONDS) {
+          setErrorMsg(vi ? `Bước ${i + 1} (${s.name}): Thời gian dừng quét mỗi điểm phải là số giây nguyên ${PATROL_DWELL_MIN_SECONDS}–${PATROL_DWELL_MAX_SECONDS}.` : `Step ${i + 1}: Dwell per stop must be whole seconds ${PATROL_DWELL_MIN_SECONDS}–${PATROL_DWELL_MAX_SECONDS}.`);
+          return;
+        }
+        // No sensor choice: every stop logs all sensors (the Backend default), which are read continuously anyway.
         staticConfig = {
           schemaVersion: 1,
           zoneKey: s.zoneKey,
           maxSpeed: speed,
-          sensors: s.sensors && s.sensors.length ? s.sensors : ['SMOKE', 'TEMPERATURE'],
-          returnToStart: s.returnToStart === true
+          returnToStart: s.returnToStart === true,
+          dwellSeconds: dwell
         };
       } else if (s.action === 'DOCK') {
         if (!s.endpointKey || !dockEndpoints.some(ep => ep.endpointKey === s.endpointKey)) {
@@ -675,8 +691,19 @@ export const WorkflowEditorPage: React.FC<Props> = ({
               </div>
             ) : (
               steps.map((step, idx) => (
+                <React.Fragment key={step.id}>
+                {idx > 0 && steps[idx - 1].action !== 'WAIT' && step.action !== 'WAIT' && (
+                  <div className="flex justify-center -my-1">
+                    <button
+                      type="button"
+                      onClick={() => insertWaitAfter(idx - 1)}
+                      className="rounded-full border border-dashed border-slate-300 bg-white px-3 py-1 text-[11px] font-semibold text-slate-500 hover:border-sky-400 hover:text-sky-700 transition"
+                    >
+                      {vi ? `+ Chờ ${WAIT_DEFAULT_SECONDS} giây tại đây` : `+ Wait ${WAIT_DEFAULT_SECONDS} s here`}
+                    </button>
+                  </div>
+                )}
                 <div
-                  key={step.id}
                   className="flex items-start gap-3.5 rounded-2xl border border-slate-200/90 bg-white p-4.5 shadow-2xs hover:border-slate-300 transition"
                 >
                   {/* Step Number Badge */}
@@ -825,41 +852,24 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                             />
                             {vi ? 'Quay lại Endpoint đầu tiên sau khi đi hết (Zone có từ 2 điểm)' : 'Return to the first endpoint at the end (Zones with 2+ endpoints)'}
                           </label>
-                          <div className="space-y-1 sm:col-span-2">
-                            <label className="text-[11px] font-medium text-slate-500">
-                              {vi ? 'Cảm biến kích hoạt trong khu vực' : 'Active Sensors'}
+                          <div className="space-y-1.5 sm:col-span-2">
+                            <label className="text-xs font-semibold text-slate-700">
+                              {vi ? 'Dừng quét tại mỗi điểm (giây)' : 'Dwell at each stop (s)'}
                             </label>
-                            <div className="flex flex-wrap gap-2">
-                              {['SMOKE', 'TEMPERATURE', 'HUMIDITY', 'AIR_QUALITY'].map(sensor => {
-                                const checked = step.sensors.includes(sensor);
-                                return (
-                                  <label
-                                    key={sensor}
-                                    className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs cursor-pointer transition ${
-                                      checked
-                                        ? 'border-sky-500 bg-sky-50 text-sky-800 font-semibold'
-                                        : 'border-slate-200 bg-white text-slate-600'
-                                    }`}
-                                  >
-                                    <input
-                                      type="checkbox"
-                                      checked={checked}
-                                      onChange={() => {
-                                        const next = checked
-                                          ? step.sensors.filter(s => s !== sensor)
-                                          : [...step.sensors, sensor];
-                                        updateStep(step.id, { sensors: next });
-                                      }}
-                                      className="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
-                                    />
-                                    {sensor === 'SMOKE' && (vi ? 'Cảm biến khói' : 'Smoke')}
-                                    {sensor === 'TEMPERATURE' && (vi ? 'Nhiệt độ' : 'Temp')}
-                                    {sensor === 'HUMIDITY' && (vi ? 'Độ ẩm' : 'Humidity')}
-                                    {sensor === 'AIR_QUALITY' && (vi ? 'Khí độc' : 'Air quality')}
-                                  </label>
-                                );
-                              })}
-                            </div>
+                            <input
+                              type="number"
+                              min={PATROL_DWELL_MIN_SECONDS}
+                              max={PATROL_DWELL_MAX_SECONDS}
+                              step={1}
+                              value={step.dwellSeconds ?? PATROL_DWELL_DEFAULT_SECONDS}
+                              onChange={e => updateStep(step.id, { dwellSeconds: Number(e.target.value) })}
+                              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-800 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/10 font-medium"
+                            />
+                            <p className="text-[11px] text-slate-500">
+                              {vi
+                                ? `Tại mỗi điểm đến của khu vực, Robot dừng lại ghi cảm biến và quét người tối đa thời gian này (${PATROL_DWELL_MIN_SECONDS}–${PATROL_DWELL_MAX_SECONDS} giây); thấy người thì chụp ảnh rồi đi tiếp.`
+                                : `At each endpoint of the zone the robot stops, logs the sensors and watches for a person up to this long (${PATROL_DWELL_MIN_SECONDS}–${PATROL_DWELL_MAX_SECONDS} s); a person is photographed and the patrol goes on.`}
+                            </p>
                           </div>
                         </>
                       )}
@@ -1032,6 +1042,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                     </div>
                   </div>
                 </div>
+                </React.Fragment>
               ))
             )}
           </div>
@@ -1055,20 +1066,6 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                 className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-white hover:border-sky-300 hover:text-sky-700 transition"
               >
                 {vi ? 'Tuần tra khu vực' : 'Patrol Zone'}
-              </button>
-              <button
-                type="button"
-                onClick={() => addQuickStep('READ_ENVIRONMENT')}
-                className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-white hover:border-sky-300 hover:text-sky-700 transition"
-              >
-                {vi ? 'Đo cảm biến' : 'Sensors'}
-              </button>
-              <button
-                type="button"
-                onClick={() => addQuickStep('PLAY_AUDIO')}
-                className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-white hover:border-sky-300 hover:text-sky-700 transition"
-              >
-                {vi ? 'Phát giọng nói' : 'Voice TTS'}
               </button>
               <button
                 type="button"
