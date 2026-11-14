@@ -1412,6 +1412,33 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                 />
               </label>
 
+              {onToggleSafeArea && (
+                <label className={`flex items-center justify-between p-2.5 rounded-lg border cursor-pointer shadow-sm transition ${isSafeAreaEnabled ? 'border-emerald-300 bg-emerald-50/60 hover:bg-emerald-50' : 'bg-white border-slate-200 hover:bg-slate-50'}`}>
+                  <div className="flex items-start gap-2">
+                    <Shield className={`w-4 h-4 mt-0.5 shrink-0 ${isSafeAreaEnabled ? 'text-emerald-600' : 'text-slate-400'}`} />
+                    <div>
+                      <span className="text-xs text-slate-800 font-medium block">{isVI ? `Vùng an toàn đặt điểm (≥ ${SAFE_CLEARANCE_M} m)` : `Safe area (≥ ${SAFE_CLEARANCE_M} m)`}</span>
+                      <span className="text-[10px] text-slate-400">
+                        {isVI
+                          ? 'Tô xanh/đỏ trên Map Robot, chặn điểm đến và "Đi tới điểm" quá sát tường'
+                          : 'Green/red overlay on Robot map; blocks endpoints and goals too close to walls'}
+                      </span>
+                      {isSafeAreaEnabled && !clearanceField && (
+                        <span className="block text-[10px] text-amber-700">{isVI ? 'Đang chờ ảnh bản đồ…' : 'Waiting for the map image…'}</span>
+                      )}
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    aria-label={isVI ? 'Bật vùng an toàn đặt điểm' : 'Enable safe area'}
+                    checked={isSafeAreaEnabled}
+                    onChange={(e) => onToggleSafeArea(e.target.checked)}
+                    className="w-4 h-4 accent-emerald-600 rounded cursor-pointer shrink-0"
+                  />
+                </label>
+              )}
+
               {setShowCoordinateHud && (
                 <label className="flex items-center justify-between p-2.5 rounded-lg bg-white border border-slate-200 cursor-pointer shadow-sm hover:bg-slate-50 transition">
                   <div>

@@ -1169,7 +1169,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                 mapRasterUrl={mapRasterUrl}
                 mapPixelBuffer={mapPixelBuffer}
                 clearanceField={activeClearance}
-                safeAreaUrl={activeViewMode === 'configure' ? safeAreaUrl : null}
+                safeAreaUrl={safeAreaUrl}
                 isVI={isVI}
                 backendMap={backendMap}
                 catalogItem={activeCatalog}
@@ -1498,6 +1498,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                 draftPose,
                 onDraftPoseChange: setDraftPose,
                 onActiveGoalChange: setActiveGoalPose,
+                clearanceField: showsActiveMap ? activeClearance : null,
               } : undefined}
               onToast={showToast}
               isSaving={isSaving}

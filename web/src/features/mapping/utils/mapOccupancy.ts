@@ -338,6 +338,20 @@ export function safeAreaOverlayPixels(field: ClearanceField): Uint8ClampedArray 
   return pixels;
 }
 
+/**
+ * Safe-area check of a navigation goal ("Đi tới điểm"): a goal closer to a wall/unmapped space than SAFE_CLEARANCE_M
+ * puts the wall inside the collision-monitor stop zone, the robot stops short and the Mission fails.
+ */
+export function goalClearanceProblem(field: ClearanceField | null | undefined, geometry: MapGeometry | null | undefined,
+  pose: { x: number; y: number } | null | undefined, isVI: boolean): string | null {
+  if (!field || !geometry || !pose) return null;
+  const metres = clearanceAt(field, geometry, pose.x, pose.y);
+  if (metres === null || isSafeClearance(metres)) return null;
+  return isVI
+    ? `Điểm đến chỉ cách tường/vùng chưa quét ${metres.toFixed(2)} m, cần ≥ ${SAFE_CLEARANCE_M} m (vùng an toàn). Robot sẽ bị dừng khẩn cấp trước khi tới nơi.`
+    : `The goal is only ${metres.toFixed(2)} m from a wall/unmapped area; the safe area needs ≥ ${SAFE_CLEARANCE_M} m. The robot would emergency-stop before arriving.`;
+}
+
 export function safeAreaOverlayUrl(field: ClearanceField): string | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
