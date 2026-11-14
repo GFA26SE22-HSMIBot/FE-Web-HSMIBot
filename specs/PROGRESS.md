@@ -62,6 +62,10 @@
 
 ## 3. Các Lỗi Đã Giải Quyết Gần Đây (Resolved Bugs & Polish)
 
+### 3.0a. Goal sát tường làm Robot kẹt, goal gửi trước khi định vị READY
+- **Hiện tượng:** Goal đặt sát tường khiến collision monitor dừng robot, motor bridge chốt lỗi `COMMAND_TIMEOUT` (Mission #41 FAILED), các goal sau đứng chờ trên Robot và FE hiện "đang di chuyển". Goal tạo khi định vị còn UNVERIFIED cũng nằm chờ và sẽ tự chạy ngay khi xác nhận định vị.
+- **Giải pháp:** "Đi tới điểm" bị chặn khi điểm cách tường/vùng chưa quét < 0.225 m (vùng an toàn bật, `goalClearanceProblem`) hoặc định vị chưa READY. Công tắc vùng an toàn có thêm ở tab Chế độ & Lớp bản đồ, lớp màu hiện cả ở Điều hướng.
+
 ### 3.0. Định vị ban đầu quá khó (Tự định vị + lưu START)
 - **Hiện tượng:** Sau khi đặt vị trí ban đầu thủ công, σ chỉ giảm từ 0.5 m xuống ~0.34/0.47 m rồi đứng yên, nút Xác nhận luôn bị từ chối; map mới chưa có START nên dù σ đạt vẫn thiếu bằng chứng.
 - **Giải pháp:** Robot thêm `AUTO_LOCALIZE` (so khớp scan với map, tự gửi loạt cập nhật AMCL tại chỗ). FE thêm nút "Tự định vị", trạng thái hội tụ, chỉ bật Xác nhận khi σ ≤ ngưỡng và nút "Lưu vị trí hiện tại làm START" (dùng `initial-pose` với `saveAsStart=true` từ pose hiện tại của Robot). FE không tự ghi START và không tự xác nhận.

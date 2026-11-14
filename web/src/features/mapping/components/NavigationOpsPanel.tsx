@@ -14,6 +14,7 @@ import {
   AMCL_LABELS, localizationConverged, poseForStart, SIGMA_XY_LIMIT_M, SIGMA_YAW_LIMIT_RAD, START_POSE_LABELS, summarizeLocalization,
 } from '../localizationStatus';
 import { ACTIVE_MISSION_STATUSES, navigationModeBlock } from '../mappingStudio';
+import { ClearanceField, goalClearanceProblem } from '../utils/mapOccupancy';
 import type { PickedPose, PoseTool } from './SlamCanvas';
 
 const POLL_MS = 1000;
@@ -35,6 +36,8 @@ export interface NavigationOpsPanelProps {
   onDraftPoseChange: (pose: PickedPose | null) => void;
   onActiveGoalChange: (pose: PickedPose | null) => void;
   layout?: 'floating' | 'sidebar';
+  /** Clearance of the Active Map while the safe area is on; null when it is off or the image is not loaded. */
+  clearanceField?: ClearanceField | null;
 }
 
 type Failure = { message: string; code?: string };
@@ -61,7 +64,7 @@ const ErrorBox: React.FC<{ error: Failure | null }> = ({ error }) => error ? (
 
 export const NavigationOpsPanel: React.FC<NavigationOpsPanelProps> = ({
   isVI, houseId, robot, map, mapBlockReason, role, tool, onToolChange, draftPose, onDraftPoseChange, onActiveGoalChange,
-  layout = 'floating',
+  layout = 'floating', clearanceField = null,
 }) => {
   const robotId = robot?.robotId ?? null;
   const [collapsed, setCollapsed] = useState(false);
@@ -161,6 +164,11 @@ export const NavigationOpsPanel: React.FC<NavigationOpsPanelProps> = ({
   }, [goal?.missionId, goal?.x, goal?.y, goal?.yaw, goalActive]);
 
   const problem = poseProblem(geometry, draftPose);
+  const goalProblem = tool === 'goal' ? goalClearanceProblem(clearanceField, geometry, draftPose, isVI) : null;
+  // The Robot queues a goal until localization is READY and then drives off on its own: never send one before.
+  const goalNotLocalized = !summarizeLocalization(robot?.localization).ready
+    ? (isVI ? 'Cần xác nhận định vị (READY) trước khi gửi mục tiêu.' : 'Confirm localization (READY) before sending a goal.')
+    : null;
   const modeBlock = navigationModeBlock(robot?.mode);
   const blockedReason = !robot ? (isVI ? 'Nhà chưa có Robot.' : 'No robot in this house.')
     : !robotOnline ? (isVI ? 'Robot đang offline.' : 'Robot is offline.')
@@ -179,7 +187,7 @@ export const NavigationOpsPanel: React.FC<NavigationOpsPanelProps> = ({
   };
 
   const sendGoal = async () => {
-    if (!robotId || blockedReason) return;
+    if (!robotId || blockedReason || goalProblem || goalNotLocalized) return;
     setGoalError(null);
     let body;
     try { body = buildPoseBody(geometry, draftPose); } catch (cause) { setGoalError(failure(cause)); return; }
@@ -324,9 +332,11 @@ export const NavigationOpsPanel: React.FC<NavigationOpsPanelProps> = ({
                   className="w-full accent-sky-600" />
               </label>
               {draftPose && problem && <p className="text-[11px] font-semibold text-rose-600">{problem}</p>}
+              {draftPose && !problem && goalProblem && <p className="text-[11px] font-semibold text-rose-600">{goalProblem}</p>}
+              {tool === 'goal' && goalNotLocalized && <p className="text-[11px] font-semibold text-amber-700">{goalNotLocalized}</p>}
 
               {tool === 'goal' ? (
-                <button type="button" onClick={sendGoal} disabled={!!problem || !!blockedReason || goalBusy !== null}
+                <button type="button" onClick={sendGoal} disabled={!!problem || !!goalProblem || !!goalNotLocalized || !!blockedReason || goalBusy !== null}
                   className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-sky-600 px-3 py-2 text-xs font-bold text-white hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-40">
                   {goalBusy === 'send' ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Navigation className="h-3.5 w-3.5" />}
                   {isVI ? 'Bắt đầu di chuyển' : 'Go — send goal'}

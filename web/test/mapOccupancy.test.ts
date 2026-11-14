@@ -8,7 +8,8 @@ import {
   clearanceAt,
   computeClearanceField,
   safeAreaOverlayPixels,
-  validateEndpointPlacement
+  validateEndpointPlacement,
+  goalClearanceProblem
 } from '../src/features/mapping/utils/mapOccupancy';
 import { MapGeometry } from '../src/features/mapping/mapGeometry';
 
@@ -201,4 +202,18 @@ test('safeAreaOverlayPixels: safe green, too-close red, walls and unknown transp
   assert.deepEqual(at(2, 15), [244, 63, 94, 115]);
   assert.equal(at(0, 15)[3], 0);
   assert.equal(at(21, 5)[3], 0);
+});
+
+test('a navigation goal too close to a wall is refused only while the safe area is on', () => {
+  const buffer = roomBuffer();
+  const field = computeClearanceField(room, buffer);
+  const four = cellCentre(4, 15);
+  const five = cellCentre(5, 15);
+  const centre = cellCentre(15, 15);
+  assert.match(goalClearanceProblem(field, room, four, true) ?? '', /0\.17 m.*≥ 0\.225 m/);
+  assert.equal(goalClearanceProblem(field, room, five, true), null, 'exactly the threshold is safe');
+  assert.equal(goalClearanceProblem(field, room, centre, true), null);
+  assert.equal(goalClearanceProblem(null, room, four, true), null, 'safe area off: no extra check');
+  assert.equal(goalClearanceProblem(field, room, null, true), null);
+  assert.equal(goalClearanceProblem(field, room, { x: -5, y: -5 }, true), null, 'outside the map is poseProblem\'s job');
 });
