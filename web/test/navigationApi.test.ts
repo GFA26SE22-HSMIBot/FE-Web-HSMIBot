@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { authApi } from '../src/services/authApi';
 import { buildPoseBody, navigationApi } from '../src/services/navigationApi';
 import { ApiCodeError, MISSION_ERROR_MESSAGES } from '../src/services/apiErrors';
-import { summarizeLocalization } from '../src/features/mapping/localizationStatus';
+import { localizationConverged, poseForStart, summarizeLocalization } from '../src/features/mapping/localizationStatus';
 
 type Call = { path: string; init?: RequestInit };
 const withFetch = async (responder: (call: Call) => Response, run: (calls: Call[]) => Promise<void>) => {
@@ -66,6 +66,10 @@ test('localization requests use the contract paths and bodies', async () => {
     assert.equal(calls[1].init?.method, 'POST');
     await navigationApi.getLocalizationRequest(10, 3, view.requestId);
     assert.equal(calls[2].path, `/api/houses/10/robots/3/localization/requests/${view.requestId}`);
+    await navigationApi.autoLocalize(10, 3);
+    assert.equal(calls[3].path, '/api/houses/10/robots/3/localization/auto');
+    assert.equal(calls[3].init?.method, 'POST');
+    assert.equal(calls[3].init?.body, undefined);
   });
   await withFetch(() => new Response('', { status: 403 }), async () => {
     await assert.rejects(navigationApi.setInitialPose(10, 3, { mapId: 1, x: 0, y: 0, yaw: 0, saveAsStart: true }), /quyền/);
@@ -94,4 +98,22 @@ test('localization summary never claims READY without a live READY report', () =
   assert.equal(summarizeLocalization({ ...base, live: false }).ready, false);
   assert.equal(summarizeLocalization({ ...base, status: 'UNVERIFIED' }).state, 'UNVERIFIED');
   assert.equal(summarizeLocalization({ ...base, covariance: null }).covarianceOk, null);
+});
+
+test('START can only be saved from a converged, map-frame pose', () => {
+  const base = { status: 'UNVERIFIED', startPose: 'UNCONFIGURED', amcl: 'ACTIVE', ageMs: 400, covariance: { x: 0.12, y: 0.2, yaw: 0.1 }, live: true };
+  assert.equal(localizationConverged(summarizeLocalization(base)), true, 'converged is not READY: confirmation is still required');
+  assert.equal(localizationConverged(summarizeLocalization({ ...base, covariance: { x: 0.34, y: 0.47, yaw: 0.26 } })), false);
+  assert.equal(localizationConverged(summarizeLocalization({ ...base, covariance: null })), false);
+  assert.equal(localizationConverged(summarizeLocalization({ ...base, live: false })), false, 'a stale sample is not convergence');
+  assert.deepEqual(poseForStart({ frameId: 'map', x: 0.07, y: 0.03, yaw: 0.026, ageMs: 100 }), { x: 0.07, y: 0.03, yaw: 0.026 });
+  assert.equal(poseForStart({ frameId: 'odom', x: 0, y: 0, yaw: 0, ageMs: 100 }), null);
+  assert.equal(poseForStart({ frameId: 'map', x: Number.NaN, y: 0, yaw: 0, ageMs: 100 }), null);
+  assert.equal(poseForStart(null), null);
+});
+
+test('auto-localize outcomes have Vietnamese messages', () => {
+  for (const code of ['AUTO_LOCALIZE_PUBLISHED', 'AUTO_LOCALIZE_NO_MATCH', 'AUTO_LOCALIZE_AMBIGUOUS', 'AUTO_LOCALIZE_TIMEOUT', 'SCAN_UNAVAILABLE']) {
+    assert.ok(MISSION_ERROR_MESSAGES[code], code);
+  }
 });

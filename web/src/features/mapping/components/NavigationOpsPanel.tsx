@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, ChevronDown, ChevronUp, Crosshair, LoaderCircle, LocateFixed, Navigation, ShieldCheck, X } from 'lucide-react';
+import { AlertCircle, ChevronDown, ChevronUp, Crosshair, Flag, LoaderCircle, LocateFixed, Navigation, ScanSearch, ShieldCheck, X } from 'lucide-react';
 import type { MapView } from '../../../services/mappingApi';
 import type { RobotStatus } from '../../../services/robotApi';
 import { MissionView, missionApi } from '../../../services/missionApi';
@@ -10,7 +10,9 @@ import {
   navigationApi, TERMINAL_GOAL_STATUSES,
 } from '../../../services/navigationApi';
 import { MapGeometry, poseProblem } from '../mapGeometry';
-import { AMCL_LABELS, SIGMA_XY_LIMIT_M, SIGMA_YAW_LIMIT_RAD, START_POSE_LABELS, summarizeLocalization } from '../localizationStatus';
+import {
+  AMCL_LABELS, localizationConverged, poseForStart, SIGMA_XY_LIMIT_M, SIGMA_YAW_LIMIT_RAD, START_POSE_LABELS, summarizeLocalization,
+} from '../localizationStatus';
 import { ACTIVE_MISSION_STATUSES, navigationModeBlock } from '../mappingStudio';
 import type { PickedPose, PoseTool } from './SlamCanvas';
 
@@ -71,6 +73,7 @@ export const NavigationOpsPanel: React.FC<NavigationOpsPanelProps> = ({
   const [locBusy, setLocBusy] = useState(false);
   const [locError, setLocError] = useState<Failure | null>(null);
   const [saveAsStart, setSaveAsStart] = useState(false);
+  const [confirmStartOverwrite, setConfirmStartOverwrite] = useState(false);
 
   const geometry = useMemo<(MapGeometry & { mapId: number }) | null>(() => map ? {
     mapId: map.mapId, resolution: Number(map.resolution), originX: Number(map.originX), originY: Number(map.originY),
@@ -238,8 +241,36 @@ export const NavigationOpsPanel: React.FC<NavigationOpsPanelProps> = ({
     }
   };
 
+  const runLocalization = async (request: () => Promise<LocalizationRequestView>) => {
+    if (!robotId || blockedReason || isMember) return;
+    setLocError(null);
+    setLocBusy(true);
+    try {
+      setLocRequest(await request());
+    } catch (cause) {
+      setLocError(failure(cause));
+    } finally {
+      setLocBusy(false);
+    }
+  };
+
+  const autoLocalize = () => runLocalization(() => navigationApi.autoLocalize(houseId, robotId!));
+
   const loc = summarizeLocalization(robot?.localization);
   const locDetail = robot?.localization ?? null;
+  const converged = localizationConverged(loc);
+  const startPose = poseForStart(robot?.pose);
+  const startConfigured = locDetail?.startPose === 'CONFIGURED';
+  // A seed was just accepted and AMCL is still narrowing: the Robot keeps re-weighing on its own.
+  const converging = !converged && locRequest?.status === 'ACCEPTED'
+    && (locRequest.operation === 'AUTO_LOCALIZE' || locRequest.operation === 'SET_INITIAL_POSE');
+
+  const saveCurrentAsStart = () => {
+    setConfirmStartOverwrite(false);
+    let body: ReturnType<typeof buildPoseBody>;
+    try { body = buildPoseBody(geometry, startPose); } catch (cause) { setLocError(failure(cause)); return; }
+    return runLocalization(() => navigationApi.setInitialPose(houseId, robotId!, { ...body, saveAsStart: true }));
+  };
   const toolButton = (key: PoseTool, icon: React.ReactNode, label: string, disabled: boolean) => (
     <button type="button" onClick={() => selectTool(key)} disabled={disabled}
       className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${
@@ -359,13 +390,49 @@ export const NavigationOpsPanel: React.FC<NavigationOpsPanelProps> = ({
                 <dd className="font-mono font-semibold">{loc.covariance ? sigma(loc.covariance.yaw, SIGMA_YAW_LIMIT_RAD) : '—'} <span className="text-slate-400">≤ {SIGMA_YAW_LIMIT_RAD}</span></dd>
               </dl>
             )}
+            {!isMember && (
+              <button type="button" onClick={autoLocalize} disabled={!!blockedReason || locBusy || locPending}
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-40">
+                {locBusy ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <ScanSearch className="h-3.5 w-3.5" />}
+                {isVI ? 'Tự định vị' : 'Auto-localize'}
+              </button>
+            )}
+            {converging && (
+              <p className="flex items-center gap-1.5 rounded-lg bg-sky-50 px-2.5 py-1.5 text-[11px] text-sky-800">
+                <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                {isVI ? 'Đang hội tụ… Robot đứng yên, chờ σ xuống dưới ngưỡng.' : 'Converging… keep the robot still until σ is within limits.'}
+              </p>
+            )}
+            {!converged && !converging && loc.covariance && !isMember && (
+              <p className="text-[10px] leading-4 text-slate-500">
+                {isVI ? 'σ chưa đạt ngưỡng. Bấm "Tự định vị" để Robot tự tìm vị trí và hội tụ.' : 'σ is above the limits. Press "Auto-localize" to let the robot find itself and converge.'}
+              </p>
+            )}
             <p className="text-[10px] leading-4 text-slate-500">
               {isVI
-                ? 'Sau khi gửi vị trí ban đầu, hãy quan sát robot thực tế và kiểm tra vị trí trên bản đồ đã khớp hay chưa trước khi nhấn xác nhận.'
-                : 'Sending an initial pose does NOT make localization READY. Before confirming, look at the real robot and check that the map marker matches its actual position and heading.'}
+                ? 'Trước khi xác nhận hoặc lưu START, hãy so vị trí và hướng của Robot trên bản đồ với Robot thực tế.'
+                : 'Before confirming or saving START, compare the robot marker and heading on the map with the real robot.'}
             </p>
             {!isMember && (
-              <button type="button" onClick={confirmLocalization} disabled={!!blockedReason || locBusy || locPending}
+              confirmStartOverwrite ? (
+                <div className="space-y-1.5 rounded-lg border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-900">
+                  <p>{isVI ? 'Thay START hiện tại của bản đồ bằng vị trí Robot đang đứng?' : 'Replace the current START of this map with the robot\'s current pose?'}</p>
+                  <div className="flex gap-1.5">
+                    <button type="button" onClick={saveCurrentAsStart} className="flex-1 rounded-md bg-amber-600 px-2 py-1 font-bold text-white hover:bg-amber-700">{isVI ? 'Lưu' : 'Save'}</button>
+                    <button type="button" onClick={() => setConfirmStartOverwrite(false)} className="flex-1 rounded-md border border-amber-300 bg-white px-2 py-1 font-bold text-amber-800 hover:bg-amber-100">{isVI ? 'Hủy' : 'Cancel'}</button>
+                  </div>
+                </div>
+              ) : (
+                <button type="button" onClick={() => startConfigured ? setConfirmStartOverwrite(true) : saveCurrentAsStart()}
+                  disabled={!!blockedReason || locBusy || locPending || !converged || !startPose}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-violet-300 bg-violet-50 px-3 py-1.5 text-xs font-bold text-violet-800 hover:bg-violet-100 disabled:cursor-not-allowed disabled:opacity-40">
+                  <Flag className="h-3.5 w-3.5" />
+                  {isVI ? 'Lưu vị trí hiện tại làm START' : 'Save current pose as START'}
+                </button>
+              )
+            )}
+            {!isMember && (
+              <button type="button" onClick={confirmLocalization} disabled={!!blockedReason || locBusy || locPending || !converged}
                 className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-40">
                 {locBusy ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
                 {isVI ? 'Xác nhận định vị' : 'Confirm localization'}
@@ -373,7 +440,9 @@ export const NavigationOpsPanel: React.FC<NavigationOpsPanelProps> = ({
             )}
             {locRequest && (
               <p className={`rounded-lg px-2.5 py-1.5 text-[11px] ${locRequest.status === 'ACCEPTED' ? 'bg-emerald-50 text-emerald-800' : locRequest.status === 'SENT' ? 'bg-sky-50 text-sky-800' : 'bg-rose-50 text-rose-700'}`}>
-                <span className="font-bold">{locRequest.operation === 'CONFIRM_LOCALIZATION' ? (isVI ? 'Xác nhận định vị' : 'Confirm') : (isVI ? 'Vị trí ban đầu' : 'Initial pose')}: </span>
+                <span className="font-bold">{locRequest.operation === 'CONFIRM_LOCALIZATION' ? (isVI ? 'Xác nhận định vị' : 'Confirm')
+                  : locRequest.operation === 'AUTO_LOCALIZE' ? (isVI ? 'Tự định vị' : 'Auto-localize')
+                  : (isVI ? 'Vị trí ban đầu' : 'Initial pose')}: </span>
                 {LOCALIZATION_REQUEST_LABELS[locRequest.status] ?? locRequest.status}
                 {locRequest.code && <> — {codeMessage(locRequest.code) ?? locRequest.code} <span className="font-mono text-[10px] opacity-70">({locRequest.code})</span></>}
               </p>

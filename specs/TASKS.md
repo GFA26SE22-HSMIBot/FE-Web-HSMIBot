@@ -40,6 +40,7 @@
 - [x] **Task 4.6:** **[Tối ưu hóa & Sửa lỗi]** Khắc phục lỗi bất đồng bộ cache khi xóa Endpoint / Zone trên Slam Studio, tự động dọn dẹp state mồ côi, nâng độ ưu tiên Toast Alert (`z-[200]`) và ẩn toàn bộ mã kỹ thuật (`zoneKey`, `endpointKey`) khỏi giao diện người dùng.
 - [x] **Task 4.7:** **[An toàn SLAM]** Ràng buộc vị trí tạo Endpoints chỉ nằm trong khu vực màu trắng (Free Space) của bản đồ SLAM, tự động tìm điểm trắng an toàn khi tạo mới (`findNearestWhitePoint`), ngăn chặn đặt đè lên viền đen (tường/vật cản) hoặc ngoài viền đen (vùng xám/chưa quét), hoàn trả vị trí an toàn khi thả chuột và khóa nút lưu.
 - [x] **Task 4.8:** **[Vùng an toàn]** Công tắc "Vùng an toàn đặt điểm" (mặc định bật): tính khoảng cách tới tường/vùng chưa quét trên bản đồ quét gốc, phủ màu xanh/đỏ, chặn tạo/sửa Endpoint cách tường < 0.27 m (bán kính inflation của Robot, ≥ bán kính vùng dừng khẩn cấp 0.266 m) và gắn nhãn Endpoint đã lưu bị quá sát.
+- [x] **Task 4.9:** **[Tự định vị]** Nút "Tự định vị" (OWNER, `POST .../localization/auto`): Robot so khớp LiDAR với bản đồ đang dùng và khởi tạo AMCL; hiển thị "Đang hội tụ…", chỉ bật Xác nhận khi σ đạt ngưỡng; nút "Lưu vị trí hiện tại làm START" (hỏi lại khi đã có START).
 - [x] **Task 4.9:** **[Thu hẹp dải đỏ]** Ngưỡng vùng an toàn 0.225 m (theo vùng dừng khẩn cấp lề 2 cm của Robot, bán kính 0.223 m), chấp nhận đúng ngưỡng với trường khoảng cách Float32; gỡ panel "Đồng bộ Robot"/Sync Now khỏi giao diện (Mission không cần Sync).
 
 ### Phase 5: Xưởng Lập Bản đồ Thời gian Thực (Mapping Studio / SLAM)

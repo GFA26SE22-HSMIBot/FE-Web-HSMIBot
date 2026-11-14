@@ -43,7 +43,7 @@ export type LocalizationRequestStatus = 'SENT' | 'ACCEPTED' | 'REJECTED' | 'EXPI
 
 export interface LocalizationRequestView {
   requestId: string;
-  operation: 'SET_INITIAL_POSE' | 'CONFIRM_LOCALIZATION' | string;
+  operation: 'SET_INITIAL_POSE' | 'CONFIRM_LOCALIZATION' | 'AUTO_LOCALIZE' | string;
   status: LocalizationRequestStatus;
   code: string | null;
   sentAt: string;
@@ -130,6 +130,12 @@ export const navigationApi = {
   async confirmLocalization(houseId: number, robotId: number): Promise<LocalizationRequestView> {
     const response = await authApi.authFetch(`${base(houseId, robotId)}/localization/confirm`, postJson());
     return data<LocalizationRequestView>(response, 'Không thể gửi yêu cầu xác nhận định vị.');
+  },
+
+  /** Robot matches its current LiDAR scan against its map and seeds AMCL there; never writes START or confirms. */
+  async autoLocalize(houseId: number, robotId: number): Promise<LocalizationRequestView> {
+    const response = await authApi.authFetch(`${base(houseId, robotId)}/localization/auto`, postJson());
+    return data<LocalizationRequestView>(response, 'Không thể gửi yêu cầu tự định vị.');
   },
 
   async getLocalizationRequest(houseId: number, robotId: number, requestId: string, signal?: AbortSignal): Promise<LocalizationRequestView> {

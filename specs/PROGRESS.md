@@ -62,6 +62,10 @@
 
 ## 3. Các Lỗi Đã Giải Quyết Gần Đây (Resolved Bugs & Polish)
 
+### 3.0. Định vị ban đầu quá khó (Tự định vị + lưu START)
+- **Hiện tượng:** Sau khi đặt vị trí ban đầu thủ công, σ chỉ giảm từ 0.5 m xuống ~0.34/0.47 m rồi đứng yên, nút Xác nhận luôn bị từ chối; map mới chưa có START nên dù σ đạt vẫn thiếu bằng chứng.
+- **Giải pháp:** Robot thêm `AUTO_LOCALIZE` (so khớp scan với map, tự gửi loạt cập nhật AMCL tại chỗ). FE thêm nút "Tự định vị", trạng thái hội tụ, chỉ bật Xác nhận khi σ ≤ ngưỡng và nút "Lưu vị trí hiện tại làm START" (dùng `initial-pose` với `saveAsStart=true` từ pose hiện tại của Robot). FE không tự ghi START và không tự xác nhận.
+
 ### 3.1. Lỗi Chớp Nháy Màn Hình Trống (Fix FOUC - Flash of Empty Content)
 - **Hiện tượng:** Khi truy cập vào trang Thư viện Media (`#camera_captures`), giao diện bị nhấp nháy hiển thị khối *"Chưa có dữ liệu / Total 0 records"* trong khoảng $0.3 - 0.5\text{ s}$ trước khi hiện vòng xoay loading và nạp dữ liệu.
 - **Nguyên nhân cốt lõi:** Hook `useLiveRobotStatus` mất một khoảng thời gian ngắn để phân giải mã robot hoạt động (`effectiveRobotId`). Trong thời gian đó, danh sách ảnh rỗng (`captures = []`) và cờ `loading = false`, dẫn đến việc React render nhầm khối Empty State trước khi gọi API.

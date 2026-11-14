@@ -1,4 +1,4 @@
-import type { RobotLocalization } from '../../services/robotApi';
+import type { RobotLocalization, RobotPose } from '../../services/robotApi';
 
 /** Robot LocalizationGuard limits (σxy in metres, σyaw in radians). */
 export const SIGMA_XY_LIMIT_M = 0.30;
@@ -39,6 +39,20 @@ export function summarizeLocalization(localization: RobotLocalization | null | u
   if (localization === null) return make('NO_DATA');
   if (localization.live === false) return make('STALE', localization);
   return make(localization.status === 'READY' ? 'READY' : 'UNVERIFIED', localization);
+}
+
+/** AMCL is inside the Robot's confirmation limits on a live sample (it may still be unconfirmed). */
+export function localizationConverged(summary: LocalizationSummary): boolean {
+  const ok = summary.covarianceOk;
+  return (summary.state === 'READY' || summary.state === 'UNVERIFIED') && !!ok && ok.x && ok.y && ok.yaw;
+}
+
+/** The Robot's current map pose to save as START, or null when there is no usable map-frame pose. */
+export function poseForStart(pose: RobotPose | null | undefined): { x: number; y: number; yaw: number } | null {
+  if (!pose || pose.frameId !== 'map') return null;
+  const yaw = pose.yaw ?? pose.theta;
+  if (![pose.x, pose.y, yaw].every(v => typeof v === 'number' && Number.isFinite(v))) return null;
+  return { x: pose.x, y: pose.y, yaw: yaw as number };
 }
 
 export const START_POSE_LABELS: Record<string, string> = {
