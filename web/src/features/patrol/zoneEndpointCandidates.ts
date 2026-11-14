@@ -23,6 +23,39 @@ function segmentDistance(x: number, y: number, a: Point, b: Point): number {
   return Math.hypot(x - (a.x + t * dx), y - (a.y + t * dy));
 }
 
+/** The Backend patrols at most this many Endpoints per Zone (MqttContract.PATROL_MAX_STOPS). */
+export const ZONE_MAX_ENDPOINTS = 16;
+
+/**
+ * The patrol list a Zone gets when it is saved: every candidate inside its outline. Endpoints already listed keep
+ * their order; new ones follow by nearest neighbour from the last stop. Only a SPEED Zone is patrolled (KEEP_OUT
+ * refuses its Endpoints, NO_STOP forbids the stop), so other Zones get none.
+ */
+export function autoZoneEndpoints(
+  endpoints: EndpointView[],
+  zoneId: number | null,
+  zoneType: string,
+  polygon: Point[],
+  previousIds: number[],
+): EndpointView[] {
+  if (zoneType !== 'SPEED') return [];
+  const inside = zoneEndpointCandidates(endpoints, zoneId ?? -1, [], polygon);
+  const byId = new Map(inside.map(e => [e.endpointId, e]));
+  const ordered = previousIds.map(id => byId.get(id)).filter((e): e is EndpointView => !!e);
+  const rest = inside.filter(e => !ordered.includes(e));
+  let from = ordered[ordered.length - 1] ?? null;
+  while (rest.length) {
+    let best = 0;
+    if (from) {
+      const at = from;
+      rest.forEach((e, i) => { if (Math.hypot(e.x - at.x, e.y - at.y) < Math.hypot(rest[best].x - at.x, rest[best].y - at.y)) best = i; });
+    }
+    from = rest.splice(best, 1)[0];
+    ordered.push(from);
+  }
+  return ordered.slice(0, ZONE_MAX_ENDPOINTS);
+}
+
 /**
  * Endpoints the owner may add to a Zone's patrol list: not a dock or stop point, not already in another
  * Zone, not already listed, and (when the outline is known) on the map inside the Zone.

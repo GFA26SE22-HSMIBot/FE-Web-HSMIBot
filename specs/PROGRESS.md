@@ -62,6 +62,10 @@
 
 ## 3. Các Lỗi Đã Giải Quyết Gần Đây (Resolved Bugs & Polish)
 
+### 3.0b. Quy trình tuần tra toàn nhà
+- **Yêu cầu:** Robot dừng lại ở mỗi điểm để quét người; trình tạo quy trình chỉ giữ các hành động phù hợp dự án; Zone không cần chọn Endpoint thủ công.
+- **Giải pháp:** Bước Tuần tra khu vực có `dwellSeconds` (BE chuyển thành thời gian quan sát người của Robot), WAIT mặc định 5 s và nút "+ Chờ 5 giây tại đây" giữa hai bước; bỏ Đo cảm biến / Phát giọng nói / chọn cảm biến (cảm biến được đọc liên tục, log tại mỗi điểm giữ nguyên). Zone SPEED tự gán Endpoint trong vùng khi lưu.
+
 ### 3.0a. Goal sát tường làm Robot kẹt, goal gửi trước khi định vị READY
 - **Hiện tượng:** Goal đặt sát tường khiến collision monitor dừng robot, motor bridge chốt lỗi `COMMAND_TIMEOUT` (Mission #41 FAILED), các goal sau đứng chờ trên Robot và FE hiện "đang di chuyển". Goal tạo khi định vị còn UNVERIFIED cũng nằm chờ và sẽ tự chạy ngay khi xác nhận định vị.
 - **Giải pháp:** "Đi tới điểm" bị chặn khi điểm cách tường/vùng chưa quét < 0.225 m (vùng an toàn bật, `goalClearanceProblem`) hoặc định vị chưa READY. Công tắc vùng an toàn có thêm ở tab Chế độ & Lớp bản đồ, lớp màu hiện cả ở Điều hướng.

@@ -66,7 +66,11 @@ export const PATROL_ZONE_MAX_TIMEOUT_SECONDS = 120;
 /** WAIT holds position for a whole number of seconds; Backend and Robot both refuse values outside 1..3600. */
 export const WAIT_MIN_SECONDS = 1;
 export const WAIT_MAX_SECONDS = 3600;
-export const WAIT_DEFAULT_SECONDS = 1;
+export const WAIT_DEFAULT_SECONDS = 5;
+/** PATROL_ZONE dwellSeconds: how long the Robot stops at each Endpoint to watch for a person (1..30). */
+export const PATROL_DWELL_MIN_SECONDS = 1;
+export const PATROL_DWELL_MAX_SECONDS = 30;
+export const PATROL_DWELL_DEFAULT_SECONDS = 5;
 /** DOCK targets an Endpoint of one of these types; arrival is reported, charging is never claimed. */
 export const DOCK_ENDPOINT_TYPES = new Set(['CHARGER', 'PARK']);
 export type WaitUnit = 'SECONDS' | 'MINUTES';
@@ -108,6 +112,7 @@ export function validateStepWrite(step: WorkflowStepWrite): string[] {
     if (typeof c.maxSpeed !== 'number' || !Number.isFinite(c.maxSpeed) || c.maxSpeed <= 0 || c.maxSpeed > 0.2) errors.push('maxSpeed: >0..0.2 m/s');
   }
   if (step.action === 'PATROL_ZONE' && 'returnToStart' in c && typeof c.returnToStart !== 'boolean') errors.push('returnToStart: true / false');
+  if (step.action === 'PATROL_ZONE' && 'dwellSeconds' in c && !(Number.isInteger(c.dwellSeconds) && (c.dwellSeconds as number) >= PATROL_DWELL_MIN_SECONDS && (c.dwellSeconds as number) <= PATROL_DWELL_MAX_SECONDS)) errors.push(`dwellSeconds: ${PATROL_DWELL_MIN_SECONDS}..${PATROL_DWELL_MAX_SECONDS}`);
   if (step.action === 'WAIT') {
     if ('duration_seconds' in c) errors.push('WAIT: durationSeconds only');
     if (typeof c.durationSeconds !== 'number') errors.push(`durationSeconds: ${WAIT_MIN_SECONDS}..${WAIT_MAX_SECONDS} (integer)`);
@@ -115,7 +120,8 @@ export function validateStepWrite(step: WorkflowStepWrite): string[] {
   }
   if (step.action === 'READ_ENVIRONMENT' || step.action === 'PATROL_ZONE') {
     const sensors = c.sensors;
-    if (!Array.isArray(sensors) || !sensors.length || new Set(sensors).size !== sensors.length || sensors.some(s => !['SMOKE','TEMPERATURE','HUMIDITY','AIR_QUALITY'].includes(s))) errors.push('sensors không hợp lệ / Invalid sensors');
+    // PATROL_ZONE may omit sensors: the Backend then logs all four at every stop.
+    if (!(step.action === 'PATROL_ZONE' && sensors === undefined) && (!Array.isArray(sensors) || !sensors.length || new Set(sensors).size !== sensors.length || sensors.some(s => !['SMOKE','TEMPERATURE','HUMIDITY','AIR_QUALITY'].includes(s)))) errors.push('sensors không hợp lệ / Invalid sensors');
     if (step.action === 'READ_ENVIRONMENT') { integer('durationSeconds', 1, 60); integer('sampleIntervalMs', 100, 10000); }
     if (step.action === 'PATROL_ZONE' && ('pathPattern' in c || 'coverageRequired' in c)) errors.push('PATROL_ZONE uses ordered Zone endpoints, not path patterns');
   }

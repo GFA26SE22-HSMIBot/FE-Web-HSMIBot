@@ -19,11 +19,11 @@ test('MOVE_TO_POINT accepts the 1..600 s Nav2 deadline while PATROL_ZONE keeps 1
   assert.ok(validateStepWrite(patrol(600)).length);
 });
 
-test('WAIT defaults to one second and accepts whole seconds 1..3600 (Robot/Backend contract)', () => {
+test('WAIT defaults to five seconds and accepts whole seconds 1..3600 (Robot/Backend contract)', () => {
   const wait = waitStepWrite();
   assert.equal(wait.action, 'WAIT');
   assert.equal(wait.stepType, 'CONDITION');
-  assert.deepEqual(wait.staticConfig, { schemaVersion: 1, durationSeconds: 1 });
+  assert.deepEqual(wait.staticConfig, { schemaVersion: 1, durationSeconds: 5 });
   assert.deepEqual(validateStepWrite(wait), []);
   for (const ok of [1, 5, 60, 3600]) assert.deepEqual(validateStepWrite({ ...wait, staticConfig: { schemaVersion: 1, durationSeconds: ok } }), [], String(ok));
   for (const bad of [0, 3601, 1.5, '5']) assert.ok(validateStepWrite({ ...wait, staticConfig: { schemaVersion: 1, durationSeconds: bad } }).length, String(bad));
@@ -46,7 +46,7 @@ test('quick navigation composite keeps endpoint/WAIT order, activates on save an
   assert.deepEqual(steps[0].staticConfig, { schemaVersion: 1, endpointKey: 'KITCHEN', maxSpeed: 0.15 });
   assert.equal(steps[0].timeoutSeconds, 600);
   assert.equal(steps[0].name, 'Đi tới Bếp');
-  assert.deepEqual(steps[1].staticConfig, { schemaVersion: 1, durationSeconds: 1 });
+  assert.deepEqual(steps[1].staticConfig, { schemaVersion: 1, durationSeconds: 5 });
   assert.deepEqual(buildQuickNavigationComposite('x', [{ kind: 'MOVE', endpointKey: 'A' }, { kind: 'WAIT', seconds: 90 }]).steps![1].staticConfig, { schemaVersion: 1, durationSeconds: 90 });
   assert.equal(steps[3].staticConfig.endpointKey, 'DOOR');
   for (const step of steps) {
@@ -99,4 +99,10 @@ test('step status labels and n/m progress', () => {
   assert.equal(stepStatusLabel('WEIRD', true), 'WEIRD');
   assert.deepEqual(missionProgress([{ status: 'COMPLETED' }, { status: 'SKIPPED' }, { status: 'RUNNING' }, { status: 'PENDING' }]), { done: 2, total: 4, percent: 50 });
   assert.deepEqual(missionProgress(null), { done: 0, total: 0, percent: 0 });
+});
+
+test('PATROL_ZONE dwellSeconds (stop and scan at each endpoint) is a whole number of seconds 1..30', () => {
+  const patrol = stepWrite('PATROL_ZONE', 'NAVIGATE', 'Tuần tra', { zoneKey: 'LIV', maxSpeed: 0.15, dwellSeconds: 5 }, 90);
+  assert.deepEqual(validateStepWrite(patrol), []);
+  for (const bad of [0, 31, 2.5, '5']) assert.ok(validateStepWrite({ ...patrol, staticConfig: { ...patrol.staticConfig, dwellSeconds: bad } }).length, String(bad));
 });

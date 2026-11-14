@@ -47,6 +47,7 @@ import { MapGeometry } from '../mapGeometry';
 import { clearanceAt, ClearanceField, isSafeClearance, MapPixelBuffer, SAFE_CLEARANCE_M, validateEndpointPlacement } from '../utils/mapOccupancy';
 import { MapLifecyclePanel } from './MapLifecyclePanel';
 import { ZoneEndpointOrderPanel } from '../../patrol/ZoneEndpointOrderPanel';
+import { autoZoneEndpoints } from '../../patrol/zoneEndpointCandidates';
 import { NavigationOpsPanel, NavigationOpsPanelProps } from './NavigationOpsPanel';
 
 interface RealisticMappingSidebarProps {
@@ -293,6 +294,9 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
   const [formZoneType, setFormZoneType] = useState<ZoneType>('KEEP_OUT');
   const [formWallFollowing, setFormWallFollowing] = useState(false);
   const [formZoneEndpointIds, setFormZoneEndpointIds] = useState<number[]>([]);
+  const zoneAutoEndpoints = useMemo(() => draftZonePolygon
+    ? autoZoneEndpoints(backendEndpoints, editingZone?.zoneId ?? null, formZoneType, draftZonePolygon, formZoneEndpointIds)
+    : [], [backendEndpoints, editingZone?.zoneId, formZoneType, draftZonePolygon, formZoneEndpointIds]);
 
   useEffect(() => {
     if (!editingZone) {
@@ -421,10 +425,11 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
         }
       }
 
-      // Lưu danh sách Endpoints gắn vào Zone qua API Backend
+      // Gán mọi điểm đến nằm trong vùng làm điểm tuần tra của Zone
       if (targetZoneId && backendMap && !isDemoSelected) {
         try {
-          await mappingApi.replaceZoneEndpoints(backendMap.mapId, targetZoneId, formZoneEndpointIds);
+          const assigned = autoZoneEndpoints(backendEndpoints, targetZoneId, formZoneType, draftZonePolygon, formZoneEndpointIds);
+          await mappingApi.replaceZoneEndpoints(backendMap.mapId, targetZoneId, assigned.map(e => e.endpointId));
         } catch (e: any) {
           console.warn('replaceZoneEndpoints failed:', e);
         }
@@ -950,56 +955,14 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                   <span>{draftAngle.toFixed(0)}°</span>
                 </div>
 
-                {/* Danh sách Endpoints thuộc Zone */}
-                <div className="space-y-1.5 pt-1.5 border-t border-slate-100">
-                  <div className="flex items-center justify-between">
-                    <label className="text-[10px] uppercase font-bold text-slate-600">
-                      {isVI ? 'Điểm đến trong vùng (Endpoints)' : 'Zone Endpoints'}
-                    </label>
-                    <span className="text-[10px] text-slate-400 font-mono">
-                      {formZoneEndpointIds.length}/16
-                    </span>
-                  </div>
-                  {backendEndpoints.length === 0 ? (
-                    <p className="text-[11px] text-slate-400 italic">
-                      {isVI ? 'Chưa có điểm đến nào trên bản đồ.' : 'No endpoints on this map.'}
-                    </p>
-                  ) : (
-                    <div className="max-h-32 overflow-y-auto space-y-1 bg-slate-50 p-2 rounded-lg border border-slate-200">
-                      {backendEndpoints.map(ep => {
-                        const isChecked = formZoneEndpointIds.includes(ep.endpointId);
-                        return (
-                          <label
-                            key={ep.endpointId}
-                            className={`flex items-center justify-between p-1.5 rounded-md text-xs cursor-pointer transition ${
-                              isChecked ? 'bg-sky-50 border border-sky-200 text-sky-800' : 'hover:bg-slate-100 text-slate-700'
-                            }`}
-                          >
-                            <div className="flex items-center gap-2">
-                              <input
-                                type="checkbox"
-                                checked={isChecked}
-                                onChange={(e) => {
-                                  if (e.target.checked) {
-                                    if (formZoneEndpointIds.length >= 16) return;
-                                    setFormZoneEndpointIds(prev => [...prev, ep.endpointId]);
-                                  } else {
-                                    setFormZoneEndpointIds(prev => prev.filter(id => id !== ep.endpointId));
-                                  }
-                                }}
-                                className="w-3.5 h-3.5 accent-sky-600 rounded cursor-pointer"
-                              />
-                              <span className="font-semibold text-[11px]">{ep.name}</span>
-                            </div>
-                            <span className="text-[9px] font-mono text-slate-400 px-1 py-0.5 rounded bg-white">
-                              {ep.endpointType === 'CHARGER' ? (isVI ? 'Trạm sạc' : 'Charger') : ep.endpointType === 'PARK' ? (isVI ? 'Điểm đỗ' : 'Park') : (isVI ? 'Điểm đến' : 'Waypoint')}
-                            </span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
+                {/* Endpoints thuộc Zone: tự gán khi lưu (mọi điểm đến nằm trong vùng) */}
+                <p className="pt-1.5 border-t border-slate-100 text-[11px] leading-4 text-slate-500">
+                  {formZoneType !== 'SPEED'
+                    ? (isVI ? 'Chỉ khu vực giới hạn tốc độ mới được tuần tra; vùng này không gán điểm đến.' : 'Only speed-limit zones are patrolled; this zone gets no endpoints.')
+                    : isVI
+                      ? `Tuần tra tự động ${zoneAutoEndpoints.length} điểm đến nằm trong vùng${zoneAutoEndpoints.length ? ': ' + zoneAutoEndpoints.map(e => e.name).join(' → ') : ''}.`
+                      : `Patrols the ${zoneAutoEndpoints.length} endpoints inside the zone automatically${zoneAutoEndpoints.length ? ': ' + zoneAutoEndpoints.map(e => e.name).join(' → ') : ''}.`}
+                </p>
 
                 <div className="grid grid-cols-[auto_1fr] gap-2 pt-1">
                   <button
