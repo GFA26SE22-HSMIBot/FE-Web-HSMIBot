@@ -49,6 +49,11 @@ export const MISSION_ERROR_MESSAGES: Record<string, string> = {
   LOCALIZATION_EVIDENCE_MISSING: 'Thiếu bằng chứng định vị (AMCL/LiDAR/TF/START pose chưa hoạt động).',
   LOCALIZATION_UNCERTAIN: 'Độ bất định định vị còn cao (σxy > 0.30 m hoặc σyaw > 0.35 rad). Đợi AMCL hội tụ rồi thử lại.',
   NOT_READY: 'Bộ kiểm tra định vị trên Robot chưa sẵn sàng.',
+  AUTO_LOCALIZE_PUBLISHED: 'Robot đã tìm thấy vị trí trên bản đồ và đang hội tụ. Kiểm tra vị trí trên bản đồ có khớp thực tế không.',
+  AUTO_LOCALIZE_NO_MATCH: 'Không tìm thấy vị trí khớp với bản đồ. Kiểm tra Robot có đang ở trong khu vực của bản đồ này không.',
+  AUTO_LOCALIZE_AMBIGUOUS: 'Có nhiều vị trí trên bản đồ khớp gần như nhau. Hãy di chuyển Robot tới chỗ có đặc điểm rõ hơn rồi thử lại, hoặc đặt vị trí thủ công.',
+  AUTO_LOCALIZE_TIMEOUT: 'Robot tìm vị trí quá lâu. Hãy thử lại hoặc đặt vị trí thủ công.',
+  SCAN_UNAVAILABLE: 'Robot chưa có dữ liệu LiDAR mới để tự định vị.',
 
   // Mapping Studio: Backend errors.
   ROBOT_MODE_MAPPING: 'Robot đang ở chế độ quét bản đồ hoặc đang chuyển chế độ. Hãy dừng quét bản đồ và chờ Robot chuyển sang chế độ di chuyển trước khi bắt đầu nhiệm vụ.',
