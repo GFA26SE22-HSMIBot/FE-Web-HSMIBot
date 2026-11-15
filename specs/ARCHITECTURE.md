@@ -2,7 +2,7 @@
 
 > **Dự án:** HSMIBot — Autonomous Smart Butler & Home Inspection Robot  
 > **Phân hệ:** Web Application (`FE-Web-HSMIBot/web`)  
-> **Cập nhật:** 2026-11-11  
+> **Cập nhật:** 2026-11-15  
 > **Tiêu chuẩn:** Clean Architecture, Feature-Sliced Structure, SWR In-Memory Caching, Realtime WebSocket & Fault-Tolerant Polling  
 
 ---
@@ -63,10 +63,11 @@ FE-Web-HSMIBot/
 │   │   │   │   ├── components/     # RobotCaptureGallery, LiveCameraFeed, TeleopControl
 │   │   │   │   ├── hooks/          # useMediaCaptures, useTeleopControl
 │   │   │   │   └── types/          # CaptureRequest, MediaFile, TeleopPayload
-│   │   │   ├── mapping/            # Đa bản đồ V63, SLAM Mapping Studio, Canvas 2D Viewer
-│   │   │   │   ├── components/     # CanvasMapViewer, MapStudio, ZoneModal, GoalMarker
+│   │   │   ├── mapping/            # Đa bản đồ V63, SLAM Mapping Studio, Chỉnh giao diện 2D 1:1
+│   │   │   │   ├── components/     # SlamCanvas, CustomBlueprintSvgLayer, Map2DEditorInspector, Map2DVersionHistoryModal
+│   │   │   │   ├── pages/          # SlamStudioPage, Map2DEditorPage (#map_2d_editor), MapManagementPage
 │   │   │   │   ├── hooks/          # useHouseMaps, useSlamStreaming, useMapCoordinate
-│   │   │   │   └── utils/          # pgmDecoder, coordinateTransform (World -> Canvas)
+│   │   │   │   └── utils/          # pgmDecoder, mapOccupancy, blueprintGeometry (tọa độ 1:1)
 │   │   │   ├── missions/           # Soạn kịch bản tuần tra, giám sát tiến độ, lịch tự động
 │   │   │   │   ├── components/     # WorkflowBuilder, StepCard, MissionExecutionModal
 │   │   │   │   └── hooks/          # useWorkflowExecution, useMissionLogs
@@ -84,6 +85,7 @@ FE-Web-HSMIBot/
 │   │   │   ├── authService.ts      # Gọi API xác thực, OTP, đổi mật khẩu
 │   │   │   ├── cameraService.ts    # Gọi API chụp ảnh độc lập, tải file media
 │   │   │   ├── mapService.ts       # Gọi API quản lý bản đồ đa tầng V63, kích hoạt bản đồ
+│   │   │   ├── mapBlueprintApi.ts  # Gọi API lưu nháp/áp dụng/lịch sử bản vẽ 2D V66 & event đồng bộ
 │   │   │   └── missionService.ts   # Gọi API điều phối kịch bản, hủy nhiệm vụ
 │   │   ├── types/                  # Định nghĩa kiểu dữ liệu đồng bộ với Backend
 │   │   └── utils/                  # Hàm tiện ích: format ngày giờ, tính SHA-256, chuẩn hóa lỗi

@@ -1115,7 +1115,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                     <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-500/60" />{isVI ? 'Đặt được' : 'Allowed'}</span>
                     <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-rose-500/60" />{isVI ? `Quá sát (< ${SAFE_CLEARANCE_M} m)` : `Too close (< ${SAFE_CLEARANCE_M} m)`}</span>
                     {!clearanceField && <span className="text-amber-700">{isVI ? 'Đang chờ ảnh bản đồ…' : 'Waiting for the map image…'}</span>}
-                    <span className="basis-full text-slate-400">{isVI ? 'Lớp màu hiện ở chế độ Map Robot / Đối chiếu.' : 'Shown in Robot SLAM / Overlay view.'}</span>
+                    <span className="basis-full text-slate-400">{isVI ? 'Lớp màu hiện ở chế độ Map Robot.' : 'Shown in Robot SLAM view.'}</span>
                   </div>
                 )}
               </div>

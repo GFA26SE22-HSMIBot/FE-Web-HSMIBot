@@ -141,6 +141,15 @@ function getTabHeaderMeta(
         icon: <MapIcon className="w-5 h-5" />,
         badgeClass: 'bg-sky-50 border-sky-200/80 text-sky-600',
       };
+    case 'map_2d_editor':
+      return {
+        title: vi ? 'Chỉnh giao diện 2D' : '2D Floorplan Editor',
+        subtitle: vi
+          ? 'Vẽ tay bản đồ 2D trực quan chuẩn 1:1 theo ảnh quét SLAM từ Robot.'
+          : 'Manually draw clean 1:1 2D floorplans aligned with Robot SLAM scans.',
+        icon: <Layers className="w-5 h-5" />,
+        badgeClass: 'bg-sky-50 border-sky-200/80 text-sky-600',
+      };
     case 'mission_workflows':
       return {
         title: vi ? 'Quy trình robot' : 'Robot Workflows',
