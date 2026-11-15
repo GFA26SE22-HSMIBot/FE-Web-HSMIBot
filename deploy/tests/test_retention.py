@@ -24,6 +24,22 @@ def image_id(character):
 FORBIDDEN = {"prune", "-f", "--force", "-v", "--volumes", "volume", "system", "builder", "rmi"}
 
 
+def assert_bounded_advisory_call(test, call):
+    """True for the two calls the advisory steps may make, which FORBIDDEN otherwise bans.
+
+    `system df` is read-only. `builder prune` addresses the BuildKit cache store only and must
+    always carry both bounds. Every other shape stays banned."""
+    if tuple(call) == ("docker", "system", "df"):
+        return True
+    if tuple(call[:4]) == ("docker", "buildx", "prune", "--force"):
+        test.assertEqual(len(call), 7, call)
+        test.assertEqual(call[4], "--filter", call)
+        test.assertTrue(call[5].startswith("until="), call)
+        test.assertTrue(call[6].startswith("--max-used-space="), call)
+        return True
+    return False
+
+
 class FakeDocker:
     def __init__(self, current, images, other_containers=()):
         self.current = current
@@ -73,10 +89,21 @@ class FakeDocker:
                             self.images.pop(key)
                         break
             return self.result(args, output="Deleted: %s\n" % target)
+        if command[:2] == ["system", "df"]:
+            if getattr(self, "system_df_fails", False):
+                return self.result(args, 1, error="Error: cannot connect")
+            return self.result(args, output="TYPE\tTOTAL\tSIZE\tRECLAIMABLE\n"
+                                            "Images\t3\t900MB\t300MB\nBuild Cache\t9\t1.5GB\t1.5GB\n")
+        if command[:2] == ["buildx", "prune"]:
+            if getattr(self, "prune_fails", False):
+                return self.result(args, 1, error="Error: cannot connect")
+            return self.result(args, output="ID\tRECLAIMABLE\nTotal:\t1.5GB\n")
         return self.result(args, 2, error="unexpected fake Docker command")
 
 
-class RetentionTest(unittest.TestCase):
+class RetentionHarness:
+    """Shared fixture: an offline Docker CLI model plus the retention state file."""
+
     revision = "1" * 40
 
     def image(self, identifier, tags, revision=None, size=100):
@@ -92,12 +119,13 @@ class RetentionTest(unittest.TestCase):
             "previous_successful_image_id": previous,
         }))
 
-    def execute(self, state_dir, fake, current, baseline):
+    def execute(self, state_dir, fake, current, baseline, **policy):
         output = io.StringIO()
         result = MODULE.Retention(state_dir, self.revision, current, baseline,
-                                  run=fake, out=output).execute()
+                                  run=fake, out=output, **policy).execute()
         return result, output.getvalue()
 
+class RetentionTest(RetentionHarness, unittest.TestCase):
     def test_success_keeps_current_and_previous_and_removes_older_history(self):
         current, previous, history = map(image_id, "abc")
         images = {
@@ -170,6 +198,8 @@ class RetentionTest(unittest.TestCase):
             self.execute(state_dir, fake, current, previous)
         self.assertEqual(set(fake.images), first_images)
         for call in fake.calls:
+            if assert_bounded_advisory_call(self, call):
+                continue
             self.assertFalse(FORBIDDEN & set(call), call)
 
     def test_unexpected_tag_is_preserved(self):
@@ -293,3 +323,97 @@ class RetentionTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AdvisoryStepsTest(RetentionHarness, unittest.TestCase):
+    """Bounded build-cache retention and the storage report, after image retention.
+
+    These run only after a verified, successful deployment, and none of them may remove an
+    image or container or turn the successful deployment into a failure.
+    """
+
+    def deploy(self, **policy):
+        current, previous = map(image_id, "ab")
+        images = {
+            current: self.image(current, ["hsmibot-frontend:latest"], size=300),
+            previous: self.image(previous, ["hsmibot-frontend:rollback-" + "b" * 64], size=200),
+        }
+        with tempfile.TemporaryDirectory() as work:
+            state_dir = Path(work) / "state"
+            self.state(state_dir, previous)
+            fake = FakeDocker(current, images)
+            for attribute in ("prune_fails", "system_df_fails"):
+                if policy.pop(attribute, False):
+                    setattr(fake, attribute, True)
+            result, output = self.execute(state_dir, fake, current, previous, **policy)
+        self.assertEqual(result, 0, output)
+        for call in fake.calls:
+            if assert_bounded_advisory_call(self, call):
+                continue
+            self.assertFalse(FORBIDDEN & set(call), call)
+        return fake, output
+
+    def prunes(self, fake):
+        return [c for c in fake.calls if c[1:3] == ("buildx", "prune")]
+
+    def test_the_cache_is_bounded_by_default_without_any_configuration(self):
+        fake, output = self.deploy()
+        self.assertEqual(self.prunes(fake), [("docker", "buildx", "prune", "--force", "--filter",
+                                              "until=168h", "--max-used-space=4294967296")])
+        self.assertIn("FE_BUILD_CACHE=PASS max_age_hours=168 max_used_bytes=4294967296 reclaimed=1.5GB", output)
+
+    def test_the_operator_can_narrow_or_switch_off_the_policy(self):
+        fake, output = self.deploy(cache_max_age_hours=24, cache_max_used_bytes=1024**3)
+        self.assertEqual(self.prunes(fake), [("docker", "buildx", "prune", "--force", "--filter",
+                                              "until=24h", "--max-used-space=1073741824")])
+        fake, output = self.deploy(cache_enabled=False)
+        self.assertIn("FE_BUILD_CACHE=SKIPPED reason=disabled", output)
+        self.assertEqual(self.prunes(fake), [])
+
+    def test_an_unbounded_or_tiny_policy_is_refused_and_prunes_nothing(self):
+        for policy in ({"cache_max_age_hours": 0}, {"cache_max_age_hours": 99999},
+                       {"cache_max_used_bytes": 1024}, {"cache_max_age_hours": None}):
+            with self.subTest(policy=policy):
+                fake, output = self.deploy(**policy)
+                self.assertIn("FE_BUILD_CACHE_WARNING", output)
+                self.assertEqual(self.prunes(fake), [])
+                self.assertIn("FE_STORAGE_FS which=root", output)
+
+    def test_an_advisory_failure_leaves_the_deployment_successful(self):
+        fake, output = self.deploy(prune_fails=True)
+        self.assertIn("FE_BUILD_CACHE_WARNING", output)
+        self.assertIn("FE_CLEANUP=PASS", output)
+        self.assertIn("FE_STORAGE_FS which=root", output)
+
+        fake, output = self.deploy(system_df_fails=True)
+        self.assertIn("FE_STORAGE_DOCKER=UNKNOWN", output)
+        self.assertIn("FE_BUILD_CACHE=PASS", output)
+        self.assertIn("FE_STORAGE_FS which=state", output)
+
+    def test_the_report_covers_docker_storage_and_every_filesystem(self):
+        fake, output = self.deploy()
+        self.assertIn("FE_STORAGE_DOCKER Images 3 900MB 300MB", output)
+        self.assertIn("FE_STORAGE_DOCKER Build Cache 9 1.5GB 1.5GB", output)
+        for which in ("root", "state"):
+            self.assertIn("FE_STORAGE_FS which=" + which, output)
+        self.assertIn("free_bytes=", output)
+
+    def test_the_advisory_steps_keep_current_and_previous_and_remove_no_image(self):
+        current, previous = map(image_id, "ab")
+        fake, output = self.deploy()
+        self.assertEqual(set(fake.images), {current, previous})
+        self.assertEqual([c for c in fake.calls if c[1:3] == ("image", "rm")], [])
+
+    def test_a_deployment_with_no_rollback_history_still_bounds_the_cache(self):
+        """The path that deliberately deletes nothing must still not let the cache grow."""
+        current = image_id("a")
+        images = {current: self.image(current, ["hsmibot-frontend:latest"], size=300)}
+        with tempfile.TemporaryDirectory() as work:
+            state_dir = Path(work) / "state"
+            fake = FakeDocker(current, images)
+            result, output = self.execute(state_dir, fake, current, "")
+        self.assertEqual(result, 0)
+        self.assertIn("FE_CLEANUP=SKIPPED reason=no_healthy_baseline", output)
+        self.assertIn("FE_BUILD_CACHE=PASS", output)
+        self.assertIn("FE_STORAGE_FS which=root", output)
+        self.assertEqual(set(fake.images), {current})

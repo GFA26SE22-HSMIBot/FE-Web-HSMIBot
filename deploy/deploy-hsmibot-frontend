@@ -117,6 +117,27 @@ rollback() {
 }
 trap rollback ERR
 
+# Refuse a deployment that cannot also hold its rollback image. This runs before the build,
+# so a refusal changes nothing: the running Frontend and its rollback image stay untouched.
+# A rollback image is never deleted to make a deployment fit.
+FRONTEND_MIN_FREE_BYTES="${FRONTEND_MIN_FREE_BYTES:-2147483648}"
+if [[ ! "$FRONTEND_MIN_FREE_BYTES" =~ ^[0-9]+$ ]]; then
+  echo 'FE_PREFLIGHT=FAIL FRONTEND_MIN_FREE_BYTES must be a byte count' >&2
+  false
+fi
+docker_root="$(docker info --format '{{.DockerRootDir}}')"
+free_kib="$(df -Pk "$docker_root" | awk 'NR==2 {print $4}')"
+if [[ ! "$free_kib" =~ ^[0-9]+$ ]]; then
+  echo "FE_PREFLIGHT=FAIL could not read free space for $docker_root" >&2
+  false
+fi
+free_bytes=$(( free_kib * 1024 ))
+if (( free_bytes < FRONTEND_MIN_FREE_BYTES )); then
+  echo "FE_PREFLIGHT=FAIL insufficient free space path=$docker_root free_bytes=$free_bytes required_bytes=$FRONTEND_MIN_FREE_BYTES; nothing was built, replaced or removed" >&2
+  false
+fi
+echo "FE_PREFLIGHT=PASS path=$docker_root free_bytes=$free_bytes required_bytes=$FRONTEND_MIN_FREE_BYTES"
+
 echo "Building FE container from $WEB_DIR"
 "${COMPOSE[@]}" build --pull frontend
 expected_image="$(docker image inspect --format '{{.Id}}' "$FRONTEND_IMAGE" 2>/dev/null || true)"

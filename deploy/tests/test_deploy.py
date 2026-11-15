@@ -27,7 +27,8 @@ elif name == 'git':
         script.write_text(script.read_text().replace('set -Eeuo pipefail\n', 'set -Eeuo pipefail\necho REFRESHED_SCRIPT_EXECUTED\n', 1))
         if os.environ.get('GIT_SSH_COMMAND') == 'test-ssh-preserved': mark('ssh-preserved')
 elif name == 'docker':
-    if args[0] == 'inspect':
+    if args[0] == 'info': print(str(root))
+    elif args[0] == 'inspect':
         template = args[2]
         if '.Id' in template:
             if flag('candidate'): print('new-id')
@@ -69,8 +70,10 @@ elif name == 'python3':
 '''
 
 
-class DeploymentTest(unittest.TestCase):
-    def run_deploy(self, *flags):
+class DeployHarness:
+    """Runs the real deployment Bash against stub system tools."""
+
+    def run_deploy(self, *flags, **env_overrides):
         with tempfile.TemporaryDirectory(prefix='frontend-deploy-test-') as work:
             root = Path(work)
             for directory in ('.git', 'deploy', 'web', 'bin'):
@@ -88,6 +91,7 @@ class DeploymentTest(unittest.TestCase):
                        PATH=str(root / 'bin') + os.pathsep + os.environ['PATH'],
                        GIT_SSH_COMMAND='test-ssh-preserved', FRONTEND_DEPLOY_LOCK=str(root / 'deploy.lock'),
                        FRONTEND_DEPLOY_STATE=str(root / 'state'))
+            env.update(env_overrides)
             env.pop('HSMIBOT_FRONTEND_REFRESHED', None)
             result = subprocess.run(['bash', str(script)], env=env, capture_output=True, text=True, timeout=15)
             output = result.stdout + result.stderr
@@ -95,6 +99,7 @@ class DeploymentTest(unittest.TestCase):
             self.assertNotIn('NEVER_PRINT_THIS_VALUE', output + calls)
             return result.returncode, output, calls, {p.name for p in root.iterdir()}
 
+class DeploymentTest(DeployHarness, unittest.TestCase):
     def test_healthy_deploy_reexecutes_pulled_script_once_and_preserves_environment(self):
         code, output, calls, files = self.run_deploy()
         self.assertEqual(code, 0, output + calls)
@@ -195,3 +200,35 @@ class DeploymentTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FreeSpacePreflightTest(DeployHarness, unittest.TestCase):
+    """The deployment refuses to start when the disk cannot also hold the rollback image."""
+
+    def test_sufficient_free_space_passes_and_reports_the_measurement(self):
+        code, output, calls, files = self.run_deploy()
+        self.assertEqual(code, 0, output)
+        self.assertIn('FE_PREFLIGHT=PASS', output)
+        self.assertIn('free_bytes=', output)
+
+    def test_insufficient_free_space_refuses_before_building_or_replacing_anything(self):
+        code, output, calls, files = self.run_deploy(
+            'legacy', FRONTEND_MIN_FREE_BYTES=str(1 << 62))
+        self.assertNotEqual(code, 0)
+        self.assertIn('FE_PREFLIGHT=FAIL insufficient free space', output)
+        self.assertIn('nothing was built, replaced or removed', output)
+        # Nothing was built, cut over, rolled back or cleaned up, and no image was removed
+        # to make room: the running service and its rollback image are untouched.
+        self.assertIn('FE_ROLLBACK=NOT_NEEDED', output)
+        self.assertNotIn('FE_DEPLOY=PASS', output)
+        self.assertNotIn(' build ', calls)
+        self.assertNotIn(' up ', calls)
+        self.assertNotIn('image rm', calls)
+        self.assertNotIn('cleanup-ran', files)
+        self.assertIn('legacy', files)
+
+    def test_a_malformed_threshold_refuses_rather_than_deploying_unchecked(self):
+        code, output, calls, files = self.run_deploy(FRONTEND_MIN_FREE_BYTES='lots')
+        self.assertNotEqual(code, 0)
+        self.assertIn('FE_PREFLIGHT=FAIL FRONTEND_MIN_FREE_BYTES must be a byte count', output)
+        self.assertNotIn(' build ', calls)

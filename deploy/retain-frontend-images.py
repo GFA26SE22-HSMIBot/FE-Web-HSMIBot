@@ -11,8 +11,20 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
+
+
+def human(value):
+    """Byte count as `df -h` would print it. Reporting only; nothing branches on this."""
+    if type(value) is not int or value < 0:
+        return "unknown"
+    size = float(value)
+    for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+        if size < 1024 or unit == "TiB":
+            return ("%d%s" if unit == "B" else "%.1f%s") % (size, unit)
+        size /= 1024
 
 
 IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}")
@@ -25,7 +37,11 @@ class RetentionError(Exception):
 
 
 class Retention:
-    def __init__(self, state_dir, revision, expected_image, baseline_image, run=subprocess.run, out=None):
+    def __init__(self, state_dir, revision, expected_image, baseline_image, run=subprocess.run, out=None,
+                 cache_max_age_hours=168, cache_max_used_bytes=4 * 1024**3, cache_enabled=True):
+        self.cache_max_age_hours = cache_max_age_hours
+        self.cache_max_used_bytes = cache_max_used_bytes
+        self.cache_enabled = cache_enabled
         self.state_dir = Path(state_dir)
         self.state_file = self.state_dir / "active.json"
         self.revision = revision
@@ -130,6 +146,57 @@ class Retention:
                 total += size
         return total
 
+    def advisory(self):
+        """Bounded cache retention and the storage report, after image retention has finished.
+        Each is independent and advisory: the deployment has already succeeded and been verified,
+        so a failure here is reported and nothing is retried or removed."""
+        for step, warning in ((self.build_cache, "FE_BUILD_CACHE_WARNING"),
+                              (self.storage_report, "FE_STORAGE_WARNING")):
+            try:
+                step()
+            except Exception as exc:
+                self.log("%s reason=%s; deployment remains successful" % (warning, exc))
+        return 0
+
+    def build_cache(self):
+        """Bounded build-cache retention. `docker compose build` uses BuildKit, so this store grows
+        with every deployment. `builder prune` addresses the cache only and can never reach an image,
+        container, volume or backup, whatever the filters. Both bounds are always applied."""
+        if not self.cache_enabled:
+            self.log("FE_BUILD_CACHE=SKIPPED reason=disabled")
+            return
+        hours, cap = self.cache_max_age_hours, self.cache_max_used_bytes
+        if type(hours) is not int or not 1 <= hours <= 8760 or type(cap) is not int or cap < 512 * 1024**2:
+            raise RetentionError("build cache policy out of range")
+        # `--max-used-space` caps how much cache may remain. It is NOT the renamed `--keep-storage`:
+        # Buildx renamed that one to `--reserved-space`, a floor to keep rather than a ceiling to
+        # enforce, so it would never bound growth. `--force` only answers the confirmation prompt.
+        # `buildx prune` reaches the build cache alone, never an image, container, volume or backup.
+        output = self.docker("buildx", "prune", "--force",
+                             "--filter", "until=%dh" % hours, "--max-used-space=%d" % cap)
+        total = re.search(r"(?im)^Total:\s*(.+)$", output or "")
+        self.log("FE_BUILD_CACHE=PASS max_age_hours=%d max_used_bytes=%d reclaimed=%s"
+                 % (hours, cap, total.group(1).strip() if total else "unreported"))
+
+    def storage_report(self):
+        """Docker's own storage breakdown plus free space per filesystem: the `df -h /` of the
+        report. `system df` is read-only; it reports and reclaims nothing."""
+        try:
+            for line in (self.docker("system", "df") or "").splitlines():
+                if line.strip():
+                    self.log("FE_STORAGE_DOCKER " + " ".join(line.split()))
+        except RetentionError as exc:
+            self.log("FE_STORAGE_DOCKER=UNKNOWN reason=%s" % exc)
+        for label, path in (("root", "/"), ("state", self.state_dir)):
+            try:
+                usage = shutil.disk_usage(path)
+            except OSError as exc:
+                self.log("FE_STORAGE_FS=UNKNOWN which=%s reason=%s" % (label, exc))
+                continue
+            self.log("FE_STORAGE_FS which=%s path=%s total=%s used=%s free=%s free_bytes=%d"
+                     % (label, path, human(usage.total), human(usage.total - usage.free),
+                        human(usage.free), usage.free))
+
     def execute(self):
         if not REVISION.fullmatch(self.revision) or not IMAGE_ID.fullmatch(self.expected_image):
             raise RetentionError("invalid successful deployment identity")
@@ -154,7 +221,7 @@ class Retention:
         else:
             self.log("FE_CLEANUP=SKIPPED reason=%s; successful current metadata recorded" % reason)
             self.log("FE_CLEANUP_STORAGE after_bytes=%d reclaimed_bytes=0" % before)
-            return 0
+            return self.advisory()
 
         keep = {current_image, previous}
         in_use = self.container_images()
@@ -187,7 +254,7 @@ class Retention:
         after = self.storage(remaining)
         self.log("FE_CLEANUP_STORAGE after_bytes=%d reclaimed_bytes=%d" % (after, max(0, before - after)))
         self.log("FE_CLEANUP=PASS removed_tags=%d removed_images=%d" % (removed_tags, removed_images))
-        return 0
+        return self.advisory()
 
 
 def main(argv=None):
@@ -196,9 +263,15 @@ def main(argv=None):
     parser.add_argument("--revision", required=True)
     parser.add_argument("--current-image", required=True)
     parser.add_argument("--baseline-image", default="")
+    parser.add_argument("--cache-max-age-hours", type=int, default=168)
+    parser.add_argument("--cache-max-used-bytes", type=int, default=4 * 1024**3)
+    parser.add_argument("--no-cache-retention", action="store_true")
     args = parser.parse_args(argv)
     try:
-        return Retention(args.state_dir, args.revision, args.current_image, args.baseline_image).execute()
+        return Retention(args.state_dir, args.revision, args.current_image, args.baseline_image,
+                         cache_max_age_hours=args.cache_max_age_hours,
+                         cache_max_used_bytes=args.cache_max_used_bytes,
+                         cache_enabled=not args.no_cache_retention).execute()
     except RetentionError as exc:
         print("FE_CLEANUP_WARNING reason=%s; deployment remains successful" % exc, flush=True)
         return 1
