@@ -276,7 +276,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   // Layer Visibility & Shared 2D Map Display Mode (Human Blueprint vs Robot SLAM vs Overlay)
   const [mapDisplayMode, setMapDisplayMode] = useState<'human' | 'slam' | 'overlay'>(() => {
     const saved = localStorage.getItem('hsmibot_2d_map_display_mode');
-    if (saved === 'human' || saved === 'slam' || saved === 'overlay') return saved;
+    if (saved === 'slam') return 'slam';
     return 'human';
   });
   const handleSelectMapDisplayMode = (mode: 'human' | 'slam' | 'overlay') => {
@@ -305,9 +305,9 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     try {
       const raw = localStorage.getItem(`hsmibot_map_rotation_${houseId}`);
       if (raw !== null) {
-        const parsed = parseInt(raw, 10);
-        if ([0, 90, 180, 270].includes(parsed)) {
-          return parsed;
+        const parsed = parseFloat(raw);
+        if (Number.isFinite(parsed)) {
+          return ((parsed % 360) + 360) % 360;
         }
       }
     } catch {}
@@ -1241,18 +1241,6 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                     title={isVI ? 'Bản đồ quét LiDAR SLAM gốc của Robot' : 'Raw Robot LiDAR SLAM occupancy grid'}
                   >
                     {isVI ? 'Map Robot' : 'Robot SLAM'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSelectMapDisplayMode('overlay')}
-                    className={`px-2.5 py-1 rounded-md text-xs font-bold transition cursor-pointer ${
-                      mapDisplayMode === 'overlay'
-                        ? 'bg-sky-600 text-white shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                    title={isVI ? 'Chế độ Đối chiếu (Kết hợp): Hiển thị lớp phủ bản vẽ 2D lên bản đồ quét SLAM để kiểm tra và định vị di chuyển' : 'Overlay mode: Combined view of 2D floorplan and Robot SLAM occupancy grid'}
-                  >
-                    {isVI ? 'Đối chiếu' : 'Overlay'}
                   </button>
                 </div>
 

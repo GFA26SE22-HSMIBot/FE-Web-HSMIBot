@@ -2,7 +2,7 @@
 
 > **Dự án:** HSMIBot — Autonomous Smart Butler & Home Inspection Robot  
 > **Phân hệ:** Web Application (`FE-Web-HSMIBot/web`)  
-> **Cập nhật:** 2026-11-12  
+> **Cập nhật:** 2026-11-15  
 > **Môi trường triển khai:** `https://hsmibot.io.vn`  
 
 ---
@@ -12,7 +12,7 @@
 | Hạng mục kiểm tra | Hiện trạng | Kết quả đo lường | Ghi chú kỹ thuật |
 | :--- | :---: | :---: | :--- |
 | **Giao diện & Chức năng** | Hoàn thành | 8/8 Phân hệ | Toàn bộ chức năng đã kết nối API Backend thực tế |
-| **Unit Tests (Vitest)** | Đạt chuẩn | **218 / 218 PASS (100%)** | Chạy kiểm thử tự động toàn diện, không có test fail |
+| **Unit Tests (Vitest)** | Đạt chuẩn | **249 / 249 PASS (100%)** | Chạy kiểm thử tự động toàn diện, không có test fail |
 | **Production Build** | Đạt chuẩn | **0 Lỗi (Build time: 21.3s)** | TypeScript strict mode, tối ưu hóa CSS và JS bundle |
 | **Tốc độ chuyển trang** | Tối ưu | **0ms (Instant)** | Nhờ kiến trúc SWR In-Memory Caching & Background Prefetch |
 | **Chớp nháy giao diện (FOUC)**| Đã triệt tiêu | **0% Chớp nháy** | Khung xương Skeleton Shimmer hiển thị ngay lập tức khi mount |
@@ -291,9 +291,20 @@
   2. `robotApi.listHouseRobots` dùng chung request đang chạy và dùng lại kết quả < 10 s (xoá khi đăng ký robot); `missionApi.listRobots` dùng chung request đang chạy. Trạng thái online vẫn lấy từ `/robots/status`.
 - **Kiểm thử:** test mới `zoneEndpointCandidates.test.ts` (5) và `robotStatusShared.test.ts` (+2) PASS, `tsc --noEmit` OK, `npm run build` OK; bộ test đầy đủ chạy trên CI.
 
+### 3.22. Trình Chỉnh Giao Diện Bản Đồ 2D Thủ Công 1:1 (`#map_2d_editor` & BE V66 Blueprint)
+- **Bối cảnh:** Chủ nhà cần tự vẽ mặt bằng 2D trực quan (phòng, hành lang, đa giác, tường, cửa, nhãn, ký hiệu nội thất) dựa trực tiếp trên ảnh bản đồ SLAM của Robot sao cho **khớp tọa độ 1:1**, lưu trữ lên Backend và hiển thị thống nhất trong tab **Map 2D** ở `#navigation` và `#slam_studio`.
+- **Thay đổi Backend (`BE-HSMIBot`):**
+  1. Bổ sung Flyway migration `V66__map_2d_blueprint.sql`: thêm cột `map.blueprint_data TEXT` và tạo bảng `map_blueprint_version` (kèm ràng buộc `uq_map_blueprint_version_no` và index `ix_map_blueprint_version_map_id`), đồng bộ `MigrationDiscoveryTest`.
+  2. Triển khai `MapBlueprintController`, `MapBlueprintService`, `MapBlueprintVersion`, `MapBlueprintVersionRepository` và các DTO `SaveBlueprintRequest` / `BlueprintView` / `BlueprintVersionView` cho 4 API `GET/PUT .../blueprint`, `GET .../blueprint/versions` và `POST .../blueprint/versions/{versionId}/restore`.
+- **Thay đổi Frontend (`FE-Web-HSMIBot/web`):**
+  1. Thêm tab **Chỉnh giao diện 2D** (`#map_2d_editor`, badge `2D`) vào `Sidebar.tsx` và `AppLayout.tsx`, với trang `Map2DEditorPage.tsx`, bảng thông số `Map2DEditorInspector.tsx`, modal lịch sử `Map2DVersionHistoryModal.tsx`, bộ render vector `CustomBlueprintSvgLayer.tsx`, thư viện hình học 1:1 `blueprintGeometry.ts` và client `mapBlueprintApi.ts`.
+  2. Tối giản phần đầu trang: đưa dropdown **"Bản đồ SLAM gốc:"** vào thanh header hành động chính; hoàn thiện thao tác kéo 8 tay cầm (4 góc + 4 cạnh) mượt cho hình chữ nhật và bổ sung ô nhập trực tiếp `Rộng X (m)`, `Dài Y (m)`, `Tâm X (%)`, `Tâm Y (%)` ở panel phải.
+  3. Tại `#navigation` và `#slam_studio`: tắt bản đồ 2D vẽ cứng cũ trong `ClassroomHumanCanvasLayer.tsx`, ẩn nút **"Đối chiếu"** (`overlay`), và giữ hiển thị ảnh SLAM gốc kết hợp lớp `CustomBlueprintSvgLayer` ngay trong tab **Map 2D** (tự động đồng bộ qua `BLUEPRINT_UPDATED_EVENT` và `draftBlueprintJson || blueprintJson`).
+- **Kiểm thử:** `npm run lint` OK (0 lỗi), `npm run test` **249/249 PASS** (bao gồm `map2DEditorPage.test.ts`), `npm run build` OK, kiểm tra trực quan Chrome trên `#map_2d_editor` và `#navigation`.
+
 ---
 
 ## 4. Kế Hoạch Tiếp Theo (Next Steps)
 
-1. Đã hoàn thành 100% kiểm thử tự động (`220/220 PASS`) và đóng gói Production (`0 errors`).
-2. Sẵn sàng commit và push trên nhánh `feat/sync-subtabs-and-simplify-sidebar`.
+1. Đã hoàn thành 100% kiểm thử tự động FE (`249/249 PASS`) và đóng gói Production (`0 errors`).
+2. Đã hoàn tất Flyway `V66__map_2d_blueprint.sql`, kiểm thử Backend, cập nhật tài liệu `specs/`, commit trên nhánh `feat/map-2d-manual-editor` và merge vào `main` ở cả `BE-HSMIBot` và `FE-Web-HSMIBot`.

@@ -36,12 +36,13 @@ import {
   LockKeyhole,
   Settings2,
   Images,
-  Radar
+  Radar,
+  PenTool
 } from 'lucide-react';
 import { Language, UserProfile } from '../../types';
 import { translations } from '../../i18n/translations';
 
-export type NavTabId = 'dashboard' | 'camera' | 'camera_captures' | 'ai_chat' | 'navigation' | 'slam_studio' | 'mapping_studio' | 'map_management' | 'mission_list' | 'mission_events' | 'mission_history' | 'mission_test' | 'mission_workflows' | 'mission_schedules' | 'family_members' | 'fire_matrix' | 'incidents' | 'settings' | 'profile' | 'system_admin';
+export type NavTabId = 'dashboard' | 'camera' | 'camera_captures' | 'ai_chat' | 'navigation' | 'slam_studio' | 'mapping_studio' | 'map_management' | 'map_2d_editor' | 'mission_list' | 'mission_events' | 'mission_history' | 'mission_test' | 'mission_workflows' | 'mission_schedules' | 'family_members' | 'fire_matrix' | 'incidents' | 'settings' | 'profile' | 'system_admin';
 export type AdminSection = 'accounts' | 'audit' | 'maintenance';
 
 interface SidebarProps {
@@ -81,7 +82,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const isCameraActive = currentTab === 'camera' || currentTab === 'camera_captures';
   const [isCameraExpanded, setIsCameraExpanded] = useState<boolean>(true);
-  const isMapActive = currentTab === 'navigation' || currentTab === 'slam_studio' || currentTab === 'mapping_studio' || currentTab === 'map_management';
+  const isMapActive = currentTab === 'navigation' || currentTab === 'slam_studio' || currentTab === 'mapping_studio' || currentTab === 'map_management' || currentTab === 'map_2d_editor';
   const [isMapExpanded, setIsMapExpanded] = useState<boolean>(true);
   const isMissionActive = currentTab === 'mission_list' || currentTab === 'mission_events' || currentTab === 'mission_history' || currentTab === 'mission_test' || currentTab === 'mission_workflows' || currentTab === 'mission_schedules';
   const [isMissionExpanded, setIsMissionExpanded] = useState<boolean>(true);
@@ -169,6 +170,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: Settings2,
       badge: null,
       desc: isVI ? 'Quản lý bản đồ & robot trong nhà' : 'House maps & robot fleet'
+    },
+    {
+      id: 'map_2d_editor' as NavTabId,
+      label: isVI ? 'Chỉnh giao diện 2D' : '2D Floorplan Editor',
+      icon: PenTool,
+      badge: '2D',
+      desc: isVI ? 'Vẽ tay bản đồ 2D 1:1 theo SLAM' : 'Draw 1:1 manual 2D floorplan'
     }
   ];
 
@@ -573,6 +581,32 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </div>
                   {currentTab === 'map_management' && (
                     <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
+                  )}
+                </button>
+
+                {/* Sub-tab 4: Chỉnh giao diện 2D (Vẽ tay 1:1 từ SLAM) */}
+                <button
+                  onClick={() => {
+                    if (!hasHouses) onPromptCreateHouse?.();
+                    else onSelectTab('map_2d_editor');
+                  }}
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                    !hasHouses
+                      ? 'text-slate-400 opacity-60'
+                      : currentTab === 'map_2d_editor'
+                      ? 'bg-[#0284C7] text-white shadow-xs font-bold'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                  }`}
+                  title={isVI ? 'Vẽ tay thủ công sơ đồ 2D chuẩn 1:1 theo bản đồ SLAM' : 'Draw 1:1 manual 2D floorplan from SLAM map'}
+                >
+                  <div className="flex items-center space-x-2 truncate">
+                    <PenTool className={`w-3.5 h-3.5 shrink-0 ${currentTab === 'map_2d_editor' ? 'text-white' : 'text-slate-400'}`} />
+                    <span className="truncate">{isVI ? 'Chỉnh giao diện 2D' : '2D Floorplan Editor'}</span>
+                  </div>
+                  {currentTab === 'map_2d_editor' ? (
+                    <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
+                  ) : (
+                    <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 text-[9px] font-bold shrink-0">2D</span>
                   )}
                 </button>
               </div>

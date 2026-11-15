@@ -8,6 +8,7 @@ import { DashboardView } from '../../features/dashboard';
 import { SlamStudioView } from '../../features/mapping';
 import { MapManagementPage } from '../../features/mapping/pages/MapManagementPage';
 import { MappingStudioPage } from '../../features/mapping/pages/MappingStudioPage';
+import { Map2DEditorPage } from '../../features/mapping/pages/Map2DEditorPage';
 import { MissionCoordinationView } from '../../features/patrol';
 import { useHouseRealtime } from '../../features/patrol/useHouseRealtime';
 import { FamilyMembersPage } from '../../features/family';
@@ -34,7 +35,7 @@ interface AppLayoutProps {
 }
 
 const VALID_TABS: NavTabId[] = [
-  'dashboard', 'camera', 'camera_captures', 'ai_chat', 'navigation', 'slam_studio', 'mapping_studio', 'map_management', 
+  'dashboard', 'camera', 'camera_captures', 'ai_chat', 'navigation', 'slam_studio', 'mapping_studio', 'map_management', 'map_2d_editor',
   'mission_list', 'mission_events', 'mission_history', 'mission_test', 'mission_workflows', 'mission_schedules', 'family_members', 'fire_matrix', 'incidents',
   'settings', 'profile', 'system_admin'
 ];
@@ -735,6 +736,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         );
       case 'mapping_studio':
         return <MappingStudioPage lang={lang} selectedHouse={selectedHouse} />;
+      case 'map_2d_editor':
+        return (
+          <Map2DEditorPage
+            lang={lang}
+            selectedHouse={selectedHouse}
+            onNavigateTab={handleSelectTab}
+          />
+        );
       case 'map_management':
         return (
           <MapManagementPage

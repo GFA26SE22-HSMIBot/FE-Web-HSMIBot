@@ -1,0 +1,989 @@
+import React, { useState } from 'react';
+import {
+  ChevronDown,
+  ChevronRight,
+  Download,
+  Eye,
+  EyeOff,
+  FileJson,
+  Lock,
+  MousePointer2,
+  Plus,
+  RotateCw,
+  Trash2,
+  Unlock,
+  Upload,
+} from 'lucide-react';
+import {
+  BlueprintDocumentV1,
+  BlueprintDoor,
+  BlueprintLabel,
+  BlueprintRoom,
+  BlueprintSymbol,
+  BlueprintSymbolKind,
+  BlueprintWall,
+} from '../../../services/mapBlueprintApi';
+import { MapGeometry } from '../mapGeometry';
+import {
+  computePolygonAreaM2,
+  computeSegmentLengthM,
+  getRoomRectMetrics,
+  resizeRoomRectangle,
+  SelectedObjectRef,
+  translateRoom,
+} from '../utils/blueprintGeometry';
+
+const ROOM_COLOR_SWATCHES = [
+  { fill: '#dbeafe', stroke: '#1e3a8a', label: 'Xanh dương' },
+  { fill: '#fce7f3', stroke: '#831843', label: 'Hồng' },
+  { fill: '#fef3c7', stroke: '#78350f', label: 'Vàng ấm' },
+  { fill: '#dcfce7', stroke: '#14532d', label: 'Xanh lá' },
+  { fill: '#ede9fe', stroke: '#4c1d95', label: 'Tím' },
+  { fill: '#e0f2fe', stroke: '#0c4a6e', label: 'Xanh ngọc' },
+  { fill: '#ffedd5', stroke: '#7c2d12', label: 'Cam' },
+  { fill: '#f1f5f9', stroke: '#334155', label: 'Xám sáng' },
+];
+
+const SYMBOL_OPTIONS: { value: BlueprintSymbolKind; label: string }[] = [
+  { value: 'sofa', label: 'Sofa' },
+  { value: 'bed', label: 'Giường' },
+  { value: 'table', label: 'Bàn ăn' },
+  { value: 'desk', label: 'Bàn làm việc' },
+  { value: 'kitchen', label: 'Bếp' },
+  { value: 'wc', label: 'Nhà vệ sinh' },
+  { value: 'sink', label: 'Lavabo' },
+  { value: 'tv', label: 'Tivi / Kệ' },
+  { value: 'stairs', label: 'Cầu thang' },
+  { value: 'charger', label: 'Trạm sạc' },
+  { value: 'elevator', label: 'Thang máy' },
+  { value: 'plant', label: 'Cây xanh' },
+];
+
+interface Map2DEditorInspectorProps {
+  doc: BlueprintDocumentV1;
+  geometry: MapGeometry;
+  selected: SelectedObjectRef | null;
+  onSelect: (ref: SelectedObjectRef | null) => void;
+  onStartDrawRoom: () => void;
+  onUpdateDoc: (updater: (prev: BlueprintDocumentV1) => BlueprintDocumentV1, recordHistory?: boolean) => void;
+  onDeleteSelected: () => void;
+  onExportPng: () => void;
+  onExportJson: () => void;
+  onImportJson: (file: File) => void;
+  onClearAll: () => void;
+}
+
+export const Map2DEditorInspector: React.FC<Map2DEditorInspectorProps> = ({
+  doc,
+  geometry,
+  selected,
+  onSelect,
+  onStartDrawRoom,
+  onUpdateDoc,
+  onDeleteSelected,
+  onExportPng,
+  onExportJson,
+  onImportJson,
+  onClearAll,
+}) => {
+  const [optionsOpen, setOptionsOpen] = useState(false);
+
+  const selectedRoom: BlueprintRoom | undefined =
+    selected?.type === 'room' ? doc.rooms.find((r) => r.id === selected.id) : undefined;
+  const selectedWall: BlueprintWall | undefined =
+    selected?.type === 'wall' ? doc.walls.find((w) => w.id === selected.id) : undefined;
+  const selectedDoor: BlueprintDoor | undefined =
+    selected?.type === 'door' ? doc.doors.find((d) => d.id === selected.id) : undefined;
+  const selectedLabel: BlueprintLabel | undefined =
+    selected?.type === 'label' ? doc.labels.find((l) => l.id === selected.id) : undefined;
+  const selectedSymbol: BlueprintSymbol | undefined =
+    selected?.type === 'symbol' ? doc.symbols.find((s) => s.id === selected.id) : undefined;
+
+  const totalObjects =
+    doc.rooms.length + doc.walls.length + doc.doors.length + doc.labels.length + doc.symbols.length;
+
+  const updateRoom = (id: string, patch: Partial<BlueprintRoom>) => {
+    onUpdateDoc((prev) => ({
+      ...prev,
+      rooms: prev.rooms.map((r) => (r.id === id ? { ...r, ...patch } : r)),
+    }));
+  };
+
+  const updateWall = (id: string, patch: Partial<BlueprintWall>) => {
+    onUpdateDoc((prev) => ({
+      ...prev,
+      walls: prev.walls.map((w) => (w.id === id ? { ...w, ...patch } : w)),
+    }));
+  };
+
+  const updateDoor = (id: string, patch: Partial<BlueprintDoor>) => {
+    onUpdateDoc((prev) => ({
+      ...prev,
+      doors: prev.doors.map((d) => (d.id === id ? { ...d, ...patch } : d)),
+    }));
+  };
+
+  const updateLabel = (id: string, patch: Partial<BlueprintLabel>) => {
+    onUpdateDoc((prev) => ({
+      ...prev,
+      labels: prev.labels.map((l) => (l.id === id ? { ...l, ...patch } : l)),
+    }));
+  };
+
+  const updateSymbol = (id: string, patch: Partial<BlueprintSymbol>) => {
+    onUpdateDoc((prev) => ({
+      ...prev,
+      symbols: prev.symbols.map((s) => (s.id === id ? { ...s, ...patch } : s)),
+    }));
+  };
+
+  const allItems: {
+    ref: SelectedObjectRef;
+    name: string;
+    typeLabel: string;
+    color: string;
+    visible: boolean;
+  }[] = [
+    ...doc.rooms.map((r) => ({
+      ref: { type: 'room' as const, id: r.id },
+      name: r.name,
+      typeLabel: r.kind === 'corridor' ? 'Hành lang' : 'Phòng',
+      color: r.fillColor || '#dbeafe',
+      visible: r.visible !== false,
+    })),
+    ...doc.walls.map((w) => ({
+      ref: { type: 'wall' as const, id: w.id },
+      name: w.name,
+      typeLabel: 'Tường',
+      color: w.color || '#0f172a',
+      visible: w.visible !== false,
+    })),
+    ...doc.doors.map((d) => ({
+      ref: { type: 'door' as const, id: d.id },
+      name: d.name,
+      typeLabel: 'Cửa',
+      color: d.color || '#d97706',
+      visible: d.visible !== false,
+    })),
+    ...doc.symbols.map((s) => ({
+      ref: { type: 'symbol' as const, id: s.id },
+      name: s.name,
+      typeLabel: 'Ký hiệu',
+      color: s.color || '#334155',
+      visible: s.visible !== false,
+    })),
+    ...doc.labels.map((l) => ({
+      ref: { type: 'label' as const, id: l.id },
+      name: l.text,
+      typeLabel: 'Nhãn',
+      color: l.color || '#0f172a',
+      visible: l.visible !== false,
+    })),
+  ];
+
+  const toggleItemVisibility = (ref: SelectedObjectRef, nextVisible: boolean) => {
+    if (ref.type === 'room') updateRoom(ref.id, { visible: nextVisible });
+    if (ref.type === 'wall') updateWall(ref.id, { visible: nextVisible });
+    if (ref.type === 'door') updateDoor(ref.id, { visible: nextVisible });
+    if (ref.type === 'symbol') updateSymbol(ref.id, { visible: nextVisible });
+    if (ref.type === 'label') updateLabel(ref.id, { visible: nextVisible });
+  };
+
+  return (
+    <aside className="w-80 shrink-0 border-l border-slate-200 bg-white flex flex-col min-h-0 overflow-hidden">
+      {/* Section 1: Thuộc tính */}
+      <div className="p-3.5 border-b border-slate-200 max-h-[58%] overflow-y-auto">
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wide">Thuộc tính</h3>
+          <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-500">
+            {selected ? selected.type.toUpperCase() : 'Chưa chọn'}
+          </span>
+        </div>
+
+        {!selected && (
+          <div className="py-5 px-3 text-center flex flex-col items-center">
+            <div className="w-9 h-9 rounded-full bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-400 mb-2.5">
+              <MousePointer2 className="w-4 h-4" />
+            </div>
+            <p className="text-xs font-semibold text-slate-700">Chọn đối tượng để chỉnh</p>
+            <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
+              Bấm lên phòng, tường hoặc tên trong danh sách bên dưới.
+            </p>
+            <button
+              type="button"
+              onClick={onStartDrawRoom}
+              className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer shadow-2xs"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Vẽ phòng
+              <kbd className="ml-1 px-1 py-0.5 text-[10px] rounded bg-slate-100 text-slate-500 font-mono">R</kbd>
+            </button>
+          </div>
+        )}
+
+        {selectedRoom && (
+          <div className="space-y-3 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex-1">
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Tên khu vực</label>
+                <input
+                  type="text"
+                  value={selectedRoom.name}
+                  onChange={(e) => updateRoom(selectedRoom.id, { name: e.target.value })}
+                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-medium text-slate-800 focus:outline-none focus:border-sky-500"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => updateRoom(selectedRoom.id, { locked: !selectedRoom.locked })}
+                className="mt-5 p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
+                title={selectedRoom.locked ? 'Mở khóa di chuyển' : 'Khóa vị trí'}
+              >
+                {selectedRoom.locked ? <Lock className="w-3.5 h-3.5 text-amber-600" /> : <Unlock className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Phân loại</label>
+                <select
+                  value={selectedRoom.kind}
+                  onChange={(e) =>
+                    updateRoom(selectedRoom.id, { kind: e.target.value as BlueprintRoom['kind'] })
+                  }
+                  className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs bg-white"
+                >
+                  <option value="room">Phòng</option>
+                  <option value="corridor">Hành lang</option>
+                  <option value="polygon">Đa giác</option>
+                </select>
+              </div>
+              <div className="bg-slate-50 rounded-lg px-2.5 py-1.5 border border-slate-200/80 flex flex-col justify-center">
+                <span className="text-[10px] text-slate-500">Diện tích 1:1</span>
+                <span className="text-xs font-bold text-slate-900">
+                  {computePolygonAreaM2(
+                    selectedRoom.points,
+                    geometry.width,
+                    geometry.height,
+                    geometry.resolution
+                  ).toFixed(2)}{' '}
+                  m²
+                </span>
+              </div>
+            </div>
+
+            {(() => {
+              const rectMetrics = getRoomRectMetrics(selectedRoom, geometry);
+              const isRectEditable =
+                selectedRoom.kind !== 'polygon' && selectedRoom.points.length === 4;
+              const applyWidth = (nextW: number) => {
+                if (!Number.isFinite(nextW)) return;
+                const clamped = Math.max(0.2, Math.round(nextW * 100) / 100);
+                updateRoom(selectedRoom.id, {
+                  points: resizeRoomRectangle(
+                    selectedRoom,
+                    clamped,
+                    rectMetrics.heightM,
+                    doc.editorPrefs.mapRotationDeg,
+                    geometry
+                  ),
+                });
+              };
+              const applyHeight = (nextH: number) => {
+                if (!Number.isFinite(nextH)) return;
+                const clamped = Math.max(0.2, Math.round(nextH * 100) / 100);
+                updateRoom(selectedRoom.id, {
+                  points: resizeRoomRectangle(
+                    selectedRoom,
+                    rectMetrics.widthM,
+                    clamped,
+                    doc.editorPrefs.mapRotationDeg,
+                    geometry
+                  ),
+                });
+              };
+              const applyCenter = (nextX: number, nextY: number) => {
+                if (!Number.isFinite(nextX) || !Number.isFinite(nextY)) return;
+                const clampedX = Math.max(0, Math.min(100, nextX));
+                const clampedY = Math.max(0, Math.min(100, nextY));
+                const dx = clampedX - rectMetrics.centerX;
+                const dy = clampedY - rectMetrics.centerY;
+                updateRoom(selectedRoom.id, {
+                  points: translateRoom(selectedRoom, dx, dy).points,
+                });
+              };
+              const nudgeScreen = (sx: number, sy: number) => {
+                const rad = (-doc.editorPrefs.mapRotationDeg * Math.PI) / 180;
+                const dx = sx * Math.cos(rad) - sy * Math.sin(rad);
+                const dy = sx * Math.sin(rad) + sy * Math.cos(rad);
+                updateRoom(selectedRoom.id, {
+                  points: translateRoom(selectedRoom, dx, dy).points,
+                });
+              };
+              return (
+                <div className="space-y-2.5 p-2.5 rounded-lg bg-slate-50 border border-slate-200/80">
+                  {isRectEditable && (
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-[11px] font-semibold text-slate-600">
+                          Kích thước (m)
+                        </span>
+                        <span className="text-[10px] text-slate-400">±0.05 m</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <span className="block text-[10px] text-slate-500 mb-0.5">Rộng (m)</span>
+                          <div className="flex items-center gap-0.5">
+                            <button
+                              type="button"
+                              onClick={() => applyWidth(rectMetrics.widthM - 0.05)}
+                              className="px-1.5 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-bold cursor-pointer"
+                              title="Giảm chiều rộng 0.05m"
+                            >
+                              -
+                            </button>
+                            <input
+                              type="number"
+                              step={0.05}
+                              min={0.2}
+                              value={Number(rectMetrics.widthM.toFixed(2))}
+                              onChange={(e) => {
+                                if (!e.target.value.trim()) return;
+                                applyWidth(Number(e.target.value));
+                              }}
+                              className="w-full min-w-0 px-1 py-1 border border-slate-200 rounded bg-white text-center text-xs font-semibold text-slate-800"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => applyWidth(rectMetrics.widthM + 0.05)}
+                              className="px-1.5 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-bold cursor-pointer"
+                              title="Tăng chiều rộng 0.05m"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </div>
+                        <div>
+                          <span className="block text-[10px] text-slate-500 mb-0.5">Dài (m)</span>
+                          <div className="flex items-center gap-0.5">
+                            <button
+                              type="button"
+                              onClick={() => applyHeight(rectMetrics.heightM - 0.05)}
+                              className="px-1.5 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-bold cursor-pointer"
+                              title="Giảm chiều dài 0.05m"
+                            >
+                              -
+                            </button>
+                            <input
+                              type="number"
+                              step={0.05}
+                              min={0.2}
+                              value={Number(rectMetrics.heightM.toFixed(2))}
+                              onChange={(e) => {
+                                if (!e.target.value.trim()) return;
+                                applyHeight(Number(e.target.value));
+                              }}
+                              className="w-full min-w-0 px-1 py-1 border border-slate-200 rounded bg-white text-center text-xs font-semibold text-slate-800"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => applyHeight(rectMetrics.heightM + 0.05)}
+                              className="px-1.5 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-bold cursor-pointer"
+                              title="Tăng chiều dài 0.05m"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-[11px] font-semibold text-slate-600">
+                        Vị trí tâm (%)
+                      </span>
+                      <div className="flex items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => nudgeScreen(-0.5, 0)}
+                          className="px-1.5 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-[10px] text-slate-700 cursor-pointer"
+                          title="Dịch trái"
+                        >
+                          ←
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => nudgeScreen(0, -0.5)}
+                          className="px-1.5 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-[10px] text-slate-700 cursor-pointer"
+                          title="Dịch lên"
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => nudgeScreen(0, 0.5)}
+                          className="px-1.5 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-[10px] text-slate-700 cursor-pointer"
+                          title="Dịch xuống"
+                        >
+                          ↓
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => nudgeScreen(0.5, 0)}
+                          className="px-1.5 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-[10px] text-slate-700 cursor-pointer"
+                          title="Dịch phải"
+                        >
+                          →
+                        </button>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <span className="block text-[10px] text-slate-500 mb-0.5">Tâm X (%)</span>
+                        <input
+                          type="number"
+                          step={0.5}
+                          min={0}
+                          max={100}
+                          value={Number(rectMetrics.centerX.toFixed(1))}
+                          onChange={(e) => {
+                            if (!e.target.value.trim()) return;
+                            applyCenter(Number(e.target.value), rectMetrics.centerY);
+                          }}
+                          className="w-full px-2 py-1 border border-slate-200 rounded bg-white text-xs font-semibold text-slate-800"
+                        />
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-slate-500 mb-0.5">Tâm Y (%)</span>
+                        <input
+                          type="number"
+                          step={0.5}
+                          min={0}
+                          max={100}
+                          value={Number(rectMetrics.centerY.toFixed(1))}
+                          onChange={(e) => {
+                            if (!e.target.value.trim()) return;
+                            applyCenter(rectMetrics.centerX, Number(e.target.value));
+                          }}
+                          className="w-full px-2 py-1 border border-slate-200 rounded bg-white text-xs font-semibold text-slate-800"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1.5">Màu nền phòng</label>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {ROOM_COLOR_SWATCHES.map((sw) => (
+                  <button
+                    key={sw.fill}
+                    type="button"
+                    title={sw.label}
+                    onClick={() => updateRoom(selectedRoom.id, { fillColor: sw.fill, strokeColor: sw.stroke })}
+                    style={{ backgroundColor: sw.fill }}
+                    className={`w-6 h-6 rounded-md border cursor-pointer transition ${
+                      selectedRoom.fillColor === sw.fill
+                        ? 'border-sky-600 ring-2 ring-sky-200 scale-105'
+                        : 'border-slate-300'
+                    }`}
+                  />
+                ))}
+                <input
+                  type="color"
+                  value={selectedRoom.fillColor}
+                  onChange={(e) => updateRoom(selectedRoom.id, { fillColor: e.target.value })}
+                  className="w-6 h-6 p-0 border border-slate-300 rounded cursor-pointer"
+                  title="Chọn màu tùy chỉnh"
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="flex justify-between text-[11px] text-slate-600 mb-1">
+                <span>Độ đậm màu nền</span>
+                <span className="font-mono">{Math.round((selectedRoom.opacity ?? 0.78) * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={15}
+                max={100}
+                value={Math.round((selectedRoom.opacity ?? 0.78) * 100)}
+                onChange={(e) => updateRoom(selectedRoom.id, { opacity: Number(e.target.value) / 100 })}
+                className="w-full accent-sky-600 cursor-pointer"
+              />
+            </div>
+
+            <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={selectedRoom.showArea !== false}
+                onChange={(e) => updateRoom(selectedRoom.id, { showArea: e.target.checked })}
+                className="accent-sky-600 rounded"
+              />
+              Hiện diện tích (m²) trong phòng
+            </label>
+
+            <button
+              type="button"
+              onClick={onDeleteSelected}
+              className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold border border-rose-200 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Xóa phòng này (Del)
+            </button>
+          </div>
+        )}
+
+        {selectedWall && (
+          <div className="space-y-3 text-xs">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Tên tường</label>
+              <input
+                type="text"
+                value={selectedWall.name}
+                onChange={(e) => updateWall(selectedWall.id, { name: e.target.value })}
+                className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
+              />
+            </div>
+            <div className="bg-slate-50 rounded-lg px-2.5 py-1.5 border border-slate-200 flex justify-between">
+              <span className="text-slate-500">Chiều dài thực</span>
+              <span className="font-bold text-slate-900">
+                {computeSegmentLengthM(
+                  { x: selectedWall.x1, y: selectedWall.y1 },
+                  { x: selectedWall.x2, y: selectedWall.y2 },
+                  geometry.width,
+                  geometry.height,
+                  geometry.resolution
+                ).toFixed(2)}{' '}
+                m
+              </span>
+            </div>
+            <div>
+              <div className="flex justify-between text-[11px] text-slate-600 mb-1">
+                <span>Độ dày nét tường</span>
+                <span className="font-mono">{selectedWall.thickness.toFixed(2)}</span>
+              </div>
+              <input
+                type="range"
+                min={25}
+                max={200}
+                value={Math.round(selectedWall.thickness * 100)}
+                onChange={(e) => updateWall(selectedWall.id, { thickness: Number(e.target.value) / 100 })}
+                className="w-full accent-sky-600 cursor-pointer"
+              />
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(selectedWall.dashed)}
+                  onChange={(e) => updateWall(selectedWall.id, { dashed: e.target.checked })}
+                  className="accent-sky-600"
+                />
+                Nét đứt (vách ngăn)
+              </label>
+              <input
+                type="color"
+                value={selectedWall.color}
+                onChange={(e) => updateWall(selectedWall.id, { color: e.target.value })}
+                className="w-7 h-7 border border-slate-300 rounded cursor-pointer"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={onDeleteSelected}
+              className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold border border-rose-200 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Xóa tường (Del)
+            </button>
+          </div>
+        )}
+
+        {selectedDoor && (
+          <div className="space-y-3 text-xs">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Tên cửa</label>
+              <input
+                type="text"
+                value={selectedDoor.name}
+                onChange={(e) => updateDoor(selectedDoor.id, { name: e.target.value })}
+                className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
+              />
+            </div>
+            <div>
+              <div className="flex justify-between text-[11px] text-slate-600 mb-1">
+                <span>Độ rộng cánh cửa</span>
+                <span className="font-mono">
+                  {((selectedDoor.lengthPct / 100) * geometry.width * geometry.resolution).toFixed(2)} m
+                </span>
+              </div>
+              <input
+                type="range"
+                min={2}
+                max={20}
+                step={0.2}
+                value={selectedDoor.lengthPct}
+                onChange={(e) => updateDoor(selectedDoor.id, { lengthPct: Number(e.target.value) })}
+                className="w-full accent-sky-600 cursor-pointer"
+              />
+            </div>
+            <div>
+              <div className="flex justify-between text-[11px] text-slate-600 mb-1">
+                <span>Hướng bản lề</span>
+                <span className="font-mono">{selectedDoor.angleDeg.toFixed(0)}°</span>
+              </div>
+              <input
+                type="range"
+                min={-180}
+                max={180}
+                step={5}
+                value={selectedDoor.angleDeg}
+                onChange={(e) => updateDoor(selectedDoor.id, { angleDeg: Number(e.target.value) })}
+                className="w-full accent-sky-600 cursor-pointer"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => updateDoor(selectedDoor.id, { swingDir: selectedDoor.swingDir === 1 ? -1 : 1 })}
+                className="flex-1 flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 font-medium cursor-pointer"
+              >
+                <RotateCw className="w-3.5 h-3.5" />
+                Đảo chiều mở cửa
+              </button>
+              <input
+                type="color"
+                value={selectedDoor.color}
+                onChange={(e) => updateDoor(selectedDoor.id, { color: e.target.value })}
+                className="w-8 h-8 border border-slate-300 rounded cursor-pointer"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={onDeleteSelected}
+              className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold border border-rose-200 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Xóa cửa (Del)
+            </button>
+          </div>
+        )}
+
+        {selectedLabel && (
+          <div className="space-y-3 text-xs">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Nội dung nhãn</label>
+              <input
+                type="text"
+                value={selectedLabel.text}
+                onChange={(e) => updateLabel(selectedLabel.id, { text: e.target.value })}
+                className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Phụ chú (tùy chọn)</label>
+              <input
+                type="text"
+                value={selectedLabel.subtext || ''}
+                onChange={(e) => updateLabel(selectedLabel.id, { subtext: e.target.value })}
+                className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Cỡ chữ</label>
+                <input
+                  type="number"
+                  min={0.8}
+                  max={5}
+                  step={0.1}
+                  value={selectedLabel.fontSize}
+                  onChange={(e) => updateLabel(selectedLabel.id, { fontSize: Number(e.target.value) || 1.45 })}
+                  className="w-full px-2 py-1 border border-slate-200 rounded-lg text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Màu chữ</label>
+                <input
+                  type="color"
+                  value={selectedLabel.color}
+                  onChange={(e) => updateLabel(selectedLabel.id, { color: e.target.value })}
+                  className="w-full h-7 border border-slate-300 rounded cursor-pointer"
+                />
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onDeleteSelected}
+              className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold border border-rose-200 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Xóa nhãn (Del)
+            </button>
+          </div>
+        )}
+
+        {selectedSymbol && (
+          <div className="space-y-3 text-xs">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Tên ký hiệu</label>
+              <input
+                type="text"
+                value={selectedSymbol.name}
+                onChange={(e) => updateSymbol(selectedSymbol.id, { name: e.target.value })}
+                className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Loại ký hiệu</label>
+              <select
+                value={selectedSymbol.symbolType}
+                onChange={(e) =>
+                  updateSymbol(selectedSymbol.id, { symbolType: e.target.value as BlueprintSymbolKind })
+                }
+                className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs bg-white"
+              >
+                {SYMBOL_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Chiều rộng (%)</label>
+                <input
+                  type="number"
+                  min={1.5}
+                  max={40}
+                  step={0.5}
+                  value={selectedSymbol.widthPct}
+                  onChange={(e) => updateSymbol(selectedSymbol.id, { widthPct: Number(e.target.value) || 4 })}
+                  className="w-full px-2 py-1 border border-slate-200 rounded-lg text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Chiều sâu (%)</label>
+                <input
+                  type="number"
+                  min={1.5}
+                  max={40}
+                  step={0.5}
+                  value={selectedSymbol.heightPct}
+                  onChange={(e) => updateSymbol(selectedSymbol.id, { heightPct: Number(e.target.value) || 3 })}
+                  className="w-full px-2 py-1 border border-slate-200 rounded-lg text-xs"
+                />
+              </div>
+            </div>
+            <div>
+              <div className="flex justify-between text-[11px] text-slate-600 mb-1">
+                <span>Góc xoay</span>
+                <span className="font-mono">{selectedSymbol.rotationDeg}°</span>
+              </div>
+              <input
+                type="range"
+                min={-180}
+                max={180}
+                step={15}
+                value={selectedSymbol.rotationDeg}
+                onChange={(e) => updateSymbol(selectedSymbol.id, { rotationDeg: Number(e.target.value) })}
+                className="w-full accent-sky-600 cursor-pointer"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={onDeleteSelected}
+              className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold border border-rose-200 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Xóa ký hiệu (Del)
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Section 2: Đối tượng trên map */}
+      <div className="flex-1 min-h-0 flex flex-col p-3.5">
+        <div className="flex items-center justify-between mb-2">
+          <h3 className="text-xs font-bold text-slate-900">Đối tượng trên map</h3>
+          <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-bold">
+            {totalObjects}
+          </span>
+        </div>
+
+        <div className="flex-1 overflow-y-auto space-y-1 pr-1">
+          {allItems.length === 0 ? (
+            <p className="text-[11px] text-slate-400 italic py-4 text-center">
+              Chưa có đối tượng nào. Chọn công cụ Phòng (R) hoặc Tường (W) để bắt đầu vẽ.
+            </p>
+          ) : (
+            allItems.map((item) => {
+              const active = selected?.type === item.ref.type && selected.id === item.ref.id;
+              return (
+                <div
+                  key={`${item.ref.type}-${item.ref.id}`}
+                  onClick={() => onSelect(item.ref)}
+                  className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer transition ${
+                    active
+                      ? 'bg-sky-50 border-sky-300 text-sky-900 font-semibold'
+                      : 'bg-white border-transparent hover:bg-slate-50 hover:border-slate-200 text-slate-700'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="w-2.5 h-2.5 rounded-xs shrink-0 border border-slate-300"
+                      style={{ backgroundColor: item.color }}
+                    />
+                    <span className={`truncate ${!item.visible ? 'line-through text-slate-400' : ''}`}>
+                      {item.name}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                    <span className="text-[10px] text-slate-400 font-medium">{item.typeLabel}</span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleItemVisibility(item.ref, !item.visible);
+                      }}
+                      className="p-0.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      title={item.visible ? 'Ẩn đối tượng' : 'Hiện đối tượng'}
+                    >
+                      {item.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+
+      {/* Section 3: Tùy chọn bản đồ (Collapsible) */}
+      <div className="border-t border-slate-200 bg-slate-50/70">
+        <button
+          type="button"
+          onClick={() => setOptionsOpen((v) => !v)}
+          className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-slate-700 hover:bg-slate-100/70 cursor-pointer"
+        >
+          <span className="flex items-center gap-1.5">
+            {optionsOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+            Tùy chọn bản đồ
+          </span>
+        </button>
+
+        {optionsOpen && (
+          <div className="px-3.5 pb-3.5 space-y-2.5 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-slate-600">Bước lưới bắt dính</span>
+              <select
+                value={doc.editorPrefs.gridStepM}
+                onChange={(e) =>
+                  onUpdateDoc(
+                    (prev) => ({
+                      ...prev,
+                      editorPrefs: { ...prev.editorPrefs, gridStepM: Number(e.target.value) },
+                    }),
+                    false
+                  )
+                }
+                className="px-2 py-1 border border-slate-200 rounded bg-white text-xs"
+              >
+                <option value={0.25}>0.25 m</option>
+                <option value={0.5}>0.50 m</option>
+                <option value={1}>1.00 m</option>
+              </select>
+            </div>
+
+            <label className="flex items-center gap-2 text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={doc.editorPrefs.showRoomAreas}
+                onChange={(e) =>
+                  onUpdateDoc(
+                    (prev) => ({
+                      ...prev,
+                      editorPrefs: { ...prev.editorPrefs, showRoomAreas: e.target.checked },
+                    }),
+                    false
+                  )
+                }
+                className="accent-sky-600"
+              />
+              Hiện diện tích phòng (m²)
+            </label>
+
+            <label className="flex items-center gap-2 text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={doc.editorPrefs.showZones}
+                onChange={(e) =>
+                  onUpdateDoc(
+                    (prev) => ({
+                      ...prev,
+                      editorPrefs: { ...prev.editorPrefs, showZones: e.target.checked },
+                    }),
+                    false
+                  )
+                }
+                className="accent-sky-600"
+              />
+              Hiện vùng robot (Zones) 1:1
+            </label>
+
+            <div className="grid grid-cols-2 gap-1.5 pt-1">
+              <button
+                type="button"
+                onClick={onExportPng}
+                className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Xuất PNG 1:1
+              </button>
+              <button
+                type="button"
+                onClick={onExportJson}
+                className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium cursor-pointer"
+              >
+                <FileJson className="w-3.5 h-3.5" />
+                Xuất JSON
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              <label className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium cursor-pointer">
+                <Upload className="w-3.5 h-3.5" />
+                Nhập JSON
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) onImportJson(file);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                onClick={onClearAll}
+                className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-medium cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Xóa tất cả
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </aside>
+  );
+};

@@ -1,0 +1,2222 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  Crosshair,
+  DoorOpen,
+  Download,
+  Eraser,
+  Hand,
+  Hexagon,
+  History,
+  Maximize2,
+  Minimize2,
+  Minus,
+  MousePointer2,
+  PenLine,
+  Plus,
+  RectangleHorizontal,
+  Redo2,
+  RefreshCw,
+  RotateCcw,
+  RotateCw,
+  Save,
+  Sparkles,
+  Square,
+  Tag as TagIcon,
+  Type,
+  Undo2,
+  Upload,
+} from 'lucide-react';
+import { Language } from '../../../types';
+import { HouseDetail } from '../../../services';
+import { EndpointView, mappingApi, ZoneView } from '../../../services/mappingApi';
+import {
+  BlueprintDocumentV1,
+  BlueprintPoint,
+  BlueprintSymbolKind,
+  BlueprintVersionView,
+  BlueprintView,
+  createEmptyBlueprintDocument,
+  dispatchBlueprintUpdated,
+  mapBlueprintApi,
+  parseBlueprintDocument,
+} from '../../../services/mapBlueprintApi';
+import { useHouseMaps } from '../hooks/useHouseMaps';
+import { MapGeometry, mapSizeMetres, worldToPct } from '../mapGeometry';
+import { loadMapImageData, MapPixelBuffer } from '../utils/mapOccupancy';
+import {
+  buildScreenAlignedRectPolygon,
+  clampPct,
+  computeSegmentLengthM,
+  distanceToSegment,
+  estimateDominantWallAngleDeg,
+  isPointInPolygon,
+  lockScreenAxisPoint,
+  moveRoomEdge,
+  normalizeDeg,
+  SelectedObjectRef,
+  snapBlueprintPoint,
+  translateDoor,
+  translateLabel,
+  translateRoom,
+  translateSymbol,
+  translateWall,
+} from '../utils/blueprintGeometry';
+import { CustomBlueprintSvgLayer } from '../components/CustomBlueprintSvgLayer';
+import { Map2DEditorInspector } from '../components/Map2DEditorInspector';
+import { Map2DVersionHistoryModal } from '../components/Map2DVersionHistoryModal';
+
+export type EditorTool =
+  | 'select'
+  | 'pan'
+  | 'room'
+  | 'corridor'
+  | 'polygon'
+  | 'wall'
+  | 'door'
+  | 'label'
+  | 'symbol'
+  | 'align_wall';
+
+interface Map2DEditorPageProps {
+  lang: Language;
+  selectedHouse: HouseDetail | null;
+  onNavigateTab?: (tab: 'mapping_studio' | 'slam_studio' | 'map_management' | 'navigation') => void;
+}
+
+const TOOL_BUTTONS: { id: EditorTool; label: string; keyHint: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: 'select', label: 'Chọn', keyHint: 'V', icon: MousePointer2 },
+  { id: 'pan', label: 'Kéo map', keyHint: 'H', icon: Hand },
+  { id: 'room', label: 'Phòng', keyHint: 'R', icon: Square },
+  { id: 'corridor', label: 'Hành lang', keyHint: 'B', icon: RectangleHorizontal },
+  { id: 'polygon', label: 'Đa giác', keyHint: 'P', icon: Hexagon },
+  { id: 'wall', label: 'Tường', keyHint: 'W', icon: PenLine },
+  { id: 'door', label: 'Cửa', keyHint: 'D', icon: DoorOpen },
+  { id: 'label', label: 'Nhãn', keyHint: 'T', icon: Type },
+  { id: 'symbol', label: 'Ký hiệu', keyHint: 'L', icon: TagIcon },
+];
+
+const SYMBOL_STAMPS: { kind: BlueprintSymbolKind; label: string; w: number; h: number }[] = [
+  { kind: 'sofa', label: 'Sofa', w: 6.5, h: 3.5 },
+  { kind: 'bed', label: 'Giường', w: 6.5, h: 7.5 },
+  { kind: 'table', label: 'Bàn ăn', w: 5.5, h: 5.5 },
+  { kind: 'desk', label: 'Bàn LV', w: 5, h: 3 },
+  { kind: 'kitchen', label: 'Bếp', w: 7, h: 3.5 },
+  { kind: 'wc', label: 'WC', w: 3, h: 3.5 },
+  { kind: 'sink', label: 'Lavabo', w: 2.8, h: 2.8 },
+  { kind: 'tv', label: 'Kệ TV', w: 6, h: 2.2 },
+  { kind: 'stairs', label: 'Cầu thang', w: 6, h: 8 },
+  { kind: 'charger', label: 'Trạm sạc', w: 3.5, h: 3.5 },
+  { kind: 'plant', label: 'Cây xanh', w: 3, h: 3 },
+];
+
+function nextId(prefix: string): string {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
+async function decodePgmFileToRaster(file: File): Promise<{ url: string; buffer: MapPixelBuffer }> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let idx = 0;
+  const isWs = (b: number) => b === 32 || b === 9 || b === 10 || b === 13 || b === 12 || b === 11;
+  const skipWsAndComments = () => {
+    while (idx < bytes.length) {
+      if (isWs(bytes[idx])) {
+        idx++;
+        continue;
+      }
+      if (bytes[idx] === 35 /* # */) {
+        while (idx < bytes.length && bytes[idx] !== 10) idx++;
+        continue;
+      }
+      break;
+    }
+  };
+  const nextToken = () => {
+    skipWsAndComments();
+    const start = idx;
+    while (idx < bytes.length && !isWs(bytes[idx]) && bytes[idx] !== 35) idx++;
+    if (start === idx) throw new Error('Tệp PGM thiếu thông tin header.');
+    return new TextDecoder('ascii').decode(bytes.subarray(start, idx));
+  };
+
+  const format = nextToken();
+  if (format !== 'P2' && format !== 'P5') {
+    throw new Error('Chỉ hỗ trợ định dạng PGM P2 (ASCII) hoặc P5 (nhị phân).');
+  }
+  const width = Number.parseInt(nextToken(), 10);
+  const height = Number.parseInt(nextToken(), 10);
+  const maxVal = Number.parseInt(nextToken(), 10);
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0 || maxVal < 1 || maxVal > 65535) {
+    throw new Error('Kích thước hoặc giá trị mức xám PGM không hợp lệ.');
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Không khởi tạo được canvas đọc ảnh PGM.');
+
+  const imgData = ctx.createImageData(width, height);
+  const count = width * height;
+  if (format === 'P5') {
+    if (idx < bytes.length && isWs(bytes[idx])) {
+      const c = bytes[idx++];
+      if (c === 13 && idx < bytes.length && bytes[idx] === 10) idx++;
+    }
+    const wide = maxVal > 255;
+    for (let i = 0; i < count; i++) {
+      let raw = 205;
+      if (wide && idx + 1 < bytes.length) {
+        raw = (bytes[idx] << 8) | bytes[idx + 1];
+        idx += 2;
+      } else if (!wide && idx < bytes.length) {
+        raw = bytes[idx++];
+      }
+      const v = Math.max(0, Math.min(255, Math.round((raw * 255) / maxVal)));
+      const p = i * 4;
+      imgData.data[p] = v;
+      imgData.data[p + 1] = v;
+      imgData.data[p + 2] = v;
+      imgData.data[p + 3] = 255;
+    }
+  } else {
+    for (let i = 0; i < count; i++) {
+      const raw = Number.parseInt(nextToken(), 10);
+      const v = Math.max(0, Math.min(255, Math.round(((Number.isFinite(raw) ? raw : 205) * 255) / maxVal)));
+      const p = i * 4;
+      imgData.data[p] = v;
+      imgData.data[p + 1] = v;
+      imgData.data[p + 2] = v;
+      imgData.data[p + 3] = 255;
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error('Không chuyển được PGM sang ảnh PNG.');
+  const url = URL.createObjectURL(blob);
+  return { url, buffer: { data: imgData.data, width, height } };
+}
+
+async function readLocalRasterFile(file: File): Promise<{ url: string; buffer: MapPixelBuffer | null }> {
+  if (file.name.toLowerCase().endsWith('.pgm')) {
+    return decodePgmFileToRaster(file);
+  }
+  const url = URL.createObjectURL(file);
+  const buffer = await loadMapImageData(url);
+  if (!buffer) {
+    URL.revokeObjectURL(url);
+    throw new Error('Không đọc được tệp ảnh bản đồ.');
+  }
+  return { url, buffer };
+}
+
+type DragInteraction =
+  | { kind: 'pan'; startClientX: number; startClientY: number; origPanX: number; origPanY: number }
+  | { kind: 'draw_rect'; mode: 'room' | 'corridor'; start: BlueprintPoint; current: BlueprintPoint }
+  | { kind: 'draw_wall'; start: BlueprintPoint; current: BlueprintPoint }
+  | { kind: 'draw_door'; start: BlueprintPoint; current: BlueprintPoint }
+  | { kind: 'move_object'; ref: SelectedObjectRef; lastPt: BlueprintPoint; snapshot: BlueprintDocumentV1 }
+  | {
+      kind: 'move_room_vertex';
+      roomId: string;
+      vertexIdx: number;
+      snapshot: BlueprintDocumentV1;
+      snapshotRoomPoints: BlueprintPoint[];
+    }
+  | {
+      kind: 'move_room_edge';
+      roomId: string;
+      edgeIdx: number;
+      snapshot: BlueprintDocumentV1;
+      snapshotRoomPoints: BlueprintPoint[];
+    }
+  | { kind: 'move_wall_end'; wallId: string; end: 'start' | 'end'; snapshot: BlueprintDocumentV1 };
+
+export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
+  selectedHouse,
+  onNavigateTab,
+}) => {
+  const houseId =
+    selectedHouse?.house?.houseId ??
+    (selectedHouse as { houseId?: number } | null)?.houseId ??
+    null;
+  const { maps, activeMapId, loading: mapsLoading } = useHouseMaps(houseId, true);
+
+  const [selectedMapId, setSelectedMapId] = useState<number | null>(null);
+  useEffect(() => {
+    if (!maps.length) {
+      setSelectedMapId(null);
+      return;
+    }
+    setSelectedMapId((prev) => {
+      if (prev && maps.some((m) => m.mapId === prev)) return prev;
+      return activeMapId && maps.some((m) => m.mapId === activeMapId)
+        ? activeMapId
+        : maps[0].mapId;
+    });
+  }, [maps, activeMapId]);
+
+  const selectedMap = useMemo(
+    () => maps.find((m) => m.mapId === selectedMapId) ?? null,
+    [maps, selectedMapId]
+  );
+
+  const geometry: MapGeometry = useMemo(
+    () =>
+      selectedMap
+        ? {
+            width: Math.max(1, selectedMap.width),
+            height: Math.max(1, selectedMap.height),
+            resolution: Number(selectedMap.resolution) || 0.05,
+            originX: Number(selectedMap.originX) || 0,
+            originY: Number(selectedMap.originY) || 0,
+            originYaw: Number(selectedMap.originYaw) || 0,
+          }
+        : { width: 100, height: 100, resolution: 0.05, originX: 0, originY: 0, originYaw: 0 },
+    [selectedMap]
+  );
+
+  const metricDimensions = useMemo(() => mapSizeMetres(geometry), [geometry]);
+
+  // Raster image + Robot overlay data
+  const [mapRasterUrl, setMapRasterUrl] = useState<string | null>(null);
+  const [rasterLoading, setRasterLoading] = useState(false);
+  const [pixelBuffer, setPixelBuffer] = useState<MapPixelBuffer | null>(null);
+  const [detectedAlignDeg, setDetectedAlignDeg] = useState<number>(0);
+  const [endpoints, setEndpoints] = useState<EndpointView[]>([]);
+  const [zones, setZones] = useState<ZoneView[]>([]);
+
+  // Blueprint document & undo/redo state
+  const [doc, setDoc] = useState<BlueprintDocumentV1>(() => createEmptyBlueprintDocument());
+  const [undoStack, setUndoStack] = useState<BlueprintDocumentV1[]>([]);
+  const [redoStack, setRedoStack] = useState<BlueprintDocumentV1[]>([]);
+  const [savedJsonSnapshot, setSavedJsonSnapshot] = useState<string>('');
+  const [blueprintMeta, setBlueprintMeta] = useState<BlueprintView | null>(null);
+
+  // Loading / saving / feedback state
+  const [loadingBlueprint, setLoadingBlueprint] = useState(false);
+  const [savingStatus, setSavingStatus] = useState<'DRAFT' | 'APPLIED' | null>(null);
+  const [statusMessage, setStatusMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  // History modal
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [versions, setVersions] = useState<BlueprintVersionView[]>([]);
+  const [restoringVersionId, setRestoringVersionId] = useState<number | null>(null);
+
+  // Editor tools & viewport state
+  const [activeTool, setActiveTool] = useState<EditorTool>('select');
+  const [activeSymbolKind, setActiveSymbolKind] = useState<BlueprintSymbolKind>('sofa');
+  const [selected, setSelected] = useState<SelectedObjectRef | null>(null);
+  const [previewMode, setPreviewMode] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+
+  // Interactive drawing buffers
+  const [drag, setDrag] = useState<DragInteraction | null>(null);
+  const [polygonDraft, setPolygonDraft] = useState<BlueprintPoint[]>([]);
+  const [hoverPt, setHoverPt] = useState<BlueprintPoint | null>(null);
+  const [snapIndicator, setSnapIndicator] = useState<BlueprintPoint | null>(null);
+  const [alignPoints, setAlignPoints] = useState<BlueprintPoint[]>([]);
+  const [spacePressed, setSpacePressed] = useState(false);
+  const [altPressed, setAltPressed] = useState(false);
+  const [shiftPressed, setShiftPressed] = useState(false);
+
+  const rootContainerRef = useRef<HTMLDivElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const exportLayerRef = useRef<SVGGElement>(null);
+  const rasterFileInputRef = useRef<HTMLInputElement>(null);
+  const localRasterBlobRef = useRef<string | null>(null);
+
+  const currentJson = useMemo(() => JSON.stringify(doc), [doc]);
+  const isDirty = savedJsonSnapshot !== '' && currentJson !== savedJsonSnapshot;
+
+  const pushToast = useCallback((type: 'ok' | 'err', text: string) => {
+    setStatusMessage({ type, text });
+  }, []);
+
+  useEffect(() => {
+    if (!statusMessage) return;
+    const t = window.setTimeout(() => setStatusMessage(null), 4000);
+    return () => window.clearTimeout(t);
+  }, [statusMessage]);
+
+  // Update doc with optional undo history recording
+  const updateDoc = useCallback(
+    (updater: (prev: BlueprintDocumentV1) => BlueprintDocumentV1, recordHistory = true) => {
+      setDoc((prev) => {
+        const next = updater(prev);
+        if (next === prev) return prev;
+        if (recordHistory) {
+          setUndoStack((u) => [...u.slice(-39), prev]);
+          setRedoStack([]);
+        }
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleUndo = useCallback(() => {
+    setUndoStack((u) => {
+      if (u.length === 0) return u;
+      const last = u[u.length - 1];
+      setDoc((curr) => {
+        setRedoStack((r) => [...r.slice(-39), curr]);
+        return last;
+      });
+      return u.slice(0, -1);
+    });
+  }, []);
+
+  const handleRedo = useCallback(() => {
+    setRedoStack((r) => {
+      if (r.length === 0) return r;
+      const last = r[r.length - 1];
+      setDoc((curr) => {
+        setUndoStack((u) => [...u.slice(-39), curr]);
+        return last;
+      });
+      return r.slice(0, -1);
+    });
+  }, []);
+
+  const loadMapData = useCallback(async (hId: number, mId: number) => {
+    setLoadingBlueprint(true);
+    try {
+      const [view, eps, zns] = await Promise.all([
+        mapBlueprintApi.getBlueprint(hId, mId),
+        mappingApi.listEndpoints(mId).catch(() => []),
+        mappingApi.listZones(mId).catch(() => []),
+      ]);
+      setBlueprintMeta(view);
+      const loaded =
+        parseBlueprintDocument(view.draftBlueprintJson || view.blueprintJson) ??
+        createEmptyBlueprintDocument();
+      setDoc(loaded);
+      setSavedJsonSnapshot(JSON.stringify(loaded));
+      setUndoStack([]);
+      setRedoStack([]);
+      setSelected(null);
+      setPolygonDraft([]);
+      setEndpoints(eps);
+      setZones(zns);
+    } catch (err) {
+      pushToast('err', err instanceof Error ? err.message : 'Không tải được dữ liệu bản vẽ 2D.');
+    } finally {
+      setLoadingBlueprint(false);
+    }
+  }, [pushToast]);
+
+  // Fetch SLAM raster image + blueprint whenever selectedMapId changes
+  useEffect(() => {
+    if (localRasterBlobRef.current) {
+      URL.revokeObjectURL(localRasterBlobRef.current);
+      localRasterBlobRef.current = null;
+    }
+    if (!houseId || !selectedMapId) {
+      setMapRasterUrl(null);
+      setPixelBuffer(null);
+      setRasterLoading(false);
+      return;
+    }
+    let cancelled = false;
+    let activeBlob: string | null = null;
+    setRasterLoading(true);
+
+    mappingApi
+      .getMapImageBlobUrl(selectedMapId)
+      .then(async (url) => {
+        if (cancelled) {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        activeBlob = url;
+        setMapRasterUrl(url);
+        const buf = await loadMapImageData(url);
+        if (!cancelled) {
+          setPixelBuffer(buf);
+          setDetectedAlignDeg(estimateDominantWallAngleDeg(buf));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setMapRasterUrl(null);
+      })
+      .finally(() => {
+        if (!cancelled) setRasterLoading(false);
+      });
+
+    void loadMapData(houseId, selectedMapId);
+
+    return () => {
+      cancelled = true;
+      if (activeBlob) URL.revokeObjectURL(activeBlob);
+      if (localRasterBlobRef.current) {
+        URL.revokeObjectURL(localRasterBlobRef.current);
+        localRasterBlobRef.current = null;
+      }
+    };
+  }, [houseId, selectedMapId, loadMapData]);
+
+  const handleLoadLocalRasterFile = useCallback(
+    async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      setRasterLoading(true);
+      try {
+        const { url, buffer } = await readLocalRasterFile(file);
+        if (localRasterBlobRef.current) {
+          URL.revokeObjectURL(localRasterBlobRef.current);
+        }
+        localRasterBlobRef.current = url;
+        setMapRasterUrl(url);
+        setPixelBuffer(buffer);
+        if (buffer) {
+          setDetectedAlignDeg(estimateDominantWallAngleDeg(buffer));
+        }
+        pushToast('ok', `Đã nạp ảnh nền "${file.name}" làm mẫu 1:1.`);
+      } catch (err) {
+        pushToast('err', err instanceof Error ? err.message : 'Không thể đọc tệp ảnh bản đồ.');
+      } finally {
+        setRasterLoading(false);
+      }
+    },
+    [pushToast]
+  );
+
+  // Fit-to-frame stage dimensions preserving exact SLAM 1:1 width:height ratio
+  const stageSize = useMemo(() => {
+    const ratio = geometry.width / Math.max(1, geometry.height);
+    const maxDim = 540;
+    if (ratio >= 1) {
+      return { w: maxDim, h: Math.round(maxDim / ratio) };
+    }
+    return { w: Math.round(maxDim * ratio), h: maxDim };
+  }, [geometry.width, geometry.height]);
+
+  const handleFitFrame = useCallback(() => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }, []);
+
+  const handleToggleFullscreen = useCallback(() => {
+    const el = rootContainerRef.current;
+    if (!el) return;
+    if (!document.fullscreenElement) {
+      el.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  }, []);
+
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  // Delete selected item cleanly
+  const handleDeleteSelected = useCallback(() => {
+    if (!selected) return;
+    updateDoc((prev) => ({
+      ...prev,
+      rooms: selected.type === 'room' ? prev.rooms.filter((r) => r.id !== selected.id) : prev.rooms,
+      walls: selected.type === 'wall' ? prev.walls.filter((w) => w.id !== selected.id) : prev.walls,
+      doors: selected.type === 'door' ? prev.doors.filter((d) => d.id !== selected.id) : prev.doors,
+      labels: selected.type === 'label' ? prev.labels.filter((l) => l.id !== selected.id) : prev.labels,
+      symbols: selected.type === 'symbol' ? prev.symbols.filter((s) => s.id !== selected.id) : prev.symbols,
+    }));
+    setSelected(null);
+  }, [selected, updateDoc]);
+
+  // Keyboard shortcuts matching screenshot hints
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inInput =
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.tagName === 'SELECT';
+
+      if (e.code === 'Space' && !inInput) {
+        e.preventDefault();
+        setSpacePressed(true);
+      }
+      if (e.key === 'Alt') setAltPressed(true);
+      if (e.key === 'Shift') setShiftPressed(true);
+
+      if (inInput) return;
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        handleRedo();
+        return;
+      }
+      if (e.key === 'Escape') {
+        setPolygonDraft([]);
+        setAlignPoints([]);
+        setDrag(null);
+        setActiveTool('select');
+        return;
+      }
+      if (e.key === 'Enter' && activeTool === 'polygon' && polygonDraft.length >= 3) {
+        e.preventDefault();
+        const id = nextId('room');
+        updateDoc((prev) => ({
+          ...prev,
+          rooms: [
+            ...prev.rooms,
+            {
+              id,
+              kind: 'polygon',
+              name: `Phòng ${prev.rooms.length + 1}`,
+              points: polygonDraft,
+              fillColor: '#dbeafe',
+              strokeColor: '#1e3a8a',
+              strokeWidth: 0.45,
+              opacity: 0.78,
+              showArea: true,
+            },
+          ],
+        }));
+        setPolygonDraft([]);
+        setSelected({ type: 'room', id });
+        setActiveTool('select');
+        return;
+      }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selected) {
+        e.preventDefault();
+        handleDeleteSelected();
+        return;
+      }
+
+      const keyMap: Record<string, EditorTool> = {
+        v: 'select',
+        h: 'pan',
+        r: 'room',
+        b: 'corridor',
+        p: 'polygon',
+        w: 'wall',
+        d: 'door',
+        t: 'label',
+        l: 'symbol',
+      };
+      const nextTool = keyMap[e.key.toLowerCase()];
+      if (nextTool && !e.ctrlKey && !e.metaKey) {
+        setPolygonDraft([]);
+        setAlignPoints([]);
+        setActiveTool(nextTool);
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') setSpacePressed(false);
+      if (e.key === 'Alt') setAltPressed(false);
+      if (e.key === 'Shift') setShiftPressed(false);
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [activeTool, polygonDraft, selected, handleDeleteSelected, handleRedo, handleUndo, updateDoc]);
+
+  const clientToSlamPct = useCallback((clientX: number, clientY: number): BlueprintPoint | null => {
+    const svg = svgRef.current;
+    if (!svg) return null;
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return null;
+    const pt = svg.createSVGPoint();
+    pt.x = clientX;
+    pt.y = clientY;
+    const transformed = pt.matrixTransform(ctm.inverse());
+    return {
+      x: clampPct(transformed.x),
+      y: clampPct(transformed.y),
+    };
+  }, []);
+
+  const resolveSnappedPoint = useCallback(
+    (raw: BlueprintPoint, excludeId?: string): BlueprintPoint => {
+      const snapOn = doc.editorPrefs.snapEnabled && !altPressed;
+      const res = snapBlueprintPoint(raw, doc, geometry, {
+        snapEnabled: snapOn,
+        gridEnabled: doc.editorPrefs.gridEnabled,
+        gridStepM: doc.editorPrefs.gridStepM,
+        excludeId,
+      });
+      setSnapIndicator(res.snappedTo === 'vertex' ? res.point : null);
+      return res.point;
+    },
+    [doc, geometry, altPressed]
+  );
+
+  // Commit Save Draft / Apply Map to Backend
+  const handleSave = useCallback(
+    async (targetStatus: 'DRAFT' | 'APPLIED') => {
+      if (!houseId || !selectedMapId) return;
+      setSavingStatus(targetStatus);
+      try {
+        const jsonString = JSON.stringify(doc);
+        const view = await mapBlueprintApi.saveBlueprint(houseId, selectedMapId, {
+          blueprintJson: jsonString,
+          status: targetStatus,
+          title:
+            targetStatus === 'APPLIED'
+              ? `Áp dụng bản đồ (${doc.rooms.length} phòng, ${doc.walls.length} tường)`
+              : `Bản nháp (${doc.rooms.length} phòng)`,
+        });
+        setBlueprintMeta(view);
+        setSavedJsonSnapshot(jsonString);
+        dispatchBlueprintUpdated(selectedMapId, doc);
+        const navDeg = ((Math.round(doc.editorPrefs.mapRotationDeg / 90) * 90) % 360 + 360) % 360;
+        try {
+          localStorage.setItem(`hsmibot_map_rotation_${houseId}`, String(navDeg));
+        } catch {
+          /* ignore storage quota errors */
+        }
+        pushToast(
+          'ok',
+          targetStatus === 'APPLIED'
+            ? 'Đã áp dụng bản đồ 2D lên toàn hệ thống (1:1 với bản đồ SLAM).'
+            : 'Đã lưu nháp bản vẽ 2D vào máy chủ.'
+        );
+      } catch (err) {
+        const apiErr = err instanceof Error ? err.message : 'Không thể lưu bản vẽ 2D.';
+        pushToast('err', apiErr);
+      } finally {
+        setSavingStatus(null);
+      }
+    },
+    [houseId, selectedMapId, doc, pushToast]
+  );
+
+  const openVersionHistory = useCallback(async () => {
+    if (!houseId || !selectedMapId) return;
+    setHistoryOpen(true);
+    setHistoryLoading(true);
+    try {
+      const list = await mapBlueprintApi.listVersions(houseId, selectedMapId);
+      setVersions(list);
+    } catch (err) {
+      pushToast('err', err instanceof Error ? err.message : 'Không tải được lịch sử phiên bản.');
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [houseId, selectedMapId, pushToast]);
+
+  const handleLoadVersionIntoEditor = useCallback(
+    (ver: BlueprintVersionView) => {
+      const parsed = parseBlueprintDocument(ver.blueprintJson);
+      if (!parsed) {
+        pushToast('err', 'Phiên bản này không có dữ liệu JSON hợp lệ.');
+        return;
+      }
+      updateDoc(() => parsed);
+      setSelected(null);
+      setHistoryOpen(false);
+      pushToast('ok', `Đã nạp phiên bản #${ver.versionNo} vào trình chỉnh sửa. Nhấn "Áp dụng bản đồ" để dùng.`);
+    },
+    [updateDoc, pushToast]
+  );
+
+  const handleRestoreVersion = useCallback(
+    async (ver: BlueprintVersionView) => {
+      if (!houseId || !selectedMapId) return;
+      setRestoringVersionId(ver.versionId);
+      try {
+        const view = await mapBlueprintApi.restoreVersion(houseId, selectedMapId, ver.versionId);
+        setBlueprintMeta(view);
+        const restored = parseBlueprintDocument(view.blueprintJson) ?? createEmptyBlueprintDocument();
+        setDoc(restored);
+        setSavedJsonSnapshot(JSON.stringify(restored));
+        setSelected(null);
+        setHistoryOpen(false);
+        pushToast('ok', `Đã khôi phục & áp dụng phiên bản #${ver.versionNo}.`);
+      } catch (err) {
+        pushToast('err', err instanceof Error ? err.message : 'Lỗi khôi phục.');
+      } finally {
+        setRestoringVersionId(null);
+      }
+    },
+    [houseId, selectedMapId, pushToast]
+  );
+
+  // Update map rotation cleanly inside editorPrefs
+  const setMapRotation = useCallback(
+    (deg: number) => {
+      const normalized = normalizeDeg(deg);
+      updateDoc(
+        (prev) => ({
+          ...prev,
+          editorPrefs: { ...prev.editorPrefs, mapRotationDeg: normalized },
+        }),
+        false
+      );
+    },
+    [updateDoc]
+  );
+
+  // Close & commit polygon when clicking starting vertex
+  const closePolygonDraft = useCallback(
+    (pts: BlueprintPoint[]) => {
+      if (pts.length < 3) return;
+      const id = nextId('room');
+      updateDoc((prev) => ({
+        ...prev,
+        rooms: [
+          ...prev.rooms,
+          {
+            id,
+            kind: 'polygon',
+            name: `Phòng ${prev.rooms.length + 1}`,
+            points: pts,
+            fillColor: '#ede9fe',
+            strokeColor: '#4c1d95',
+            strokeWidth: 0.45,
+            opacity: 0.78,
+            showArea: true,
+          },
+        ],
+      }));
+      setPolygonDraft([]);
+      setSelected({ type: 'room', id });
+      setActiveTool('select');
+    },
+    [updateDoc]
+  );
+
+  // Mouse handlers on viewport
+  const handleViewportMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (previewMode) return;
+    if (e.button === 1 || spacePressed || activeTool === 'pan') {
+      e.preventDefault();
+      setDrag({
+        kind: 'pan',
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        origPanX: pan.x,
+        origPanY: pan.y,
+      });
+      return;
+    }
+
+    if (e.button !== 0) return;
+    const rawPt = clientToSlamPct(e.clientX, e.clientY);
+    if (!rawPt) return;
+    const pt = resolveSnappedPoint(rawPt);
+
+    if (activeTool === 'align_wall') {
+      const next = [...alignPoints, rawPt];
+      if (next.length < 2) {
+        setAlignPoints(next);
+        return;
+      }
+      const [a, b] = next;
+      const dxPhys = ((b.x - a.x) / 100) * geometry.width;
+      const dyPhys = ((b.y - a.y) / 100) * geometry.height;
+      const rawAngle = (Math.atan2(dyPhys, dxPhys) * 180) / Math.PI;
+      const targetAxis = Math.round(rawAngle / 90) * 90;
+      const newRot = normalizeDeg(targetAxis - rawAngle);
+      setMapRotation(newRot);
+      setAlignPoints([]);
+      setActiveTool('select');
+      pushToast('ok', `Đã căn thẳng bản đồ (${newRot}°) theo tường vừa chọn.`);
+      return;
+    }
+
+    if (activeTool === 'room' || activeTool === 'corridor') {
+      setDrag({ kind: 'draw_rect', mode: activeTool, start: pt, current: pt });
+      return;
+    }
+
+    if (activeTool === 'wall') {
+      setDrag({ kind: 'draw_wall', start: pt, current: pt });
+      return;
+    }
+
+    if (activeTool === 'door') {
+      setDrag({ kind: 'draw_door', start: pt, current: pt });
+      return;
+    }
+
+    if (activeTool === 'polygon') {
+      if (polygonDraft.length >= 3) {
+        const first = polygonDraft[0];
+        if (Math.hypot(pt.x - first.x, pt.y - first.y) < 1.8) {
+          closePolygonDraft(polygonDraft);
+          return;
+        }
+      }
+      setPolygonDraft((prev) => [...prev, pt]);
+      return;
+    }
+
+    if (activeTool === 'label') {
+      const id = nextId('lbl');
+      updateDoc((prev) => ({
+        ...prev,
+        labels: [
+          ...prev.labels,
+          {
+            id,
+            text: `Khu vực ${prev.labels.length + 1}`,
+            x: pt.x,
+            y: pt.y,
+            fontSize: 1.5,
+            color: '#0f172a',
+            backgroundColor: '#ffffff',
+          },
+        ],
+      }));
+      setSelected({ type: 'label', id });
+      setActiveTool('select');
+      return;
+    }
+
+    if (activeTool === 'symbol') {
+      const stamp = SYMBOL_STAMPS.find((s) => s.kind === activeSymbolKind) ?? SYMBOL_STAMPS[0];
+      const id = nextId('sym');
+      updateDoc((prev) => ({
+        ...prev,
+        symbols: [
+          ...prev.symbols,
+          {
+            id,
+            symbolType: stamp.kind,
+            name: stamp.label,
+            x: pt.x,
+            y: pt.y,
+            widthPct: stamp.w,
+            heightPct: stamp.h,
+            rotationDeg: 0,
+            color: '#334155',
+          },
+        ],
+      }));
+      setSelected({ type: 'symbol', id });
+      setActiveTool('select');
+      return;
+    }
+
+    // Select mode fallback hit-test on empty canvas click
+    if (activeTool === 'select') {
+      // Check walls/doors/labels/rooms if event bubbled up to viewport
+      const hitWall = doc.walls.find(
+        (w) => w.visible !== false && distanceToSegment(rawPt, { x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 }) < 1.5
+      );
+      if (hitWall) {
+        setSelected({ type: 'wall', id: hitWall.id });
+        setDrag({ kind: 'move_object', ref: { type: 'wall', id: hitWall.id }, lastPt: rawPt, snapshot: doc });
+        return;
+      }
+      const hitRoom = [...doc.rooms].reverse().find((r) => r.visible !== false && isPointInPolygon(rawPt, r.points));
+      if (hitRoom) {
+        setSelected({ type: 'room', id: hitRoom.id });
+        setDrag({ kind: 'move_object', ref: { type: 'room', id: hitRoom.id }, lastPt: rawPt, snapshot: doc });
+        return;
+      }
+      setSelected(null);
+    }
+  };
+
+  const handleObjectSelect = (ref: SelectedObjectRef, e: React.MouseEvent | React.PointerEvent) => {
+    if (previewMode || activeTool !== 'select' || spacePressed) return;
+    setSelected(ref);
+    const pt = clientToSlamPct(e.clientX, e.clientY);
+    if (!pt) return;
+    setDrag({ kind: 'move_object', ref, lastPt: pt, snapshot: doc });
+  };
+
+  const handleViewportMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (drag?.kind === 'pan') {
+      setPan({
+        x: drag.origPanX + (e.clientX - drag.startClientX),
+        y: drag.origPanY + (e.clientY - drag.startClientY),
+      });
+      return;
+    }
+
+    const rawPt = clientToSlamPct(e.clientX, e.clientY);
+    if (!rawPt) return;
+
+    if (drag?.kind === 'move_object') {
+      const dx = rawPt.x - drag.lastPt.x;
+      const dy = rawPt.y - drag.lastPt.y;
+      setDrag({ ...drag, lastPt: rawPt });
+      setDoc((prev) => {
+        const { type, id } = drag.ref;
+        if (type === 'room') {
+          return {
+            ...prev,
+            rooms: prev.rooms.map((r) => (r.id === id && !r.locked ? translateRoom(r, dx, dy) : r)),
+          };
+        }
+        if (type === 'wall') {
+          return {
+            ...prev,
+            walls: prev.walls.map((w) => (w.id === id && !w.locked ? translateWall(w, dx, dy) : w)),
+          };
+        }
+        if (type === 'door') {
+          return {
+            ...prev,
+            doors: prev.doors.map((d) => (d.id === id && !d.locked ? translateDoor(d, dx, dy) : d)),
+          };
+        }
+        if (type === 'label') {
+          return {
+            ...prev,
+            labels: prev.labels.map((l) => (l.id === id && !l.locked ? translateLabel(l, dx, dy) : l)),
+          };
+        }
+        return {
+          ...prev,
+          symbols: prev.symbols.map((s) => (s.id === id && !s.locked ? translateSymbol(s, dx, dy) : s)),
+        };
+      });
+      return;
+    }
+
+    if (drag?.kind === 'move_room_vertex') {
+      const snapped = resolveSnappedPoint(rawPt, drag.roomId);
+      setDoc((prev) => ({
+        ...prev,
+        rooms: prev.rooms.map((r) => {
+          if (r.id !== drag.roomId) return r;
+          if (r.kind !== 'polygon' && drag.snapshotRoomPoints.length === 4) {
+            const anchor = drag.snapshotRoomPoints[(drag.vertexIdx + 2) % 4];
+            return {
+              ...r,
+              points: buildScreenAlignedRectPolygon(
+                anchor,
+                snapped,
+                prev.editorPrefs.mapRotationDeg,
+                geometry
+              ),
+            };
+          }
+          return {
+            ...r,
+            points: r.points.map((p, idx) => (idx === drag.vertexIdx ? snapped : p)),
+          };
+        }),
+      }));
+      return;
+    }
+
+    if (drag?.kind === 'move_room_edge') {
+      const snapped = resolveSnappedPoint(rawPt, drag.roomId);
+      setDoc((prev) => ({
+        ...prev,
+        rooms: prev.rooms.map((r) =>
+          r.id === drag.roomId
+            ? {
+                ...r,
+                points: moveRoomEdge(drag.snapshotRoomPoints, drag.edgeIdx, snapped, geometry),
+              }
+            : r
+        ),
+      }));
+      return;
+    }
+
+    if (drag?.kind === 'move_wall_end') {
+      const snapped = resolveSnappedPoint(rawPt, drag.wallId);
+      setDoc((prev) => ({
+        ...prev,
+        walls: prev.walls.map((w) =>
+          w.id === drag.wallId
+            ? drag.end === 'start'
+              ? { ...w, x1: snapped.x, y1: snapped.y }
+              : { ...w, x2: snapped.x, y2: snapped.y }
+            : w
+        ),
+      }));
+      return;
+    }
+
+    const snapped = resolveSnappedPoint(rawPt);
+    setHoverPt(snapped);
+
+    if (drag?.kind === 'draw_rect') {
+      setDrag({ ...drag, current: snapped });
+    } else if (drag?.kind === 'draw_wall' || drag?.kind === 'draw_door') {
+      const constrained = shiftPressed
+        ? lockScreenAxisPoint(drag.start, snapped, doc.editorPrefs.mapRotationDeg, geometry)
+        : snapped;
+      setDrag({ ...drag, current: constrained });
+    }
+  };
+
+  const handleViewportMouseUp = () => {
+    if (!drag) return;
+
+    if (
+      drag.kind === 'move_object' ||
+      drag.kind === 'move_room_vertex' ||
+      drag.kind === 'move_room_edge' ||
+      drag.kind === 'move_wall_end'
+    ) {
+      const snapshotJson = JSON.stringify(drag.snapshot);
+      if (snapshotJson !== JSON.stringify(doc)) {
+        setUndoStack((u) => [...u.slice(-39), drag.snapshot]);
+        setRedoStack([]);
+      }
+      setDrag(null);
+      return;
+    }
+
+    if (drag.kind === 'draw_rect') {
+      const poly = buildScreenAlignedRectPolygon(
+        drag.start,
+        drag.current,
+        doc.editorPrefs.mapRotationDeg,
+        geometry
+      );
+      const wM = computeSegmentLengthM(poly[0], poly[1], geometry.width, geometry.height, geometry.resolution);
+      const hM = computeSegmentLengthM(poly[1], poly[2], geometry.width, geometry.height, geometry.resolution);
+      if (wM >= 0.15 && hM >= 0.15) {
+        const id = nextId(drag.mode);
+        const palette = [
+          { fill: '#dbeafe', stroke: '#1e3a8a' },
+          { fill: '#fce7f3', stroke: '#831843' },
+          { fill: '#fef3c7', stroke: '#78350f' },
+          { fill: '#dcfce7', stroke: '#14532d' },
+          { fill: '#ede9fe', stroke: '#4c1d95' },
+        ];
+        const swatch =
+          drag.mode === 'corridor'
+            ? { fill: '#f1f5f9', stroke: '#334155' }
+            : palette[doc.rooms.length % palette.length];
+        updateDoc((prev) => ({
+          ...prev,
+          rooms: [
+            ...prev.rooms,
+            {
+              id,
+              kind: drag.mode,
+              name:
+                drag.mode === 'corridor'
+                  ? `Hành lang ${prev.rooms.filter((r) => r.kind === 'corridor').length + 1}`
+                  : `Phòng ${String(prev.rooms.filter((r) => r.kind !== 'corridor').length + 1).padStart(2, '0')}`,
+              points: poly,
+              fillColor: swatch.fill,
+              strokeColor: swatch.stroke,
+              strokeWidth: 0.45,
+              opacity: 0.78,
+              showArea: true,
+            },
+          ],
+        }));
+        setSelected({ type: 'room', id });
+        setActiveTool('select');
+      }
+      setDrag(null);
+      return;
+    }
+
+    if (drag.kind === 'draw_wall') {
+      const lenM = computeSegmentLengthM(
+        drag.start,
+        drag.current,
+        geometry.width,
+        geometry.height,
+        geometry.resolution
+      );
+      if (lenM >= 0.12) {
+        const id = nextId('wall');
+        updateDoc((prev) => ({
+          ...prev,
+          walls: [
+            ...prev.walls,
+            {
+              id,
+              name: `Tường ${prev.walls.length + 1}`,
+              x1: drag.start.x,
+              y1: drag.start.y,
+              x2: drag.current.x,
+              y2: drag.current.y,
+              thickness: 0.7,
+              color: '#0f172a',
+            },
+          ],
+        }));
+        setSelected({ type: 'wall', id });
+      }
+      setDrag(null);
+      return;
+    }
+
+    if (drag.kind === 'draw_door') {
+      const dxPct = drag.current.x - drag.start.x;
+      const dyPct = drag.current.y - drag.start.y;
+      const rawDist = Math.hypot(dxPct, dyPct);
+      const lengthPct = rawDist >= 1.5 ? Math.min(20, rawDist) : 6.5;
+      const dxPhys = (dxPct / 100) * geometry.width;
+      const dyPhys = (dyPct / 100) * geometry.height;
+      const angleDeg = rawDist >= 1.5 ? (Math.atan2(dyPhys, dxPhys) * 180) / Math.PI : -doc.editorPrefs.mapRotationDeg;
+      const id = nextId('door');
+      updateDoc((prev) => ({
+        ...prev,
+        doors: [
+          ...prev.doors,
+          {
+            id,
+            name: `Cửa ${prev.doors.length + 1}`,
+            x: drag.start.x,
+            y: drag.start.y,
+            lengthPct: Number(lengthPct.toFixed(2)),
+            angleDeg: Number(angleDeg.toFixed(1)),
+            swingDir: 1,
+            color: '#d97706',
+          },
+        ],
+      }));
+      setSelected({ type: 'door', id });
+      setDrag(null);
+      return;
+    }
+
+    setDrag(null);
+  };
+
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.1 : 0.9;
+    setZoom((z) => Math.max(0.35, Math.min(4.5, Number((z * factor).toFixed(2)))));
+  };
+
+  // Export clean 1:1 PNG directly from SVG vectors
+  const handleExportPng = useCallback(() => {
+    const groupEl = exportLayerRef.current;
+    if (!groupEl) return;
+    const exportW = 1600;
+    const exportH = Math.max(400, Math.round(exportW * (geometry.height / Math.max(1, geometry.width))));
+
+    const serializer = new XMLSerializer();
+    const layerMarkup = serializer.serializeToString(groupEl);
+    const svgString = `
+      <svg xmlns="http://www.w3.org/2000/svg" width="${exportW}" height="${exportH}" viewBox="0 0 100 100" preserveAspectRatio="none">
+        <rect x="0" y="0" width="100" height="100" fill="#ffffff" />
+        ${layerMarkup}
+      </svg>
+    `.trim();
+
+    const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = exportW;
+      canvas.height = exportH;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, exportW, exportH);
+        ctx.drawImage(img, 0, 0, exportW, exportH);
+        canvas.toBlob((pngBlob) => {
+          if (pngBlob) {
+            const dlUrl = URL.createObjectURL(pngBlob);
+            const a = document.createElement('a');
+            a.href = dlUrl;
+            a.download = `floorplan-2d-${selectedMap?.robotMapKey || 'map'}-1to1.png`;
+            a.click();
+            URL.revokeObjectURL(dlUrl);
+          }
+        }, 'image/png');
+      }
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+  }, [geometry.height, geometry.width, selectedMap?.robotMapKey]);
+
+  const handleExportJson = useCallback(() => {
+    const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `blueprint-2d-${selectedMap?.robotMapKey || 'map'}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [doc, selectedMap?.robotMapKey]);
+
+  const handleImportJson = useCallback(
+    (file: File) => {
+      file.text().then((txt) => {
+        const parsed = parseBlueprintDocument(txt);
+        if (!parsed) {
+          pushToast('err', 'Tệp JSON không đúng định dạng bản vẽ 2D.');
+          return;
+        }
+        updateDoc(() => parsed);
+        setSelected(null);
+        pushToast('ok', 'Đã nhập bản vẽ 2D từ tệp JSON.');
+      });
+    },
+    [pushToast, updateDoc]
+  );
+
+  // Selected room/wall for editing vertex handles
+  const activeSelectedRoom = selected?.type === 'room' ? doc.rooms.find((r) => r.id === selected.id) : undefined;
+  const activeSelectedWall = selected?.type === 'wall' ? doc.walls.find((w) => w.id === selected.id) : undefined;
+
+  if (!houseId) {
+    return (
+      <div className="p-8 text-center text-sm text-slate-500">
+        Vui lòng chọn ngôi nhà trước khi chỉnh giao diện bản đồ 2D.
+      </div>
+    );
+  }
+
+  if (!mapsLoading && maps.length === 0) {
+    return (
+      <div className="p-10 flex flex-col items-center justify-center text-center bg-white rounded-2xl border border-slate-200 m-6">
+        <Hexagon className="w-10 h-10 text-slate-300 mb-3" />
+        <h2 className="text-base font-bold text-slate-900">Ngôi nhà chưa có bản đồ SLAM nào</h2>
+        <p className="text-xs text-slate-500 mt-1 max-w-md">
+          Hãy quét bản đồ SLAM từ Robot ở Mapping Studio hoặc tải bản đồ lên trước khi vẽ giao diện 2D 1:1.
+        </p>
+        {onNavigateTab && (
+          <button
+            type="button"
+            onClick={() => onNavigateTab('mapping_studio')}
+            className="mt-4 px-4 py-2 rounded-lg bg-sky-600 text-white text-xs font-semibold hover:bg-sky-700 cursor-pointer"
+          >
+            Đi tới Mapping Studio
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div ref={rootContainerRef} className="h-[calc(100vh-4rem)] flex flex-col bg-slate-50 overflow-hidden">
+      {/* Main Action Header */}
+      <div className="bg-white border-b border-slate-200 px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-4">
+          <div>
+            <div className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+              CHỈNH GIAO DIỆN BẢN ĐỒ
+            </div>
+            <h1 className="text-base font-bold text-slate-900 leading-tight">
+              Biến map đã quét thành sơ đồ dễ đọc
+            </h1>
+            <p className="text-[11px] text-slate-500">
+              Vẽ tay theo map gốc của Robot · mọi tọa độ khớp 1:1 với bản đồ điều hướng.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
+            <span className="text-[11px] font-semibold text-slate-500">Bản đồ SLAM gốc:</span>
+            <select
+              value={selectedMapId ?? ''}
+              onChange={(e) => setSelectedMapId(Number(e.target.value))}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800"
+            >
+              {maps.map((m) => (
+                <option key={m.mapId} value={m.mapId}>
+                  {m.mapName} ({m.width}×{m.height}){m.active ? ' ★ Đang dùng' : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          {statusMessage && (
+            <span
+              className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+                statusMessage.type === 'ok'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-rose-50 text-rose-700 border-rose-200'
+              }`}
+            >
+              {statusMessage.text}
+            </span>
+          )}
+
+          <span
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${
+              isDirty
+                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                : blueprintMeta?.blueprintJson
+                ? 'bg-sky-50 text-sky-700 border border-sky-200'
+                : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                isDirty ? 'bg-emerald-500' : blueprintMeta?.blueprintJson ? 'bg-sky-600' : 'bg-slate-400'
+              }`}
+            />
+            {isDirty
+              ? 'Có thay đổi chưa lưu'
+              : blueprintMeta?.draftStatus === 'DRAFT'
+              ? 'Đang mở bản nháp'
+              : blueprintMeta?.blueprintJson
+              ? 'Đã áp dụng 1:1'
+              : 'Chưa có bản vẽ'}
+          </span>
+
+          <button
+            type="button"
+            onClick={() => void openVersionHistory()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+          >
+            <History className="w-3.5 h-3.5" />
+            Lịch sử
+          </button>
+
+          <button
+            type="button"
+            disabled={loadingBlueprint}
+            onClick={() => houseId && selectedMapId && void loadMapData(houseId, selectedMapId)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer disabled:opacity-60"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loadingBlueprint ? 'animate-spin' : ''}`} />
+            Tải lại
+          </button>
+
+          <button
+            type="button"
+            disabled={savingStatus !== null}
+            onClick={() => void handleSave('DRAFT')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 cursor-pointer disabled:opacity-60"
+          >
+            <Save className="w-3.5 h-3.5" />
+            {savingStatus === 'DRAFT' ? 'Đang lưu...' : 'Lưu nháp'}
+          </button>
+
+          <button
+            type="button"
+            disabled={savingStatus !== null}
+            onClick={() => void handleSave('APPLIED')}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-60"
+          >
+            <Check className="w-3.5 h-3.5" />
+            {savingStatus === 'APPLIED' ? 'Đang áp dụng...' : 'Áp dụng bản đồ'}
+          </button>
+        </div>
+      </div>
+
+      {/* Toolbar Row 1: Drawing Tools + Xem trước */}
+      <div className="bg-white border-b border-slate-200 px-5 py-1.5 flex items-center justify-between gap-2 overflow-x-auto shrink-0">
+        <div className="flex items-center gap-1">
+          {TOOL_BUTTONS.map((tool) => {
+            const Icon = tool.icon;
+            const active = activeTool === tool.id && !previewMode;
+            return (
+              <button
+                key={tool.id}
+                type="button"
+                onClick={() => {
+                  setPreviewMode(false);
+                  setPolygonDraft([]);
+                  setAlignPoints([]);
+                  setActiveTool(tool.id);
+                }}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                  active
+                    ? 'bg-sky-50 text-sky-700 border border-sky-300 shadow-2xs'
+                    : 'text-slate-700 hover:bg-slate-100 border border-transparent'
+                }`}
+              >
+                <Icon className={`w-3.5 h-3.5 ${active ? 'text-sky-600' : 'text-slate-500'}`} />
+                <span>{tool.label}</span>
+                <kbd className="text-[10px] font-mono text-slate-400">{tool.keyHint}</kbd>
+              </button>
+            );
+          })}
+
+          {activeTool === 'symbol' && !previewMode && (
+            <div className="ml-2 pl-2 border-l border-slate-200 flex items-center gap-1">
+              <select
+                value={activeSymbolKind}
+                onChange={(e) => setActiveSymbolKind(e.target.value as BlueprintSymbolKind)}
+                className="px-2 py-1 rounded-md border border-sky-300 bg-sky-50 text-xs font-semibold text-sky-900"
+              >
+                {SYMBOL_STAMPS.map((s) => (
+                  <option key={s.kind} value={s.kind}>
+                    Mẫu: {s.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {previewMode && (
+            <button
+              type="button"
+              onClick={handleExportPng}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-xs font-semibold text-sky-800 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Xuất PNG 1:1
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setPreviewMode((p) => !p)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition ${
+              previewMode
+                ? 'bg-slate-900 text-white border-slate-900'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            <span className={`w-2 h-2 rounded-full ${previewMode ? 'bg-emerald-400' : 'bg-slate-400'}`} />
+            Xem trước
+          </button>
+        </div>
+      </div>
+
+      {/* Toolbar Row 2: Undo/Redo, Zoom, Rotate Map & Wall Straighten */}
+      <div className="bg-white border-b border-slate-200 px-5 py-1.5 flex items-center justify-between gap-3 flex-wrap shrink-0">
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              disabled={undoStack.length === 0}
+              onClick={handleUndo}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+            >
+              <Undo2 className="w-3.5 h-3.5" />
+              Hoàn tác
+            </button>
+            <button
+              type="button"
+              disabled={redoStack.length === 0}
+              onClick={handleRedo}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+            >
+              <Redo2 className="w-3.5 h-3.5" />
+              Làm lại
+            </button>
+          </div>
+
+          <span className="h-4 w-px bg-slate-200" />
+
+          {/* Rotation + Wall Alignment */}
+          <div className="flex items-center gap-1.5 text-xs">
+            <span className="font-semibold text-slate-600">Xoay map</span>
+            <button
+              type="button"
+              onClick={() => setMapRotation(doc.editorPrefs.mapRotationDeg - 1)}
+              className="p-1 rounded border border-slate-200 hover:bg-slate-50 text-slate-600 cursor-pointer"
+              title="Xoay trái 1°"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+            <input
+              type="number"
+              step={0.1}
+              min={-180}
+              max={180}
+              value={doc.editorPrefs.mapRotationDeg}
+              onChange={(e) => setMapRotation(Number(e.target.value) || 0)}
+              className="w-16 px-1.5 py-1 rounded border border-slate-200 text-center font-mono text-xs"
+            />
+            <button
+              type="button"
+              onClick={() => setMapRotation(doc.editorPrefs.mapRotationDeg + 1)}
+              className="p-1 rounded border border-slate-200 hover:bg-slate-50 text-slate-600 cursor-pointer"
+              title="Xoay phải 1°"
+            >
+              <RotateCw className="w-3.5 h-3.5" />
+            </button>
+            <input
+              type="range"
+              min={-180}
+              max={180}
+              step={0.5}
+              value={doc.editorPrefs.mapRotationDeg}
+              onChange={(e) => setMapRotation(Number(e.target.value))}
+              className="w-24 accent-sky-600 cursor-pointer"
+            />
+            <button
+              type="button"
+              onClick={() => setMapRotation(doc.editorPrefs.mapRotationDeg - 90)}
+              className="px-2 py-1 rounded border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold cursor-pointer"
+            >
+              -90°
+            </button>
+            <button
+              type="button"
+              onClick={() => setMapRotation(doc.editorPrefs.mapRotationDeg + 90)}
+              className="px-2 py-1 rounded border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold cursor-pointer"
+            >
+              +90°
+            </button>
+            <button
+              type="button"
+              onClick={() => setMapRotation(0)}
+              className="px-2 py-1 rounded border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold cursor-pointer"
+            >
+              Về 0°
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMapRotation(detectedAlignDeg)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-[11px] font-bold cursor-pointer"
+              title="Tự động tính góc tường chính từ ảnh SLAM để xoay thẳng"
+            >
+              <Sparkles className="w-3 h-3" />
+              Căn thẳng ({detectedAlignDeg}°)
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setPreviewMode(false);
+                setAlignPoints([]);
+                setActiveTool((t) => (t === 'align_wall' ? 'select' : 'align_wall'));
+              }}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-[11px] font-semibold cursor-pointer ${
+                activeTool === 'align_wall'
+                  ? 'bg-sky-600 text-white border-sky-600'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <Crosshair className="w-3 h-3" />
+              {activeTool === 'align_wall'
+                ? alignPoints.length === 0
+                  ? 'Chấm điểm 1 trên tường...'
+                  : 'Chấm điểm 2 trên tường...'
+                : '+ Căn theo tường'}
+            </button>
+
+            <label className="inline-flex items-center gap-1.5 ml-1 text-xs text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={doc.editorPrefs.gridEnabled}
+                onChange={(e) =>
+                  updateDoc(
+                    (prev) => ({
+                      ...prev,
+                      editorPrefs: { ...prev.editorPrefs, gridEnabled: e.target.checked },
+                    }),
+                    false
+                  )
+                }
+                className="accent-sky-600"
+              />
+              Lưới căn
+            </label>
+          </div>
+        </div>
+
+        {/* Zoom Controls */}
+        <div className="flex items-center gap-1 text-xs">
+          <button
+            type="button"
+            onClick={() => setZoom((z) => Math.max(0.35, Number((z - 0.15).toFixed(2))))}
+            className="p-1.5 rounded border border-slate-200 hover:bg-slate-50 text-slate-700 cursor-pointer"
+            title="Thu nhỏ"
+          >
+            <Minus className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setZoom(1)}
+            className="px-2 py-1 rounded border border-slate-200 bg-white font-mono text-[11px] font-semibold min-w-[48px] cursor-pointer"
+          >
+            {Math.round(zoom * 100)}%
+          </button>
+          <button
+            type="button"
+            onClick={() => setZoom((z) => Math.min(4.5, Number((z + 0.15).toFixed(2))))}
+            className="p-1.5 rounded border border-slate-200 hover:bg-slate-50 text-slate-700 cursor-pointer"
+            title="Phóng to"
+          >
+            <Plus className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={handleFitFrame}
+            className="px-2.5 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 font-semibold text-slate-700 cursor-pointer ml-1"
+          >
+            Vừa khung
+          </button>
+          <button
+            type="button"
+            onClick={handleToggleFullscreen}
+            className="p-1.5 rounded border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer"
+            title="Toàn màn hình"
+          >
+            {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+          </button>
+        </div>
+      </div>
+
+      {/* Main Split Workspace: Center Canvas + Right Inspector */}
+      <div className="flex-1 min-h-0 flex overflow-hidden">
+        <div className="flex-1 min-w-0 flex flex-col">
+          {/* Sub-hint bar over canvas */}
+          <div className="px-4 py-1.5 bg-slate-100/80 border-b border-slate-200/80 flex items-center justify-between text-[11px] text-slate-500">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1 font-semibold text-sky-700">
+                <span className="w-1.5 h-1.5 rounded-full bg-sky-600" />
+                {previewMode
+                  ? 'Chế độ xem trước 2D hoàn chỉnh'
+                  : TOOL_BUTTONS.find((t) => t.id === activeTool)?.label || 'Căn theo tường'}
+              </span>
+              <span>·</span>
+              <span>
+                {previewMode
+                  ? 'Bản đồ sạch dành cho người dùng cuối (tọa độ 1:1 với robot)'
+                  : activeTool === 'polygon'
+                  ? 'Nhấp đặt từng đỉnh đa giác · Bấm lại điểm đầu hoặc Enter để đóng phòng'
+                  : activeTool === 'wall'
+                  ? 'Kéo vẽ đoạn tường theo map gốc · Giữ Shift để khóa ngang/dọc'
+                  : activeTool === 'door'
+                  ? 'Nhấp hoặc kéo đặt bản lề cửa & hướng mở'
+                  : activeTool === 'align_wall'
+                  ? 'Chấm 2 điểm dọc một bức tường nghiêng trên map SLAM để xoay thẳng'
+                  : 'Chọn, kéo di chuyển hoặc kéo điểm neo góc đối tượng'}
+              </span>
+            </div>
+
+            {polygonDraft.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setPolygonDraft([])}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-slate-200 text-rose-600 font-semibold cursor-pointer"
+              >
+                <Eraser className="w-3 h-3" />
+                Hủy đa giác ({polygonDraft.length} đỉnh)
+              </button>
+            )}
+          </div>
+
+          {/* Interactive 1:1 Viewport */}
+          <div
+            ref={viewportRef}
+            onWheel={handleWheel}
+            onMouseDown={handleViewportMouseDown}
+            onMouseMove={handleViewportMouseMove}
+            onMouseUp={handleViewportMouseUp}
+            onMouseLeave={() => {
+              if (drag?.kind === 'pan') setDrag(null);
+            }}
+            className={`relative flex-1 overflow-hidden select-none bg-[#f1f5f9] ${
+              spacePressed || activeTool === 'pan'
+                ? 'cursor-grab active:cursor-grabbing'
+                : activeTool === 'select'
+                ? 'cursor-default'
+                : 'cursor-crosshair'
+            }`}
+          >
+            <div
+              className="w-full h-full flex items-center justify-center"
+              style={{
+                transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                transformOrigin: 'center center',
+              }}
+            >
+              <div
+                className="relative bg-white shadow-lg border border-slate-300/90"
+                style={{
+                  width: stageSize.w,
+                  height: stageSize.h,
+                  transform: `rotate(${doc.editorPrefs.mapRotationDeg}deg)`,
+                  transformOrigin: 'center center',
+                }}
+              >
+                {/* SLAM Raster Image Background (1:1 Template) */}
+                {mapRasterUrl && (
+                  <img
+                    src={mapRasterUrl}
+                    alt={selectedMap?.mapName || 'SLAM raster'}
+                    draggable={false}
+                    className="absolute inset-0 w-full h-full object-fill pointer-events-none"
+                    style={{
+                      opacity: doc.editorPrefs.slamOpacity / 100,
+                      imageRendering: 'pixelated',
+                    }}
+                  />
+                )}
+
+                {/* 1:1 Vector SVG Coordinate Layer */}
+                <svg
+                  ref={svgRef}
+                  viewBox="0 0 100 100"
+                  preserveAspectRatio="none"
+                  className="absolute inset-0 w-full h-full overflow-visible"
+                >
+                  {/* Metric alignment grid */}
+                  {!previewMode && doc.editorPrefs.gridEnabled && (
+                    <g className="pointer-events-none" opacity={0.38}>
+                      {(() => {
+                        const stepM = Math.max(0.25, doc.editorPrefs.gridStepM || 0.5);
+                        const lines: React.ReactNode[] = [];
+                        const countX = Math.floor(metricDimensions.widthM / stepM);
+                        const countY = Math.floor(metricDimensions.heightM / stepM);
+                        for (let i = 1; i < Math.min(80, countX); i++) {
+                          const xPct = ((i * stepM) / metricDimensions.widthM) * 100;
+                          lines.push(
+                            <line key={`gx-${i}`} x1={xPct} y1={0} x2={xPct} y2={100} stroke="#0284c7" strokeWidth={0.14} />
+                          );
+                        }
+                        for (let j = 1; j < Math.min(80, countY); j++) {
+                          const yPct = ((j * stepM) / metricDimensions.heightM) * 100;
+                          lines.push(
+                            <line key={`gy-${j}`} x1={0} y1={yPct} x2={100} y2={yPct} stroke="#0284c7" strokeWidth={0.14} />
+                          );
+                        }
+                        return lines;
+                      })()}
+                    </g>
+                  )}
+
+                  {/* User-drawn 2D Architectural Vector Layer (also cloned cleanly for 1:1 PNG export) */}
+                  <g ref={exportLayerRef}>
+                    <CustomBlueprintSvgLayer
+                      blueprint={doc}
+                      mapWidth={geometry.width}
+                      mapHeight={geometry.height}
+                      resolution={geometry.resolution}
+                      showFurniture
+                      showRoomAreas={doc.editorPrefs.showRoomAreas}
+                      interactive={!previewMode && activeTool === 'select'}
+                      selectedRef={previewMode ? null : selected}
+                      onSelectObject={handleObjectSelect}
+                      counterRotateLabelsDeg={doc.editorPrefs.mapRotationDeg}
+                    />
+                  </g>
+
+                  {/* Optional Robot Zones 1:1 overlay */}
+                  {!previewMode && doc.editorPrefs.showZones &&
+                    zones.map((z) => (
+                      <polygon
+                        key={z.zoneId}
+                        points={z.polygon
+                          .map((p) => {
+                            const pt = worldToPct(geometry, p.x, p.y);
+                            return `${pt.x.toFixed(2)},${pt.y.toFixed(2)}`;
+                          })
+                          .join(' ')}
+                        fill="rgba(245, 158, 11, 0.14)"
+                        stroke="#d97706"
+                        strokeWidth={0.28}
+                        strokeDasharray="1.2 0.6"
+                        className="pointer-events-none"
+                      />
+                    ))}
+
+                  {/* Robot Endpoints ("Điểm đích") 1:1 overlay */}
+                  {doc.editorPrefs.showEndpoints &&
+                    endpoints.map((ep) => {
+                      const pt = worldToPct(geometry, ep.x, ep.y);
+                      const color =
+                        ep.endpointType === 'CHARGER'
+                          ? '#059669'
+                          : ep.endpointType === 'PARK'
+                          ? '#d97706'
+                          : '#0284c7';
+                      return (
+                        <g
+                          key={ep.endpointId}
+                          transform={`translate(${pt.x}, ${pt.y})`}
+                          className="pointer-events-none"
+                        >
+                          <circle cx={0} cy={0} r={0.65} fill={color} stroke="#ffffff" strokeWidth={0.22} />
+                          {!previewMode && (
+                            <text
+                              x={0}
+                              y={-1.1}
+                              fontSize={1.05}
+                              fontWeight="700"
+                              fill="#0f172a"
+                              textAnchor="middle"
+                              transform={`rotate(${-doc.editorPrefs.mapRotationDeg})`}
+                            >
+                              {ep.name}
+                            </text>
+                          )}
+                        </g>
+                      );
+                    })}
+
+                  {/* Vertex, Edge & Endpoint Edit Handles on selected Room/Wall */}
+                  {!previewMode && activeTool === 'select' && activeSelectedRoom && !activeSelectedRoom.locked && (
+                    <>
+                      {activeSelectedRoom.kind !== 'polygon' &&
+                        activeSelectedRoom.points.length === 4 &&
+                        activeSelectedRoom.points.map((pt, idx) => {
+                          const next = activeSelectedRoom.points[(idx + 1) % 4];
+                          const mx = (pt.x + next.x) / 2;
+                          const my = (pt.y + next.y) / 2;
+                          return (
+                            <rect
+                              key={`re-${idx}`}
+                              x={mx - 0.85}
+                              y={my - 0.85}
+                              width={1.7}
+                              height={1.7}
+                              rx={0.35}
+                              fill="#e0f2fe"
+                              stroke="#0284c7"
+                              strokeWidth={0.3}
+                              className="cursor-grab"
+                              onMouseDown={(e) => {
+                                e.stopPropagation();
+                                setDrag({
+                                  kind: 'move_room_edge',
+                                  roomId: activeSelectedRoom.id,
+                                  edgeIdx: idx,
+                                  snapshot: doc,
+                                  snapshotRoomPoints: activeSelectedRoom.points,
+                                });
+                              }}
+                            />
+                          );
+                        })}
+                      {activeSelectedRoom.points.map((pt, idx) => (
+                        <circle
+                          key={`rv-${idx}`}
+                          cx={pt.x}
+                          cy={pt.y}
+                          r={0.95}
+                          fill="#ffffff"
+                          stroke="#0284c7"
+                          strokeWidth={0.35}
+                          className="cursor-move"
+                          onMouseDown={(e) => {
+                            e.stopPropagation();
+                            setDrag({
+                              kind: 'move_room_vertex',
+                              roomId: activeSelectedRoom.id,
+                              vertexIdx: idx,
+                              snapshot: doc,
+                              snapshotRoomPoints: activeSelectedRoom.points,
+                            });
+                          }}
+                        />
+                      ))}
+                    </>
+                  )}
+
+                  {!previewMode && activeTool === 'select' && activeSelectedWall && !activeSelectedWall.locked && (
+                    <>
+                      {(['start', 'end'] as const).map((endKey) => {
+                        const vx = endKey === 'start' ? activeSelectedWall.x1 : activeSelectedWall.x2;
+                        const vy = endKey === 'start' ? activeSelectedWall.y1 : activeSelectedWall.y2;
+                        return (
+                          <circle
+                            key={`we-${endKey}`}
+                            cx={vx}
+                            cy={vy}
+                            r={1.0}
+                            fill="#ffffff"
+                            stroke="#0284c7"
+                            strokeWidth={0.35}
+                            className="cursor-move"
+                            onMouseDown={(e) => {
+                              e.stopPropagation();
+                              setDrag({
+                                kind: 'move_wall_end',
+                                wallId: activeSelectedWall.id,
+                                end: endKey,
+                                snapshot: doc,
+                              });
+                            }}
+                          />
+                        );
+                      })}
+                    </>
+                  )}
+
+                  {/* Live Rubber-band Previews */}
+                  {drag?.kind === 'draw_rect' && (() => {
+                    const poly = buildScreenAlignedRectPolygon(
+                      drag.start,
+                      drag.current,
+                      doc.editorPrefs.mapRotationDeg,
+                      geometry
+                    );
+                    return (
+                      <polygon
+                        points={poly.map((p) => `${p.x},${p.y}`).join(' ')}
+                        fill={drag.mode === 'corridor' ? 'rgba(148,163,184,0.35)' : 'rgba(14,165,233,0.22)'}
+                        stroke="#0284c7"
+                        strokeWidth={0.4}
+                        strokeDasharray="1.2 0.8"
+                        className="pointer-events-none"
+                      />
+                    );
+                  })()}
+
+                  {drag?.kind === 'draw_wall' && (
+                    <g className="pointer-events-none">
+                      <line
+                        x1={drag.start.x}
+                        y1={drag.start.y}
+                        x2={drag.current.x}
+                        y2={drag.current.y}
+                        stroke="#0284c7"
+                        strokeWidth={0.7}
+                        strokeLinecap="round"
+                      />
+                      <text
+                        x={(drag.start.x + drag.current.x) / 2}
+                        y={(drag.start.y + drag.current.y) / 2 - 1.5}
+                        fontSize={1.3}
+                        fontWeight="700"
+                        fill="#0284c7"
+                        textAnchor="middle"
+                        transform={`rotate(${-doc.editorPrefs.mapRotationDeg}, ${(drag.start.x + drag.current.x) / 2}, ${(drag.start.y + drag.current.y) / 2 - 1.5})`}
+                      >
+                        {computeSegmentLengthM(
+                          drag.start,
+                          drag.current,
+                          geometry.width,
+                          geometry.height,
+                          geometry.resolution
+                        ).toFixed(2)}{' '}
+                        m
+                      </text>
+                    </g>
+                  )}
+
+                  {drag?.kind === 'draw_door' && (
+                    <line
+                      x1={drag.start.x}
+                      y1={drag.start.y}
+                      x2={drag.current.x}
+                      y2={drag.current.y}
+                      stroke="#d97706"
+                      strokeWidth={0.45}
+                      strokeDasharray="0.9 0.5"
+                      className="pointer-events-none"
+                    />
+                  )}
+
+                  {/* Active Polygon Draft */}
+                  {polygonDraft.length > 0 && (
+                    <g className="pointer-events-none">
+                      <polyline
+                        points={[...polygonDraft, ...(hoverPt ? [hoverPt] : [])]
+                          .map((p) => `${p.x},${p.y}`)
+                          .join(' ')}
+                        fill="none"
+                        stroke="#0284c7"
+                        strokeWidth={0.4}
+                      />
+                      {polygonDraft.map((p, idx) => (
+                        <circle
+                          key={`pd-${idx}`}
+                          cx={p.x}
+                          cy={p.y}
+                          r={idx === 0 && polygonDraft.length >= 3 ? 1.15 : 0.7}
+                          fill={idx === 0 && polygonDraft.length >= 3 ? '#10b981' : '#ffffff'}
+                          stroke="#0284c7"
+                          strokeWidth={0.3}
+                        />
+                      ))}
+                    </g>
+                  )}
+
+                  {/* Wall Align Marks */}
+                  {alignPoints.map((p, i) => (
+                    <circle key={`al-${i}`} cx={p.x} cy={p.y} r={1.1} fill="#ef4444" stroke="#ffffff" strokeWidth={0.3} />
+                  ))}
+
+                  {/* Vertex Snap Ring */}
+                  {!previewMode && snapIndicator && (
+                    <circle
+                      cx={snapIndicator.x}
+                      cy={snapIndicator.y}
+                      r={1.3}
+                      fill="none"
+                      stroke="#10b981"
+                      strokeWidth={0.35}
+                      className="pointer-events-none"
+                    />
+                  )}
+                </svg>
+
+                {/* Empty SLAM Raster Fallback Placeholder */}
+                {!previewMode && !mapRasterUrl && !rasterLoading && (
+                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center p-4 text-center">
+                    <div
+                      className="pointer-events-auto bg-white/90 backdrop-blur-xs border border-dashed border-slate-300 rounded-xl px-4 py-3 shadow-xs max-w-xs"
+                      onMouseDown={(e) => e.stopPropagation()}
+                    >
+                      <p className="text-[11px] font-semibold text-slate-700">
+                        Chưa tải được ảnh nền SLAM từ máy chủ cục bộ
+                      </p>
+                      <p className="text-[10px] text-slate-500 mt-0.5 mb-2.5">
+                        Bạn có thể chọn trực tiếp file .pgm hoặc .png để lót nền vẽ 1:1.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => rasterFileInputRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-semibold cursor-pointer shadow-2xs"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        Nạp file .pgm/.png
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom Controls + Metric Size + Shortcuts */}
+          <div className="bg-white border-t border-slate-200 px-5 py-2 flex flex-col gap-1 shrink-0">
+            <div className="flex items-center justify-between flex-wrap gap-4 text-xs">
+              <div className="flex items-center gap-5 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold text-slate-600">Map gốc</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={doc.editorPrefs.slamOpacity}
+                    onChange={(e) =>
+                      updateDoc(
+                        (prev) => ({
+                          ...prev,
+                          editorPrefs: { ...prev.editorPrefs, slamOpacity: Number(e.target.value) },
+                        }),
+                        false
+                      )
+                    }
+                    className="w-28 accent-sky-600 cursor-pointer"
+                  />
+                  <span className="font-mono text-slate-600 w-9">{doc.editorPrefs.slamOpacity}%</span>
+                  <input
+                    ref={rasterFileInputRef}
+                    type="file"
+                    accept=".pgm,.png,.jpg,.jpeg,.webp"
+                    className="hidden"
+                    onChange={(e) => void handleLoadLocalRasterFile(e)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => rasterFileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 cursor-pointer"
+                    title="Nạp tệp ảnh SLAM .pgm hoặc .png từ máy tính để lót nền 1:1"
+                  >
+                    <Upload className="w-3 h-3 text-sky-600" />
+                    Nạp file .pgm/.png
+                  </button>
+                </div>
+
+                <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={doc.editorPrefs.snapEnabled}
+                    onChange={(e) =>
+                      updateDoc(
+                        (prev) => ({
+                          ...prev,
+                          editorPrefs: { ...prev.editorPrefs, snapEnabled: e.target.checked },
+                        }),
+                        false
+                      )
+                    }
+                    className="accent-sky-600"
+                  />
+                  Bắt dính
+                </label>
+
+                <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={doc.editorPrefs.showEndpoints}
+                    onChange={(e) =>
+                      updateDoc(
+                        (prev) => ({
+                          ...prev,
+                          editorPrefs: { ...prev.editorPrefs, showEndpoints: e.target.checked },
+                        }),
+                        false
+                      )
+                    }
+                    className="accent-sky-600"
+                  />
+                  Điểm đích ({endpoints.length})
+                </label>
+              </div>
+
+              <div className="font-mono text-xs text-slate-500">
+                {metricDimensions.widthM.toFixed(2)} × {metricDimensions.heightM.toFixed(2)} m
+                <span className="ml-2 text-slate-400">
+                  ({geometry.width}×{geometry.height} px · {geometry.resolution} m/px)
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-center gap-4 text-[10px] text-slate-400 pt-0.5 border-t border-slate-100">
+              <span>Cuộn chuột để zoom</span>
+              <span>Space + kéo map</span>
+              <span>Shift: khóa ngang/dọc</span>
+              <span>Alt: bỏ bắt dính</span>
+              <span>Esc: thoát nét vẽ</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Right Inspector Sidebar */}
+        <Map2DEditorInspector
+          doc={doc}
+          geometry={geometry}
+          selected={selected}
+          onSelect={(ref) => {
+            setPreviewMode(false);
+            setActiveTool('select');
+            setSelected(ref);
+          }}
+          onStartDrawRoom={() => {
+            setPreviewMode(false);
+            setActiveTool('room');
+          }}
+          onUpdateDoc={updateDoc}
+          onDeleteSelected={handleDeleteSelected}
+          onExportPng={handleExportPng}
+          onExportJson={handleExportJson}
+          onImportJson={handleImportJson}
+          onClearAll={() => {
+            updateDoc((prev) => ({
+              ...prev,
+              rooms: [],
+              walls: [],
+              doors: [],
+              labels: [],
+              symbols: [],
+            }));
+            setSelected(null);
+          }}
+        />
+      </div>
+
+      {/* Version History & Restore Modal */}
+      <Map2DVersionHistoryModal
+        open={historyOpen}
+        loading={historyLoading}
+        versions={versions}
+        busyId={restoringVersionId}
+        onClose={() => setHistoryOpen(false)}
+        onLoadIntoEditor={handleLoadVersionIntoEditor}
+        onRestoreAndApply={handleRestoreVersion}
+      />
+    </div>
+  );
+};

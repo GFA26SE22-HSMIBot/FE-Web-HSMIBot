@@ -406,27 +406,25 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
       {/* =========================================================================
           LAYER 1: ROBOT SLAM OCCUPANCY RASTER (PGM / PNG FROM BACKEND)
           ========================================================================= */}
-      {mapDisplayMode !== 'human' && (
-        <div
-          className={`absolute inset-0 w-full h-full pointer-events-none select-none z-10 ${
-            mapDisplayMode === 'overlay' ? 'opacity-55' : 'opacity-100'
-          }`}
-        >
-          {mapRasterUrl ? (
-            <img
-              src={mapRasterUrl}
-              alt="Bản đồ SLAM gốc của robot"
-              className="w-full h-full object-fill [image-rendering:pixelated] rounded-xl shadow-inner"
-            />
-          ) : (
-            <div className="w-full h-full bg-slate-50 flex items-center justify-center text-slate-400 font-mono text-xs rounded-xl">
-              Đang tải ảnh quét SLAM từ Backend...
-            </div>
-          )}
-        </div>
-      )}
+      <div
+        className={`absolute inset-0 w-full h-full pointer-events-none select-none z-10 ${
+          mapDisplayMode === 'overlay' ? 'opacity-55' : 'opacity-100'
+        }`}
+      >
+        {mapRasterUrl ? (
+          <img
+            src={mapRasterUrl}
+            alt="Bản đồ SLAM gốc của robot"
+            className="w-full h-full object-fill [image-rendering:pixelated] rounded-xl shadow-inner"
+          />
+        ) : (
+          <div className="w-full h-full bg-slate-50 flex items-center justify-center text-slate-400 font-mono text-xs rounded-xl">
+            Đang tải ảnh quét SLAM từ Backend...
+          </div>
+        )}
+      </div>
 
-      {safeAreaUrl && (
+      {safeAreaUrl && mapDisplayMode !== 'human' && (
         <img
           src={safeAreaUrl}
           alt={isVI ? 'Vùng an toàn đặt điểm đích' : 'Endpoint safe area'}
@@ -454,6 +452,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
         showEndpoints={showEndpoints}
         isRobotModeOnly={mapDisplayMode === 'slam'}
         isOverlayMode={mapDisplayMode === 'overlay'}
+        mapRotation={mapRotation}
         isInteractive
       />
 

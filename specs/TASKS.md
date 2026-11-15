@@ -2,8 +2,8 @@
 
 > **Dự án:** HSMIBot — Autonomous Smart Butler & Home Inspection Robot  
 > **Phân hệ:** Web Application (`FE-Web-HSMIBot/web`)  
-> **Cập nhật:** 2026-11-12  
-> **Trạng thái:** Toàn diện 8 Phân hệ Cốt lõi & Đang hoàn thiện Tối ưu hóa  
+> **Cập nhật:** 2026-11-15  
+> **Trạng thái:** Toàn diện 8 Phân hệ Cốt lõi & Trình chỉnh bản đồ 2D thủ công 1:1  
 
 ---
 
@@ -44,6 +44,7 @@
 - [x] **Task 4.10:** **[Goal an toàn]** Công tắc "Vùng an toàn đặt điểm" có thêm ở tab Chế độ & Lớp bản đồ (cả Điều hướng và Cấu hình), lớp màu hiện cả ở chế độ Điều hướng; "Đi tới điểm" bị chặn khi điểm cách tường < 0.225 m (vùng an toàn bật) hoặc khi định vị chưa READY.
 - [x] **Task 4.11:** **[Tuần tra toàn nhà]** Form Zone bỏ danh sách chọn Endpoint: khi lưu, Zone giới hạn tốc độ tự gán mọi điểm đến nằm trong vùng (giữ thứ tự cũ, phần mới theo điểm gần nhất, tối đa 16). Trình tạo quy trình chỉ còn Đi đến điểm, Tuần tra khu vực (dừng quét mỗi điểm `dwellSeconds`, mặc định 5 s), Chờ tại chỗ (mặc định 5 s, chèn được giữa hai bước), Về trạm sạc.
 - [x] **Task 4.9:** **[Thu hẹp dải đỏ]** Ngưỡng vùng an toàn 0.225 m (theo vùng dừng khẩn cấp lề 2 cm của Robot, bán kính 0.223 m), chấp nhận đúng ngưỡng với trường khoảng cách Float32; gỡ panel "Đồng bộ Robot"/Sync Now khỏi giao diện (Mission không cần Sync).
+- [x] **Task 4.12:** **[Chỉnh giao diện 2D thủ công 1:1]** Thêm tab `Chỉnh giao diện 2D` (`#map_2d_editor`) vẽ tay mặt bằng 2D (Phòng, Hành lang, Đa giác, Tường, Cửa, Nhãn, Ký hiệu) khớp tỷ lệ 1:1 trên bản đồ SLAM gốc; kéo chỉnh 8 tay cầm góc/cạnh và chỉnh thông số `Rộng X`/`Dài Y`/`Tâm X`/`Tâm Y` ở panel phải; lưu phiên bản qua Backend V66 (`/blueprint`, `/versions`, `/restore`); ẩn nút `Đối chiếu` và đồng bộ bản vẽ lên nền SLAM ở tab `Map 2D` trong `#navigation` & `#slam_studio`.
 
 ### Phase 5: Xưởng Lập Bản đồ Thời gian Thực (Mapping Studio / SLAM)
 - [x] **Task 5.1:** Gửi lệnh khởi động/dừng phiên quét SLAM thời gian thực tới Robot Gateway.
@@ -76,7 +77,7 @@
 - [x] **Task 8.3:** Phát cảnh báo âm thanh và hiệu ứng viền đỏ khi phát sinh sự cố nguy hiểm (`CRITICAL`).
 
 ### Phase 9: Nghiệm thu & Kiểm tra Chất lượng (Verification & Quality Assurance)
-- [x] **Task 9.1:** Đảm bảo 100% Unit Tests vượt qua bài kiểm tra tự động (`220/220 tests passed`).
+- [x] **Task 9.1:** Đảm bảo 100% Unit Tests vượt qua bài kiểm tra tự động (`249/249 tests passed`).
 - [x] **Task 9.2:** Đảm bảo quá trình đóng gói Production Build thành công không có lỗi (`0 errors`).
 - [x] **Task 9.3:** Thiết lập bộ 6 tài liệu chuẩn hóa Spec-Driven Engineering (`PRD`, `ARCHITECTURE`, `DESIGN`, `RULES`, `TASKS`, `PROGRESS`).
 - [x] **Task 9.4:** Trình báo cáo chi tiết để Người dùng nghiệm thu và nhận phê duyệt thực hiện lệnh commit / push lên nhánh main.
