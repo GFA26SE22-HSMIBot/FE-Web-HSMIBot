@@ -68,6 +68,8 @@ import {
   CustomBlueprintSvgLayer,
   FURNITURE_CATALOG,
   FurnitureCatalogItem,
+  getSymbolLabel,
+  getSymbolShortLabel,
   renderSymbolVectors,
 } from '../components/CustomBlueprintSvgLayer';
 import { Map2DEditorInspector } from '../components/Map2DEditorInspector';
@@ -86,7 +88,7 @@ export type EditorTool =
   | 'align_wall';
 
 interface Map2DEditorPageProps {
-  lang: Language;
+  lang?: Language;
   selectedHouse: HouseDetail | null;
   externalSelectedMapId?: number | null;
   onSyncHeaderMaps?: (
@@ -95,27 +97,6 @@ interface Map2DEditorPageProps {
   ) => void;
   onNavigateTab?: (tab: 'mapping_studio' | 'slam_studio' | 'map_management' | 'navigation') => void;
 }
-
-const TOOL_BUTTONS: { id: EditorTool; label: string; keyHint: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { id: 'select', label: 'Chọn', keyHint: 'V', icon: MousePointer2 },
-  { id: 'pan', label: 'Kéo map', keyHint: 'H', icon: Hand },
-  { id: 'room', label: 'Phòng', keyHint: 'R', icon: Square },
-  { id: 'corridor', label: 'Hành lang', keyHint: 'B', icon: RectangleHorizontal },
-  { id: 'polygon', label: 'Đa giác', keyHint: 'P', icon: Hexagon },
-  { id: 'wall', label: 'Tường', keyHint: 'W', icon: PenLine },
-  { id: 'door', label: 'Cửa', keyHint: 'D', icon: DoorOpen },
-  { id: 'label', label: 'Nhãn', keyHint: 'T', icon: Type },
-  { id: 'symbol', label: 'Nội thất & Icon', keyHint: 'L', icon: TagIcon },
-];
-
-const FURNITURE_CATEGORIES: { id: 'all' | FurnitureCatalogItem['category']; label: string }[] = [
-  { id: 'all', label: 'Tất cả' },
-  { id: 'living', label: 'Phòng khách & Làm việc' },
-  { id: 'bedroom', label: 'Phòng ngủ & Tủ' },
-  { id: 'kitchen', label: 'Bếp & Ăn' },
-  { id: 'bath', label: 'WC & Tắm' },
-  { id: 'utility', label: 'Robot & Tiện ích' },
-];
 
 function nextId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
@@ -242,11 +223,41 @@ type DragInteraction =
   | { kind: 'resize_symbol'; symbolId: string; axis: 'both' | 'x' | 'y'; snapshot: BlueprintDocumentV1 };
 
 export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
+  lang = 'vi',
   selectedHouse,
   externalSelectedMapId,
   onSyncHeaderMaps,
   onNavigateTab,
 }) => {
+  const vi = lang === 'vi';
+
+  const toolButtons = useMemo(
+    () => [
+      { id: 'select' as const, label: vi ? 'Chọn' : 'Select', keyHint: 'V', icon: MousePointer2 },
+      { id: 'pan' as const, label: vi ? 'Kéo map' : 'Pan', keyHint: 'H', icon: Hand },
+      { id: 'room' as const, label: vi ? 'Phòng' : 'Room', keyHint: 'R', icon: Square },
+      { id: 'corridor' as const, label: vi ? 'Hành lang' : 'Corridor', keyHint: 'B', icon: RectangleHorizontal },
+      { id: 'polygon' as const, label: vi ? 'Đa giác' : 'Polygon', keyHint: 'P', icon: Hexagon },
+      { id: 'wall' as const, label: vi ? 'Tường' : 'Wall', keyHint: 'W', icon: PenLine },
+      { id: 'door' as const, label: vi ? 'Cửa' : 'Door', keyHint: 'D', icon: DoorOpen },
+      { id: 'label' as const, label: vi ? 'Nhãn' : 'Label', keyHint: 'T', icon: Type },
+      { id: 'symbol' as const, label: vi ? 'Nội thất & Icon' : 'Furniture & Icons', keyHint: 'L', icon: TagIcon },
+    ],
+    [vi]
+  );
+
+  const furnitureCategories = useMemo(
+    () => [
+      { id: 'all' as const, label: vi ? 'Tất cả' : 'All' },
+      { id: 'living' as const, label: vi ? 'Phòng khách & Làm việc' : 'Living & Office' },
+      { id: 'bedroom' as const, label: vi ? 'Phòng ngủ & Tủ' : 'Bedroom & Storage' },
+      { id: 'kitchen' as const, label: vi ? 'Bếp & Ăn' : 'Kitchen & Dining' },
+      { id: 'bath' as const, label: vi ? 'WC & Tắm' : 'Bath & Restroom' },
+      { id: 'utility' as const, label: vi ? 'Robot & Tiện ích' : 'Robot & Utilities' },
+    ],
+    [vi]
+  );
+
   const houseId =
     selectedHouse?.house?.houseId ??
     (selectedHouse as { houseId?: number } | null)?.houseId ??
@@ -434,11 +445,11 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
       setSelected(null);
       setPolygonDraft([]);
     } catch (err) {
-      pushToast('err', err instanceof Error ? err.message : 'Không tải được dữ liệu bản vẽ 2D.');
+      pushToast('err', err instanceof Error ? err.message : (vi ? 'Không tải được dữ liệu bản vẽ 2D.' : 'Failed to load 2D floorplan data.'));
     } finally {
       setLoadingBlueprint(false);
     }
-  }, [pushToast]);
+  }, [pushToast, vi]);
 
   // Fetch SLAM raster image + blueprint whenever selectedMapId changes
   useEffect(() => {
@@ -503,14 +514,14 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
         localRasterBlobRef.current = url;
         setMapRasterUrl(url);
         setPixelBuffer(buffer);
-        pushToast('ok', `Đã nạp ảnh nền "${file.name}" làm mẫu 1:1.`);
+        pushToast('ok', vi ? `Đã nạp ảnh nền "${file.name}" làm mẫu 1:1.` : `Loaded background "${file.name}" as 1:1 template.`);
       } catch (err) {
-        pushToast('err', err instanceof Error ? err.message : 'Không thể đọc tệp ảnh bản đồ.');
+        pushToast('err', err instanceof Error ? err.message : (vi ? 'Không thể đọc tệp ảnh bản đồ.' : 'Cannot read map image file.'));
       } finally {
         setRasterLoading(false);
       }
     },
-    [pushToast]
+    [pushToast, vi]
   );
 
   // Fit-to-frame stage dimensions preserving exact SLAM 1:1 width:height ratio
@@ -604,7 +615,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
             {
               id,
               kind: 'polygon',
-              name: `Phòng ${prev.rooms.length + 1}`,
+              name: `${vi ? 'Phòng' : 'Room'} ${prev.rooms.length + 1}`,
               points: polygonDraft,
               fillColor: '#dbeafe',
               strokeColor: '#1e3a8a',
@@ -700,8 +711,10 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
           status: targetStatus,
           title:
             targetStatus === 'APPLIED'
-              ? `Áp dụng bản đồ (${doc.rooms.length} phòng, ${doc.walls.length} tường)`
-              : `Bản nháp (${doc.rooms.length} phòng)`,
+              ? (vi
+                  ? `Áp dụng bản đồ (${doc.rooms.length} phòng, ${doc.walls.length} tường)`
+                  : `Apply map (${doc.rooms.length} rooms, ${doc.walls.length} walls)`)
+              : (vi ? `Bản nháp (${doc.rooms.length} phòng)` : `Draft (${doc.rooms.length} rooms)`),
         });
         setBlueprintMeta(view);
         setSavedJsonSnapshot(jsonString);
@@ -715,17 +728,19 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
         pushToast(
           'ok',
           targetStatus === 'APPLIED'
-            ? 'Đã áp dụng bản đồ 2D lên toàn hệ thống (1:1 với bản đồ SLAM).'
-            : 'Đã lưu nháp bản vẽ 2D vào máy chủ.'
+            ? (vi
+                ? 'Đã áp dụng bản đồ 2D lên toàn hệ thống (1:1 với bản đồ SLAM).'
+                : 'Applied 2D floorplan system-wide (1:1 with SLAM).')
+            : (vi ? 'Đã lưu nháp bản vẽ 2D vào máy chủ.' : 'Saved 2D floorplan draft to server.')
         );
       } catch (err) {
-        const apiErr = err instanceof Error ? err.message : 'Không thể lưu bản vẽ 2D.';
+        const apiErr = err instanceof Error ? err.message : (vi ? 'Không thể lưu bản vẽ 2D.' : 'Could not save 2D floorplan.');
         pushToast('err', apiErr);
       } finally {
         setSavingStatus(null);
       }
     },
-    [houseId, selectedMapId, doc, pushToast]
+    [houseId, selectedMapId, doc, pushToast, vi]
   );
 
   const openVersionHistory = useCallback(async () => {
@@ -736,25 +751,30 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
       const list = await mapBlueprintApi.listVersions(houseId, selectedMapId);
       setVersions(list);
     } catch (err) {
-      pushToast('err', err instanceof Error ? err.message : 'Không tải được lịch sử phiên bản.');
+      pushToast('err', err instanceof Error ? err.message : (vi ? 'Không tải được lịch sử phiên bản.' : 'Failed to load version history.'));
     } finally {
       setHistoryLoading(false);
     }
-  }, [houseId, selectedMapId, pushToast]);
+  }, [houseId, selectedMapId, pushToast, vi]);
 
   const handleLoadVersionIntoEditor = useCallback(
     (ver: BlueprintVersionView) => {
       const parsed = parseBlueprintDocument(ver.blueprintJson);
       if (!parsed) {
-        pushToast('err', 'Phiên bản này không có dữ liệu JSON hợp lệ.');
+        pushToast('err', vi ? 'Phiên bản này không có dữ liệu JSON hợp lệ.' : 'This version does not contain valid JSON data.');
         return;
       }
       updateDoc(() => parsed);
       setSelected(null);
       setHistoryOpen(false);
-      pushToast('ok', `Đã nạp phiên bản #${ver.versionNo} vào trình chỉnh sửa. Nhấn "Áp dụng bản đồ" để dùng.`);
+      pushToast(
+        'ok',
+        vi
+          ? `Đã nạp phiên bản #${ver.versionNo} vào trình chỉnh sửa. Nhấn "Áp dụng bản đồ" để dùng.`
+          : `Loaded version #${ver.versionNo} into editor. Click "Apply Map" to use.`
+      );
     },
-    [updateDoc, pushToast]
+    [updateDoc, pushToast, vi]
   );
 
   const handleRestoreVersion = useCallback(
@@ -769,14 +789,14 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
         setSavedJsonSnapshot(JSON.stringify(restored));
         setSelected(null);
         setHistoryOpen(false);
-        pushToast('ok', `Đã khôi phục & áp dụng phiên bản #${ver.versionNo}.`);
+        pushToast('ok', vi ? `Đã khôi phục & áp dụng phiên bản #${ver.versionNo}.` : `Restored & applied version #${ver.versionNo}.`);
       } catch (err) {
-        pushToast('err', err instanceof Error ? err.message : 'Lỗi khôi phục.');
+        pushToast('err', err instanceof Error ? err.message : (vi ? 'Lỗi khôi phục.' : 'Restore failed.'));
       } finally {
         setRestoringVersionId(null);
       }
     },
-    [houseId, selectedMapId, pushToast]
+    [houseId, selectedMapId, pushToast, vi]
   );
 
   // Update map rotation cleanly inside editorPrefs
@@ -806,7 +826,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
           {
             id,
             kind: 'polygon',
-            name: `Phòng ${prev.rooms.length + 1}`,
+            name: `${vi ? 'Phòng' : 'Room'} ${prev.rooms.length + 1}`,
             points: pts,
             fillColor: '#ede9fe',
             strokeColor: '#4c1d95',
@@ -820,7 +840,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
       setSelected({ type: 'room', id });
       setActiveTool('select');
     },
-    [updateDoc]
+    [updateDoc, vi]
   );
 
   // Mouse handlers on viewport
@@ -858,7 +878,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
       setMapRotation(newRot);
       setAlignPoints([]);
       setActiveTool('select');
-      pushToast('ok', `Đã căn thẳng bản đồ (${newRot}°) theo tường vừa chọn.`);
+      pushToast('ok', vi ? `Đã căn thẳng bản đồ (${newRot}°) theo tường vừa chọn.` : `Straightened map (${newRot}°) along selected wall.`);
       return;
     }
 
@@ -897,7 +917,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
           ...prev.labels,
           {
             id,
-            text: `Khu vực ${prev.labels.length + 1}`,
+            text: `${vi ? 'Khu vực' : 'Area'} ${prev.labels.length + 1}`,
             x: pt.x,
             y: pt.y,
             fontSize: 1.5,
@@ -921,7 +941,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
           {
             id,
             symbolType: stamp.kind,
-            name: stamp.shortLabel,
+            name: getSymbolShortLabel(stamp, lang),
             x: pt.x,
             y: pt.y,
             widthPct: stamp.defaultW,
@@ -1164,8 +1184,8 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
               kind: drag.mode,
               name:
                 drag.mode === 'corridor'
-                  ? `Hành lang ${prev.rooms.filter((r) => r.kind === 'corridor').length + 1}`
-                  : `Phòng ${String(prev.rooms.filter((r) => r.kind !== 'corridor').length + 1).padStart(2, '0')}`,
+                  ? `${vi ? 'Hành lang' : 'Corridor'} ${prev.rooms.filter((r) => r.kind === 'corridor').length + 1}`
+                  : `${vi ? 'Phòng' : 'Room'} ${String(prev.rooms.filter((r) => r.kind !== 'corridor').length + 1).padStart(2, '0')}`,
               points: poly,
               fillColor: swatch.fill,
               strokeColor: swatch.stroke,
@@ -1198,7 +1218,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
             ...prev.walls,
             {
               id,
-              name: `Tường ${prev.walls.length + 1}`,
+              name: `${vi ? 'Tường' : 'Wall'} ${prev.walls.length + 1}`,
               x1: drag.start.x,
               y1: drag.start.y,
               x2: drag.current.x,
@@ -1229,7 +1249,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
           ...prev.doors,
           {
             id,
-            name: `Cửa ${prev.doors.length + 1}`,
+            name: `${vi ? 'Cửa' : 'Door'} ${prev.doors.length + 1}`,
             x: drag.start.x,
             y: drag.start.y,
             lengthPct: Number(lengthPct.toFixed(2)),
@@ -1312,15 +1332,15 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
       file.text().then((txt) => {
         const parsed = parseBlueprintDocument(txt);
         if (!parsed) {
-          pushToast('err', 'Tệp JSON không đúng định dạng bản vẽ 2D.');
+          pushToast('err', vi ? 'Tệp JSON không đúng định dạng bản vẽ 2D.' : 'Invalid 2D floorplan JSON format.');
           return;
         }
         updateDoc(() => parsed);
         setSelected(null);
-        pushToast('ok', 'Đã nhập bản vẽ 2D từ tệp JSON.');
+        pushToast('ok', vi ? 'Đã nhập bản vẽ 2D từ tệp JSON.' : 'Imported 2D floorplan from JSON file.');
       });
     },
-    [pushToast, updateDoc]
+    [pushToast, updateDoc, vi]
   );
 
   // Selected room/wall/symbol for editing vertex & corner handles
@@ -1333,7 +1353,9 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
   if (!houseId) {
     return (
       <div className="p-8 text-center text-sm text-slate-500">
-        Vui lòng chọn ngôi nhà trước khi chỉnh giao diện bản đồ 2D.
+        {vi
+          ? 'Vui lòng chọn ngôi nhà trước khi chỉnh giao diện bản đồ 2D.'
+          : 'Please select a house before opening the 2D floorplan editor.'}
       </div>
     );
   }
@@ -1342,9 +1364,13 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
     return (
       <div className="p-10 flex flex-col items-center justify-center text-center bg-white rounded-2xl border border-slate-200 m-6">
         <Hexagon className="w-10 h-10 text-slate-300 mb-3" />
-        <h2 className="text-base font-bold text-slate-900">Ngôi nhà chưa có bản đồ SLAM nào</h2>
+        <h2 className="text-base font-bold text-slate-900">
+          {vi ? 'Ngôi nhà chưa có bản đồ SLAM nào' : 'No SLAM maps found for this house'}
+        </h2>
         <p className="text-xs text-slate-500 mt-1 max-w-md">
-          Hãy quét bản đồ SLAM từ Robot ở Mapping Studio hoặc tải bản đồ lên trước khi vẽ giao diện 2D 1:1.
+          {vi
+            ? 'Hãy quét bản đồ SLAM từ Robot ở Mapping Studio hoặc tải bản đồ lên trước khi vẽ giao diện 2D 1:1.'
+            : 'Scan a SLAM map using your Robot in Mapping Studio or upload a map before drawing 1:1 floorplans.'}
         </p>
         {onNavigateTab && (
           <button
@@ -1352,7 +1378,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
             onClick={() => onNavigateTab('mapping_studio')}
             className="mt-4 px-4 py-2 rounded-lg bg-sky-600 text-white text-xs font-semibold hover:bg-sky-700 cursor-pointer"
           >
-            Đi tới Mapping Studio
+            {vi ? 'Đi tới Mapping Studio' : 'Go to Mapping Studio'}
           </button>
         )}
       </div>
@@ -1366,7 +1392,9 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
         <div className="flex flex-wrap items-center gap-3">
           {/* Mobile fallback SLAM selector (desktop uses top Header) */}
           <div className="flex md:hidden items-center gap-2">
-            <span className="text-[11px] font-semibold text-slate-500">Bản đồ SLAM gốc:</span>
+            <span className="text-[11px] font-semibold text-slate-500">
+              {vi ? 'Bản đồ SLAM gốc:' : 'Source SLAM Map:'}
+            </span>
             <select
               value={selectedMapId ?? ''}
               onChange={(e) => setSelectedMapId(Number(e.target.value))}
@@ -1374,7 +1402,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
             >
               {maps.map((m) => (
                 <option key={m.mapId} value={m.mapId}>
-                  {m.mapName} ({m.width}×{m.height}){m.active ? ' ★ Đang dùng' : ''}
+                  {m.mapName} ({m.width}×{m.height}){m.active ? (vi ? ' ★ Đang dùng' : ' ★ Active') : ''}
                 </option>
               ))}
             </select>
@@ -1395,16 +1423,16 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
               }`}
             />
             {isDirty
-              ? 'Có thay đổi chưa lưu'
+              ? (vi ? 'Có thay đổi chưa lưu' : 'Unsaved changes')
               : blueprintMeta?.draftStatus === 'DRAFT'
-              ? 'Đang mở bản nháp'
+              ? (vi ? 'Đang mở bản nháp' : 'Editing draft')
               : blueprintMeta?.blueprintJson
-              ? 'Đã áp dụng 1:1'
-              : 'Chưa có bản vẽ'}
+              ? (vi ? 'Đã áp dụng 1:1' : '1:1 Applied')
+              : (vi ? 'Chưa có bản vẽ' : 'No floorplan')}
           </span>
 
           <span className="hidden sm:inline text-[11px] text-slate-400">
-            {doc.rooms.length} phòng · {doc.walls.length} tường · {doc.doors.length} cửa · {doc.symbols.length} nội thất
+            {doc.rooms.length} {vi ? 'phòng' : 'rooms'} · {doc.walls.length} {vi ? 'tường' : 'walls'} · {doc.doors.length} {vi ? 'cửa' : 'doors'} · {doc.symbols.length} {vi ? 'nội thất' : 'furniture'}
           </span>
         </div>
 
@@ -1415,7 +1443,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
           >
             <History className="w-3.5 h-3.5" />
-            Lịch sử
+            {vi ? 'Lịch sử' : 'History'}
           </button>
 
           <button
@@ -1425,7 +1453,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer disabled:opacity-60"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loadingBlueprint ? 'animate-spin' : ''}`} />
-            Tải lại
+            {vi ? 'Tải lại' : 'Reload'}
           </button>
 
           <button
@@ -1435,7 +1463,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 cursor-pointer disabled:opacity-60"
           >
             <Save className="w-3.5 h-3.5" />
-            {savingStatus === 'DRAFT' ? 'Đang lưu...' : 'Lưu nháp'}
+            {savingStatus === 'DRAFT' ? (vi ? 'Đang lưu...' : 'Saving...') : (vi ? 'Lưu nháp' : 'Save Draft')}
           </button>
 
           <button
@@ -1445,7 +1473,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-60"
           >
             <Check className="w-3.5 h-3.5" />
-            {savingStatus === 'APPLIED' ? 'Đang áp dụng...' : 'Áp dụng bản đồ'}
+            {savingStatus === 'APPLIED' ? (vi ? 'Đang áp dụng...' : 'Applying...') : (vi ? 'Áp dụng bản đồ' : 'Apply Map')}
           </button>
         </div>
       </div>
@@ -1453,7 +1481,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
       {/* Toolbar Row 1: Drawing Tools + Xem trước */}
       <div className="bg-white border-b border-slate-200 px-5 py-1.5 flex items-center justify-between gap-2 overflow-x-auto shrink-0">
         <div className="flex items-center gap-1">
-          {TOOL_BUTTONS.map((tool) => {
+          {toolButtons.map((tool) => {
             const Icon = tool.icon;
             const active = activeTool === tool.id && !previewMode;
             return (
@@ -1488,7 +1516,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
               className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-xs font-semibold text-sky-800 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              Xuất PNG 1:1
+              {vi ? 'Xuất PNG 1:1' : 'Export 1:1 PNG'}
             </button>
           )}
           <button
@@ -1501,7 +1529,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
             }`}
           >
             <span className={`w-2 h-2 rounded-full ${previewMode ? 'bg-emerald-400' : 'bg-slate-400'}`} />
-            Xem trước
+            {vi ? 'Xem trước' : 'Preview'}
           </button>
         </div>
       </div>
@@ -1511,8 +1539,10 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
         <div className="bg-sky-50/70 border-b border-sky-200/80 px-5 py-2 flex flex-col gap-1.5 shrink-0">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-[11px] font-bold text-sky-900 mr-1">Chọn mẫu nội thất / Icon để đặt lên map:</span>
-              {FURNITURE_CATEGORIES.map((cat) => (
+              <span className="text-[11px] font-bold text-sky-900 mr-1">
+                {vi ? 'Chọn mẫu nội thất / Icon để đặt lên map:' : 'Choose a furniture item or icon to place on the map:'}
+              </span>
+              {furnitureCategories.map((cat) => (
                 <button
                   key={cat.id}
                   type="button"
@@ -1528,7 +1558,9 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
               ))}
             </div>
             <span className="text-[11px] text-sky-700 font-medium">
-              Bấm chọn icon rồi nhấp lên vị trí bất kỳ trên bản đồ (tự lưu vào BE cùng bản vẽ 2D)
+              {vi
+                ? 'Bấm chọn icon rồi nhấp lên vị trí bất kỳ trên bản đồ (tự lưu vào BE cùng bản vẽ 2D)'
+                : 'Select an icon, then click anywhere on the map to place it (persisted to backend)'}
             </span>
           </div>
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
@@ -1548,7 +1580,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
                   <svg viewBox="-5.5 -4.5 11 9" className="w-8 h-6 overflow-visible">
                     {renderSymbolVectors({ symbolType: item.kind, color: item.color }, 4.2, 3.0)}
                   </svg>
-                  <span className="text-[10px] font-semibold whitespace-nowrap">{item.shortLabel}</span>
+                  <span className="text-[10px] font-semibold whitespace-nowrap">{getSymbolShortLabel(item, lang)}</span>
                 </button>
               );
             })}
@@ -1567,7 +1599,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
               className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
             >
               <Undo2 className="w-3.5 h-3.5" />
-              Hoàn tác
+              {vi ? 'Hoàn tác' : 'Undo'}
             </button>
             <button
               type="button"
@@ -1576,7 +1608,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
               className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
             >
               <Redo2 className="w-3.5 h-3.5" />
-              Làm lại
+              {vi ? 'Làm lại' : 'Redo'}
             </button>
           </div>
 
@@ -1584,12 +1616,12 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
 
           {/* Rotation + Wall Alignment */}
           <div className="flex items-center gap-1.5 text-xs">
-            <span className="font-semibold text-slate-600">Xoay map</span>
+            <span className="font-semibold text-slate-600">{vi ? 'Xoay map' : 'Rotate map'}</span>
             <button
               type="button"
               onClick={() => setMapRotation(doc.editorPrefs.mapRotationDeg - 1)}
               className="p-1 rounded border border-slate-200 hover:bg-slate-50 text-slate-600 cursor-pointer"
-              title="Xoay trái 1°"
+              title={vi ? 'Xoay trái 1°' : 'Rotate left 1°'}
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
@@ -1606,7 +1638,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
               type="button"
               onClick={() => setMapRotation(doc.editorPrefs.mapRotationDeg + 1)}
               className="p-1 rounded border border-slate-200 hover:bg-slate-50 text-slate-600 cursor-pointer"
-              title="Xoay phải 1°"
+              title={vi ? 'Xoay phải 1°' : 'Rotate right 1°'}
             >
               <RotateCw className="w-3.5 h-3.5" />
             </button>
@@ -1638,17 +1670,17 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
               onClick={() => setMapRotation(0)}
               className="px-2 py-1 rounded border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold cursor-pointer"
             >
-              Về 0°
+              {vi ? 'Về 0°' : 'Reset 0°'}
             </button>
 
             <button
               type="button"
               onClick={() => setMapRotation(detectedAlignDeg)}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-[11px] font-bold cursor-pointer"
-              title="Tự động tính góc tường chính từ ảnh SLAM để xoay thẳng"
+              title={vi ? 'Tự động tính góc tường chính từ ảnh SLAM để xoay thẳng' : 'Automatically detect dominant wall angle from SLAM to straighten'}
             >
               <Sparkles className="w-3 h-3" />
-              Căn thẳng ({detectedAlignDeg}°)
+              {vi ? `Căn thẳng (${detectedAlignDeg}°)` : `Align (${detectedAlignDeg}°)`}
             </button>
 
             <button
@@ -1667,9 +1699,9 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
               <Crosshair className="w-3 h-3" />
               {activeTool === 'align_wall'
                 ? alignPoints.length === 0
-                  ? 'Chấm điểm 1 trên tường...'
-                  : 'Chấm điểm 2 trên tường...'
-                : '+ Căn theo tường'}
+                  ? (vi ? 'Chấm điểm 1 trên tường...' : 'Pick point 1 on wall...')
+                  : (vi ? 'Chấm điểm 2 trên tường...' : 'Pick point 2 on wall...')
+                : (vi ? '+ Căn theo tường' : '+ Align with wall')}
             </button>
 
             <label className="inline-flex items-center gap-1.5 ml-1 text-xs text-slate-700 cursor-pointer">
@@ -1687,7 +1719,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
                 }
                 className="accent-sky-600"
               />
-              Lưới căn
+              {vi ? 'Lưới căn' : 'Grid'}
             </label>
           </div>
         </div>
@@ -1698,7 +1730,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
             type="button"
             onClick={() => setZoom((z) => Math.max(0.35, Number((z - 0.15).toFixed(2))))}
             className="p-1.5 rounded border border-slate-200 hover:bg-slate-50 text-slate-700 cursor-pointer"
-            title="Thu nhỏ"
+            title={vi ? 'Thu nhỏ' : 'Zoom out'}
           >
             <Minus className="w-3.5 h-3.5" />
           </button>
@@ -1713,7 +1745,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
             type="button"
             onClick={() => setZoom((z) => Math.min(4.5, Number((z + 0.15).toFixed(2))))}
             className="p-1.5 rounded border border-slate-200 hover:bg-slate-50 text-slate-700 cursor-pointer"
-            title="Phóng to"
+            title={vi ? 'Phóng to' : 'Zoom in'}
           >
             <Plus className="w-3.5 h-3.5" />
           </button>
@@ -1722,13 +1754,13 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
             onClick={handleFitFrame}
             className="px-2.5 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 font-semibold text-slate-700 cursor-pointer ml-1"
           >
-            Vừa khung
+            {vi ? 'Vừa khung' : 'Fit'}
           </button>
           <button
             type="button"
             onClick={handleToggleFullscreen}
             className="p-1.5 rounded border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer"
-            title="Toàn màn hình"
+            title={vi ? 'Toàn màn hình' : 'Fullscreen'}
           >
             {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
           </button>
@@ -1744,24 +1776,24 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
               <span className="inline-flex items-center gap-1 font-semibold text-sky-700">
                 <span className="w-1.5 h-1.5 rounded-full bg-sky-600" />
                 {previewMode
-                  ? 'Chế độ xem trước 2D hoàn chỉnh'
-                  : TOOL_BUTTONS.find((t) => t.id === activeTool)?.label || 'Căn theo tường'}
+                  ? (vi ? 'Chế độ xem trước 2D hoàn chỉnh' : 'Full 2D Floorplan Preview')
+                  : toolButtons.find((t) => t.id === activeTool)?.label || (vi ? 'Căn theo tường' : 'Align with wall')}
               </span>
               <span>·</span>
               <span>
                 {previewMode
-                  ? 'Bản đồ sạch dành cho người dùng cuối (tọa độ 1:1 với robot)'
+                  ? (vi ? 'Bản đồ sạch dành cho người dùng cuối (tọa độ 1:1 với robot)' : 'Clean floorplan for end users (1:1 coordinates with robot)')
                   : activeTool === 'polygon'
-                  ? 'Nhấp đặt từng đỉnh đa giác · Bấm lại điểm đầu hoặc Enter để đóng phòng'
+                  ? (vi ? 'Nhấp đặt từng đỉnh đa giác · Bấm lại điểm đầu hoặc Enter để đóng phòng' : 'Click to place polygon vertices · Click first vertex or Enter to close room')
                   : activeTool === 'wall'
-                  ? 'Kéo vẽ đoạn tường theo map gốc · Giữ Shift để khóa ngang/dọc'
+                  ? (vi ? 'Kéo vẽ đoạn tường theo map gốc · Giữ Shift để khóa ngang/dọc' : 'Drag to draw wall along raw map · Hold Shift to lock ortho axis')
                   : activeTool === 'door'
-                  ? 'Nhấp hoặc kéo đặt bản lề cửa & hướng mở'
+                  ? (vi ? 'Nhấp hoặc kéo đặt bản lề cửa & hướng mở' : 'Click or drag to place door hinge & swing direction')
                   : activeTool === 'symbol'
-                  ? 'Chọn icon bàn ghế / sofa phía trên rồi nhấp đặt lên vị trí cần mô tả'
+                  ? (vi ? 'Chọn icon bàn ghế / sofa phía trên rồi nhấp đặt lên vị trí cần mô tả' : 'Select furniture/sofa above, then click to place on map')
                   : activeTool === 'align_wall'
-                  ? 'Chấm 2 điểm dọc một bức tường nghiêng trên map SLAM để xoay thẳng'
-                  : 'Chọn, kéo di chuyển hoặc kéo điểm neo góc đối tượng'}
+                  ? (vi ? 'Chấm 2 điểm dọc một bức tường nghiêng trên map SLAM để xoay thẳng' : 'Click 2 points along a tilted wall on SLAM map to straighten')
+                  : (vi ? 'Chọn, kéo di chuyển hoặc kéo điểm neo góc đối tượng' : 'Select, drag to move or drag corner resize handles')}
               </span>
             </div>
 
@@ -1772,7 +1804,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-slate-200 text-rose-600 font-semibold cursor-pointer"
               >
                 <Eraser className="w-3 h-3" />
-                Hủy đa giác ({polygonDraft.length} đỉnh)
+                {vi ? `Hủy đa giác (${polygonDraft.length} đỉnh)` : `Cancel polygon (${polygonDraft.length} vertices)`}
               </button>
             )}
           </div>
@@ -2153,10 +2185,12 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
                       onMouseDown={(e) => e.stopPropagation()}
                     >
                       <p className="text-[11px] font-semibold text-slate-700">
-                        Chưa tải được ảnh nền SLAM từ máy chủ cục bộ
+                        {vi ? 'Chưa tải được ảnh nền SLAM từ máy chủ cục bộ' : 'Could not load SLAM background from local server'}
                       </p>
                       <p className="text-[10px] text-slate-500 mt-0.5 mb-2.5">
-                        Bạn có thể chọn trực tiếp file .pgm hoặc .png để lót nền vẽ 1:1.
+                        {vi
+                          ? 'Bạn có thể chọn trực tiếp file .pgm hoặc .png để lót nền vẽ 1:1.'
+                          : 'You can load a local .pgm or .png file as a 1:1 reference background.'}
                       </p>
                       <button
                         type="button"
@@ -2164,7 +2198,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-semibold cursor-pointer shadow-2xs"
                       >
                         <Upload className="w-3.5 h-3.5" />
-                        Nạp file .pgm/.png
+                        {vi ? 'Nạp file .pgm/.png' : 'Load .pgm/.png'}
                       </button>
                     </div>
                   </div>
@@ -2178,7 +2212,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
             <div className="flex items-center justify-between flex-wrap gap-4 text-xs">
               <div className="flex items-center gap-5 flex-wrap">
                 <div className="flex items-center gap-2">
-                  <span className="font-semibold text-slate-600">Map gốc</span>
+                  <span className="font-semibold text-slate-600">{vi ? 'Map gốc' : 'Raw map'}</span>
                   <input
                     type="range"
                     min={0}
@@ -2207,10 +2241,10 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
                     type="button"
                     onClick={() => rasterFileInputRef.current?.click()}
                     className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 cursor-pointer"
-                    title="Nạp tệp ảnh SLAM .pgm hoặc .png từ máy tính để lót nền 1:1"
+                    title={vi ? 'Nạp tệp ảnh SLAM .pgm hoặc .png từ máy tính để lót nền 1:1' : 'Load .pgm or .png file from your computer as 1:1 background'}
                   >
                     <Upload className="w-3 h-3 text-sky-600" />
-                    Nạp file .pgm/.png
+                    {vi ? 'Nạp file .pgm/.png' : 'Load .pgm/.png'}
                   </button>
                 </div>
 
@@ -2229,7 +2263,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
                     }
                     className="accent-sky-600"
                   />
-                  Bắt dính
+                  {vi ? 'Bắt dính' : 'Snap'}
                 </label>
 
                 <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
@@ -2247,12 +2281,12 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
                     }
                     className="accent-sky-600"
                   />
-                  Vuông góc & nối tường 1:1
+                  {vi ? 'Vuông góc & nối tường 1:1' : 'Orthogonal 90° & 1:1 walls'}
                 </label>
 
                 {doc.editorPrefs.cleanSlamWalls !== false && (
                   <div className="flex items-center gap-1.5">
-                    <span className="font-semibold text-slate-600">Độ mờ vật cản đen</span>
+                    <span className="font-semibold text-slate-600">{vi ? 'Độ mờ vật cản đen' : 'Obstacle opacity'}</span>
                     <input
                       type="range"
                       min={0}
@@ -2288,17 +2322,18 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
             </div>
 
             <div className="flex items-center justify-center gap-4 text-[10px] text-slate-400 pt-0.5 border-t border-slate-100">
-              <span>Cuộn chuột để zoom</span>
-              <span>Space + kéo map</span>
-              <span>Shift: khóa ngang/dọc</span>
-              <span>Alt: bỏ bắt dính</span>
-              <span>Esc: thoát nét vẽ</span>
+              <span>{vi ? 'Cuộn chuột để zoom' : 'Scroll to zoom'}</span>
+              <span>{vi ? 'Space + kéo map' : 'Space + drag to pan'}</span>
+              <span>{vi ? 'Shift: khóa ngang/dọc' : 'Shift: lock ortho'}</span>
+              <span>{vi ? 'Alt: bỏ bắt dính' : 'Alt: disable snap'}</span>
+              <span>{vi ? 'Esc: thoát nét vẽ' : 'Esc: cancel drawing'}</span>
             </div>
           </div>
         </div>
 
         {/* Right Inspector Sidebar */}
         <Map2DEditorInspector
+          lang={lang}
           doc={doc}
           geometry={geometry}
           selected={selected}
@@ -2332,6 +2367,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
 
       {/* Version History & Restore Modal */}
       <Map2DVersionHistoryModal
+        lang={lang}
         open={historyOpen}
         loading={historyLoading}
         versions={versions}
@@ -2362,7 +2398,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
             type="button"
             onClick={() => setStatusMessage(null)}
             className="ml-1 p-0.5 rounded hover:bg-white/10 text-white/70 hover:text-white cursor-pointer"
-            title="Đóng thông báo"
+            title={vi ? 'Đóng thông báo' : 'Close notification'}
           >
             <X className="w-3.5 h-3.5" />
           </button>
