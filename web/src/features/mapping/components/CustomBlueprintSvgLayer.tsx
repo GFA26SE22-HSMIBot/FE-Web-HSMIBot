@@ -70,11 +70,11 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   { kind: 'medical_bed', label: 'Giường y tế', labelEn: 'Hospital / Medical Bed', shortLabel: 'Giường YT', shortLabelEn: 'Medical Bed', category: 'bedroom', defaultW: 7.5, defaultH: 12.5, color: '#dc2626' },
 ];
 
-export function getSymbolLabel(item: FurnitureCatalogItem, lang?: Language): string {
+export function getSymbolLabel(item: FurnitureCatalogItem, lang?: string): string {
   return lang === 'en' ? item.labelEn : item.label;
 }
 
-export function getSymbolShortLabel(item: FurnitureCatalogItem, lang?: Language): string {
+export function getSymbolShortLabel(item: FurnitureCatalogItem, lang?: string): string {
   return lang === 'en' ? item.shortLabelEn : item.shortLabel;
 }
 
