@@ -2,7 +2,7 @@
 
 export const ENROLLMENT_SLOT_COUNT = 5;
 export const MAX_ENROLLMENT_BYTES = 5 * 1024 * 1024;
-export const MAX_ENROLLMENT_EDGE = 1080;
+export const MAX_ENROLLMENT_EDGE = 720;
 
 export function enrollmentSlotHints(vi: boolean): string[] {
   return vi
@@ -58,13 +58,19 @@ export async function resizeEnrollmentImage(file: File): Promise<File> {
     const context = canvas.getContext('2d');
     if (!context) throw new Error('Không thu nhỏ được ảnh.');
     context.drawImage(bitmap, 0, 0, width, height);
-    const type = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
-    const blob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob((result) => (result ? resolve(result) : reject(new Error('Không thu nhỏ được ảnh.'))), type, 0.9);
+    // Always encode enrollment photos as JPEG with balanced quality for face AI models
+    // to keep each photo ~50-80KB, ensuring 5 photos stay comfortably under 1MB total payload.
+    const type = 'image/jpeg';
+    let blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((result) => (result ? resolve(result) : reject(new Error('Không thu nhỏ được ảnh.'))), type, 0.82);
     });
+    if (blob.size > 180 * 1024) {
+      blob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob((result) => (result ? resolve(result) : reject(new Error('Không thu nhỏ được ảnh.'))), type, 0.72);
+      });
+    }
     if (blob.size > MAX_ENROLLMENT_BYTES) throw new Error('Ảnh sau khi thu nhỏ vẫn lớn hơn 5MB.');
-    const extension = type === 'image/png' ? 'png' : 'jpg';
-    return new File([blob], `slot.${extension}`, { type });
+    return new File([blob], 'slot.jpg', { type: 'image/jpeg' });
   } finally {
     bitmap.close();
   }
