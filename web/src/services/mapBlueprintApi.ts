@@ -67,17 +67,30 @@ export interface BlueprintLabel {
 
 export type BlueprintSymbolKind =
   | 'sofa'
-  | 'bed'
+  | 'armchair'
+  | 'chair'
   | 'table'
+  | 'coffee_table'
   | 'desk'
+  | 'meeting_table'
+  | 'reception'
+  | 'bed'
+  | 'single_bed'
+  | 'wardrobe'
+  | 'cabinet'
+  | 'tv'
   | 'kitchen'
+  | 'fridge'
+  | 'washing_machine'
   | 'wc'
   | 'sink'
-  | 'tv'
-  | 'stairs'
+  | 'bathtub'
   | 'charger'
+  | 'ac'
+  | 'plant'
+  | 'stairs'
   | 'elevator'
-  | 'plant';
+  | 'medical_bed';
 
 export interface BlueprintSymbol {
   id: string;
@@ -89,6 +102,7 @@ export interface BlueprintSymbol {
   heightPct: number;
   rotationDeg: number;
   color: string;
+  showLabel?: boolean;
   locked?: boolean;
   visible?: boolean;
 }
@@ -100,6 +114,8 @@ export interface BlueprintEditorPrefs {
   gridEnabled: boolean;
   gridStepM: number;
   snapEnabled: boolean;
+  cleanSlamWalls?: boolean;
+  interiorObstacleOpacity?: number;
   showEndpoints: boolean;
   showZones: boolean;
   showRoomAreas: boolean;
@@ -162,7 +178,9 @@ export function createEmptyBlueprintDocument(
       gridEnabled: false,
       gridStepM: 0.1,
       snapEnabled: true,
-      showEndpoints: true,
+      cleanSlamWalls: true,
+      interiorObstacleOpacity: 20,
+      showEndpoints: false,
       showZones: false,
       showRoomAreas: true,
       backgroundStyle: 'white',
@@ -182,11 +200,19 @@ export function parseBlueprintDocument(raw: string | null | undefined): Blueprin
     const parsed = JSON.parse(raw) as Partial<BlueprintDocumentV1> | null;
     if (!parsed || typeof parsed !== 'object') return null;
     const defaults = createEmptyBlueprintDocument();
+    const rawPrefs = (
+      parsed.editorPrefs && typeof parsed.editorPrefs === 'object' ? parsed.editorPrefs : {}
+    ) as Partial<BlueprintEditorPrefs>;
+    const parsedObsOpacity =
+      typeof rawPrefs.interiorObstacleOpacity === 'number' && Number.isFinite(rawPrefs.interiorObstacleOpacity)
+        ? Math.max(0, Math.min(100, rawPrefs.interiorObstacleOpacity))
+        : 20;
     return {
       version: 1,
       editorPrefs: {
         ...defaults.editorPrefs,
-        ...(parsed.editorPrefs && typeof parsed.editorPrefs === 'object' ? parsed.editorPrefs : {}),
+        ...rawPrefs,
+        interiorObstacleOpacity: parsedObsOpacity,
       },
       rooms: Array.isArray(parsed.rooms) ? parsed.rooms : [],
       walls: Array.isArray(parsed.walls) ? parsed.walls : [],

@@ -490,3 +490,541 @@ export function moveRoomEdge(
       : p
   );
 }
+
+/**
+ * Cleans exterior black LiDAR obstacle artifacts (floating outside the building walls in unknown space),
+ * squares off the 1:1 outer perimeter into closed 90-degree rectangular walls, straightens orthogonal
+ * internal partition walls, and dims interior non-structural black obstacle blobs by `interiorObstacleOpacity`.
+ */
+export function cleanAndStraightenSlamRaster(
+  buffer: MapPixelBuffer | null,
+  options?: { interiorObstacleOpacity?: number }
+): {
+  dataUrl: string;
+  cleanedBuffer: MapPixelBuffer | null;
+} {
+  if (!buffer || buffer.width < 4 || buffer.height < 4) {
+    return { dataUrl: '', cleanedBuffer: null };
+  }
+
+  const interiorObstacleOpacity = Math.max(0, Math.min(100, options?.interiorObstacleOpacity ?? 20));
+  const obsAlpha = interiorObstacleOpacity / 100;
+
+  const { data, width, height } = buffer;
+  const total = width * height;
+  const rawFree = new Uint8Array(total);
+  const rawOcc = new Uint8Array(total);
+  let rawFreeCount = 0;
+
+  for (let i = 0; i < total; i++) {
+    const p = i * 4;
+    if (data[p + 3] < 128) continue;
+    const lum = (data[p] + data[p + 1] + data[p + 2]) / 3;
+    if (lum >= 225) {
+      rawFree[i] = 1;
+      rawFreeCount++;
+    } else if (lum <= 105) {
+      rawOcc[i] = 1;
+    }
+  }
+
+  const interiorFree = new Uint8Array(total);
+  if (rawFreeCount >= 4) {
+    // Extract connected components of free floor space (4-connected) to ignore exterior ray leaks/specks
+    const compId = new Int32Array(total);
+    compId.fill(-1);
+    const compSizes: number[] = [];
+    const queue = new Int32Array(total);
+    let largestComp = 0;
+
+    for (let start = 0; start < total; start++) {
+      if (!rawFree[start] || compId[start] !== -1) continue;
+      const cid = compSizes.length;
+      let head = 0;
+      let tail = 0;
+      queue[tail++] = start;
+      compId[start] = cid;
+      while (head < tail) {
+        const cur = queue[head++];
+        const cx = cur % width;
+        const cy = (cur - cx) / width;
+        if (cx > 0) {
+          const n = cur - 1;
+          if (rawFree[n] && compId[n] === -1) {
+            compId[n] = cid;
+            queue[tail++] = n;
+          }
+        }
+        if (cx + 1 < width) {
+          const n = cur + 1;
+          if (rawFree[n] && compId[n] === -1) {
+            compId[n] = cid;
+            queue[tail++] = n;
+          }
+        }
+        if (cy > 0) {
+          const n = cur - width;
+          if (rawFree[n] && compId[n] === -1) {
+            compId[n] = cid;
+            queue[tail++] = n;
+          }
+        }
+        if (cy + 1 < height) {
+          const n = cur + width;
+          if (rawFree[n] && compId[n] === -1) {
+            compId[n] = cid;
+            queue[tail++] = n;
+          }
+        }
+      }
+      compSizes.push(tail);
+      if (tail > largestComp) largestComp = tail;
+    }
+
+    const minKeepSize = Math.max(8, Math.floor(largestComp * 0.04));
+    for (let i = 0; i < total; i++) {
+      const cid = compId[i];
+      if (cid !== -1 && compSizes[cid] >= minKeepSize) {
+        interiorFree[i] = 1;
+      }
+    }
+
+    // Fill 1px unknown holes inside interior floor (never overwrite occupied pixels)
+    for (let y = 1; y < height - 1; y++) {
+      for (let x = 1; x < width - 1; x++) {
+        const i = y * width + x;
+        if (interiorFree[i] || rawOcc[i]) continue;
+        const n4 =
+          interiorFree[i - 1] + interiorFree[i + 1] + interiorFree[i - width] + interiorFree[i + width];
+        if (n4 >= 3) interiorFree[i] = 1;
+      }
+    }
+  }
+
+  // Filter occupied pixels: keep walls/obstacles bordering interiorFree (depth 1 & 2 into occ only).
+  // Any black LiDAR blob floating beyond a gray unknown gap outside the walls is stripped out.
+  const wall = new Uint8Array(total);
+  if (rawFreeCount >= 4) {
+    const layer1 = new Uint8Array(total);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = y * width + x;
+        if (!rawOcc[i]) continue;
+        let touchesFree = false;
+        for (let dy = -1; dy <= 1 && !touchesFree; dy++) {
+          const ny = y + dy;
+          if (ny < 0 || ny >= height) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = x + dx;
+            if (nx < 0 || nx >= width) continue;
+            if (interiorFree[ny * width + nx]) {
+              touchesFree = true;
+              break;
+            }
+          }
+        }
+        if (touchesFree) layer1[i] = 1;
+      }
+    }
+
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = y * width + x;
+        if (!rawOcc[i]) continue;
+        if (layer1[i]) {
+          wall[i] = 1;
+          continue;
+        }
+        if (
+          (x > 0 && layer1[i - 1]) ||
+          (x + 1 < width && layer1[i + 1]) ||
+          (y > 0 && layer1[i - width]) ||
+          (y + 1 < height && layer1[i + width])
+        ) {
+          wall[i] = 1;
+        }
+      }
+    }
+  } else {
+    for (let i = 0; i < total; i++) wall[i] = rawOcc[i];
+  }
+
+  // Remove isolated 1-pixel speckles
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const i = y * width + x;
+      if (!wall[i]) continue;
+      let neighbors = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          if (wall[(y + dy) * width + (x + dx)]) neighbors++;
+        }
+      }
+      if (neighbors === 0) wall[i] = 0;
+    }
+  }
+
+  // Pass 1: Close 1px orthogonal pinholes inside straight wall runs
+  const bridged = new Uint8Array(wall);
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const i = y * width + x;
+      if (wall[i]) continue;
+      const horizBridge =
+        wall[i - 1] && wall[i + 1] && (interiorFree[i - width] || interiorFree[i + width]);
+      const vertBridge =
+        wall[i - width] && wall[i + width] && (interiorFree[i - 1] || interiorFree[i + 1]);
+      if (horizBridge || vertBridge) {
+        bridged[i] = 1;
+      }
+    }
+  }
+  wall.set(bridged);
+
+  // Pass 2: Prune 1px single-pixel teeth sticking orthogonally out of straight walls (2 iterations)
+  for (let iter = 0; iter < 2; iter++) {
+    const pruned = new Uint8Array(wall);
+    for (let y = 1; y < height - 1; y++) {
+      for (let x = 1; x < width - 1; x++) {
+        const i = y * width + x;
+        if (!wall[i]) continue;
+        const l = wall[i - 1];
+        const r = wall[i + 1];
+        const u = wall[i - width];
+        const d = wall[i + width];
+        const topTooth = !l && !r && !u && d && (wall[i + width - 1] || wall[i + width + 1]);
+        const botTooth = !l && !r && u && !d && (wall[i - width - 1] || wall[i - width + 1]);
+        const leftTooth = !u && !d && !l && r && (wall[i - width + 1] || wall[i + width + 1]);
+        const rightTooth = !u && !d && l && !r && (wall[i - width - 1] || wall[i + width - 1]);
+        if (topTooth || botTooth || leftTooth || rightTooth) {
+          pruned[i] = 0;
+        }
+      }
+    }
+    wall.set(pruned);
+  }
+
+  // Pass 3: Snap 1px staggered wobbles back onto straight horizontal/vertical wall lines
+  if (width >= 6 && height >= 6) {
+    const snapped = new Uint8Array(wall);
+    for (let y = 1; y < height - 1; y++) {
+      for (let x = 2; x < width - 2; x++) {
+        const i = y * width + x;
+        if (wall[i] || !wall[i - 1] || !wall[i + 1]) continue;
+        if (wall[i + width] && !wall[i + width - 1] && !wall[i + width + 1]) {
+          snapped[i] = 1;
+          snapped[i + width] = 0;
+        } else if (wall[i - width] && !wall[i - width - 1] && !wall[i - width + 1]) {
+          snapped[i] = 1;
+          snapped[i - width] = 0;
+        }
+      }
+    }
+    for (let y = 2; y < height - 2; y++) {
+      for (let x = 1; x < width - 1; x++) {
+        const i = y * width + x;
+        if (snapped[i] || !snapped[i - width] || !snapped[i + width]) continue;
+        if (snapped[i + 1] && !snapped[i - width + 1] && !snapped[i + width + 1]) {
+          snapped[i] = 1;
+          snapped[i + 1] = 0;
+        } else if (snapped[i - 1] && !snapped[i - width - 1] && !snapped[i + width - 1]) {
+          snapped[i] = 1;
+          snapped[i - 1] = 0;
+        }
+      }
+    }
+    wall.set(snapped);
+  }
+
+  // 1. Extract Horizontal Wall Runs (length >= 3)
+  const hRuns: { y: number; x0: number; x1: number }[] = [];
+  for (let y = 0; y < height; y++) {
+    let x = 0;
+    while (x < width) {
+      if (!wall[y * width + x]) {
+        x++;
+        continue;
+      }
+      const x0 = x;
+      while (x < width && wall[y * width + x]) x++;
+      if (x - x0 >= 3) {
+        hRuns.push({ y, x0, x1: x - 1 });
+      }
+    }
+  }
+
+  // Group overlapping horizontal runs into continuous horizontal wall segments
+  const hVisited = new Uint8Array(hRuns.length);
+  const hClusters: { minX: number; maxX: number; avgY: number; spanX: number; spanY: number }[] = [];
+  for (let i = 0; i < hRuns.length; i++) {
+    if (hVisited[i]) continue;
+    const cluster: { y: number; x0: number; x1: number }[] = [];
+    const q: number[] = [i];
+    hVisited[i] = 1;
+    while (q.length > 0) {
+      const idx = q.pop()!;
+      const cur = hRuns[idx];
+      cluster.push(cur);
+      for (let j = 0; j < hRuns.length; j++) {
+        if (hVisited[j]) continue;
+        const other = hRuns[j];
+        if (Math.abs(cur.y - other.y) <= 2) {
+          const overlap = Math.min(cur.x1, other.x1) - Math.max(cur.x0, other.x0) + 1;
+          if (overlap >= 2) {
+            hVisited[j] = 1;
+            q.push(j);
+          }
+        }
+      }
+    }
+    let minX = width;
+    let maxX = 0;
+    let minY = height;
+    let maxY = 0;
+    let sumY = 0;
+    let totalPx = 0;
+    for (const r of cluster) {
+      if (r.x0 < minX) minX = r.x0;
+      if (r.x1 > maxX) maxX = r.x1;
+      if (r.y < minY) minY = r.y;
+      if (r.y > maxY) maxY = r.y;
+      const len = r.x1 - r.x0 + 1;
+      sumY += r.y * len;
+      totalPx += len;
+    }
+    const avgY = Math.round(sumY / totalPx);
+    const spanX = maxX - minX + 1;
+    const spanY = maxY - minY + 1;
+    if (spanX >= 3 && spanX >= spanY + 1) {
+      hClusters.push({ minX, maxX, avgY, spanX, spanY });
+    }
+  }
+
+  // 2. Extract Vertical Wall Runs (length >= 3)
+  const vRuns: { x: number; y0: number; y1: number }[] = [];
+  for (let x = 0; x < width; x++) {
+    let y = 0;
+    while (y < height) {
+      if (!wall[y * width + x]) {
+        y++;
+        continue;
+      }
+      const y0 = y;
+      while (y < height && wall[y * width + x]) y++;
+      if (y - y0 >= 3) {
+        vRuns.push({ x, y0, y1: y - 1 });
+      }
+    }
+  }
+
+  // Group overlapping vertical runs into continuous vertical wall segments
+  const vVisited = new Uint8Array(vRuns.length);
+  const vClusters: { avgX: number; minY: number; maxY: number; spanX: number; spanY: number }[] = [];
+  for (let i = 0; i < vRuns.length; i++) {
+    if (vVisited[i]) continue;
+    const cluster: { x: number; y0: number; y1: number }[] = [];
+    const q: number[] = [i];
+    vVisited[i] = 1;
+    while (q.length > 0) {
+      const idx = q.pop()!;
+      const cur = vRuns[idx];
+      cluster.push(cur);
+      for (let j = 0; j < vRuns.length; j++) {
+        if (vVisited[j]) continue;
+        const other = vRuns[j];
+        if (Math.abs(cur.x - other.x) <= 2) {
+          const overlap = Math.min(cur.y1, other.y1) - Math.max(cur.y0, other.y0) + 1;
+          if (overlap >= 2) {
+            vVisited[j] = 1;
+            q.push(j);
+          }
+        }
+      }
+    }
+    let minX = width;
+    let maxX = 0;
+    let minY = height;
+    let maxY = 0;
+    let sumX = 0;
+    let totalPx = 0;
+    for (const r of cluster) {
+      if (r.x < minX) minX = r.x;
+      if (r.x > maxX) maxX = r.x;
+      if (r.y0 < minY) minY = r.y0;
+      if (r.y1 > maxY) maxY = r.y1;
+      const len = r.y1 - r.y0 + 1;
+      sumX += r.x * len;
+      totalPx += len;
+    }
+    const avgX = Math.round(sumX / totalPx);
+    const spanX = maxX - minX + 1;
+    const spanY = maxY - minY + 1;
+    if (spanY >= 3 && spanY >= spanX + 1) {
+      vClusters.push({ avgX, minY, maxY, spanX, spanY });
+    }
+  }
+
+  // 3. Snap corners: where horizontal and vertical wall segments meet within 3px, bridge to exact 90-degree corner
+  for (const hSeg of hClusters) {
+    for (const vSeg of vClusters) {
+      if (Math.abs(hSeg.minX - vSeg.avgX) <= 3 && hSeg.avgY >= vSeg.minY - 2 && hSeg.avgY <= vSeg.maxY + 2) {
+        hSeg.minX = vSeg.avgX;
+        if (hSeg.avgY < vSeg.minY) vSeg.minY = hSeg.avgY;
+        if (hSeg.avgY > vSeg.maxY) vSeg.maxY = hSeg.avgY;
+      }
+      if (Math.abs(hSeg.maxX - vSeg.avgX) <= 3 && hSeg.avgY >= vSeg.minY - 2 && hSeg.avgY <= vSeg.maxY + 2) {
+        hSeg.maxX = vSeg.avgX;
+        if (hSeg.avgY < vSeg.minY) vSeg.minY = hSeg.avgY;
+        if (hSeg.avgY > vSeg.maxY) vSeg.maxY = hSeg.avgY;
+      }
+    }
+  }
+
+  // 4. Render straightened walls with uniform 2px thickness (or 1px for compact maps)
+  const structuralWall = new Uint8Array(total);
+  const wallThick = width >= 48 && height >= 48 ? 2 : 1;
+  for (const hSeg of hClusters) {
+    for (let x = hSeg.minX; x <= hSeg.maxX; x++) {
+      for (let t = 0; t < wallThick; t++) {
+        const y = hSeg.avgY + t;
+        if (y >= 0 && y < height) structuralWall[y * width + x] = 1;
+      }
+    }
+  }
+  for (const vSeg of vClusters) {
+    for (let y = vSeg.minY; y <= vSeg.maxY; y++) {
+      for (let t = 0; t < wallThick; t++) {
+        const x = vSeg.avgX + t;
+        if (x >= 0 && x < width) structuralWall[y * width + x] = 1;
+      }
+    }
+  }
+
+  // 5. Build floor: start from interiorFree and expand up to the straightened walls (never into raw occupied)
+  const rectFloor = new Uint8Array(interiorFree);
+  for (let pass = 0; pass < 3; pass++) {
+    const nextFloor = new Uint8Array(rectFloor);
+    for (let y = 1; y < height - 1; y++) {
+      for (let x = 1; x < width - 1; x++) {
+        const i = y * width + x;
+        if (rectFloor[i] || structuralWall[i] || rawOcc[i]) continue;
+        if (rectFloor[i - 1] || rectFloor[i + 1] || rectFloor[i - width] || rectFloor[i + width]) {
+          let nearOrig = false;
+          for (let dy = -2; dy <= 2 && !nearOrig; dy++) {
+            for (let dx = -2; dx <= 2; dx++) {
+              if (interiorFree[(y + dy) * width + (x + dx)]) {
+                nearOrig = true;
+                break;
+              }
+            }
+          }
+          if (nearOrig) nextFloor[i] = 1;
+        }
+      }
+    }
+    rectFloor.set(nextFloor);
+  }
+
+  // 6. Identify interior obstacles (furniture/non-structural objects) inside the floor area
+  const interiorObstacle = new Uint8Array(total);
+  for (let i = 0; i < total; i++) {
+    if (wall[i] && !structuralWall[i]) {
+      const x = i % width;
+      const y = (i - x) / width;
+      let nearStraight = false;
+      for (let dy = -2; dy <= 2 && !nearStraight; dy++) {
+        const ny = y + dy;
+        if (ny < 0 || ny >= height) continue;
+        for (let dx = -2; dx <= 2; dx++) {
+          const nx = x + dx;
+          if (nx >= 0 && nx < width && structuralWall[ny * width + nx]) {
+            nearStraight = true;
+            break;
+          }
+        }
+      }
+      if (!nearStraight) {
+        interiorObstacle[i] = 1;
+      }
+    }
+  }
+
+  // Build cleanedBuffer (for gradient analysis) and transparent-exterior PNG dataUrl (for visual floorplan)
+  const bufData = new Uint8ClampedArray(total * 4);
+  const pngData = new Uint8ClampedArray(total * 4);
+  const obsR = Math.round(255 * (1 - obsAlpha) + 30 * obsAlpha);
+  const obsG = Math.round(255 * (1 - obsAlpha) + 41 * obsAlpha);
+  const obsB = Math.round(255 * (1 - obsAlpha) + 59 * obsAlpha);
+
+  for (let i = 0; i < total; i++) {
+    const p = i * 4;
+    if (structuralWall[i]) {
+      // Crisp architectural slate wall (#1e293b)
+      bufData[p] = 30;
+      bufData[p + 1] = 41;
+      bufData[p + 2] = 59;
+      bufData[p + 3] = 255;
+
+      pngData[p] = 30;
+      pngData[p + 1] = 41;
+      pngData[p + 2] = 59;
+      pngData[p + 3] = 255;
+    } else if (interiorObstacle[i]) {
+      // Dimmed interior black obstacle blended over white (#ffffff)
+      bufData[p] = obsR;
+      bufData[p + 1] = obsG;
+      bufData[p + 2] = obsB;
+      bufData[p + 3] = 255;
+
+      pngData[p] = obsR;
+      pngData[p + 1] = obsG;
+      pngData[p + 2] = obsB;
+      pngData[p + 3] = 255;
+    } else if (rectFloor[i]) {
+      // Pure white interior floor
+      bufData[p] = 255;
+      bufData[p + 1] = 255;
+      bufData[p + 2] = 255;
+      bufData[p + 3] = 255;
+
+      pngData[p] = 255;
+      pngData[p + 1] = 255;
+      pngData[p + 2] = 255;
+      pngData[p + 3] = 255;
+    } else {
+      // Exterior unknown: neutral white-slate in buffer, transparent in visual PNG so canvas stays clean
+      bufData[p] = 244;
+      bufData[p + 1] = 247;
+      bufData[p + 2] = 250;
+      bufData[p + 3] = 255;
+
+      pngData[p] = 255;
+      pngData[p + 1] = 255;
+      pngData[p + 2] = 255;
+      pngData[p + 3] = 0;
+    }
+  }
+
+  let dataUrl = '';
+  if (typeof document !== 'undefined') {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        const imgData = new ImageData(pngData, width, height);
+        ctx.putImageData(imgData, 0, 0);
+        dataUrl = canvas.toDataURL('image/png');
+      }
+    } catch {
+      dataUrl = '';
+    }
+  }
+
+  return {
+    dataUrl,
+    cleanedBuffer: { data: bufData, width, height },
+  };
+}

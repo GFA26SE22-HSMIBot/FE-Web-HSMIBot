@@ -27,6 +27,18 @@ import { Language, RobotTelemetry } from '../../types';
 import { NavTabId } from './Sidebar';
 import { HouseDetail } from '../../services';
 
+export interface HeaderMapSelectorState {
+  maps: {
+    mapId: number;
+    mapName: string;
+    width: number;
+    height: number;
+    active: boolean;
+  }[];
+  selectedMapId: number | null;
+  onSelectMap: (mapId: number) => void;
+}
+
 interface HeaderProps {
   currentTab: NavTabId;
   telemetry: RobotTelemetry;
@@ -43,6 +55,7 @@ interface HeaderProps {
   onOpenHouseSettings?: () => void;
   pendingInvitationsCount?: number;
   systemAdmin?: boolean;
+  map2DEditorSelector?: HeaderMapSelectorState | null;
 }
 
 interface TabHeaderMeta {
@@ -268,6 +281,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenHouseSettings,
   pendingInvitationsCount = 0,
   systemAdmin = false,
+  map2DEditorSelector = null,
 }) => {
   const vi = lang === 'vi';
   const meta = getTabHeaderMeta(currentTab, vi, systemAdmin);
@@ -275,18 +289,42 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <header className="h-16 min-h-[64px] max-h-[64px] bg-white border-b border-slate-200 px-6 flex items-center justify-between gap-4 sticky top-0 z-30 select-none">
       {/* 1. Left: Unified Inline Icon Badge + Tab Title + Subtitle */}
-      <div className="flex items-center gap-3 min-w-0">
-        <div
-          className={`w-9 h-9 rounded-xl border flex items-center justify-center shadow-2xs shrink-0 ${meta.badgeClass}`}
-        >
-          {meta.icon}
+      <div className="flex items-center gap-4 min-w-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <div
+            className={`w-9 h-9 rounded-xl border flex items-center justify-center shadow-2xs shrink-0 ${meta.badgeClass}`}
+          >
+            {meta.icon}
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight truncate leading-tight">
+              {meta.title}
+            </h1>
+            <p className="text-[11px] text-slate-500 truncate mt-0.5 leading-tight">{meta.subtitle}</p>
+          </div>
         </div>
-        <div className="min-w-0">
-          <h1 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight truncate leading-tight">
-            {meta.title}
-          </h1>
-          <p className="text-[11px] text-slate-500 truncate mt-0.5 leading-tight">{meta.subtitle}</p>
-        </div>
+
+        {/* Source SLAM Map Picker integrated directly into top Header for map_2d_editor */}
+        {currentTab === 'map_2d_editor' &&
+          map2DEditorSelector &&
+          map2DEditorSelector.maps.length > 0 && (
+            <div className="hidden md:flex items-center gap-2 pl-4 border-l border-slate-200 shrink-0">
+              <span className="text-[11px] font-semibold text-slate-500 whitespace-nowrap">
+                {vi ? 'Bản đồ SLAM gốc:' : 'Source SLAM Map:'}
+              </span>
+              <select
+                value={map2DEditorSelector.selectedMapId ?? ''}
+                onChange={(e) => map2DEditorSelector.onSelectMap(Number(e.target.value))}
+                className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white text-xs font-semibold text-slate-800 cursor-pointer focus:outline-none focus:border-sky-500"
+              >
+                {map2DEditorSelector.maps.map((m) => (
+                  <option key={m.mapId} value={m.mapId}>
+                    {m.mapName} ({m.width}×{m.height}){m.active ? (vi ? ' ★ Đang dùng' : ' ★ Active') : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
       </div>
 
       {/* 2. Right: Active Robot Status Pill + Language Switcher (VI | EN) + Invitations Mail Button + Notification Bell */}

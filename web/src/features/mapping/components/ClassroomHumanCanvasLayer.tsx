@@ -8,11 +8,16 @@ import {
   hasDrawableBlueprintContent,
   mapBlueprintApi,
 } from '../../../services/mapBlueprintApi';
+import { cleanAndStraightenSlamRaster } from '../utils/blueprintGeometry';
+import type { MapPixelBuffer } from '../utils/mapOccupancy';
 import { CustomBlueprintSvgLayer } from './CustomBlueprintSvgLayer';
 
 interface ClassroomHumanCanvasLayerProps {
   backendMap: MapView | null;
   catalogItem?: MapCatalogItem;
+  mapRasterUrl?: string | null;
+  mapPixelBuffer?: MapPixelBuffer | null;
+  blueprintOverride?: BlueprintDocumentV1 | null;
   backendZones?: ZoneView[];
   backendEndpoints?: EndpointView[];
   selectedZoneId?: number | string | null;
@@ -33,6 +38,9 @@ interface ClassroomHumanCanvasLayerProps {
 export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps> = ({
   backendMap,
   catalogItem = MAPS_CATALOG[DEFAULT_MAP_KEY],
+  mapRasterUrl = null,
+  mapPixelBuffer = null,
+  blueprintOverride = undefined,
   backendZones = [],
   backendEndpoints = [],
   selectedZoneId = null,
@@ -64,6 +72,10 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
   // Load saved custom manual 2D architectural blueprint for the active backendMap
   const [customBlueprint, setCustomBlueprint] = React.useState<BlueprintDocumentV1 | null>(null);
   React.useEffect(() => {
+    if (blueprintOverride !== undefined) {
+      setCustomBlueprint(blueprintOverride);
+      return;
+    }
     const houseId = backendMap?.houseId;
     const mapId = backendMap?.mapId;
     if (!houseId || !mapId) {
@@ -91,9 +103,24 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
       controller.abort();
       window.removeEventListener(BLUEPRINT_UPDATED_EVENT, onUpdated);
     };
-  }, [backendMap?.houseId, backendMap?.mapId]);
+  }, [backendMap?.houseId, backendMap?.mapId, blueprintOverride]);
 
-  const useCustomBlueprint = hasDrawableBlueprintContent(customBlueprint);
+  const activeCustomBlueprint = blueprintOverride !== undefined ? blueprintOverride : customBlueprint;
+  const useCustomBlueprint = Boolean(
+    activeCustomBlueprint &&
+      (hasDrawableBlueprintContent(activeCustomBlueprint) ||
+        activeCustomBlueprint.editorPrefs?.cleanSlamWalls !== false)
+  );
+  const cleanSlamWalls = activeCustomBlueprint?.editorPrefs?.cleanSlamWalls !== false;
+  const interiorObstacleOpacity = activeCustomBlueprint?.editorPrefs?.interiorObstacleOpacity ?? 20;
+  const cleanedSlam = React.useMemo(
+    () =>
+      useCustomBlueprint && cleanSlamWalls
+        ? cleanAndStraightenSlamRaster(mapPixelBuffer ?? null, { interiorObstacleOpacity })
+        : { dataUrl: '', cleanedBuffer: null },
+    [useCustomBlueprint, cleanSlamWalls, interiorObstacleOpacity, mapPixelBuffer]
+  );
+  const resolvedRasterUrl = (cleanSlamWalls && cleanedSlam.dataUrl) || mapRasterUrl || null;
 
   // Coordinate mapping from robot metric frame (ROS 2 'map' frame) to SVG % (0-100)
   const metricToPct = (x: number, y: number) => {
@@ -142,29 +169,42 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
       </defs>
 
       {!isRobotModeOnly && (
-        useCustomBlueprint && customBlueprint ? (
+        useCustomBlueprint && activeCustomBlueprint ? (
           <g id="humanArchitecturalBlueprint">
-            {(customBlueprint.editorPrefs?.slamOpacity ?? 100) < 100 && (
-              <rect
-                x="0"
-                y="0"
-                width="100"
-                height="100"
-                fill="#FFFFFF"
-                opacity={Math.max(
-                  0,
-                  Math.min(1, 1 - (customBlueprint.editorPrefs?.slamOpacity ?? 100) / 100)
+            {!isOverlayMode && (
+              <>
+                <rect
+                  x="0"
+                  y="0"
+                  width="100"
+                  height="100"
+                  fill="#FFFFFF"
+                  rx="2"
+                />
+                {resolvedRasterUrl && (activeCustomBlueprint.editorPrefs?.slamOpacity ?? 100) > 0 && (
+                  <image
+                    href={resolvedRasterUrl}
+                    x="0"
+                    y="0"
+                    width="100"
+                    height="100"
+                    preserveAspectRatio="none"
+                    opacity={Math.max(
+                      0,
+                      Math.min(1, (activeCustomBlueprint.editorPrefs?.slamOpacity ?? 100) / 100)
+                    )}
+                    style={{ imageRendering: 'pixelated' }}
+                  />
                 )}
-                rx="2"
-              />
+              </>
             )}
             <CustomBlueprintSvgLayer
-              blueprint={customBlueprint}
+              blueprint={activeCustomBlueprint}
               mapWidth={mapWidth}
               mapHeight={mapHeight}
               resolution={resolution}
               showFurniture={showFurniture}
-              showRoomAreas={customBlueprint.editorPrefs?.showRoomAreas ?? true}
+              showRoomAreas={activeCustomBlueprint.editorPrefs?.showRoomAreas ?? true}
               counterRotateLabelsDeg={mapRotation}
             />
           </g>
