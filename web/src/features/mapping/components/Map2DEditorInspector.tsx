@@ -32,6 +32,7 @@ import {
   SelectedObjectRef,
   translateRoom,
 } from '../utils/blueprintGeometry';
+import { FURNITURE_CATALOG } from './CustomBlueprintSvgLayer';
 
 const ROOM_COLOR_SWATCHES = [
   { fill: '#dbeafe', stroke: '#1e3a8a', label: 'Xanh dương' },
@@ -44,20 +45,7 @@ const ROOM_COLOR_SWATCHES = [
   { fill: '#f1f5f9', stroke: '#334155', label: 'Xám sáng' },
 ];
 
-const SYMBOL_OPTIONS: { value: BlueprintSymbolKind; label: string }[] = [
-  { value: 'sofa', label: 'Sofa' },
-  { value: 'bed', label: 'Giường' },
-  { value: 'table', label: 'Bàn ăn' },
-  { value: 'desk', label: 'Bàn làm việc' },
-  { value: 'kitchen', label: 'Bếp' },
-  { value: 'wc', label: 'Nhà vệ sinh' },
-  { value: 'sink', label: 'Lavabo' },
-  { value: 'tv', label: 'Tivi / Kệ' },
-  { value: 'stairs', label: 'Cầu thang' },
-  { value: 'charger', label: 'Trạm sạc' },
-  { value: 'elevator', label: 'Thang máy' },
-  { value: 'plant', label: 'Cây xanh' },
-];
+const SYMBOL_OPTIONS = FURNITURE_CATALOG;
 
 interface Map2DEditorInspectorProps {
   doc: BlueprintDocumentV1;
@@ -168,7 +156,7 @@ export const Map2DEditorInspector: React.FC<Map2DEditorInspectorProps> = ({
     ...doc.symbols.map((s) => ({
       ref: { type: 'symbol' as const, id: s.id },
       name: s.name,
-      typeLabel: 'Ký hiệu',
+      typeLabel: 'Nội thất',
       color: s.color || '#334155',
       visible: s.visible !== false,
     })),
@@ -201,23 +189,73 @@ export const Map2DEditorInspector: React.FC<Map2DEditorInspectorProps> = ({
         </div>
 
         {!selected && (
-          <div className="py-5 px-3 text-center flex flex-col items-center">
-            <div className="w-9 h-9 rounded-full bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-400 mb-2.5">
-              <MousePointer2 className="w-4 h-4" />
+          <div className="py-3 px-2.5 text-center flex flex-col items-center space-y-3">
+            <div className="flex flex-col items-center">
+              <div className="w-9 h-9 rounded-full bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-400 mb-2">
+                <MousePointer2 className="w-4 h-4" />
+              </div>
+              <p className="text-xs font-semibold text-slate-700">Chọn đối tượng để chỉnh</p>
+              <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                Bấm lên phòng, tường, sofa/bàn hoặc tên trong danh sách bên dưới.
+              </p>
+              <button
+                type="button"
+                onClick={onStartDrawRoom}
+                className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer shadow-2xs"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Vẽ phòng
+                <kbd className="ml-1 px-1 py-0.5 text-[10px] rounded bg-slate-100 text-slate-500 font-mono">R</kbd>
+              </button>
             </div>
-            <p className="text-xs font-semibold text-slate-700">Chọn đối tượng để chỉnh</p>
-            <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
-              Bấm lên phòng, tường hoặc tên trong danh sách bên dưới.
-            </p>
-            <button
-              type="button"
-              onClick={onStartDrawRoom}
-              className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer shadow-2xs"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Vẽ phòng
-              <kbd className="ml-1 px-1 py-0.5 text-[10px] rounded bg-slate-100 text-slate-500 font-mono">R</kbd>
-            </button>
+
+            <div className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-left space-y-2 text-xs">
+              <div className="text-[11px] font-bold text-slate-700">Chuẩn hóa khung tường 1:1</div>
+              <label className="flex items-center gap-2 text-[11px] text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={doc.editorPrefs.cleanSlamWalls !== false}
+                  onChange={(e) =>
+                    onUpdateDoc(
+                      (prev) => ({
+                        ...prev,
+                        editorPrefs: { ...prev.editorPrefs, cleanSlamWalls: e.target.checked },
+                      }),
+                      false
+                    )
+                  }
+                  className="accent-sky-600"
+                />
+                Làm vuông góc & nối tường chữ nhật 1:1
+              </label>
+              {doc.editorPrefs.cleanSlamWalls !== false && (
+                <div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-600 mb-1">
+                    <span>Độ mờ vật cản đen bên trong</span>
+                    <span className="font-mono font-semibold">{doc.editorPrefs.interiorObstacleOpacity ?? 20}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={doc.editorPrefs.interiorObstacleOpacity ?? 20}
+                    onChange={(e) =>
+                      onUpdateDoc(
+                        (prev) => ({
+                          ...prev,
+                          editorPrefs: {
+                            ...prev.editorPrefs,
+                            interiorObstacleOpacity: Number(e.target.value),
+                          },
+                        }),
+                        false
+                      )
+                    }
+                    className="w-full accent-sky-600 cursor-pointer"
+                  />
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -731,79 +769,273 @@ export const Map2DEditorInspector: React.FC<Map2DEditorInspectorProps> = ({
 
         {selectedSymbol && (
           <div className="space-y-3 text-xs">
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Tên ký hiệu</label>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex-1">
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Tên đồ vật / Icon</label>
+                <input
+                  type="text"
+                  value={selectedSymbol.name}
+                  onChange={(e) => updateSymbol(selectedSymbol.id, { name: e.target.value })}
+                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
+                />
+              </div>
               <input
-                type="text"
-                value={selectedSymbol.name}
-                onChange={(e) => updateSymbol(selectedSymbol.id, { name: e.target.value })}
-                className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
+                type="color"
+                value={selectedSymbol.color || '#334155'}
+                onChange={(e) => updateSymbol(selectedSymbol.id, { color: e.target.value })}
+                className="mt-5 w-8 h-8 border border-slate-300 rounded cursor-pointer"
+                title="Đổi màu nét icon"
               />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Loại ký hiệu</label>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Loại nội thất / Icon</label>
               <select
                 value={selectedSymbol.symbolType}
-                onChange={(e) =>
-                  updateSymbol(selectedSymbol.id, { symbolType: e.target.value as BlueprintSymbolKind })
-                }
+                onChange={(e) => {
+                  const nextKind = e.target.value as BlueprintSymbolKind;
+                  const meta = SYMBOL_OPTIONS.find((opt) => opt.kind === nextKind);
+                  updateSymbol(selectedSymbol.id, {
+                    symbolType: nextKind,
+                    name: meta?.shortLabel || selectedSymbol.name,
+                    color: meta?.color || selectedSymbol.color,
+                  });
+                }}
                 className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs bg-white"
               >
                 {SYMBOL_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
+                  <option key={opt.kind} value={opt.kind}>
                     {opt.label}
                   </option>
                 ))}
               </select>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Chiều rộng (%)</label>
-                <input
-                  type="number"
-                  min={1.5}
-                  max={40}
-                  step={0.5}
-                  value={selectedSymbol.widthPct}
-                  onChange={(e) => updateSymbol(selectedSymbol.id, { widthPct: Number(e.target.value) || 4 })}
-                  className="w-full px-2 py-1 border border-slate-200 rounded-lg text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Chiều sâu (%)</label>
-                <input
-                  type="number"
-                  min={1.5}
-                  max={40}
-                  step={0.5}
-                  value={selectedSymbol.heightPct}
-                  onChange={(e) => updateSymbol(selectedSymbol.id, { heightPct: Number(e.target.value) || 3 })}
-                  className="w-full px-2 py-1 border border-slate-200 rounded-lg text-xs"
-                />
-              </div>
-            </div>
+            {(() => {
+              const unitMetersPer100 = Math.max(0.5, geometry.width * geometry.resolution);
+              const symWidthM = (selectedSymbol.widthPct / 100) * unitMetersPer100;
+              const symHeightM = (selectedSymbol.heightPct / 100) * unitMetersPer100;
+              const defaultMeta = SYMBOL_OPTIONS.find((opt) => opt.kind === selectedSymbol.symbolType);
+              const setSymMeters = (nextWM: number, nextHM: number) => {
+                const wPct = Math.max(1.5, Math.min(60, Number(((nextWM / unitMetersPer100) * 100).toFixed(2))));
+                const hPct = Math.max(1.5, Math.min(60, Number(((nextHM / unitMetersPer100) * 100).toFixed(2))));
+                updateSymbol(selectedSymbol.id, { widthPct: wPct, heightPct: hPct });
+              };
+              const applyScalePreset = (factor: number) => {
+                const baseW = defaultMeta?.defaultW ?? selectedSymbol.widthPct;
+                const baseH = defaultMeta?.defaultH ?? selectedSymbol.heightPct;
+                updateSymbol(selectedSymbol.id, {
+                  widthPct: Math.max(1.5, Math.min(60, Number((baseW * factor).toFixed(2)))),
+                  heightPct: Math.max(1.5, Math.min(60, Number((baseH * factor).toFixed(2)))),
+                });
+              };
+              return (
+                <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80 space-y-2.5">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600">
+                    <span>Kích thước 1:1 (m)</span>
+                    <span className="font-mono text-slate-500">
+                      {symWidthM.toFixed(2)} × {symHeightM.toFixed(2)} m
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <span className="block text-[10px] text-slate-500 mb-0.5">Rộng (m)</span>
+                      <div className="flex items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setSymMeters(Math.max(0.1, symWidthM - 0.05), symHeightM)}
+                          className="px-1.5 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-bold cursor-pointer"
+                          title="Giảm chiều rộng 0.05m"
+                        >
+                          -
+                        </button>
+                        <input
+                          type="number"
+                          step={0.05}
+                          min={0.1}
+                          value={Number(symWidthM.toFixed(2))}
+                          onChange={(e) => {
+                            if (!e.target.value.trim()) return;
+                            setSymMeters(Math.max(0.1, Number(e.target.value) || 0.2), symHeightM);
+                          }}
+                          className="w-full min-w-0 px-1 py-1 border border-slate-200 rounded bg-white text-center text-xs font-semibold text-slate-800"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setSymMeters(symWidthM + 0.05, symHeightM)}
+                          className="px-1.5 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-bold cursor-pointer"
+                          title="Tăng chiều rộng 0.05m"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className="block text-[10px] text-slate-500 mb-0.5">Dài / Sâu (m)</span>
+                      <div className="flex items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setSymMeters(symWidthM, Math.max(0.1, symHeightM - 0.05))}
+                          className="px-1.5 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-bold cursor-pointer"
+                          title="Giảm chiều dài 0.05m"
+                        >
+                          -
+                        </button>
+                        <input
+                          type="number"
+                          step={0.05}
+                          min={0.1}
+                          value={Number(symHeightM.toFixed(2))}
+                          onChange={(e) => {
+                            if (!e.target.value.trim()) return;
+                            setSymMeters(symWidthM, Math.max(0.1, Number(e.target.value) || 0.2));
+                          }}
+                          className="w-full min-w-0 px-1 py-1 border border-slate-200 rounded bg-white text-center text-xs font-semibold text-slate-800"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setSymMeters(symWidthM, symHeightM + 0.05)}
+                          className="px-1.5 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-bold cursor-pointer"
+                          title="Tăng chiều dài 0.05m"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div>
+                      <div className="flex justify-between text-[10px] text-slate-500">
+                        <span>Kéo chỉnh chiều rộng (%)</span>
+                        <span className="font-mono">{selectedSymbol.widthPct}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={1.5}
+                        max={60}
+                        step={0.5}
+                        value={selectedSymbol.widthPct}
+                        onChange={(e) => updateSymbol(selectedSymbol.id, { widthPct: Number(e.target.value) })}
+                        className="w-full accent-sky-600 cursor-pointer"
+                      />
+                    </div>
+                    <div>
+                      <div className="flex justify-between text-[10px] text-slate-500">
+                        <span>Kéo chỉnh chiều dài / sâu (%)</span>
+                        <span className="font-mono">{selectedSymbol.heightPct}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={1.5}
+                        max={60}
+                        step={0.5}
+                        value={selectedSymbol.heightPct}
+                        onChange={(e) => updateSymbol(selectedSymbol.id, { heightPct: Number(e.target.value) })}
+                        className="w-full accent-sky-600 cursor-pointer"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-1 pt-0.5">
+                    <span className="text-[10px] text-slate-500">Tỉ lệ nhanh:</span>
+                    <div className="flex items-center gap-1">
+                      {[0.75, 1, 1.25, 1.5].map((scale) => (
+                        <button
+                          key={scale}
+                          type="button"
+                          onClick={() => applyScalePreset(scale)}
+                          className="px-1.5 py-0.5 rounded border border-slate-200 bg-white hover:bg-sky-50 hover:border-sky-300 text-[10px] font-semibold text-slate-700 cursor-pointer"
+                        >
+                          {scale === 1 ? '1.0×' : `${scale}×`}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-200/70">
+                    <div>
+                      <label className="block text-[10px] text-slate-500 mb-0.5">Vị trí X (%)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        step={0.5}
+                        value={Number(selectedSymbol.x.toFixed(1))}
+                        onChange={(e) => updateSymbol(selectedSymbol.id, { x: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })}
+                        className="w-full px-2 py-1 border border-slate-200 rounded-lg text-xs bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-slate-500 mb-0.5">Vị trí Y (%)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        step={0.5}
+                        value={Number(selectedSymbol.y.toFixed(1))}
+                        onChange={(e) => updateSymbol(selectedSymbol.id, { y: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })}
+                        className="w-full px-2 py-1 border border-slate-200 rounded-lg text-xs bg-white"
+                      />
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
             <div>
-              <div className="flex justify-between text-[11px] text-slate-600 mb-1">
+              <div className="flex justify-between items-center text-[11px] text-slate-600 mb-1">
                 <span>Góc xoay</span>
-                <span className="font-mono">{selectedSymbol.rotationDeg}°</span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => updateSymbol(selectedSymbol.id, { rotationDeg: ((selectedSymbol.rotationDeg - 90 + 540) % 360) - 180 })}
+                    className="px-1.5 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-[10px] cursor-pointer"
+                  >
+                    -90°
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => updateSymbol(selectedSymbol.id, { rotationDeg: 0 })}
+                    className="px-1.5 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-[10px] cursor-pointer"
+                  >
+                    0°
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => updateSymbol(selectedSymbol.id, { rotationDeg: ((selectedSymbol.rotationDeg + 90 + 540) % 360) - 180 })}
+                    className="px-1.5 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-[10px] cursor-pointer"
+                  >
+                    +90°
+                  </button>
+                  <span className="font-mono ml-1">{selectedSymbol.rotationDeg}°</span>
+                </div>
               </div>
               <input
                 type="range"
                 min={-180}
                 max={180}
-                step={15}
+                step={5}
                 value={selectedSymbol.rotationDeg}
                 onChange={(e) => updateSymbol(selectedSymbol.id, { rotationDeg: Number(e.target.value) })}
                 className="w-full accent-sky-600 cursor-pointer"
               />
             </div>
+            <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={selectedSymbol.showLabel !== false}
+                onChange={(e) => updateSymbol(selectedSymbol.id, { showLabel: e.target.checked })}
+                className="accent-sky-600 rounded"
+              />
+              Hiện nhãn mô tả dưới icon
+            </label>
             <button
               type="button"
               onClick={onDeleteSelected}
               className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold border border-rose-200 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              Xóa ký hiệu (Del)
+              Xóa nội thất / icon (Del)
             </button>
           </div>
         )}
@@ -923,20 +1155,48 @@ export const Map2DEditorInspector: React.FC<Map2DEditorInspectorProps> = ({
             <label className="flex items-center gap-2 text-slate-700 cursor-pointer">
               <input
                 type="checkbox"
-                checked={doc.editorPrefs.showZones}
+                checked={doc.editorPrefs.cleanSlamWalls !== false}
                 onChange={(e) =>
                   onUpdateDoc(
                     (prev) => ({
                       ...prev,
-                      editorPrefs: { ...prev.editorPrefs, showZones: e.target.checked },
+                      editorPrefs: { ...prev.editorPrefs, cleanSlamWalls: e.target.checked },
                     }),
                     false
                   )
                 }
                 className="accent-sky-600"
               />
-              Hiện vùng robot (Zones) 1:1
+              Làm vuông góc & nối tường chữ nhật 1:1
             </label>
+
+            {doc.editorPrefs.cleanSlamWalls !== false && (
+              <div>
+                <div className="flex items-center justify-between text-slate-600 mb-1">
+                  <span>Độ mờ vật cản đen bên trong</span>
+                  <span className="font-mono font-semibold">{doc.editorPrefs.interiorObstacleOpacity ?? 20}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={doc.editorPrefs.interiorObstacleOpacity ?? 20}
+                  onChange={(e) =>
+                    onUpdateDoc(
+                      (prev) => ({
+                        ...prev,
+                        editorPrefs: {
+                          ...prev.editorPrefs,
+                          interiorObstacleOpacity: Number(e.target.value),
+                        },
+                      }),
+                      false
+                    )
+                  }
+                  className="w-full accent-sky-600 cursor-pointer"
+                />
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-1.5 pt-1">
               <button

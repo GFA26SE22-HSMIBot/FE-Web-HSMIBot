@@ -26,10 +26,11 @@ import {
   Type,
   Undo2,
   Upload,
+  X,
 } from 'lucide-react';
 import { Language } from '../../../types';
 import { HouseDetail } from '../../../services';
-import { EndpointView, mappingApi, ZoneView } from '../../../services/mappingApi';
+import { mappingApi } from '../../../services/mappingApi';
 import {
   BlueprintDocumentV1,
   BlueprintPoint,
@@ -42,11 +43,12 @@ import {
   parseBlueprintDocument,
 } from '../../../services/mapBlueprintApi';
 import { useHouseMaps } from '../hooks/useHouseMaps';
-import { MapGeometry, mapSizeMetres, worldToPct } from '../mapGeometry';
+import { MapGeometry, mapSizeMetres } from '../mapGeometry';
 import { loadMapImageData, MapPixelBuffer } from '../utils/mapOccupancy';
 import {
   buildScreenAlignedRectPolygon,
   clampPct,
+  cleanAndStraightenSlamRaster,
   computeSegmentLengthM,
   distanceToSegment,
   estimateDominantWallAngleDeg,
@@ -62,7 +64,12 @@ import {
   translateSymbol,
   translateWall,
 } from '../utils/blueprintGeometry';
-import { CustomBlueprintSvgLayer } from '../components/CustomBlueprintSvgLayer';
+import {
+  CustomBlueprintSvgLayer,
+  FURNITURE_CATALOG,
+  FurnitureCatalogItem,
+  renderSymbolVectors,
+} from '../components/CustomBlueprintSvgLayer';
 import { Map2DEditorInspector } from '../components/Map2DEditorInspector';
 import { Map2DVersionHistoryModal } from '../components/Map2DVersionHistoryModal';
 
@@ -81,6 +88,11 @@ export type EditorTool =
 interface Map2DEditorPageProps {
   lang: Language;
   selectedHouse: HouseDetail | null;
+  externalSelectedMapId?: number | null;
+  onSyncHeaderMaps?: (
+    maps: { mapId: number; mapName: string; width: number; height: number; active: boolean }[],
+    selectedMapId: number | null
+  ) => void;
   onNavigateTab?: (tab: 'mapping_studio' | 'slam_studio' | 'map_management' | 'navigation') => void;
 }
 
@@ -93,21 +105,16 @@ const TOOL_BUTTONS: { id: EditorTool; label: string; keyHint: string; icon: Reac
   { id: 'wall', label: 'Tường', keyHint: 'W', icon: PenLine },
   { id: 'door', label: 'Cửa', keyHint: 'D', icon: DoorOpen },
   { id: 'label', label: 'Nhãn', keyHint: 'T', icon: Type },
-  { id: 'symbol', label: 'Ký hiệu', keyHint: 'L', icon: TagIcon },
+  { id: 'symbol', label: 'Nội thất & Icon', keyHint: 'L', icon: TagIcon },
 ];
 
-const SYMBOL_STAMPS: { kind: BlueprintSymbolKind; label: string; w: number; h: number }[] = [
-  { kind: 'sofa', label: 'Sofa', w: 6.5, h: 3.5 },
-  { kind: 'bed', label: 'Giường', w: 6.5, h: 7.5 },
-  { kind: 'table', label: 'Bàn ăn', w: 5.5, h: 5.5 },
-  { kind: 'desk', label: 'Bàn LV', w: 5, h: 3 },
-  { kind: 'kitchen', label: 'Bếp', w: 7, h: 3.5 },
-  { kind: 'wc', label: 'WC', w: 3, h: 3.5 },
-  { kind: 'sink', label: 'Lavabo', w: 2.8, h: 2.8 },
-  { kind: 'tv', label: 'Kệ TV', w: 6, h: 2.2 },
-  { kind: 'stairs', label: 'Cầu thang', w: 6, h: 8 },
-  { kind: 'charger', label: 'Trạm sạc', w: 3.5, h: 3.5 },
-  { kind: 'plant', label: 'Cây xanh', w: 3, h: 3 },
+const FURNITURE_CATEGORIES: { id: 'all' | FurnitureCatalogItem['category']; label: string }[] = [
+  { id: 'all', label: 'Tất cả' },
+  { id: 'living', label: 'Phòng khách & Làm việc' },
+  { id: 'bedroom', label: 'Phòng ngủ & Tủ' },
+  { id: 'kitchen', label: 'Bếp & Ăn' },
+  { id: 'bath', label: 'WC & Tắm' },
+  { id: 'utility', label: 'Robot & Tiện ích' },
 ];
 
 function nextId(prefix: string): string {
@@ -231,10 +238,13 @@ type DragInteraction =
       snapshot: BlueprintDocumentV1;
       snapshotRoomPoints: BlueprintPoint[];
     }
-  | { kind: 'move_wall_end'; wallId: string; end: 'start' | 'end'; snapshot: BlueprintDocumentV1 };
+  | { kind: 'move_wall_end'; wallId: string; end: 'start' | 'end'; snapshot: BlueprintDocumentV1 }
+  | { kind: 'resize_symbol'; symbolId: string; axis: 'both' | 'x' | 'y'; snapshot: BlueprintDocumentV1 };
 
 export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
   selectedHouse,
+  externalSelectedMapId,
+  onSyncHeaderMaps,
   onNavigateTab,
 }) => {
   const houseId =
@@ -249,13 +259,30 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
       setSelectedMapId(null);
       return;
     }
+    if (externalSelectedMapId && maps.some((m) => m.mapId === externalSelectedMapId)) {
+      setSelectedMapId(externalSelectedMapId);
+      return;
+    }
     setSelectedMapId((prev) => {
       if (prev && maps.some((m) => m.mapId === prev)) return prev;
       return activeMapId && maps.some((m) => m.mapId === activeMapId)
         ? activeMapId
         : maps[0].mapId;
     });
-  }, [maps, activeMapId]);
+  }, [maps, activeMapId, externalSelectedMapId]);
+
+  useEffect(() => {
+    onSyncHeaderMaps?.(
+      maps.map((m) => ({
+        mapId: m.mapId,
+        mapName: m.mapName,
+        width: m.width,
+        height: m.height,
+        active: Boolean(m.active),
+      })),
+      selectedMapId
+    );
+  }, [maps, selectedMapId, onSyncHeaderMaps]);
 
   const selectedMap = useMemo(
     () => maps.find((m) => m.mapId === selectedMapId) ?? null,
@@ -279,13 +306,10 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
 
   const metricDimensions = useMemo(() => mapSizeMetres(geometry), [geometry]);
 
-  // Raster image + Robot overlay data
+  // Raster image + cleaned 1:1 architectural SLAM walls (no exterior dark LiDAR blobs)
   const [mapRasterUrl, setMapRasterUrl] = useState<string | null>(null);
   const [rasterLoading, setRasterLoading] = useState(false);
   const [pixelBuffer, setPixelBuffer] = useState<MapPixelBuffer | null>(null);
-  const [detectedAlignDeg, setDetectedAlignDeg] = useState<number>(0);
-  const [endpoints, setEndpoints] = useState<EndpointView[]>([]);
-  const [zones, setZones] = useState<ZoneView[]>([]);
 
   // Blueprint document & undo/redo state
   const [doc, setDoc] = useState<BlueprintDocumentV1>(() => createEmptyBlueprintDocument());
@@ -293,6 +317,16 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
   const [redoStack, setRedoStack] = useState<BlueprintDocumentV1[]>([]);
   const [savedJsonSnapshot, setSavedJsonSnapshot] = useState<string>('');
   const [blueprintMeta, setBlueprintMeta] = useState<BlueprintView | null>(null);
+
+  const interiorObstacleOpacity = doc.editorPrefs.interiorObstacleOpacity ?? 20;
+  const cleanedSlam = useMemo(
+    () => cleanAndStraightenSlamRaster(pixelBuffer, { interiorObstacleOpacity }),
+    [pixelBuffer, interiorObstacleOpacity]
+  );
+  const detectedAlignDeg = useMemo(
+    () => estimateDominantWallAngleDeg(cleanedSlam.cleanedBuffer ?? pixelBuffer),
+    [cleanedSlam.cleanedBuffer, pixelBuffer]
+  );
 
   // Loading / saving / feedback state
   const [loadingBlueprint, setLoadingBlueprint] = useState(false);
@@ -308,6 +342,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
   // Editor tools & viewport state
   const [activeTool, setActiveTool] = useState<EditorTool>('select');
   const [activeSymbolKind, setActiveSymbolKind] = useState<BlueprintSymbolKind>('sofa');
+  const [symbolCategory, setSymbolCategory] = useState<'all' | FurnitureCatalogItem['category']>('all');
   const [selected, setSelected] = useState<SelectedObjectRef | null>(null);
   const [previewMode, setPreviewMode] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -387,11 +422,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
   const loadMapData = useCallback(async (hId: number, mId: number) => {
     setLoadingBlueprint(true);
     try {
-      const [view, eps, zns] = await Promise.all([
-        mapBlueprintApi.getBlueprint(hId, mId),
-        mappingApi.listEndpoints(mId).catch(() => []),
-        mappingApi.listZones(mId).catch(() => []),
-      ]);
+      const view = await mapBlueprintApi.getBlueprint(hId, mId);
       setBlueprintMeta(view);
       const loaded =
         parseBlueprintDocument(view.draftBlueprintJson || view.blueprintJson) ??
@@ -402,8 +433,6 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
       setRedoStack([]);
       setSelected(null);
       setPolygonDraft([]);
-      setEndpoints(eps);
-      setZones(zns);
     } catch (err) {
       pushToast('err', err instanceof Error ? err.message : 'Không tải được dữ liệu bản vẽ 2D.');
     } finally {
@@ -439,7 +468,6 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
         const buf = await loadMapImageData(url);
         if (!cancelled) {
           setPixelBuffer(buf);
-          setDetectedAlignDeg(estimateDominantWallAngleDeg(buf));
         }
       })
       .catch(() => {
@@ -475,9 +503,6 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
         localRasterBlobRef.current = url;
         setMapRasterUrl(url);
         setPixelBuffer(buffer);
-        if (buffer) {
-          setDetectedAlignDeg(estimateDominantWallAngleDeg(buffer));
-        }
         pushToast('ok', `Đã nạp ảnh nền "${file.name}" làm mẫu 1:1.`);
       } catch (err) {
         pushToast('err', err instanceof Error ? err.message : 'Không thể đọc tệp ảnh bản đồ.');
@@ -887,7 +912,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
     }
 
     if (activeTool === 'symbol') {
-      const stamp = SYMBOL_STAMPS.find((s) => s.kind === activeSymbolKind) ?? SYMBOL_STAMPS[0];
+      const stamp = FURNITURE_CATALOG.find((s) => s.kind === activeSymbolKind) ?? FURNITURE_CATALOG[0];
       const id = nextId('sym');
       updateDoc((prev) => ({
         ...prev,
@@ -896,13 +921,14 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
           {
             id,
             symbolType: stamp.kind,
-            name: stamp.label,
+            name: stamp.shortLabel,
             x: pt.x,
             y: pt.y,
-            widthPct: stamp.w,
-            heightPct: stamp.h,
+            widthPct: stamp.defaultW,
+            heightPct: stamp.defaultH,
             rotationDeg: 0,
-            color: '#334155',
+            color: stamp.color,
+            showLabel: true,
           },
         ],
       }));
@@ -1048,6 +1074,33 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
       return;
     }
 
+    if (drag?.kind === 'resize_symbol') {
+      const safeW = Math.max(1, geometry.width || 100);
+      const safeH = Math.max(1, geometry.height || 100);
+      const aspectScaleY = safeW / safeH;
+      setDoc((prev) => ({
+        ...prev,
+        symbols: prev.symbols.map((s) => {
+          if (s.id !== drag.symbolId) return s;
+          const rx = rawPt.x - s.x;
+          const ry = (rawPt.y - s.y) / aspectScaleY;
+          const rad = ((s.rotationDeg || 0) * Math.PI) / 180;
+          const cos = Math.cos(rad);
+          const sin = Math.sin(rad);
+          const lx = rx * cos + ry * sin;
+          const ly = -rx * sin + ry * cos;
+          const nextW = Math.max(1.5, Math.min(60, Number((Math.abs(lx) * 2).toFixed(2))));
+          const nextH = Math.max(1.5, Math.min(60, Number((Math.abs(ly) * 2).toFixed(2))));
+          return {
+            ...s,
+            widthPct: drag.axis === 'y' ? s.widthPct : nextW,
+            heightPct: drag.axis === 'x' ? s.heightPct : nextH,
+          };
+        }),
+      }));
+      return;
+    }
+
     const snapped = resolveSnappedPoint(rawPt);
     setHoverPt(snapped);
 
@@ -1068,7 +1121,8 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
       drag.kind === 'move_object' ||
       drag.kind === 'move_room_vertex' ||
       drag.kind === 'move_room_edge' ||
-      drag.kind === 'move_wall_end'
+      drag.kind === 'move_wall_end' ||
+      drag.kind === 'resize_symbol'
     ) {
       const snapshotJson = JSON.stringify(drag.snapshot);
       if (snapshotJson !== JSON.stringify(doc)) {
@@ -1269,9 +1323,12 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
     [pushToast, updateDoc]
   );
 
-  // Selected room/wall for editing vertex handles
+  // Selected room/wall/symbol for editing vertex & corner handles
   const activeSelectedRoom = selected?.type === 'room' ? doc.rooms.find((r) => r.id === selected.id) : undefined;
   const activeSelectedWall = selected?.type === 'wall' ? doc.walls.find((w) => w.id === selected.id) : undefined;
+  const activeSelectedSymbol = selected?.type === 'symbol' ? doc.symbols.find((s) => s.id === selected.id) : undefined;
+  const displayedRasterUrl =
+    doc.editorPrefs.cleanSlamWalls !== false && cleanedSlam.dataUrl ? cleanedSlam.dataUrl : mapRasterUrl;
 
   if (!houseId) {
     return (
@@ -1304,27 +1361,16 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
 
   return (
     <div ref={rootContainerRef} className="h-[calc(100vh-4rem)] flex flex-col bg-slate-50 overflow-hidden">
-      {/* Main Action Header */}
-      <div className="bg-white border-b border-slate-200 px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
-        <div className="flex flex-wrap items-center gap-4">
-          <div>
-            <div className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-              CHỈNH GIAO DIỆN BẢN ĐỒ
-            </div>
-            <h1 className="text-base font-bold text-slate-900 leading-tight">
-              Biến map đã quét thành sơ đồ dễ đọc
-            </h1>
-            <p className="text-[11px] text-slate-500">
-              Vẽ tay theo map gốc của Robot · mọi tọa độ khớp 1:1 với bản đồ điều hướng.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
+      {/* Compact Studio Action Bar (title & Source SLAM selector are integrated in top Header) */}
+      <div className="bg-white border-b border-slate-200 px-5 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Mobile fallback SLAM selector (desktop uses top Header) */}
+          <div className="flex md:hidden items-center gap-2">
             <span className="text-[11px] font-semibold text-slate-500">Bản đồ SLAM gốc:</span>
             <select
               value={selectedMapId ?? ''}
               onChange={(e) => setSelectedMapId(Number(e.target.value))}
-              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800"
+              className="px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800"
             >
               {maps.map((m) => (
                 <option key={m.mapId} value={m.mapId}>
@@ -1333,20 +1379,6 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
               ))}
             </select>
           </div>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
-          {statusMessage && (
-            <span
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
-                statusMessage.type === 'ok'
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : 'bg-rose-50 text-rose-700 border-rose-200'
-              }`}
-            >
-              {statusMessage.text}
-            </span>
-          )}
 
           <span
             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${
@@ -1371,6 +1403,12 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
               : 'Chưa có bản vẽ'}
           </span>
 
+          <span className="hidden sm:inline text-[11px] text-slate-400">
+            {doc.rooms.length} phòng · {doc.walls.length} tường · {doc.doors.length} cửa · {doc.symbols.length} nội thất
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
             onClick={() => void openVersionHistory()}
@@ -1440,22 +1478,6 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
               </button>
             );
           })}
-
-          {activeTool === 'symbol' && !previewMode && (
-            <div className="ml-2 pl-2 border-l border-slate-200 flex items-center gap-1">
-              <select
-                value={activeSymbolKind}
-                onChange={(e) => setActiveSymbolKind(e.target.value as BlueprintSymbolKind)}
-                className="px-2 py-1 rounded-md border border-sky-300 bg-sky-50 text-xs font-semibold text-sky-900"
-              >
-                {SYMBOL_STAMPS.map((s) => (
-                  <option key={s.kind} value={s.kind}>
-                    Mẫu: {s.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -1483,6 +1505,56 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Visual Furniture & Icon Palette Bar when Furniture/Symbol tool is selected */}
+      {activeTool === 'symbol' && !previewMode && (
+        <div className="bg-sky-50/70 border-b border-sky-200/80 px-5 py-2 flex flex-col gap-1.5 shrink-0">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[11px] font-bold text-sky-900 mr-1">Chọn mẫu nội thất / Icon để đặt lên map:</span>
+              {FURNITURE_CATEGORIES.map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setSymbolCategory(cat.id)}
+                  className={`px-2 py-0.5 rounded-full text-[11px] font-semibold cursor-pointer transition ${
+                    symbolCategory === cat.id
+                      ? 'bg-sky-600 text-white shadow-2xs'
+                      : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              ))}
+            </div>
+            <span className="text-[11px] text-sky-700 font-medium">
+              Bấm chọn icon rồi nhấp lên vị trí bất kỳ trên bản đồ (tự lưu vào BE cùng bản vẽ 2D)
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {FURNITURE_CATALOG.filter((item) => symbolCategory === 'all' || item.category === symbolCategory).map((item) => {
+              const isChosen = activeSymbolKind === item.kind;
+              return (
+                <button
+                  key={item.kind}
+                  type="button"
+                  onClick={() => setActiveSymbolKind(item.kind)}
+                  className={`flex flex-col items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl border min-w-[74px] shrink-0 transition cursor-pointer ${
+                    isChosen
+                      ? 'bg-white border-sky-500 ring-2 ring-sky-200 text-sky-900 shadow-xs'
+                      : 'bg-white/90 border-slate-200 hover:border-sky-300 hover:bg-white text-slate-700'
+                  }`}
+                >
+                  <svg viewBox="-5.5 -4.5 11 9" className="w-8 h-6 overflow-visible">
+                    {renderSymbolVectors({ symbolType: item.kind, color: item.color }, 4.2, 3.0)}
+                  </svg>
+                  <span className="text-[10px] font-semibold whitespace-nowrap">{item.shortLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Toolbar Row 2: Undo/Redo, Zoom, Rotate Map & Wall Straighten */}
       <div className="bg-white border-b border-slate-200 px-5 py-1.5 flex items-center justify-between gap-3 flex-wrap shrink-0">
@@ -1685,6 +1757,8 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
                   ? 'Kéo vẽ đoạn tường theo map gốc · Giữ Shift để khóa ngang/dọc'
                   : activeTool === 'door'
                   ? 'Nhấp hoặc kéo đặt bản lề cửa & hướng mở'
+                  : activeTool === 'symbol'
+                  ? 'Chọn icon bàn ghế / sofa phía trên rồi nhấp đặt lên vị trí cần mô tả'
                   : activeTool === 'align_wall'
                   ? 'Chấm 2 điểm dọc một bức tường nghiêng trên map SLAM để xoay thẳng'
                   : 'Chọn, kéo di chuyển hoặc kéo điểm neo góc đối tượng'}
@@ -1737,10 +1811,10 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
                   transformOrigin: 'center center',
                 }}
               >
-                {/* SLAM Raster Image Background (1:1 Template) */}
-                {mapRasterUrl && (
+                {/* SLAM Raster Image Background (1:1 Template - filtered & straightened) */}
+                {displayedRasterUrl && (
                   <img
-                    src={mapRasterUrl}
+                    src={displayedRasterUrl}
                     alt={selectedMap?.mapName || 'SLAM raster'}
                     draggable={false}
                     className="absolute inset-0 w-full h-full object-fill pointer-events-none"
@@ -1799,60 +1873,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
                     />
                   </g>
 
-                  {/* Optional Robot Zones 1:1 overlay */}
-                  {!previewMode && doc.editorPrefs.showZones &&
-                    zones.map((z) => (
-                      <polygon
-                        key={z.zoneId}
-                        points={z.polygon
-                          .map((p) => {
-                            const pt = worldToPct(geometry, p.x, p.y);
-                            return `${pt.x.toFixed(2)},${pt.y.toFixed(2)}`;
-                          })
-                          .join(' ')}
-                        fill="rgba(245, 158, 11, 0.14)"
-                        stroke="#d97706"
-                        strokeWidth={0.28}
-                        strokeDasharray="1.2 0.6"
-                        className="pointer-events-none"
-                      />
-                    ))}
-
-                  {/* Robot Endpoints ("Điểm đích") 1:1 overlay */}
-                  {doc.editorPrefs.showEndpoints &&
-                    endpoints.map((ep) => {
-                      const pt = worldToPct(geometry, ep.x, ep.y);
-                      const color =
-                        ep.endpointType === 'CHARGER'
-                          ? '#059669'
-                          : ep.endpointType === 'PARK'
-                          ? '#d97706'
-                          : '#0284c7';
-                      return (
-                        <g
-                          key={ep.endpointId}
-                          transform={`translate(${pt.x}, ${pt.y})`}
-                          className="pointer-events-none"
-                        >
-                          <circle cx={0} cy={0} r={0.65} fill={color} stroke="#ffffff" strokeWidth={0.22} />
-                          {!previewMode && (
-                            <text
-                              x={0}
-                              y={-1.1}
-                              fontSize={1.05}
-                              fontWeight="700"
-                              fill="#0f172a"
-                              textAnchor="middle"
-                              transform={`rotate(${-doc.editorPrefs.mapRotationDeg})`}
-                            >
-                              {ep.name}
-                            </text>
-                          )}
-                        </g>
-                      );
-                    })}
-
-                  {/* Vertex, Edge & Endpoint Edit Handles on selected Room/Wall */}
+                  {/* Vertex, Edge & Corner Edit Handles on selected Room/Wall/Symbol */}
                   {!previewMode && activeTool === 'select' && activeSelectedRoom && !activeSelectedRoom.locked && (
                     <>
                       {activeSelectedRoom.kind !== 'polygon' &&
@@ -1940,6 +1961,80 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
                       })}
                     </>
                   )}
+
+                  {!previewMode &&
+                    activeTool === 'select' &&
+                    activeSelectedSymbol &&
+                    !activeSelectedSymbol.locked &&
+                    (() => {
+                      const hw = Math.max(0.8, (activeSelectedSymbol.widthPct || 4) / 2);
+                      const hh = Math.max(0.8, (activeSelectedSymbol.heightPct || 3) / 2);
+                      const aspectScaleY = Math.max(1, geometry.width) / Math.max(1, geometry.height);
+                      const corners: [number, number][] = [
+                        [-hw, -hh],
+                        [hw, -hh],
+                        [hw, hh],
+                        [-hw, hh],
+                      ];
+                      const edges: { cx: number; cy: number; axis: 'x' | 'y'; cursor: string }[] = [
+                        { cx: 0, cy: -hh, axis: 'y', cursor: 'cursor-ns-resize' },
+                        { cx: 0, cy: hh, axis: 'y', cursor: 'cursor-ns-resize' },
+                        { cx: -hw, cy: 0, axis: 'x', cursor: 'cursor-ew-resize' },
+                        { cx: hw, cy: 0, axis: 'x', cursor: 'cursor-ew-resize' },
+                      ];
+                      return (
+                        <g
+                          transform={`translate(${activeSelectedSymbol.x}, ${activeSelectedSymbol.y}) scale(1, ${aspectScaleY}) rotate(${activeSelectedSymbol.rotationDeg || 0})`}
+                        >
+                          {corners.map(([cx, cy], idx) => (
+                            <rect
+                              key={`sc-${idx}`}
+                              x={cx - 0.55}
+                              y={cy - 0.55}
+                              width={1.1}
+                              height={1.1}
+                              rx={0.2}
+                              fill="#ffffff"
+                              stroke="#0284c7"
+                              strokeWidth={0.28}
+                              className="cursor-nwse-resize"
+                              onMouseDown={(e) => {
+                                e.stopPropagation();
+                                setDrag({
+                                  kind: 'resize_symbol',
+                                  symbolId: activeSelectedSymbol.id,
+                                  axis: 'both',
+                                  snapshot: doc,
+                                });
+                              }}
+                            />
+                          ))}
+                          {edges.map((ed, idx) => (
+                            <rect
+                              key={`se-${idx}`}
+                              x={ed.cx - 0.48}
+                              y={ed.cy - 0.48}
+                              width={0.96}
+                              height={0.96}
+                              rx={0.48}
+                              fill="#e0f2fe"
+                              stroke="#0284c7"
+                              strokeWidth={0.25}
+                              className={ed.cursor}
+                              onMouseDown={(e) => {
+                                e.stopPropagation();
+                                setDrag({
+                                  kind: 'resize_symbol',
+                                  symbolId: activeSelectedSymbol.id,
+                                  axis: ed.axis,
+                                  snapshot: doc,
+                                });
+                              }}
+                            />
+                          ))}
+                        </g>
+                      );
+                    })()}
 
                   {/* Live Rubber-band Previews */}
                   {drag?.kind === 'draw_rect' && (() => {
@@ -2140,20 +2235,48 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
                 <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={doc.editorPrefs.showEndpoints}
+                    checked={doc.editorPrefs.cleanSlamWalls !== false}
                     onChange={(e) =>
                       updateDoc(
                         (prev) => ({
                           ...prev,
-                          editorPrefs: { ...prev.editorPrefs, showEndpoints: e.target.checked },
+                          editorPrefs: { ...prev.editorPrefs, cleanSlamWalls: e.target.checked },
                         }),
                         false
                       )
                     }
                     className="accent-sky-600"
                   />
-                  Điểm đích ({endpoints.length})
+                  Vuông góc & nối tường 1:1
                 </label>
+
+                {doc.editorPrefs.cleanSlamWalls !== false && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-semibold text-slate-600">Độ mờ vật cản đen</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={doc.editorPrefs.interiorObstacleOpacity ?? 20}
+                      onChange={(e) =>
+                        updateDoc(
+                          (prev) => ({
+                            ...prev,
+                            editorPrefs: {
+                              ...prev.editorPrefs,
+                              interiorObstacleOpacity: Number(e.target.value),
+                            },
+                          }),
+                          false
+                        )
+                      }
+                      className="w-24 accent-sky-600 cursor-pointer"
+                    />
+                    <span className="font-mono text-slate-600 w-8">
+                      {doc.editorPrefs.interiorObstacleOpacity ?? 20}%
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="font-mono text-xs text-slate-500">
@@ -2217,6 +2340,34 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
         onLoadIntoEditor={handleLoadVersionIntoEditor}
         onRestoreAndApply={handleRestoreVersion}
       />
+
+      {/* Bottom-right Completion Toast Notification */}
+      {statusMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed bottom-6 right-6 z-[200] flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-xl border backdrop-blur-md text-xs font-semibold max-w-sm ${
+            statusMessage.type === 'ok'
+              ? 'bg-emerald-950/95 text-emerald-50 border-emerald-700/70'
+              : 'bg-rose-950/95 text-rose-50 border-rose-700/70'
+          }`}
+        >
+          <span
+            className={`w-2 h-2 rounded-full shrink-0 ${
+              statusMessage.type === 'ok' ? 'bg-emerald-400' : 'bg-rose-400'
+            }`}
+          />
+          <span className="leading-snug">{statusMessage.text}</span>
+          <button
+            type="button"
+            onClick={() => setStatusMessage(null)}
+            className="ml-1 p-0.5 rounded hover:bg-white/10 text-white/70 hover:text-white cursor-pointer"
+            title="Đóng thông báo"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
     </div>
   );
 };
