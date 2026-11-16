@@ -1,4 +1,5 @@
 import React from 'react';
+import { Language } from '../../../types';
 import {
   BlueprintDocumentV1,
   BlueprintDoor,
@@ -32,7 +33,9 @@ interface CustomBlueprintSvgLayerProps {
 export interface FurnitureCatalogItem {
   kind: BlueprintSymbolKind;
   label: string;
+  labelEn: string;
   shortLabel: string;
+  shortLabelEn: string;
   category: 'living' | 'bedroom' | 'kitchen' | 'bath' | 'utility';
   defaultW: number;
   defaultH: number;
@@ -40,32 +43,40 @@ export interface FurnitureCatalogItem {
 }
 
 export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
-  { kind: 'sofa', label: 'Ghế Sofa', shortLabel: 'Sofa', category: 'living', defaultW: 11, defaultH: 5.5, color: '#334155' },
-  { kind: 'armchair', label: 'Ghế đơn / Bành', shortLabel: 'Ghế đơn', category: 'living', defaultW: 5, defaultH: 5, color: '#475569' },
-  { kind: 'coffee_table', label: 'Bàn trà', shortLabel: 'Bàn trà', category: 'living', defaultW: 7, defaultH: 4.5, color: '#78350f' },
-  { kind: 'tv', label: 'Kệ Tivi', shortLabel: 'Kệ TV', category: 'living', defaultW: 10, defaultH: 2.8, color: '#1e293b' },
-  { kind: 'table', label: 'Bộ bàn ghế ăn', shortLabel: 'Bàn ăn', category: 'kitchen', defaultW: 10, defaultH: 7, color: '#78350f' },
-  { kind: 'chair', label: 'Ghế ngồi', shortLabel: 'Ghế', category: 'living', defaultW: 3.5, defaultH: 3.5, color: '#475569' },
-  { kind: 'desk', label: 'Bàn làm việc', shortLabel: 'Bàn LV', category: 'living', defaultW: 9, defaultH: 4.8, color: '#334155' },
-  { kind: 'meeting_table', label: 'Bàn họp', shortLabel: 'Bàn họp', category: 'living', defaultW: 14, defaultH: 7.5, color: '#1e3a8a' },
-  { kind: 'reception', label: 'Quầy lễ tân', shortLabel: 'Lễ tân', category: 'living', defaultW: 12, defaultH: 4.5, color: '#0369a1' },
-  { kind: 'bed', label: 'Giường đôi', shortLabel: 'Giường đôi', category: 'bedroom', defaultW: 11, defaultH: 13, color: '#334155' },
-  { kind: 'single_bed', label: 'Giường đơn', shortLabel: 'Giường đơn', category: 'bedroom', defaultW: 7, defaultH: 12, color: '#475569' },
-  { kind: 'wardrobe', label: 'Tủ quần áo', shortLabel: 'Tủ áo', category: 'bedroom', defaultW: 10, defaultH: 4, color: '#78350f' },
-  { kind: 'cabinet', label: 'Tủ hồ sơ / Kệ', shortLabel: 'Tủ kệ', category: 'bedroom', defaultW: 8, defaultH: 3.8, color: '#475569' },
-  { kind: 'kitchen', label: 'Bếp & Chậu rửa', shortLabel: 'Bếp', category: 'kitchen', defaultW: 12, defaultH: 4.8, color: '#334155' },
-  { kind: 'fridge', label: 'Tủ lạnh', shortLabel: 'Tủ lạnh', category: 'kitchen', defaultW: 5, defaultH: 5, color: '#0284c7' },
-  { kind: 'washing_machine', label: 'Máy giặt', shortLabel: 'Máy giặt', category: 'bath', defaultW: 4.8, defaultH: 4.8, color: '#0284c7' },
-  { kind: 'wc', label: 'Bồn cầu WC', shortLabel: 'WC', category: 'bath', defaultW: 4, defaultH: 5.5, color: '#0f172a' },
-  { kind: 'sink', label: 'Lavabo', shortLabel: 'Lavabo', category: 'bath', defaultW: 4.5, defaultH: 3.8, color: '#0284c7' },
-  { kind: 'bathtub', label: 'Bồn tắm', shortLabel: 'Bồn tắm', category: 'bath', defaultW: 10, defaultH: 5.5, color: '#0284c7' },
-  { kind: 'charger', label: 'Trạm sạc Robot', shortLabel: 'Trạm sạc', category: 'utility', defaultW: 4.5, defaultH: 4.5, color: '#059669' },
-  { kind: 'ac', label: 'Điều hòa', shortLabel: 'Điều hòa', category: 'utility', defaultW: 6.5, defaultH: 2.2, color: '#0284c7' },
-  { kind: 'plant', label: 'Chậu cây xanh', shortLabel: 'Cây xanh', category: 'utility', defaultW: 4, defaultH: 4, color: '#16a34a' },
-  { kind: 'stairs', label: 'Cầu thang', shortLabel: 'Cầu thang', category: 'utility', defaultW: 9, defaultH: 11, color: '#334155' },
-  { kind: 'elevator', label: 'Thang máy', shortLabel: 'Thang máy', category: 'utility', defaultW: 8, defaultH: 8, color: '#334155' },
-  { kind: 'medical_bed', label: 'Giường y tế', shortLabel: 'Giường YT', category: 'bedroom', defaultW: 7.5, defaultH: 12.5, color: '#dc2626' },
+  { kind: 'sofa', label: 'Ghế Sofa', labelEn: 'Sofa', shortLabel: 'Sofa', shortLabelEn: 'Sofa', category: 'living', defaultW: 11, defaultH: 5.5, color: '#334155' },
+  { kind: 'armchair', label: 'Ghế đơn / Bành', labelEn: 'Armchair', shortLabel: 'Ghế đơn', shortLabelEn: 'Armchair', category: 'living', defaultW: 5, defaultH: 5, color: '#475569' },
+  { kind: 'coffee_table', label: 'Bàn trà', labelEn: 'Coffee Table', shortLabel: 'Bàn trà', shortLabelEn: 'Coffee Table', category: 'living', defaultW: 7, defaultH: 4.5, color: '#78350f' },
+  { kind: 'tv', label: 'Kệ Tivi', labelEn: 'TV Stand', shortLabel: 'Kệ TV', shortLabelEn: 'TV Stand', category: 'living', defaultW: 10, defaultH: 2.8, color: '#1e293b' },
+  { kind: 'table', label: 'Bộ bàn ghế ăn', labelEn: 'Dining Table Set', shortLabel: 'Bàn ăn', shortLabelEn: 'Dining Table', category: 'kitchen', defaultW: 10, defaultH: 7, color: '#78350f' },
+  { kind: 'chair', label: 'Ghế ngồi', labelEn: 'Chair', shortLabel: 'Ghế', shortLabelEn: 'Chair', category: 'living', defaultW: 3.5, defaultH: 3.5, color: '#475569' },
+  { kind: 'desk', label: 'Bàn làm việc', labelEn: 'Office Desk', shortLabel: 'Bàn LV', shortLabelEn: 'Desk', category: 'living', defaultW: 9, defaultH: 4.8, color: '#334155' },
+  { kind: 'meeting_table', label: 'Bàn họp', labelEn: 'Conference Table', shortLabel: 'Bàn họp', shortLabelEn: 'Meeting Table', category: 'living', defaultW: 14, defaultH: 7.5, color: '#1e3a8a' },
+  { kind: 'reception', label: 'Quầy lễ tân', labelEn: 'Reception Counter', shortLabel: 'Lễ tân', shortLabelEn: 'Reception', category: 'living', defaultW: 12, defaultH: 4.5, color: '#0369a1' },
+  { kind: 'bed', label: 'Giường đôi', labelEn: 'Double Bed', shortLabel: 'Giường đôi', shortLabelEn: 'Double Bed', category: 'bedroom', defaultW: 11, defaultH: 13, color: '#334155' },
+  { kind: 'single_bed', label: 'Giường đơn', labelEn: 'Single Bed', shortLabel: 'Giường đơn', shortLabelEn: 'Single Bed', category: 'bedroom', defaultW: 7, defaultH: 12, color: '#475569' },
+  { kind: 'wardrobe', label: 'Tủ quần áo', labelEn: 'Wardrobe', shortLabel: 'Tủ áo', shortLabelEn: 'Wardrobe', category: 'bedroom', defaultW: 10, defaultH: 4, color: '#78350f' },
+  { kind: 'cabinet', label: 'Tủ hồ sơ / Kệ', labelEn: 'Storage Cabinet / Shelf', shortLabel: 'Tủ kệ', shortLabelEn: 'Cabinet', category: 'bedroom', defaultW: 8, defaultH: 3.8, color: '#475569' },
+  { kind: 'kitchen', label: 'Bếp & Chậu rửa', labelEn: 'Kitchen & Sink', shortLabel: 'Bếp', shortLabelEn: 'Kitchen', category: 'kitchen', defaultW: 12, defaultH: 4.8, color: '#334155' },
+  { kind: 'fridge', label: 'Tủ lạnh', labelEn: 'Refrigerator', shortLabel: 'Tủ lạnh', shortLabelEn: 'Fridge', category: 'kitchen', defaultW: 5, defaultH: 5, color: '#0284c7' },
+  { kind: 'washing_machine', label: 'Máy giặt', labelEn: 'Washing Machine', shortLabel: 'Máy giặt', shortLabelEn: 'Washer', category: 'bath', defaultW: 4.8, defaultH: 4.8, color: '#0284c7' },
+  { kind: 'wc', label: 'Bồn cầu WC', labelEn: 'Toilet (WC)', shortLabel: 'WC', shortLabelEn: 'Toilet', category: 'bath', defaultW: 4, defaultH: 5.5, color: '#0f172a' },
+  { kind: 'sink', label: 'Lavabo', labelEn: 'Washbasin / Sink', shortLabel: 'Lavabo', shortLabelEn: 'Washbasin', category: 'bath', defaultW: 4.5, defaultH: 3.8, color: '#0284c7' },
+  { kind: 'bathtub', label: 'Bồn tắm', labelEn: 'Bathtub', shortLabel: 'Bồn tắm', shortLabelEn: 'Bathtub', category: 'bath', defaultW: 10, defaultH: 5.5, color: '#0284c7' },
+  { kind: 'charger', label: 'Trạm sạc Robot', labelEn: 'Robot Charging Station', shortLabel: 'Trạm sạc', shortLabelEn: 'Charging Dock', category: 'utility', defaultW: 4.5, defaultH: 4.5, color: '#059669' },
+  { kind: 'ac', label: 'Điều hòa', labelEn: 'Air Conditioner', shortLabel: 'Điều hòa', shortLabelEn: 'AC', category: 'utility', defaultW: 6.5, defaultH: 2.2, color: '#0284c7' },
+  { kind: 'plant', label: 'Chậu cây xanh', labelEn: 'Indoor Plant', shortLabel: 'Cây xanh', shortLabelEn: 'Plant', category: 'utility', defaultW: 4, defaultH: 4, color: '#16a34a' },
+  { kind: 'stairs', label: 'Cầu thang', labelEn: 'Staircase', shortLabel: 'Cầu thang', shortLabelEn: 'Stairs', category: 'utility', defaultW: 9, defaultH: 11, color: '#334155' },
+  { kind: 'elevator', label: 'Thang máy', labelEn: 'Elevator', shortLabel: 'Thang máy', shortLabelEn: 'Elevator', category: 'utility', defaultW: 8, defaultH: 8, color: '#334155' },
+  { kind: 'medical_bed', label: 'Giường y tế', labelEn: 'Hospital / Medical Bed', shortLabel: 'Giường YT', shortLabelEn: 'Medical Bed', category: 'bedroom', defaultW: 7.5, defaultH: 12.5, color: '#dc2626' },
 ];
+
+export function getSymbolLabel(item: FurnitureCatalogItem, lang?: string): string {
+  return lang === 'en' ? item.labelEn : item.label;
+}
+
+export function getSymbolShortLabel(item: FurnitureCatalogItem, lang?: string): string {
+  return lang === 'en' ? item.shortLabelEn : item.shortLabel;
+}
 
 export const SYMBOL_SHORT_LABELS: Record<BlueprintSymbolKind, string> = FURNITURE_CATALOG.reduce(
   (acc, item) => {

@@ -334,7 +334,14 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   const [showMetricGrid, setShowMetricGrid] = useState<boolean>(true);
   const [showZones, setShowZones] = useState<boolean>(true);
   const [showEndpoints, setShowEndpoints] = useState<boolean>(true);
+  // Separate visibility for Map 2D in Navigation mode (defaults to false for a clean architectural floorplan)
+  const [showZonesIn2DNav, setShowZonesIn2DNav] = useState<boolean>(false);
+  const [showEndpointsIn2DNav, setShowEndpointsIn2DNav] = useState<boolean>(false);
   const [showCoordinateHud, setShowCoordinateHud] = useState<boolean>(true);
+
+  const isNav2D = activeViewMode === 'navigate' && effectiveMapDisplayMode === 'human';
+  const effectiveShowZones = isNav2D ? showZonesIn2DNav : showZones;
+  const effectiveShowEndpoints = isNav2D ? showEndpointsIn2DNav : showEndpoints;
   const [isMapLayersOpen, setIsMapLayersOpen] = useState<boolean>(false);
 
   // Toast Notification
@@ -1228,8 +1235,8 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                 showFurniture={showFurniture}
                 showDimensions={showDimensions}
                 showMetricGrid={showMetricGrid}
-                showZones={showZones}
-                showEndpoints={showEndpoints}
+                showZones={effectiveShowZones}
+                showEndpoints={effectiveShowEndpoints}
                 mapDisplayMode={effectiveMapDisplayMode}
                 hasCustomBlueprint={hasCustomMap2D}
                 customBlueprint={isDemoSelected ? null : customBlueprintDoc}
@@ -1394,11 +1401,33 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                   <div className="space-y-1">
                     <label className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-2 text-xs text-slate-700 hover:bg-slate-50">
                       <span>Khu vực (Zones) <span className="text-slate-400">{backendZones.length}</span></span>
-                      <input type="checkbox" checked={showZones} onChange={event => setShowZones(event.target.checked)} className="h-4 w-4 accent-sky-600" />
+                      <input
+                        type="checkbox"
+                        checked={effectiveShowZones}
+                        onChange={event => {
+                          if (isNav2D) {
+                            setShowZonesIn2DNav(event.target.checked);
+                          } else {
+                            setShowZones(event.target.checked);
+                          }
+                        }}
+                        className="h-4 w-4 accent-sky-600"
+                      />
                     </label>
                     <label className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-2 text-xs text-slate-700 hover:bg-slate-50">
                       <span>Điểm đến (Endpoints) <span className="text-slate-400">{backendEndpoints.length}</span></span>
-                      <input type="checkbox" checked={showEndpoints} onChange={event => setShowEndpoints(event.target.checked)} className="h-4 w-4 accent-rose-600" />
+                      <input
+                        type="checkbox"
+                        checked={effectiveShowEndpoints}
+                        onChange={event => {
+                          if (isNav2D) {
+                            setShowEndpointsIn2DNav(event.target.checked);
+                          } else {
+                            setShowEndpoints(event.target.checked);
+                          }
+                        }}
+                        className="h-4 w-4 accent-rose-600"
+                      />
                     </label>
                     <label className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-2 text-xs text-slate-700 hover:bg-slate-50">
                       <span>{isVI ? 'Vùng an toàn đặt điểm' : 'Endpoint safe area'} <span className="text-slate-400">≥ {SAFE_CLEARANCE_M} m</span></span>
