@@ -136,7 +136,7 @@ export function createHouseRealtimeClient(
       onState(true);
       window.dispatchEvent(new CustomEvent(REALTIME_STATE, { detail: { connected: true } }));
       window.dispatchEvent(new CustomEvent(REALTIME_RESYNC, { detail: { houseId } }));
-      for (const channel of ['robot', 'missions', 'alerts', 'members'] as const) {
+      for (const channel of ['robot', 'missions', 'alerts', 'members', 'recognition'] as const) {
         client.subscribe(`/topic/houses/${houseId}/${channel}`, (message: IMessage) => {
           entry.ready = true;
           try {

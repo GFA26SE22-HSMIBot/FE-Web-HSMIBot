@@ -2,6 +2,8 @@ import React, { useRef, useState } from 'react';
 import { Loader2, Play, RefreshCw, Square, VideoOff } from 'lucide-react';
 import { useAppTranslation } from '../../../i18n';
 import { useHouseCameraRobot, useRobotCameraStream } from '../hooks/useRobotCameraStream';
+import { useLiveRecognition } from '../hooks/useLiveRecognition';
+import { RecognitionOverlay } from './RecognitionOverlay';
 
 interface RobotCameraFeedProps {
   houseId: number | null;
@@ -42,6 +44,7 @@ export const RobotCameraFeed: React.FC<RobotCameraFeedProps> = ({
 
   const robot = useHouseCameraRobot(houseId);
   const { state, error, fps, retry } = useRobotCameraStream(robot.robotId ?? null, imgRef, isStreamActive);
+  const { label } = useLiveRecognition(houseId, isStreamActive);
   const live = isStreamActive && state === 'live';
 
   const failure = robot.failed
@@ -53,6 +56,7 @@ export const RobotCameraFeed: React.FC<RobotCameraFeedProps> = ({
   return (
     <>
       <img ref={imgRef} alt="Robot camera" className={`${imgClassName ?? ''} ${live ? '' : 'opacity-30'}`} style={imgStyle} />
+      {live && <RecognitionOverlay houseId={houseId} label={label} vi={isVI} />}
 
       {/* Top Left Live/Offline Badge */}
       <div className="absolute top-3 left-4 flex items-center space-x-2 text-xs font-mono select-none z-30">
