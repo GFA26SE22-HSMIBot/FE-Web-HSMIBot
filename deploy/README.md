@@ -104,3 +104,34 @@ sudo python3 deploy/verify-frontend.py --container-id "$container_id" \
 Lệnh lặp lại kiểm tra container hiện tại và revision đang phục vụ; bằng chứng image vừa build ban đầu nằm trong deployment log. Không dump docker inspect toàn bộ hoặc frontend.env.
 
 Public HTTPS cần operator cung cấp domain/cấu hình edge thật rồi kiểm tra chứng chỉ, HTML/assets tại domain đó và browser Network/CORS/mixed-content khi gọi API. Verifier hiện chứng minh HTTP/assets cục bộ và Backend public route từ VPS, không chạy JavaScript browser, đăng nhập hay kiểm tra kết nối Browser -> Backend. Google SDK/Fonts và các lazy chunk không được tham chiếu trực tiếp từ HTML cũng không được nghiệm thu bởi smoke test này.
+
+## Ngưỡng dung lượng, build cache và báo cáo
+
+**Ngưỡng trước khi build (`FE_PREFLIGHT`).** Trước `compose build`, script đọc Docker root (`docker info`) và yêu cầu còn trống ít nhất `FRONTEND_MIN_FREE_BYTES` (mặc định `2147483648` = 2 GiB) để chỗ đủ cho cả bản mới và image rollback. Thiếu chỗ thì in `FE_PREFLIGHT=FAIL insufficient free space ...` và dừng **trước** khi build, cutover hay xóa bất cứ thứ gì: Frontend đang chạy và image rollback của nó không bị động tới, và `FE_ROLLBACK=NOT_NEEDED`. Image rollback **không bao giờ** bị xóa để lấy chỗ cho một lần deploy. Giá trị không phải số bytes cũng bị từ chối thay vì deploy mà không kiểm tra.
+
+**Build cache (`FE_BUILD_CACHE`).** Sau khi image retention xong, `retain-frontend-images.py` chạy **hai** lệnh, mỗi lệnh mang đúng một giới hạn:
+
+```
+docker buildx prune --force --filter until=<giờ>h
+docker buildx prune --force --max-used-space=<bytes>
+```
+
+Cả hai **chỉ** tác động BuildKit cache store — không thể chạm image, container, volume hay backup. Không bao giờ dùng `--all`. `docker compose build` dùng BuildKit nên cache này tăng theo mỗi lần deploy; mặc định trần 168 giờ / **8 GiB**. Điều chỉnh bằng `--cache-max-age-hours`, `--cache-max-used-bytes`, hoặc tắt bằng `--no-cache-retention`. Giá trị ngoài khoảng (tuổi không thuộc 1–8760 giờ, hoặc trần < 512 MiB) bị từ chối: in `FE_BUILD_CACHE_WARNING` và không prune.
+
+**Vì sao hai lệnh thay vì một.** Gộp lại thì trần mất hiệu lực. buildx (`commands/prune.go` v0.30.1) tách `until=` thành `KeepDuration`; BuildKit (`cache/manager.go` v0.26.2, `pruneOnce`) chỉ coi một record là ứng viên xóa khi `lastUsedAt` cũ hơn cut-off đó, rồi dừng ngay khi một lượt không giải phóng gì — dù store vẫn trên trần. Cache được tái dùng mỗi lần deploy thì không bao giờ đủ cũ, nên trần không bao giờ thi hành được. Truyền trần một mình thì BuildKit vào chế độ thu hồi theo LRU (`sortDeleteRecords`: `lastUsedAt` tăng dần + `usageCount` tăng dần, một record mỗi lượt) cho tới khi store vừa trần.
+
+**Mỗi lượt báo cáo và thất bại độc lập.** Mỗi lượt in `FE_BUILD_CACHE_PASS pass=age|ceiling status=PASS exit=0 reclaimed=<text> reclaimed_bytes=<số>`, hoặc `FE_BUILD_CACHE_WARNING pass=... status=FAIL exit=nonzero reclaimed_bytes=0 reason=...`. Một lượt lỗi **không** ngăn lượt còn lại chạy. Dòng tổng là `FE_BUILD_CACHE=PASS|PARTIAL|FAIL ... age=... ceiling=...`. `reclaimed_bytes` suy ra từ dòng `Total:` của buildx, đã được Docker làm tròn một chữ số thập phân nên không phải byte chính xác; không parse được thì in `unreported`.
+
+**Lock dùng chung với Backend.** FE giữ `/var/lock/hsmibot-frontend-deploy.lock`, BE giữ `<state_dir>/deploy.lock` — hai lock rời nhau, nên trước đây hai repo có thể cùng build và cùng prune một cache store. Nay cả hai lấy thêm `/var/lock/hsmibot-buildkit.lock` (`BUILDKIT_LOCK`, và `--buildkit-lock` cho script retention) quanh đúng hai cửa sổ chạm BuildKit, xử lý khác nhau vì giá của việc từ chối khác nhau: `compose build` chờ tối đa 900 s rồi **dừng deployment (exit 1)** nếu BUSY hoặc UNAVAILABLE — tại điểm đó chưa build image và chưa thay container nào, nên từ chối không mất gì, và cả "BE đang build" lẫn "host này không serialise được" đều không được bỏ qua trong im lặng. Prune chờ 60 s rồi **bỏ qua kèm warning** với cả hai trạng thái, vì nó chỉ chạy sau khi deployment đã PASS; UNAVAILABLE ở đây không làm cache phình vô hạn vì build trên host đó đã từ chối chạy. Log: `FE_BUILDKIT_LOCK=HELD|BUSY|UNAVAILABLE|RELEASED stage=build|cache`. BuildKit không bao giờ prune record mà build đang chạy đang giữ, nên concurrency không thể làm hỏng image — lock là biện pháp hiệu năng và tài nguyên, không phải tính đúng đắn.
+
+**Trần là ngân sách của cả host.** Backend và Frontend build qua cùng một Docker daemon và cùng builder mặc định, nên dùng **chung một** cache store. Hai trần 8 GiB không cộng thành 16 GiB — trần nào chạy sau là trần có hiệu lực. Giá trị này **phải khớp** với `build_cache.max_used_bytes` của `BE-HSMIBot/deploy/production.example.json`; đổi một bên phải đổi bên kia.
+
+**`--max-used-space` chứ không phải `--keep-storage`.** Buildx 0.30+ (VPS) không còn `--keep-storage`; CLI in `keep-storage flag has been changed to reserved-space`. Ba flag có ngữ nghĩa khác nhau (kiểm chứng bằng `docker buildx prune --help`): `--max-used-space` là **trần** cache được giữ lại (dùng ở đây), `--reserved-space` là **sàn** luôn giữ (đây mới là tên mới của `--keep-storage`, không chặn được tăng trưởng), `--min-free-space` là dung lượng trống mục tiêu sau prune. Đây là đổi **ngữ nghĩa**, không phải đổi tên.
+
+Backend và Frontend dùng **chung một Docker daemon** nên chung cache store; cả hai repo áp cùng policy mặc định (xem `BE-HSMIBot/deploy/README.md` mục 9).
+
+**Báo cáo dung lượng (`FE_STORAGE_*`).** `FE_STORAGE_DOCKER` in nguyên văn `docker system df` — lệnh **chỉ đọc**, báo cáo và không thu hồi gì; dòng `Build Cache` là cơ sở điều chỉnh `--cache-keep-bytes`. `FE_STORAGE_FS which=root|state` in tổng/đã dùng/còn trống từng filesystem, tương đương `df -h /`. Bản được giữ đã có trong `FE_CLEANUP KEEP image=... reason=current|previous_successful`.
+
+**Tính advisory.** Build cache và báo cáo chạy **sau** khi deploy đã PASS và đã verify. Mỗi bước độc lập: lỗi chỉ in `FE_BUILD_CACHE_WARNING` / `FE_STORAGE_WARNING` rồi tiếp tục bước sau, deploy vẫn thành công và không có gì bị xóa thêm.
+
+**Container Frontend không tích tụ.** `frontend.compose.yml` cố định `container_name: hsmibot-frontend`, và `compose up -d --force-recreate frontend` thay thế đúng container đó, nên luôn chỉ tồn tại một container Frontend — không có container cũ nào cần dọn. Rollback tái tạo container từ image rollback bằng **chính** compose file và `frontend.env` đó, nên env args, port mapping, tmpfs, `restart: unless-stopped`, healthcheck, `security_opt` và label đều được giữ nguyên.

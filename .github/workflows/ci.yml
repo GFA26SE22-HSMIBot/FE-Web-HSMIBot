@@ -40,9 +40,9 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: npm run lint
-      - run: npm run test:deployment
-      - run: npm run test:config-sync
-      - run: npm run test:simulation-workspace
+      # The whole suite in one Node process. The three targeted scripts this replaces
+      # covered 27 of the 243 tests in test/ and cost three process startups.
+      - run: npm test
       - run: npm run build
         env:
           HSMIBOT_BUILD_REVISION: ${{ github.sha }}
