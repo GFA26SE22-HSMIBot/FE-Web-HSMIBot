@@ -488,15 +488,16 @@ class BuildKitLockTest(RetentionHarness, unittest.TestCase):
         self.assertIn("FE_CLEANUP=PASS", output)
         self.assertIn("FE_STORAGE_FS which=root", output)
 
-    def test_an_unopenable_lock_file_still_bounds_the_cache(self):
-        """UNAVAILABLE is not evidence of concurrency. Treating it like BUSY would silently stop
-        bounding the cache on any host with an unwritable /var/lock."""
-        with tempfile.TemporaryDirectory() as work:
-            missing = str(Path(work) / "no-such-dir" / "l.lock")
-        fake, output = self.deploy(cache_lock_path=missing)
+    def test_an_unopenable_lock_file_skips_the_prune_with_a_warning(self):
+        """The prune gives way whenever the lock cannot be held. This cannot leave the cache
+        unbounded for long: `deploy-hsmibot-frontend` refuses to build at all on such a host, so a
+        host that reaches this point is one where the lock normally works."""
+        fake, output = self.deploy(cache_lock_path="/nonexistent-dir/buildkit.lock")
         self.assertIn("FE_BUILDKIT_LOCK=UNAVAILABLE stage=cache", output)
-        self.assertIn("FE_BUILD_CACHE=PASS", output)
-        self.assertEqual(len(self.prunes(fake)), 2)
+        self.assertIn("FE_BUILD_CACHE=SKIPPED reason=buildkit_lock_unavailable", output)
+        self.assertEqual(self.prunes(fake), [])
+        # The deployment itself is untouched: the prune is advisory and already post-success.
+        self.assertIn("FE_CLEANUP=PASS", output)
 
     def test_the_lock_is_released_afterwards(self):
         with tempfile.TemporaryDirectory() as work:

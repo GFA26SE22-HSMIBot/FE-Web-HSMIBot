@@ -16,7 +16,10 @@ with (root / 'calls').open('a') as log:
     log.write(name + ' ' + ' '.join(args) + '\n')
 def flag(name): return (root / name).exists()
 def mark(name): (root / name).touch()
-if name == 'id': print('0')
+if name == 'flock':
+    # `-w` is the shared BuildKit lock; the deployment lock uses `-n`. Only the former is injectable.
+    if args[:1] == ['-w'] and flag('buildkit-busy'): sys.exit(1)
+elif name == 'id': print('0')
 elif name == 'stat': print('root' if args[1] == '%U' else '600')
 elif name == 'git':
     args = args[2:]
@@ -90,7 +93,8 @@ class DeployHarness:
             env = dict(os.environ, FIXTURE=str(root), DEPLOY_PATH=str(root),
                        PATH=str(root / 'bin') + os.pathsep + os.environ['PATH'],
                        GIT_SSH_COMMAND='test-ssh-preserved', FRONTEND_DEPLOY_LOCK=str(root / 'deploy.lock'),
-                       FRONTEND_DEPLOY_STATE=str(root / 'state'))
+                       FRONTEND_DEPLOY_STATE=str(root / 'state'),
+                       BUILDKIT_LOCK=str(root / 'buildkit.lock'), BUILDKIT_LOCK_SECONDS='0')
             env.update(env_overrides)
             env.pop('HSMIBOT_FRONTEND_REFRESHED', None)
             result = subprocess.run(['bash', str(script)], env=env, capture_output=True, text=True, timeout=15)
@@ -232,3 +236,39 @@ class FreeSpacePreflightTest(DeployHarness, unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertIn('FE_PREFLIGHT=FAIL FRONTEND_MIN_FREE_BYTES must be a byte count', output)
         self.assertNotIn(' build ', calls)
+
+
+class BuildKitLockRefusalTest(DeployHarness, unittest.TestCase):
+    """The Frontend build refuses to run unserialised against the Backend's BuildKit store.
+
+    Both repositories build through one Docker daemon and one default builder, and their deployment
+    locks are separate files, so this shared lock is the only thing serialising them. Waiting out
+    the timeout and building anyway would make it decorative."""
+
+    def assert_refused_before_building(self, output, code, calls):
+        self.assertEqual(code, 1, output)
+        self.assertIn("refusing to build unserialised", output)
+        self.assertNotIn("FE_BUILDKIT_LOCK=HELD", output)
+        # Nothing was built and nothing was replaced: refusing here costs nothing.
+        self.assertNotIn("compose build", calls.replace("docker ", ""))
+        self.assertNotIn("FE_HEALTH=PASS", output)
+        # And no rollback is attempted, because there is nothing to roll back. The refusal is an
+        # explicit `exit`, which does not fire the ERR trap, and the cutover never started.
+        self.assertNotIn("FE_ROLLBACK", output)
+        self.assertNotIn("up -d", calls)
+
+    def test_a_busy_lock_refuses_the_build(self):
+        code, output, calls, _ = self.run_deploy("buildkit-busy")
+        self.assertIn("FE_BUILDKIT_LOCK=BUSY stage=build", output)
+        self.assert_refused_before_building(output, code, calls)
+
+    def test_an_unopenable_lock_refuses_the_build(self):
+        code, output, calls, _ = self.run_deploy(BUILDKIT_LOCK="/nonexistent-dir/buildkit.lock")
+        self.assertIn("FE_BUILDKIT_LOCK=UNAVAILABLE stage=build", output)
+        self.assert_refused_before_building(output, code, calls)
+
+    def test_a_held_lock_is_released_after_the_build(self):
+        code, output, _, _files = self.run_deploy()
+        self.assertEqual(code, 0, output)
+        self.assertIn("FE_BUILDKIT_LOCK=HELD stage=build", output)
+        self.assertIn("FE_BUILDKIT_LOCK=RELEASED stage=build", output)

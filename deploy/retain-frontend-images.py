@@ -47,12 +47,13 @@ def buildkit_lock(path, seconds, log, stage):
 
     Frontend and Backend hold separate deployment locks, so nothing stopped them from building and
     pruning the same BuildKit cache store at the same time. Returns `(handle, status)` with status
-    HELD, BUSY or UNAVAILABLE, and can never fail a deployment.
+    HELD, BUSY or UNAVAILABLE; refusing is the caller's decision.
 
-    BUSY and UNAVAILABLE must not be treated alike: BUSY is positive evidence that the Backend is
-    inside its own build or prune window, while UNAVAILABLE only means the lock file could not be
-    opened, which is no evidence about concurrency -- treating it as BUSY would silently stop
-    bounding the cache on such a host."""
+    The build (in `deploy-hsmibot-frontend`) refuses on either failure, since neither "the Backend
+    is building right now" nor "this host cannot serialise at all" may be bypassed silently, and
+    nothing has been mutated at that point. The prune here gives way on either failure instead: the
+    deployment has already succeeded, so pruning on the next one is harmless, and a host where the
+    lock is unavailable never got as far as building."""
     try:
         handle = open(path, "a")
     except OSError as exc:
@@ -229,12 +230,15 @@ class Retention:
         if type(hours) is not int or not 1 <= hours <= 8760 or type(cap) is not int or cap < 512 * 1024**2:
             raise RetentionError("build cache policy out of range")
         # Never prune while the Backend builds through the same store: that is exactly the window
-        # where a prune would evict cache a running build is about to reuse. Pruning is advisory,
-        # so a busy lock simply skips it until the next deployment.
+        # where a prune would evict cache a running build is about to reuse. Pruning is advisory and
+        # the deployment has already succeeded by now, so a lock that cannot be held -- busy or
+        # unavailable -- skips the prune with a warning instead of failing anything. The build
+        # already refused to run unserialised, so an unavailable lock cannot reach this far and
+        # leave the cache permanently unbounded.
         handle, status = buildkit_lock(self.cache_lock_path, self.cache_lock_seconds, self.log, "cache")
-        if status == "BUSY":
-            self.log("FE_BUILD_CACHE=SKIPPED reason=buildkit_lock_busy;"
-                     " nothing pruned, the next deployment applies the same bounds")
+        if handle is None:
+            self.log("FE_BUILD_CACHE=SKIPPED reason=buildkit_lock_%s;"
+                     " nothing pruned, the next deployment applies the same bounds" % status.lower())
             return
         # `--max-used-space` is the ceiling allowed to remain. It is NOT the renamed `--keep-storage`:
         # Buildx renamed that one to `--reserved-space`, a floor to keep rather than a ceiling to
@@ -259,8 +263,8 @@ class Retention:
                 self.log("FE_BUILD_CACHE_PASS pass=%s status=PASS exit=0 reclaimed=%s reclaimed_bytes=%s"
                          % (name, text, size if size is not None else "unreported"))
         finally:
-            if handle is not None:
-                handle.close()
+            handle.close()
+            self.log("FE_BUILDKIT_LOCK=RELEASED stage=cache")
         statuses = [outcome.rpartition("=")[2] for outcome in outcomes]
         overall = "PASS" if statuses == ["PASS", "PASS"] else ("FAIL" if "PASS" not in statuses else "PARTIAL")
         self.log("FE_BUILD_CACHE=%s max_age_hours=%d max_used_bytes=%d %s"
