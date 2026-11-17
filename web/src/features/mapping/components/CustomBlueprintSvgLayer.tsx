@@ -1,4 +1,5 @@
 import React from 'react';
+import { Language } from '../../../types';
 import {
   BlueprintDocumentV1,
   BlueprintDoor,
@@ -29,108 +30,326 @@ interface CustomBlueprintSvgLayerProps {
   counterRotateLabelsDeg?: number;
 }
 
-const SYMBOL_SHORT_LABELS: Record<BlueprintSymbolKind, string> = {
-  sofa: 'Sofa',
-  bed: 'Giường',
-  table: 'Bàn',
-  desk: 'Bàn LV',
-  kitchen: 'Bếp',
-  wc: 'WC',
-  sink: 'Lavabo',
-  tv: 'TV',
-  stairs: 'Cầu thang',
-  charger: 'Sạc',
-  elevator: 'Thang máy',
-  plant: 'Cây',
-};
+export interface FurnitureCatalogItem {
+  kind: BlueprintSymbolKind;
+  label: string;
+  labelEn: string;
+  shortLabel: string;
+  shortLabelEn: string;
+  category: 'living' | 'bedroom' | 'kitchen' | 'bath' | 'utility';
+  defaultW: number;
+  defaultH: number;
+  color: string;
+}
+
+export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
+  { kind: 'sofa', label: 'Ghế Sofa', labelEn: 'Sofa', shortLabel: 'Sofa', shortLabelEn: 'Sofa', category: 'living', defaultW: 11, defaultH: 5.5, color: '#334155' },
+  { kind: 'armchair', label: 'Ghế đơn / Bành', labelEn: 'Armchair', shortLabel: 'Ghế đơn', shortLabelEn: 'Armchair', category: 'living', defaultW: 5, defaultH: 5, color: '#475569' },
+  { kind: 'coffee_table', label: 'Bàn trà', labelEn: 'Coffee Table', shortLabel: 'Bàn trà', shortLabelEn: 'Coffee Table', category: 'living', defaultW: 7, defaultH: 4.5, color: '#78350f' },
+  { kind: 'tv', label: 'Kệ Tivi', labelEn: 'TV Stand', shortLabel: 'Kệ TV', shortLabelEn: 'TV Stand', category: 'living', defaultW: 10, defaultH: 2.8, color: '#1e293b' },
+  { kind: 'table', label: 'Bộ bàn ghế ăn', labelEn: 'Dining Table Set', shortLabel: 'Bàn ăn', shortLabelEn: 'Dining Table', category: 'kitchen', defaultW: 10, defaultH: 7, color: '#78350f' },
+  { kind: 'chair', label: 'Ghế ngồi', labelEn: 'Chair', shortLabel: 'Ghế', shortLabelEn: 'Chair', category: 'living', defaultW: 3.5, defaultH: 3.5, color: '#475569' },
+  { kind: 'desk', label: 'Bàn làm việc', labelEn: 'Office Desk', shortLabel: 'Bàn LV', shortLabelEn: 'Desk', category: 'living', defaultW: 9, defaultH: 4.8, color: '#334155' },
+  { kind: 'meeting_table', label: 'Bàn họp', labelEn: 'Conference Table', shortLabel: 'Bàn họp', shortLabelEn: 'Meeting Table', category: 'living', defaultW: 14, defaultH: 7.5, color: '#1e3a8a' },
+  { kind: 'reception', label: 'Quầy lễ tân', labelEn: 'Reception Counter', shortLabel: 'Lễ tân', shortLabelEn: 'Reception', category: 'living', defaultW: 12, defaultH: 4.5, color: '#0369a1' },
+  { kind: 'bed', label: 'Giường đôi', labelEn: 'Double Bed', shortLabel: 'Giường đôi', shortLabelEn: 'Double Bed', category: 'bedroom', defaultW: 11, defaultH: 13, color: '#334155' },
+  { kind: 'single_bed', label: 'Giường đơn', labelEn: 'Single Bed', shortLabel: 'Giường đơn', shortLabelEn: 'Single Bed', category: 'bedroom', defaultW: 7, defaultH: 12, color: '#475569' },
+  { kind: 'wardrobe', label: 'Tủ quần áo', labelEn: 'Wardrobe', shortLabel: 'Tủ áo', shortLabelEn: 'Wardrobe', category: 'bedroom', defaultW: 10, defaultH: 4, color: '#78350f' },
+  { kind: 'cabinet', label: 'Tủ hồ sơ / Kệ', labelEn: 'Storage Cabinet / Shelf', shortLabel: 'Tủ kệ', shortLabelEn: 'Cabinet', category: 'bedroom', defaultW: 8, defaultH: 3.8, color: '#475569' },
+  { kind: 'kitchen', label: 'Bếp & Chậu rửa', labelEn: 'Kitchen & Sink', shortLabel: 'Bếp', shortLabelEn: 'Kitchen', category: 'kitchen', defaultW: 12, defaultH: 4.8, color: '#334155' },
+  { kind: 'fridge', label: 'Tủ lạnh', labelEn: 'Refrigerator', shortLabel: 'Tủ lạnh', shortLabelEn: 'Fridge', category: 'kitchen', defaultW: 5, defaultH: 5, color: '#0284c7' },
+  { kind: 'washing_machine', label: 'Máy giặt', labelEn: 'Washing Machine', shortLabel: 'Máy giặt', shortLabelEn: 'Washer', category: 'bath', defaultW: 4.8, defaultH: 4.8, color: '#0284c7' },
+  { kind: 'wc', label: 'Bồn cầu WC', labelEn: 'Toilet (WC)', shortLabel: 'WC', shortLabelEn: 'Toilet', category: 'bath', defaultW: 4, defaultH: 5.5, color: '#0f172a' },
+  { kind: 'sink', label: 'Lavabo', labelEn: 'Washbasin / Sink', shortLabel: 'Lavabo', shortLabelEn: 'Washbasin', category: 'bath', defaultW: 4.5, defaultH: 3.8, color: '#0284c7' },
+  { kind: 'bathtub', label: 'Bồn tắm', labelEn: 'Bathtub', shortLabel: 'Bồn tắm', shortLabelEn: 'Bathtub', category: 'bath', defaultW: 10, defaultH: 5.5, color: '#0284c7' },
+  { kind: 'charger', label: 'Trạm sạc Robot', labelEn: 'Robot Charging Station', shortLabel: 'Trạm sạc', shortLabelEn: 'Charging Dock', category: 'utility', defaultW: 4.5, defaultH: 4.5, color: '#059669' },
+  { kind: 'ac', label: 'Điều hòa', labelEn: 'Air Conditioner', shortLabel: 'Điều hòa', shortLabelEn: 'AC', category: 'utility', defaultW: 6.5, defaultH: 2.2, color: '#0284c7' },
+  { kind: 'plant', label: 'Chậu cây xanh', labelEn: 'Indoor Plant', shortLabel: 'Cây xanh', shortLabelEn: 'Plant', category: 'utility', defaultW: 4, defaultH: 4, color: '#16a34a' },
+  { kind: 'stairs', label: 'Cầu thang', labelEn: 'Staircase', shortLabel: 'Cầu thang', shortLabelEn: 'Stairs', category: 'utility', defaultW: 9, defaultH: 11, color: '#334155' },
+  { kind: 'elevator', label: 'Thang máy', labelEn: 'Elevator', shortLabel: 'Thang máy', shortLabelEn: 'Elevator', category: 'utility', defaultW: 8, defaultH: 8, color: '#334155' },
+  { kind: 'medical_bed', label: 'Giường y tế', labelEn: 'Hospital / Medical Bed', shortLabel: 'Giường YT', shortLabelEn: 'Medical Bed', category: 'bedroom', defaultW: 7.5, defaultH: 12.5, color: '#dc2626' },
+];
+
+export function getSymbolLabel(item: FurnitureCatalogItem, lang?: string): string {
+  return lang === 'en' ? item.labelEn : item.label;
+}
+
+export function getSymbolShortLabel(item: FurnitureCatalogItem, lang?: string): string {
+  return lang === 'en' ? item.shortLabelEn : item.shortLabel;
+}
+
+export const SYMBOL_SHORT_LABELS: Record<BlueprintSymbolKind, string> = FURNITURE_CATALOG.reduce(
+  (acc, item) => {
+    acc[item.kind] = item.shortLabel;
+    return acc;
+  },
+  {} as Record<BlueprintSymbolKind, string>
+);
 
 function pointsToAttr(pts: BlueprintPoint[]): string {
   return pts.map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`).join(' ');
 }
 
-function renderSymbolVectors(sym: BlueprintSymbol, hw: number, hh: number): React.ReactNode {
+export function renderSymbolVectors(
+  sym: Pick<BlueprintSymbol, 'symbolType' | 'color'>,
+  hw: number,
+  hh: number
+): React.ReactNode {
   const stroke = sym.color || '#334155';
   const fillSoft = '#f8fafc';
+  const sw = Math.max(0.14, Math.min(hw, hh) * 0.08);
+  const swThin = sw * 0.7;
 
   switch (sym.symbolType) {
     case 'sofa':
       return (
         <g>
-          <rect x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={hw * 0.16} fill={fillSoft} stroke={stroke} strokeWidth={0.22} />
-          <rect x={-hw} y={-hh} width={hw * 2} height={hh * 0.55} rx={hw * 0.1} fill="#e2e8f0" stroke={stroke} strokeWidth={0.18} />
-          <line x1={-hw * 0.33} y1={-hh * 0.45} x2={-hw * 0.33} y2={hh} stroke={stroke} strokeWidth={0.12} opacity={0.5} />
-          <line x1={hw * 0.33} y1={-hh * 0.45} x2={hw * 0.33} y2={hh} stroke={stroke} strokeWidth={0.12} opacity={0.5} />
+          {/* Backrest */}
+          <rect x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={hw * 0.14} fill="#e2e8f0" stroke={stroke} strokeWidth={sw} />
+          {/* Left & Right armrests */}
+          <rect x={-hw} y={-hh} width={hw * 0.28} height={hh * 2} rx={hw * 0.08} fill="#cbd5e1" stroke={stroke} strokeWidth={swThin} />
+          <rect x={hw * 0.72} y={-hh} width={hw * 0.28} height={hh * 2} rx={hw * 0.08} fill="#cbd5e1" stroke={stroke} strokeWidth={swThin} />
+          {/* Back cushion + seat cushions */}
+          <rect x={-hw * 0.72} y={-hh} width={hw * 1.44} height={hh * 0.55} rx={hw * 0.06} fill="#cbd5e1" stroke={stroke} strokeWidth={swThin} />
+          <rect x={-hw * 0.72} y={-hh * 0.45} width={hw * 0.72} height={hh * 1.38} rx={hw * 0.06} fill={fillSoft} stroke={stroke} strokeWidth={swThin} />
+          <rect x={0} y={-hh * 0.45} width={hw * 0.72} height={hh * 1.38} rx={hw * 0.06} fill={fillSoft} stroke={stroke} strokeWidth={swThin} />
         </g>
       );
-    case 'bed':
+    case 'armchair':
       return (
         <g>
-          <rect x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={hw * 0.1} fill={fillSoft} stroke={stroke} strokeWidth={0.22} />
-          <rect x={-hw * 0.85} y={-hh * 0.85} width={hw * 0.72} height={hh * 0.45} rx={hw * 0.08} fill="#e2e8f0" stroke={stroke} strokeWidth={0.14} />
-          <rect x={hw * 0.13} y={-hh * 0.85} width={hw * 0.72} height={hh * 0.45} rx={hw * 0.08} fill="#e2e8f0" stroke={stroke} strokeWidth={0.14} />
-          <line x1={-hw} y1={-hh * 0.18} x2={hw} y2={-hh * 0.18} stroke={stroke} strokeWidth={0.16} />
+          <rect x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={hw * 0.2} fill="#e2e8f0" stroke={stroke} strokeWidth={sw} />
+          <rect x={-hw * 0.75} y={-hh * 0.55} width={hw * 1.5} height={hh * 1.35} rx={hw * 0.12} fill={fillSoft} stroke={stroke} strokeWidth={swThin} />
+          <rect x={-hw * 0.75} y={-hh} width={hw * 1.5} height={hh * 0.45} rx={hw * 0.1} fill="#cbd5e1" stroke={stroke} strokeWidth={swThin} />
+        </g>
+      );
+    case 'chair':
+      return (
+        <g>
+          <rect x={-hw * 0.8} y={-hh * 0.65} width={hw * 1.6} height={hh * 1.45} rx={hw * 0.25} fill={fillSoft} stroke={stroke} strokeWidth={sw} />
+          <rect x={-hw * 0.85} y={-hh * 0.9} width={hw * 1.7} height={hh * 0.4} rx={hw * 0.15} fill="#cbd5e1" stroke={stroke} strokeWidth={sw} />
+        </g>
+      );
+    case 'coffee_table':
+      return (
+        <g>
+          <rect x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={hw * 0.28} fill="#fef3c7" stroke={stroke} strokeWidth={sw} />
+          <rect x={-hw * 0.72} y={-hh * 0.65} width={hw * 1.44} height={hh * 1.3} rx={hw * 0.18} fill="none" stroke={stroke} strokeWidth={swThin} opacity={0.45} />
         </g>
       );
     case 'table':
+      return (
+        <g>
+          <rect x={-hw * 0.82} y={-hh * 0.68} width={hw * 1.64} height={hh * 1.36} rx={hw * 0.12} fill="#fffbeb" stroke={stroke} strokeWidth={sw} />
+          {/* Four chairs around table */}
+          <rect x={-hw * 0.55} y={-hh} width={hw * 0.4} height={hh * 0.26} rx={0.08} fill="#e2e8f0" stroke={stroke} strokeWidth={swThin} />
+          <rect x={hw * 0.15} y={-hh} width={hw * 0.4} height={hh * 0.26} rx={0.08} fill="#e2e8f0" stroke={stroke} strokeWidth={swThin} />
+          <rect x={-hw * 0.55} y={hh * 0.74} width={hw * 0.4} height={hh * 0.26} rx={0.08} fill="#e2e8f0" stroke={stroke} strokeWidth={swThin} />
+          <rect x={hw * 0.15} y={hh * 0.74} width={hw * 0.4} height={hh * 0.26} rx={0.08} fill="#e2e8f0" stroke={stroke} strokeWidth={swThin} />
+          <rect x={-hw} y={-hh * 0.28} width={hw * 0.15} height={hh * 0.56} rx={0.06} fill="#e2e8f0" stroke={stroke} strokeWidth={swThin} />
+          <rect x={hw * 0.85} y={-hh * 0.28} width={hw * 0.15} height={hh * 0.56} rx={0.06} fill="#e2e8f0" stroke={stroke} strokeWidth={swThin} />
+        </g>
+      );
     case 'desk':
       return (
         <g>
-          <rect x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={hw * 0.12} fill="#fffbeb" stroke={stroke} strokeWidth={0.22} />
-          <circle cx={0} cy={-hh * 1.18} r={Math.min(hw, hh) * 0.22} fill="#e2e8f0" stroke={stroke} strokeWidth={0.12} />
-          <circle cx={0} cy={hh * 1.18} r={Math.min(hw, hh) * 0.22} fill="#e2e8f0" stroke={stroke} strokeWidth={0.12} />
+          <rect x={-hw} y={-hh * 0.75} width={hw * 2} height={hh * 1.3} rx={hw * 0.08} fill="#f1f5f9" stroke={stroke} strokeWidth={sw} />
+          {/* Monitor */}
+          <rect x={-hw * 0.45} y={-hh * 0.55} width={hw * 0.9} height={hh * 0.22} rx={0.06} fill="#334155" />
+          {/* Office chair */}
+          <circle cx={0} cy={hh * 0.78} r={Math.min(hw, hh) * 0.28} fill="#cbd5e1" stroke={stroke} strokeWidth={swThin} />
+        </g>
+      );
+    case 'meeting_table':
+      return (
+        <g>
+          <rect x={-hw * 0.86} y={-hh * 0.65} width={hw * 1.72} height={hh * 1.3} rx={Math.min(hw, hh) * 0.45} fill="#eff6ff" stroke={stroke} strokeWidth={sw} />
+          {[-0.55, 0, 0.55].map((fx) => (
+            <React.Fragment key={fx}>
+              <circle cx={hw * fx} cy={-hh * 0.85} r={Math.min(hw, hh) * 0.16} fill="#cbd5e1" stroke={stroke} strokeWidth={swThin} />
+              <circle cx={hw * fx} cy={hh * 0.85} r={Math.min(hw, hh) * 0.16} fill="#cbd5e1" stroke={stroke} strokeWidth={swThin} />
+            </React.Fragment>
+          ))}
+        </g>
+      );
+    case 'reception':
+      return (
+        <g>
+          <rect x={-hw} y={-hh * 0.7} width={hw * 2} height={hh * 1.15} rx={hw * 0.15} fill="#e0f2fe" stroke={stroke} strokeWidth={sw} />
+          <line x1={-hw * 0.85} y1={hh * 0.05} x2={hw * 0.85} y2={hh * 0.05} stroke={stroke} strokeWidth={swThin} />
+          <circle cx={0} cy={-hh * 0.92} r={Math.min(hw, hh) * 0.22} fill="#cbd5e1" stroke={stroke} strokeWidth={swThin} />
+        </g>
+      );
+    case 'bed':
+    case 'medical_bed': {
+      const isMed = sym.symbolType === 'medical_bed';
+      return (
+        <g>
+          <rect x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={hw * 0.1} fill={isMed ? '#fef2f2' : fillSoft} stroke={stroke} strokeWidth={sw} />
+          {/* Headboard */}
+          <rect x={-hw} y={-hh} width={hw * 2} height={hh * 0.16} fill={stroke} opacity={0.85} />
+          {/* Pillows */}
+          {isMed ? (
+            <rect x={-hw * 0.65} y={-hh * 0.76} width={hw * 1.3} height={hh * 0.34} rx={hw * 0.08} fill="#fee2e2" stroke={stroke} strokeWidth={swThin} />
+          ) : (
+            <>
+              <rect x={-hw * 0.82} y={-hh * 0.76} width={hw * 0.72} height={hh * 0.34} rx={hw * 0.08} fill="#e2e8f0" stroke={stroke} strokeWidth={swThin} />
+              <rect x={hw * 0.1} y={-hh * 0.76} width={hw * 0.72} height={hh * 0.34} rx={hw * 0.08} fill="#e2e8f0" stroke={stroke} strokeWidth={swThin} />
+            </>
+          )}
+          {/* Blanket fold line */}
+          <line x1={-hw} y1={-hh * 0.15} x2={hw} y2={-hh * 0.15} stroke={stroke} strokeWidth={swThin} />
+          {isMed && (
+            <path d={`M ${-hw * 0.2} ${hh * 0.35} H ${hw * 0.2} M 0 ${hh * 0.22} V ${hh * 0.48}`} stroke="#dc2626" strokeWidth={sw} />
+          )}
+        </g>
+      );
+    }
+    case 'single_bed':
+      return (
+        <g>
+          <rect x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={hw * 0.12} fill={fillSoft} stroke={stroke} strokeWidth={sw} />
+          <rect x={-hw} y={-hh} width={hw * 2} height={hh * 0.15} fill={stroke} opacity={0.85} />
+          <rect x={-hw * 0.68} y={-hh * 0.76} width={hw * 1.36} height={hh * 0.34} rx={hw * 0.1} fill="#e2e8f0" stroke={stroke} strokeWidth={swThin} />
+          <line x1={-hw} y1={-hh * 0.15} x2={hw} y2={-hh * 0.15} stroke={stroke} strokeWidth={swThin} />
+        </g>
+      );
+    case 'wardrobe':
+    case 'cabinet':
+      return (
+        <g>
+          <rect x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={0.12} fill={sym.symbolType === 'wardrobe' ? '#fef3c7' : '#f1f5f9'} stroke={stroke} strokeWidth={sw} />
+          <line x1={-hw} y1={hh} x2={hw} y2={-hh} stroke={stroke} strokeWidth={swThin} opacity={0.45} />
+          <line x1={-hw} y1={-hh} x2={hw} y2={hh} stroke={stroke} strokeWidth={swThin} opacity={0.45} />
+          <line x1={0} y1={-hh} x2={0} y2={hh} stroke={stroke} strokeWidth={swThin} />
+        </g>
+      );
+    case 'tv':
+      return (
+        <g>
+          <rect x={-hw} y={-hh * 0.65} width={hw * 2} height={hh * 1.5} rx={0.12} fill="#f1f5f9" stroke={stroke} strokeWidth={sw} />
+          <rect x={-hw * 0.78} y={-hh * 0.95} width={hw * 1.56} height={hh * 0.45} rx={0.08} fill="#0f172a" />
         </g>
       );
     case 'kitchen':
       return (
         <g>
-          <rect x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={0.2} fill={fillSoft} stroke={stroke} strokeWidth={0.22} />
-          <circle cx={-hw * 0.45} cy={-hh * 0.3} r={Math.min(hw, hh) * 0.28} fill="none" stroke={stroke} strokeWidth={0.16} />
-          <circle cx={-hw * 0.45} cy={hh * 0.35} r={Math.min(hw, hh) * 0.22} fill="none" stroke={stroke} strokeWidth={0.16} />
-          <rect x={hw * 0.1} y={-hh * 0.65} width={hw * 0.72} height={hh * 1.3} rx={0.12} fill="#e2e8f0" stroke={stroke} strokeWidth={0.14} />
+          <rect x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={0.16} fill={fillSoft} stroke={stroke} strokeWidth={sw} />
+          {/* 2 stove burners */}
+          <circle cx={-hw * 0.52} cy={-hh * 0.32} r={Math.min(hw, hh) * 0.28} fill="#e2e8f0" stroke={stroke} strokeWidth={swThin} />
+          <circle cx={-hw * 0.52} cy={hh * 0.36} r={Math.min(hw, hh) * 0.22} fill="#e2e8f0" stroke={stroke} strokeWidth={swThin} />
+          <circle cx={-hw * 0.14} cy={0} r={Math.min(hw, hh) * 0.2} fill="#e2e8f0" stroke={stroke} strokeWidth={swThin} />
+          {/* Sink basin */}
+          <rect x={hw * 0.2} y={-hh * 0.68} width={hw * 0.66} height={hh * 1.36} rx={0.14} fill="#e0f2fe" stroke={stroke} strokeWidth={swThin} />
+          <circle cx={hw * 0.53} cy={0} r={Math.min(hw, hh) * 0.12} fill={stroke} />
+        </g>
+      );
+    case 'fridge':
+      return (
+        <g>
+          <rect x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={hw * 0.15} fill="#e0f2fe" stroke={stroke} strokeWidth={sw} />
+          <line x1={-hw} y1={hh * 0.65} x2={hw} y2={hh * 0.65} stroke={stroke} strokeWidth={sw} />
+          <line x1={-hw * 0.4} y1={-hh * 0.35} x2={hw * 0.4} y2={-hh * 0.35} stroke={stroke} strokeWidth={swThin} opacity={0.5} />
+        </g>
+      );
+    case 'washing_machine':
+      return (
+        <g>
+          <rect x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={hw * 0.16} fill={fillSoft} stroke={stroke} strokeWidth={sw} />
+          <circle cx={0} cy={0} r={Math.min(hw, hh) * 0.58} fill="#e0f2fe" stroke={stroke} strokeWidth={swThin} />
+          <rect x={-hw * 0.65} y={-hh * 0.85} width={hw * 0.45} height={hh * 0.2} rx={0.05} fill={stroke} opacity={0.6} />
         </g>
       );
     case 'wc':
       return (
         <g>
-          <rect x={-hw * 0.7} y={-hh} width={hw * 1.4} height={hh * 0.45} rx={0.12} fill="#e2e8f0" stroke={stroke} strokeWidth={0.18} />
-          <ellipse cx={0} cy={hh * 0.2} rx={hw * 0.68} ry={hh * 0.75} fill={fillSoft} stroke={stroke} strokeWidth={0.2} />
+          <rect x={-hw * 0.72} y={-hh} width={hw * 1.44} height={hh * 0.48} rx={0.12} fill="#e2e8f0" stroke={stroke} strokeWidth={sw} />
+          <ellipse cx={0} cy={hh * 0.22} rx={hw * 0.68} ry={hh * 0.74} fill={fillSoft} stroke={stroke} strokeWidth={sw} />
+          <ellipse cx={0} cy={hh * 0.25} rx={hw * 0.42} ry={hh * 0.46} fill="none" stroke={stroke} strokeWidth={swThin} />
         </g>
       );
     case 'sink':
       return (
         <g>
-          <rect x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={0.2} fill={fillSoft} stroke={stroke} strokeWidth={0.2} />
-          <ellipse cx={0} cy={0} rx={hw * 0.65} ry={hh * 0.6} fill="#e0f2fe" stroke={stroke} strokeWidth={0.14} />
-          <circle cx={0} cy={0} r={Math.min(hw, hh) * 0.12} fill={stroke} />
+          <rect x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={0.2} fill={fillSoft} stroke={stroke} strokeWidth={sw} />
+          <ellipse cx={0} cy={0} rx={hw * 0.68} ry={hh * 0.62} fill="#e0f2fe" stroke={stroke} strokeWidth={swThin} />
+          <circle cx={0} cy={0} r={Math.min(hw, hh) * 0.14} fill={stroke} />
+        </g>
+      );
+    case 'bathtub':
+      return (
+        <g>
+          <rect x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={hw * 0.18} fill="#f0f9ff" stroke={stroke} strokeWidth={sw} />
+          <rect x={-hw * 0.82} y={-hh * 0.72} width={hw * 1.64} height={hh * 1.44} rx={hw * 0.28} fill="#e0f2fe" stroke={stroke} strokeWidth={swThin} />
+          <circle cx={-hw * 0.56} cy={0} r={Math.min(hw, hh) * 0.14} fill={stroke} />
+        </g>
+      );
+    case 'ac':
+      return (
+        <g>
+          <rect x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={0.14} fill="#f0f9ff" stroke={stroke} strokeWidth={sw} />
+          <line x1={-hw * 0.75} y1={0} x2={hw * 0.75} y2={0} stroke={stroke} strokeWidth={swThin} strokeDasharray="0.4 0.25" />
+          <line x1={-hw * 0.65} y1={hh * 0.55} x2={hw * 0.65} y2={hh * 0.55} stroke={stroke} strokeWidth={swThin} />
         </g>
       );
     case 'stairs':
       return (
         <g>
-          <rect x={-hw} y={-hh} width={hw * 2} height={hh * 2} fill={fillSoft} stroke={stroke} strokeWidth={0.2} />
-          {[-0.6, -0.2, 0.2, 0.6].map((f) => (
-            <line key={f} x1={-hw} y1={hh * f} x2={hw} y2={hh * f} stroke={stroke} strokeWidth={0.16} />
+          <rect x={-hw} y={-hh} width={hw * 2} height={hh * 2} fill={fillSoft} stroke={stroke} strokeWidth={sw} />
+          {[-0.65, -0.32, 0, 0.32, 0.65].map((f) => (
+            <line key={f} x1={-hw} y1={hh * f} x2={hw} y2={hh * f} stroke={stroke} strokeWidth={swThin} />
           ))}
-          <line x1={0} y1={hh * 0.8} x2={0} y2={-hh * 0.75} stroke="#0284c7" strokeWidth={0.18} />
+          <line x1={0} y1={hh * 0.8} x2={0} y2={-hh * 0.72} stroke="#0284c7" strokeWidth={sw} />
+          <polyline points={`${-hw * 0.22},${-hh * 0.45} 0,${-hh * 0.75} ${hw * 0.22},${-hh * 0.45}`} fill="none" stroke="#0284c7" strokeWidth={sw} />
+        </g>
+      );
+    case 'elevator':
+      return (
+        <g>
+          <rect x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={0.12} fill="#f1f5f9" stroke={stroke} strokeWidth={sw} />
+          <line x1={-hw} y1={-hh} x2={hw} y2={hh} stroke={stroke} strokeWidth={swThin} />
+          <line x1={-hw} y1={hh} x2={hw} y2={-hh} stroke={stroke} strokeWidth={swThin} />
         </g>
       );
     case 'charger':
       return (
         <g>
-          <rect x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={0.3} fill="#ecfdf5" stroke="#059669" strokeWidth={0.24} />
-          <circle cx={0} cy={0} r={Math.min(hw, hh) * 0.48} fill="#10b981" opacity={0.25} />
+          <rect x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={hw * 0.25} fill="#ecfdf5" stroke="#059669" strokeWidth={sw} />
+          <circle cx={0} cy={0} r={Math.min(hw, hh) * 0.62} fill="#10b981" opacity={0.22} />
+          <polyline
+            points={`${hw * 0.08},${-hh * 0.42} ${-hw * 0.22},${hh * 0.05} ${hw * 0.06},${hh * 0.05} ${-hw * 0.08},${hh * 0.42}`}
+            fill="none"
+            stroke="#047857"
+            strokeWidth={sw * 1.1}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
         </g>
       );
     case 'plant':
       return (
         <g>
-          <circle cx={0} cy={0} r={Math.min(hw, hh) * 0.92} fill="#dcfce7" stroke="#16a34a" strokeWidth={0.2} />
-          <circle cx={0} cy={0} r={Math.min(hw, hh) * 0.42} fill="#22c55e" opacity={0.45} />
+          <circle cx={0} cy={0} r={Math.min(hw, hh) * 0.92} fill="#dcfce7" stroke="#16a34a" strokeWidth={sw} />
+          {[0, 60, 120, 180, 240, 300].map((deg) => {
+            const rad = (deg * Math.PI) / 180;
+            const r = Math.min(hw, hh) * 0.55;
+            return (
+              <circle
+                key={deg}
+                cx={Math.cos(rad) * r}
+                cy={Math.sin(rad) * r}
+                r={Math.min(hw, hh) * 0.28}
+                fill="#4ade80"
+                opacity={0.45}
+              />
+            );
+          })}
+          <circle cx={0} cy={0} r={Math.min(hw, hh) * 0.34} fill="#15803d" opacity={0.55} />
         </g>
       );
     default:
       return (
-        <rect x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={0.2} fill={fillSoft} stroke={stroke} strokeWidth={0.22} />
+        <rect x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={0.2} fill={fillSoft} stroke={stroke} strokeWidth={sw} />
       );
   }
 }
@@ -366,19 +585,21 @@ export const CustomBlueprintSvgLayer: React.FC<CustomBlueprintSvgLayerProps> = (
                     strokeDasharray="0.8 0.5"
                   />
                 )}
-                <text
-                  x="0"
-                  y={hh + 1.05}
-                  fill="#475569"
-                  fontSize="0.85"
-                  fontWeight="600"
-                  textAnchor="middle"
-                  fontFamily="sans-serif"
-                  transform={`rotate(${-counterRotateLabelsDeg - (sym.rotationDeg || 0)})`}
-                  className="pointer-events-none select-none"
-                >
-                  {sym.name || SYMBOL_SHORT_LABELS[sym.symbolType]}
-                </text>
+                {sym.showLabel !== false && (
+                  <text
+                    x="0"
+                    y={hh + 1.15}
+                    fill="#475569"
+                    fontSize="0.88"
+                    fontWeight="600"
+                    textAnchor="middle"
+                    fontFamily="sans-serif"
+                    transform={`rotate(${-counterRotateLabelsDeg - (sym.rotationDeg || 0)} 0 ${hh + 1.15})`}
+                    className="pointer-events-none select-none"
+                  >
+                    {sym.name || SYMBOL_SHORT_LABELS[sym.symbolType] || sym.symbolType}
+                  </text>
+                )}
               </g>
             );
           })}

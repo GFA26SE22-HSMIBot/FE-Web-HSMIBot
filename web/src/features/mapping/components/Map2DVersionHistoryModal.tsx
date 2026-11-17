@@ -1,8 +1,10 @@
 import React from 'react';
 import { CheckCircle2, Clock, History, RotateCcw, X } from 'lucide-react';
+import { Language } from '../../../types';
 import { BlueprintVersionView, parseBlueprintDocument } from '../../../services/mapBlueprintApi';
 
 interface Map2DVersionHistoryModalProps {
+  lang?: Language;
   open: boolean;
   loading: boolean;
   versions: BlueprintVersionView[];
@@ -13,6 +15,7 @@ interface Map2DVersionHistoryModalProps {
 }
 
 export const Map2DVersionHistoryModal: React.FC<Map2DVersionHistoryModalProps> = ({
+  lang = 'vi',
   open,
   loading,
   versions,
@@ -22,6 +25,7 @@ export const Map2DVersionHistoryModal: React.FC<Map2DVersionHistoryModalProps> =
   onRestoreAndApply,
 }) => {
   if (!open) return null;
+  const vi = lang === 'vi';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
@@ -32,9 +36,13 @@ export const Map2DVersionHistoryModal: React.FC<Map2DVersionHistoryModalProps> =
               <History className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-slate-900">Lịch sử phiên bản bản đồ 2D</h3>
+              <h3 className="text-sm font-bold text-slate-900">
+                {vi ? 'Lịch sử phiên bản bản đồ 2D' : '2D Floorplan Version History'}
+              </h3>
               <p className="text-xs text-slate-500">
-                Quay lại hoặc áp dụng bất kỳ bản nháp / bản đồ 2D nào đã lưu trên hệ thống.
+                {vi
+                  ? 'Quay lại hoặc áp dụng bất kỳ bản nháp / bản đồ 2D nào đã lưu trên hệ thống.'
+                  : 'Revert to or apply any saved 2D floorplan version.'}
               </p>
             </div>
           </div>
@@ -49,18 +57,20 @@ export const Map2DVersionHistoryModal: React.FC<Map2DVersionHistoryModalProps> =
 
         <div className="flex-1 overflow-y-auto p-5 space-y-2.5">
           {loading ? (
-            <div className="py-12 text-center text-xs text-slate-500">Đang tải lịch sử phiên bản...</div>
+            <div className="py-12 text-center text-xs text-slate-500">
+              {vi ? 'Đang tải lịch sử phiên bản...' : 'Loading version history...'}
+            </div>
           ) : versions.length === 0 ? (
             <div className="py-12 text-center text-xs text-slate-500">
-              Chưa có phiên bản nào được lưu cho bản đồ SLAM này.
+              {vi ? 'Chưa có phiên bản nào được lưu cho bản đồ SLAM này.' : 'No saved versions found for this SLAM map.'}
             </div>
           ) : (
             versions.map((ver) => {
               const doc = parseBlueprintDocument(ver.blueprintJson);
               const stats = doc
-                ? `${doc.rooms.length} phòng · ${doc.walls.length} tường · ${doc.doors.length} cửa · ${doc.symbols.length} ký hiệu`
-                : 'Dữ liệu JSON';
-              const formattedDate = new Date(ver.createdAt).toLocaleString('vi-VN');
+                ? `${doc.rooms.length} ${vi ? 'phòng' : 'rooms'} · ${doc.walls.length} ${vi ? 'tường' : 'walls'} · ${doc.doors.length} ${vi ? 'cửa' : 'doors'} · ${doc.symbols.length} ${vi ? 'nội thất' : 'furniture'}`
+                : 'JSON';
+              const formattedDate = new Date(ver.createdAt).toLocaleString(vi ? 'vi-VN' : 'en-US');
 
               return (
                 <div
@@ -74,24 +84,26 @@ export const Map2DVersionHistoryModal: React.FC<Map2DVersionHistoryModalProps> =
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-bold text-slate-900">Phiên bản #{ver.versionNo}</span>
+                        <span className="text-xs font-bold text-slate-900">
+                          {vi ? 'Phiên bản' : 'Version'} #{ver.versionNo}
+                        </span>
                         {ver.currentApplied ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700">
                             <CheckCircle2 className="w-3 h-3" />
-                            Đang áp dụng
+                            {vi ? 'Đang áp dụng' : 'Active'}
                           </span>
                         ) : ver.status === 'DRAFT' ? (
                           <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800">
-                            Bản nháp
+                            {vi ? 'Bản nháp' : 'Draft'}
                           </span>
                         ) : (
                           <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">
-                            Đã áp dụng trước đó
+                            {vi ? 'Đã áp dụng trước đó' : 'Archived'}
                           </span>
                         )}
                       </div>
                       <p className="text-xs font-medium text-slate-700 mt-1 truncate">
-                        {ver.title || 'Bản vẽ 2D thủ công'}
+                        {ver.title || (vi ? 'Bản vẽ 2D thủ công' : 'Manual 2D Floorplan')}
                       </p>
                       <p className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-2">
                         <span className="inline-flex items-center gap-1">
@@ -109,7 +121,7 @@ export const Map2DVersionHistoryModal: React.FC<Map2DVersionHistoryModalProps> =
                         onClick={() => onLoadIntoEditor(ver)}
                         className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
                       >
-                        Nạp vào trình sửa
+                        {vi ? 'Nạp vào trình sửa' : 'Load into editor'}
                       </button>
                       <button
                         type="button"
@@ -118,7 +130,9 @@ export const Map2DVersionHistoryModal: React.FC<Map2DVersionHistoryModalProps> =
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
-                        {busyId === ver.versionId ? 'Đang khôi phục...' : 'Khôi phục & Áp dụng'}
+                        {busyId === ver.versionId
+                          ? (vi ? 'Đang khôi phục...' : 'Restoring...')
+                          : (vi ? 'Khôi phục & Áp dụng' : 'Restore & Apply')}
                       </button>
                     </div>
                   </div>

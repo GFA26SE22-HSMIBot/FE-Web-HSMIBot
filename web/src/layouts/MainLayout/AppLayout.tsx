@@ -2,7 +2,7 @@ import { useAppTranslation } from '../../i18n';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Language, UserProfile, RobotTelemetry, SecurityIncident } from '../../types';
 import { AdminSection, Sidebar, NavTabId } from './Sidebar';
-import { Header } from './Header';
+import { Header, HeaderMapSelectorState } from './Header';
 import { NotificationsDrawer } from './NotificationsDrawer';
 import { DashboardView } from '../../features/dashboard';
 import { SlamStudioView } from '../../features/mapping';
@@ -224,6 +224,16 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const [showHouseSettingsModal, setShowHouseSettingsModal] = useState<boolean>(false);
   const [pendingInvitationsCount, setPendingInvitationsCount] = useState<number>(0);
   const [unreadAlertsCount, setUnreadAlertsCount] = useState<number | null>(null);
+  const [map2DEditorHeaderMaps, setMap2DEditorHeaderMaps] = useState<HeaderMapSelectorState['maps']>([]);
+  const [map2DEditorSelectedMapId, setMap2DEditorSelectedMapId] = useState<number | null>(null);
+
+  const handleSyncMap2DSelector = useCallback(
+    (maps: HeaderMapSelectorState['maps'], selectedMapId: number | null) => {
+      setMap2DEditorHeaderMaps(maps);
+      setMap2DEditorSelectedMapId(selectedMapId);
+    },
+    []
+  );
 
   // Tải danh sách nhà, số lời mời và cảnh báo chưa đọc từ Backend (hỗ trợ silent để không nháy loading khi poll)
   const loadHouses = async (silent = false) => {
@@ -741,6 +751,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           <Map2DEditorPage
             lang={lang}
             selectedHouse={selectedHouse}
+            externalSelectedMapId={map2DEditorSelectedMapId}
+            onSyncHeaderMaps={handleSyncMap2DSelector}
             onNavigateTab={handleSelectTab}
           />
         );
@@ -868,6 +880,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             onOpenHouseSettings={() => setShowHouseSettingsModal(true)}
             pendingInvitationsCount={pendingInvitationsCount}
             systemAdmin={isSystemAdmin}
+            map2DEditorSelector={
+              currentTab === 'map_2d_editor'
+                ? {
+                    maps: map2DEditorHeaderMaps,
+                    selectedMapId: map2DEditorSelectedMapId,
+                    onSelectMap: setMap2DEditorSelectedMapId,
+                  }
+                : null
+            }
           />
         )}
 

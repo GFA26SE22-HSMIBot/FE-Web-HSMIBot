@@ -61,6 +61,12 @@ import { useLiveRobotStatus } from '../hooks/useLiveRobotStatus';
 import { useHouseMaps } from '../hooks/useHouseMaps';
 import { deleteBlock, readStoredMapId, resolveSelectedMapId, robotMapMismatch, selectedMapBanner, storeMapId } from '../multiMap';
 import { codeMessage } from '../../../services/apiErrors';
+import {
+  BLUEPRINT_UPDATED_EVENT,
+  BlueprintDocumentV1,
+  hasDrawableBlueprintContent,
+  mapBlueprintApi,
+} from '../../../services/mapBlueprintApi';
 
 export interface SlamStudioViewProps {
   lang: Language;
@@ -283,12 +289,59 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     setMapDisplayMode(mode);
     localStorage.setItem('hsmibot_2d_map_display_mode', mode);
   };
+
+  // Load saved custom 2D blueprint for active backendMap; hide Map 2D tab if none exists
+  const [customBlueprintDoc, setCustomBlueprintDoc] = useState<BlueprintDocumentV1 | null>(null);
+  useEffect(() => {
+    const hId = backendMap?.houseId;
+    const mId = backendMap?.mapId;
+    if (isDemoSelected || !hId || !mId) {
+      setCustomBlueprintDoc(null);
+      return;
+    }
+    const controller = new AbortController();
+    mapBlueprintApi
+      .getAppliedBlueprintCached(hId, mId, controller.signal)
+      .then((doc) => {
+        if (!controller.signal.aborted) setCustomBlueprintDoc(doc);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setCustomBlueprintDoc(null);
+      });
+
+    const onUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<{ mapId?: number; appliedDoc?: BlueprintDocumentV1 | null }>).detail;
+      if (detail?.mapId === mId) {
+        setCustomBlueprintDoc(detail.appliedDoc ?? null);
+      }
+    };
+    window.addEventListener(BLUEPRINT_UPDATED_EVENT, onUpdated);
+    return () => {
+      controller.abort();
+      window.removeEventListener(BLUEPRINT_UPDATED_EVENT, onUpdated);
+    };
+  }, [isDemoSelected, backendMap?.houseId, backendMap?.mapId]);
+
+  const hasCustomMap2D = Boolean(
+    !isDemoSelected &&
+      customBlueprintDoc &&
+      (hasDrawableBlueprintContent(customBlueprintDoc) ||
+        customBlueprintDoc.editorPrefs?.cleanSlamWalls !== false)
+  );
+  const effectiveMapDisplayMode: 'human' | 'slam' | 'overlay' = !hasCustomMap2D ? 'slam' : mapDisplayMode;
   const [showFurniture, setShowFurniture] = useState<boolean>(true);
   const [showDimensions, setShowDimensions] = useState<boolean>(true);
   const [showMetricGrid, setShowMetricGrid] = useState<boolean>(true);
   const [showZones, setShowZones] = useState<boolean>(true);
   const [showEndpoints, setShowEndpoints] = useState<boolean>(true);
+  // Separate visibility for Map 2D in Navigation mode (defaults to false for a clean architectural floorplan)
+  const [showZonesIn2DNav, setShowZonesIn2DNav] = useState<boolean>(false);
+  const [showEndpointsIn2DNav, setShowEndpointsIn2DNav] = useState<boolean>(false);
   const [showCoordinateHud, setShowCoordinateHud] = useState<boolean>(true);
+
+  const isNav2D = activeViewMode === 'navigate' && effectiveMapDisplayMode === 'human';
+  const effectiveShowZones = isNav2D ? showZonesIn2DNav : showZones;
+  const effectiveShowEndpoints = isNav2D ? showEndpointsIn2DNav : showEndpoints;
   const [isMapLayersOpen, setIsMapLayersOpen] = useState<boolean>(false);
 
   // Toast Notification
@@ -1182,9 +1235,11 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                 showFurniture={showFurniture}
                 showDimensions={showDimensions}
                 showMetricGrid={showMetricGrid}
-                showZones={showZones}
-                showEndpoints={showEndpoints}
-                mapDisplayMode={mapDisplayMode}
+                showZones={effectiveShowZones}
+                showEndpoints={effectiveShowEndpoints}
+                mapDisplayMode={effectiveMapDisplayMode}
+                hasCustomBlueprint={hasCustomMap2D}
+                customBlueprint={isDemoSelected ? null : customBlueprintDoc}
                 panOffset={panOffset}
                 zoomLevel={zoomLevel}
                 mapRotation={mapRotation}
@@ -1216,25 +1271,27 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
 
               {/* Floating Top-Right Canvas Control Toolbar (Modern Glassmorphic Pill) */}
               <div className="absolute top-4 right-4 z-20 flex items-center gap-1.5 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-xl p-1.5 shadow-lg text-slate-700 select-none">
-                {/* Shared Map Mode Switcher: Map 2D (Human) vs Map Robot (SLAM) vs Overlay */}
+                {/* Shared Map Mode Switcher: Map 2D (Human) vs Map Robot (SLAM) */}
                 <div className="flex items-center rounded-lg bg-slate-100 p-0.5 border border-slate-200/80">
-                  <button
-                    type="button"
-                    onClick={() => handleSelectMapDisplayMode('human')}
-                    className={`px-2.5 py-1 rounded-md text-xs font-bold transition cursor-pointer ${
-                      mapDisplayMode === 'human'
-                        ? 'bg-sky-600 text-white shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                    title={isVI ? 'Bản đồ 2D kiến trúc thẳng đẹp cho người dùng' : 'Clean 2D architectural floorplan for humans'}
-                  >
-                    {isVI ? 'Map 2D' : '2D Map'}
-                  </button>
+                  {hasCustomMap2D && (
+                    <button
+                      type="button"
+                      onClick={() => handleSelectMapDisplayMode('human')}
+                      className={`px-2.5 py-1 rounded-md text-xs font-bold transition cursor-pointer ${
+                        effectiveMapDisplayMode === 'human'
+                          ? 'bg-sky-600 text-white shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                      title={isVI ? 'Bản đồ 2D kiến trúc thẳng đẹp từ Chỉnh giao diện 2D' : 'Clean 2D architectural floorplan'}
+                    >
+                      {isVI ? 'Map 2D' : '2D Map'}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => handleSelectMapDisplayMode('slam')}
                     className={`px-2.5 py-1 rounded-md text-xs font-bold transition cursor-pointer ${
-                      mapDisplayMode === 'slam'
+                      effectiveMapDisplayMode === 'slam'
                         ? 'bg-sky-600 text-white shadow-xs'
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
@@ -1344,11 +1401,33 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                   <div className="space-y-1">
                     <label className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-2 text-xs text-slate-700 hover:bg-slate-50">
                       <span>Khu vực (Zones) <span className="text-slate-400">{backendZones.length}</span></span>
-                      <input type="checkbox" checked={showZones} onChange={event => setShowZones(event.target.checked)} className="h-4 w-4 accent-sky-600" />
+                      <input
+                        type="checkbox"
+                        checked={effectiveShowZones}
+                        onChange={event => {
+                          if (isNav2D) {
+                            setShowZonesIn2DNav(event.target.checked);
+                          } else {
+                            setShowZones(event.target.checked);
+                          }
+                        }}
+                        className="h-4 w-4 accent-sky-600"
+                      />
                     </label>
                     <label className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-2 text-xs text-slate-700 hover:bg-slate-50">
                       <span>Điểm đến (Endpoints) <span className="text-slate-400">{backendEndpoints.length}</span></span>
-                      <input type="checkbox" checked={showEndpoints} onChange={event => setShowEndpoints(event.target.checked)} className="h-4 w-4 accent-rose-600" />
+                      <input
+                        type="checkbox"
+                        checked={effectiveShowEndpoints}
+                        onChange={event => {
+                          if (isNav2D) {
+                            setShowEndpointsIn2DNav(event.target.checked);
+                          } else {
+                            setShowEndpoints(event.target.checked);
+                          }
+                        }}
+                        className="h-4 w-4 accent-rose-600"
+                      />
                     </label>
                     <label className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-2 text-xs text-slate-700 hover:bg-slate-50">
                       <span>{isVI ? 'Vùng an toàn đặt điểm' : 'Endpoint safe area'} <span className="text-slate-400">≥ {SAFE_CLEARANCE_M} m</span></span>

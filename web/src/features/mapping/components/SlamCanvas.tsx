@@ -5,6 +5,7 @@ import { ClassroomHumanCanvasLayer } from './ClassroomHumanCanvasLayer';
 import { MapCatalogItem, MAPS_CATALOG, DEFAULT_MAP_KEY } from '../data/mapsCatalog';
 import { arrowRotationDeg, isRotatedMap, MapGeometry, pctToWorld, robotMarkerRotationDeg, worldToPct, yawFromWorldVector } from '../mapGeometry';
 import { ClearanceField, MapPixelBuffer, validateEndpointPlacement } from '../utils/mapOccupancy';
+import type { BlueprintDocumentV1 } from '../../../services/mapBlueprintApi';
 
 export type PoseTool = 'none' | 'goal' | 'initialPose';
 export interface PickedPose { x: number; y: number; yaw: number }
@@ -25,6 +26,8 @@ interface SlamCanvasProps {
   showZones?: boolean;
   showEndpoints?: boolean;
   mapDisplayMode?: 'slam' | 'human' | 'overlay';
+  hasCustomBlueprint?: boolean;
+  customBlueprint?: BlueprintDocumentV1 | null;
   // Viewport Pan & Zoom
   panOffset: { x: number; y: number };
   zoomLevel: number;
@@ -92,6 +95,8 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
   showZones = true,
   showEndpoints = true,
   mapDisplayMode = 'slam',
+  hasCustomBlueprint = true,
+  customBlueprint = undefined,
   panOffset,
   zoomLevel,
   mapRotation,
@@ -406,23 +411,25 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
       {/* =========================================================================
           LAYER 1: ROBOT SLAM OCCUPANCY RASTER (PGM / PNG FROM BACKEND)
           ========================================================================= */}
-      <div
-        className={`absolute inset-0 w-full h-full pointer-events-none select-none z-10 ${
-          mapDisplayMode === 'overlay' ? 'opacity-55' : 'opacity-100'
-        }`}
-      >
-        {mapRasterUrl ? (
-          <img
-            src={mapRasterUrl}
-            alt="Bản đồ SLAM gốc của robot"
-            className="w-full h-full object-fill [image-rendering:pixelated] rounded-xl shadow-inner"
-          />
-        ) : (
-          <div className="w-full h-full bg-slate-50 flex items-center justify-center text-slate-400 font-mono text-xs rounded-xl">
-            Đang tải ảnh quét SLAM từ Backend...
-          </div>
-        )}
-      </div>
+      {!(mapDisplayMode === 'human' && hasCustomBlueprint) && (
+        <div
+          className={`absolute inset-0 w-full h-full pointer-events-none select-none z-10 ${
+            mapDisplayMode === 'overlay' ? 'opacity-55' : 'opacity-100'
+          }`}
+        >
+          {mapRasterUrl ? (
+            <img
+              src={mapRasterUrl}
+              alt="Bản đồ SLAM gốc của robot"
+              className="w-full h-full object-fill [image-rendering:pixelated] rounded-xl shadow-inner"
+            />
+          ) : (
+            <div className="w-full h-full bg-slate-50 flex items-center justify-center text-slate-400 font-mono text-xs rounded-xl">
+              Đang tải ảnh quét SLAM từ Backend...
+            </div>
+          )}
+        </div>
+      )}
 
       {safeAreaUrl && mapDisplayMode !== 'human' && (
         <img
@@ -439,6 +446,9 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
       <ClassroomHumanCanvasLayer
         backendMap={backendMap}
         catalogItem={activeCatalog}
+        mapRasterUrl={mapRasterUrl}
+        mapPixelBuffer={mapPixelBuffer}
+        blueprintOverride={customBlueprint}
         backendZones={backendZones}
         backendEndpoints={backendEndpoints}
         selectedZoneId={selectedZoneId}

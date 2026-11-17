@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import {
   buildScreenAlignedRectPolygon,
+  cleanAndStraightenSlamRaster,
   computePolygonAreaM2,
   computeSegmentLengthM,
   estimateDominantWallAngleDeg,
@@ -11,6 +12,7 @@ import {
   lockScreenAxisPoint,
   snapBlueprintPoint,
 } from '../src/features/mapping/utils/blueprintGeometry.ts';
+import { FURNITURE_CATALOG } from '../src/features/mapping/components/CustomBlueprintSvgLayer.tsx';
 import {
   createEmptyBlueprintDocument,
   hasDrawableBlueprintContent,
@@ -156,8 +158,103 @@ describe('Blueprint Document Serialization & App Wiring', () => {
     assert.match(appLayout, /case 'map_2d_editor':/);
     assert.match(layer, /CustomBlueprintSvgLayer/);
     assert.match(layer, /BLUEPRINT_UPDATED_EVENT/);
+    assert.match(layer, /cleanAndStraightenSlamRaster/);
     assert.match(editorPage, /getMapImageBlobUrl/);
     assert.match(editorPage, /Lưu nháp/);
     assert.match(editorPage, /Áp dụng bản đồ/);
+
+    const slamPage = readFileSync(resolve('src/features/mapping/pages/SlamStudioPage.tsx'), 'utf8');
+    assert.match(slamPage, /hasCustomMap2D/);
+  });
+
+  it('squares 1:1 rectangular perimeter walls, removes exterior LiDAR noise and dims interior black obstacles by opacity', () => {
+    const w = 24;
+    const h = 24;
+    const data = new Uint8ClampedArray(w * h * 4);
+    const setPx = (x: number, y: number, v: number) => {
+      const p = (y * w + x) * 4;
+      data[p] = v;
+      data[p + 1] = v;
+      data[p + 2] = v;
+      data[p + 3] = 255;
+    };
+
+    // Fill gray unknown
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) setPx(x, y, 205);
+    }
+    // Interior white floor x=4..19, y=4..19 with an indented alcove near top (x=5..15, y=4..5 unknown gray)
+    for (let y = 4; y <= 19; y++) {
+      for (let x = 4; x <= 19; x++) {
+        if (y <= 6 && x >= 5 && x <= 15) continue;
+        setPx(x, y, 254);
+      }
+    }
+    // Perimeter black walls x=3..20, y=3..20 with a gap at top x=10..12, y=3 and an indented alcove wall at y=6, x=5..15
+    for (let x = 3; x <= 20; x++) {
+      if (x < 10 || x > 12) setPx(x, 3, 0);
+      setPx(x, 20, 0);
+    }
+    for (let x = 5; x <= 15; x++) {
+      setPx(x, 6, 0);
+    }
+    for (let y = 3; y <= 20; y++) {
+      setPx(3, y, 0);
+      setPx(20, y, 0);
+    }
+    // Exterior floating black LiDAR noise at top-left (0..1, 0..1)
+    setPx(0, 0, 0);
+    setPx(1, 0, 0);
+    setPx(0, 1, 0);
+    // Interior solid 4x4 black obstacle block at x=10..13, y=10..13
+    for (let y = 10; y <= 13; y++) {
+      for (let x = 10; x <= 13; x++) setPx(x, y, 0);
+    }
+
+    const res25 = cleanAndStraightenSlamRaster({ data, width: w, height: h }, { interiorObstacleOpacity: 25 });
+    assert.ok(res25.cleanedBuffer);
+    const pxAt = (buf: Uint8ClampedArray, x: number, y: number) => {
+      const p = (y * w + x) * 4;
+      return [buf[p], buf[p + 1], buf[p + 2]];
+    };
+
+    // Exterior noise stripped
+    assert.ok(pxAt(res25.cleanedBuffer.data, 0, 0)[0] >= 240);
+    // Outer perimeter corners & walls are crisp #1e293b walls
+    assert.deepEqual(pxAt(res25.cleanedBuffer.data, 3, 3), [30, 41, 59]);
+    assert.deepEqual(pxAt(res25.cleanedBuffer.data, 20, 3), [30, 41, 59]);
+    assert.deepEqual(pxAt(res25.cleanedBuffer.data, 3, 20), [30, 41, 59]);
+    assert.deepEqual(pxAt(res25.cleanedBuffer.data, 20, 20), [30, 41, 59]);
+    // The real indented wall of the room at y=6, x=5..15 is straightened into a crisp #1e293b wall
+    assert.deepEqual(pxAt(res25.cleanedBuffer.data, 8, 6), [30, 41, 59]);
+    // True interior black obstacle (11, 11) surrounded by floor is preserved and dimmed by interiorObstacleOpacity
+    const obs25 = pxAt(res25.cleanedBuffer.data, 11, 11);
+    assert.ok(obs25[0] > 180 && obs25[0] < 220, `Expected dimmed interior obstacle, got ${obs25}`);
+
+    // 0% fades interior obstacle completely to white; 100% keeps full slate intensity while walls stay #1e293b
+    const res0 = cleanAndStraightenSlamRaster({ data, width: w, height: h }, { interiorObstacleOpacity: 0 });
+    assert.ok(res0.cleanedBuffer);
+    assert.deepEqual(pxAt(res0.cleanedBuffer.data, 3, 3), [30, 41, 59]);
+    assert.deepEqual(pxAt(res0.cleanedBuffer.data, 8, 6), [30, 41, 59]);
+    assert.deepEqual(pxAt(res0.cleanedBuffer.data, 11, 11), [255, 255, 255]);
+
+    const res100 = cleanAndStraightenSlamRaster({ data, width: w, height: h }, { interiorObstacleOpacity: 100 });
+    assert.ok(res100.cleanedBuffer);
+    assert.deepEqual(pxAt(res100.cleanedBuffer.data, 8, 6), [30, 41, 59]);
+    assert.deepEqual(pxAt(res100.cleanedBuffer.data, 11, 11), [30, 41, 59]);
+  });
+
+  it('exports 25 furniture catalog items including sofa, table, chair, bed, wc, charger and persists interiorObstacleOpacity', () => {
+    assert.equal(FURNITURE_CATALOG.length, 25);
+    const kinds = new Set(FURNITURE_CATALOG.map((item) => item.kind));
+    for (const req of ['sofa', 'table', 'chair', 'bed', 'wc', 'charger'] as const) {
+      assert.ok(kinds.has(req), `Missing furniture kind ${req}`);
+    }
+
+    const doc = createEmptyBlueprintDocument({ interiorObstacleOpacity: 40 });
+    assert.equal(hasDrawableBlueprintContent(doc), false);
+    const reparsed = parseBlueprintDocument(JSON.stringify(doc));
+    assert.ok(reparsed);
+    assert.equal(reparsed.editorPrefs.interiorObstacleOpacity, 40);
   });
 });

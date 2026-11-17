@@ -7,6 +7,7 @@ import type { HouseDetail } from '../../../services/houseApi';
 import { RobotCameraFeed } from '../components/RobotCameraFeed';
 import { RobotCaptureGallery } from '../components/RobotCaptureGallery';
 import { TeleopPad } from '../components/TeleopPad';
+import { VisitorPanel } from '../components/VisitorPanel';
 import { useLiveRobotStatus } from '../../mapping/hooks/useLiveRobotStatus';
 
 interface Props {
@@ -189,6 +190,14 @@ const CameraWorkspace: React.FC<{
         </section>
 
       </div>
+      )}
+
+      {showTeleop && (
+        <VisitorPanel
+          houseId={houseId}
+          isOwner={selectedHouse?.membership?.role === 'OWNER'}
+          vi={vi}
+        />
       )}
 
       {/* Tab 2: Robot Captures Gallery */}
