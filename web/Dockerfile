@@ -5,7 +5,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY . .
-ARG VITE_API_URL=http://103.162.30.161:8080
+ARG VITE_API_URL=https://hsmibot.io.vn
 ARG VITE_GOOGLE_CLIENT_ID=
 ARG VITE_ROSBRIDGE_URL=ws://localhost:9090
 ARG VITE_GAZEBO_STREAM_URL=http://localhost:8080/stream?topic=/camera/image_raw
