@@ -1,4 +1,5 @@
-export const DEFAULT_BACKEND_ORIGIN = 'http://103.162.30.161:8080';
+/** Same-origin by default so HTTPS portal talks to /api via nginx (never mixed-content HTTP). */
+export const DEFAULT_BACKEND_ORIGIN = 'https://hsmibot.io.vn';
 
 export function normalizeBackendOrigin(rawUrl: string): string {
   return rawUrl

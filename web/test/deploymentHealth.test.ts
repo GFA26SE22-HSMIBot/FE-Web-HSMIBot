@@ -4,7 +4,7 @@ import { configuredBackendOrigin } from '../src/lib/backendOrigin';
 import { deploymentHealth } from '../deploy/buildHealth';
 
 test('Node tests without import.meta.env retain the existing API default', () => {
-  assert.equal(configuredBackendOrigin(undefined), 'http://103.162.30.161:8080');
+  assert.equal(configuredBackendOrigin(undefined), 'https://hsmibot.io.vn');
 });
 
 test('build metadata and browser share URL priority and normalization', () => {
