@@ -7,12 +7,71 @@ metadata with the new current image but deliberately skips deletion for this dep
 """
 
 import argparse
+import fcntl
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
+import time
+
+
+def human(value):
+    """Byte count as `df -h` would print it. Reporting only; nothing branches on this."""
+    if type(value) is not int or value < 0:
+        return "unknown"
+    size = float(value)
+    for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+        if size < 1024 or unit == "TiB":
+            return ("%d%s" if unit == "B" else "%.1f%s") % (size, unit)
+        size /= 1024
+
+
+BUILDKIT_LOCK_PATH = "/var/lock/hsmibot-buildkit.lock"
+# Docker prints sizes in decimal units; accept the binary spellings too in case a client differs.
+SIZE_UNITS = {"b": 1, "kb": 1000, "mb": 1000**2, "gb": 1000**3, "tb": 1000**4,
+              "kib": 1024, "mib": 1024**2, "gib": 1024**3, "tib": 1024**4}
+
+
+def size_bytes(text):
+    """`1.5GB` back to a byte count, or None when the text is not a size. Docker rounds to one
+    decimal before printing, so this recovers the rounded figure. Reporting only."""
+    match = re.fullmatch(r"\s*([0-9]+(?:\.[0-9]+)?)\s*([kKmMgGtT]i?[bB]|[bB])\s*", text or "")
+    return int(float(match.group(1)) * SIZE_UNITS[match.group(2).lower()]) if match else None
+
+
+def buildkit_lock(path, seconds, log, stage):
+    """Take the host-wide lock guarding the shared BuildKit store, or report why not.
+
+    Frontend and Backend hold separate deployment locks, so nothing stopped them from building and
+    pruning the same BuildKit cache store at the same time. Returns `(handle, status)` with status
+    HELD, BUSY or UNAVAILABLE; refusing is the caller's decision.
+
+    The build (in `deploy-hsmibot-frontend`) refuses on either failure, since neither "the Backend
+    is building right now" nor "this host cannot serialise at all" may be bypassed silently, and
+    nothing has been mutated at that point. The prune here gives way on either failure instead: the
+    deployment has already succeeded, so pruning on the next one is harmless, and a host where the
+    lock is unavailable never got as far as building."""
+    try:
+        handle = open(path, "a")
+    except OSError as exc:
+        log("FE_BUILDKIT_LOCK=UNAVAILABLE stage=%s path=%s reason=%s" % (stage, path, exc))
+        return None, "UNAVAILABLE"
+    deadline = time.monotonic() + max(0, seconds)
+    while True:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            log("FE_BUILDKIT_LOCK=HELD stage=%s path=%s" % (stage, path))
+            return handle, "HELD"
+        except BlockingIOError:
+            if time.monotonic() >= deadline:
+                handle.close()
+                log("FE_BUILDKIT_LOCK=BUSY stage=%s path=%s waited_seconds=%d"
+                    % (stage, path, int(max(0, seconds))))
+                return None, "BUSY"
+            time.sleep(1)
 
 
 IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}")
@@ -25,7 +84,14 @@ class RetentionError(Exception):
 
 
 class Retention:
-    def __init__(self, state_dir, revision, expected_image, baseline_image, run=subprocess.run, out=None):
+    def __init__(self, state_dir, revision, expected_image, baseline_image, run=subprocess.run, out=None,
+                 cache_max_age_hours=168, cache_max_used_bytes=8 * 1024**3, cache_enabled=True,
+                 cache_lock_path=BUILDKIT_LOCK_PATH, cache_lock_seconds=60):
+        self.cache_max_age_hours = cache_max_age_hours
+        self.cache_max_used_bytes = cache_max_used_bytes
+        self.cache_lock_path = cache_lock_path
+        self.cache_lock_seconds = cache_lock_seconds
+        self.cache_enabled = cache_enabled
         self.state_dir = Path(state_dir)
         self.state_file = self.state_dir / "active.json"
         self.revision = revision
@@ -130,6 +196,99 @@ class Retention:
                 total += size
         return total
 
+    def advisory(self):
+        """Bounded cache retention and the storage report, after image retention has finished.
+        Each is independent and advisory: the deployment has already succeeded and been verified,
+        so a failure here is reported and nothing is retried or removed."""
+        for step, warning in ((self.build_cache, "FE_BUILD_CACHE_WARNING"),
+                              (self.storage_report, "FE_STORAGE_WARNING")):
+            try:
+                step()
+            except Exception as exc:
+                self.log("%s reason=%s; deployment remains successful" % (warning, exc))
+        return 0
+
+    def build_cache(self):
+        """Bounded build-cache retention. `docker compose build` uses BuildKit, so this store grows
+        with every deployment. `buildx prune` addresses the cache only and can never reach an image,
+        container, volume or backup, whatever the arguments.
+
+        The two bounds are applied as two separate calls, because combining them into one disables
+        the ceiling: Buildx lifts `until=<h>h` into BuildKit's KeepDuration, and BuildKit only
+        considers a record whose last-used time is older than that cut-off, then stops as soon as a
+        pass frees nothing -- however far over the ceiling the store is. A cache reused by every
+        deployment is never that old. The ceiling on its own puts BuildKit in its space-reclaiming
+        mode, evicting least-recently-used records until the store fits.
+
+        The ceiling is a budget for the whole BuildKit store on the host, not for this repository:
+        the Backend deployment builds through the same daemon and default builder, so it prunes the
+        same cache. Both ceilings have to agree; see deploy/README.md."""
+        if not self.cache_enabled:
+            self.log("FE_BUILD_CACHE=SKIPPED reason=disabled")
+            return
+        hours, cap = self.cache_max_age_hours, self.cache_max_used_bytes
+        if type(hours) is not int or not 1 <= hours <= 8760 or type(cap) is not int or cap < 512 * 1024**2:
+            raise RetentionError("build cache policy out of range")
+        # Never prune while the Backend builds through the same store: that is exactly the window
+        # where a prune would evict cache a running build is about to reuse. Pruning is advisory and
+        # the deployment has already succeeded by now, so a lock that cannot be held -- busy or
+        # unavailable -- skips the prune with a warning instead of failing anything. The build
+        # already refused to run unserialised, so an unavailable lock cannot reach this far and
+        # leave the cache permanently unbounded.
+        handle, status = buildkit_lock(self.cache_lock_path, self.cache_lock_seconds, self.log, "cache")
+        if handle is None:
+            self.log("FE_BUILD_CACHE=SKIPPED reason=buildkit_lock_%s;"
+                     " nothing pruned, the next deployment applies the same bounds" % status.lower())
+            return
+        # `--max-used-space` is the ceiling allowed to remain. It is NOT the renamed `--keep-storage`:
+        # Buildx renamed that one to `--reserved-space`, a floor to keep rather than a ceiling to
+        # enforce, so it would never bound growth. `--force` only answers the confirmation prompt.
+        # Each pass is reported and fails on its own, so one failure never hides the other's result.
+        outcomes = []
+        try:
+            for name, bound in (("age", ("--filter", "until=%dh" % hours)),
+                                ("ceiling", ("--max-used-space=%d" % cap,))):
+                try:
+                    output = self.docker("buildx", "prune", "--force", *bound)
+                except RetentionError as exc:
+                    outcomes.append("%s=FAIL" % name)
+                    self.log("FE_BUILD_CACHE_WARNING pass=%s status=FAIL exit=nonzero reclaimed_bytes=0"
+                             " reason=%s; the other pass still runs and the deployment remains successful"
+                             % (name, exc))
+                    continue
+                total = re.search(r"(?im)^Total:\s*(.+)$", output or "")
+                text = total.group(1).strip() if total else "unreported"
+                size = size_bytes(text)
+                outcomes.append("%s=PASS" % name)
+                self.log("FE_BUILD_CACHE_PASS pass=%s status=PASS exit=0 reclaimed=%s reclaimed_bytes=%s"
+                         % (name, text, size if size is not None else "unreported"))
+        finally:
+            handle.close()
+            self.log("FE_BUILDKIT_LOCK=RELEASED stage=cache")
+        statuses = [outcome.rpartition("=")[2] for outcome in outcomes]
+        overall = "PASS" if statuses == ["PASS", "PASS"] else ("FAIL" if "PASS" not in statuses else "PARTIAL")
+        self.log("FE_BUILD_CACHE=%s max_age_hours=%d max_used_bytes=%d %s"
+                 % (overall, hours, cap, " ".join(outcomes)))
+
+    def storage_report(self):
+        """Docker's own storage breakdown plus free space per filesystem: the `df -h /` of the
+        report. `system df` is read-only; it reports and reclaims nothing."""
+        try:
+            for line in (self.docker("system", "df") or "").splitlines():
+                if line.strip():
+                    self.log("FE_STORAGE_DOCKER " + " ".join(line.split()))
+        except RetentionError as exc:
+            self.log("FE_STORAGE_DOCKER=UNKNOWN reason=%s" % exc)
+        for label, path in (("root", "/"), ("state", self.state_dir)):
+            try:
+                usage = shutil.disk_usage(path)
+            except OSError as exc:
+                self.log("FE_STORAGE_FS=UNKNOWN which=%s reason=%s" % (label, exc))
+                continue
+            self.log("FE_STORAGE_FS which=%s path=%s total=%s used=%s free=%s free_bytes=%d"
+                     % (label, path, human(usage.total), human(usage.total - usage.free),
+                        human(usage.free), usage.free))
+
     def execute(self):
         if not REVISION.fullmatch(self.revision) or not IMAGE_ID.fullmatch(self.expected_image):
             raise RetentionError("invalid successful deployment identity")
@@ -154,7 +313,7 @@ class Retention:
         else:
             self.log("FE_CLEANUP=SKIPPED reason=%s; successful current metadata recorded" % reason)
             self.log("FE_CLEANUP_STORAGE after_bytes=%d reclaimed_bytes=0" % before)
-            return 0
+            return self.advisory()
 
         keep = {current_image, previous}
         in_use = self.container_images()
@@ -187,7 +346,7 @@ class Retention:
         after = self.storage(remaining)
         self.log("FE_CLEANUP_STORAGE after_bytes=%d reclaimed_bytes=%d" % (after, max(0, before - after)))
         self.log("FE_CLEANUP=PASS removed_tags=%d removed_images=%d" % (removed_tags, removed_images))
-        return 0
+        return self.advisory()
 
 
 def main(argv=None):
@@ -196,9 +355,20 @@ def main(argv=None):
     parser.add_argument("--revision", required=True)
     parser.add_argument("--current-image", required=True)
     parser.add_argument("--baseline-image", default="")
+    parser.add_argument("--cache-max-age-hours", type=int, default=168)
+    parser.add_argument("--cache-max-used-bytes", type=int, default=8 * 1024**3)
+    parser.add_argument("--no-cache-retention", action="store_true")
+    parser.add_argument("--buildkit-lock", default=BUILDKIT_LOCK_PATH,
+                        help="host-wide lock shared with the Backend deployment")
+    parser.add_argument("--buildkit-lock-seconds", type=int, default=60)
     args = parser.parse_args(argv)
     try:
-        return Retention(args.state_dir, args.revision, args.current_image, args.baseline_image).execute()
+        return Retention(args.state_dir, args.revision, args.current_image, args.baseline_image,
+                         cache_max_age_hours=args.cache_max_age_hours,
+                         cache_max_used_bytes=args.cache_max_used_bytes,
+                         cache_enabled=not args.no_cache_retention,
+                         cache_lock_path=args.buildkit_lock,
+                         cache_lock_seconds=args.buildkit_lock_seconds).execute()
     except RetentionError as exc:
         print("FE_CLEANUP_WARNING reason=%s; deployment remains successful" % exc, flush=True)
         return 1
