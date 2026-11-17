@@ -109,7 +109,18 @@ Public HTTPS cần operator cung cấp domain/cấu hình edge thật rồi ki�
 
 **Ngưỡng trước khi build (`FE_PREFLIGHT`).** Trước `compose build`, script đọc Docker root (`docker info`) và yêu cầu còn trống ít nhất `FRONTEND_MIN_FREE_BYTES` (mặc định `2147483648` = 2 GiB) để chỗ đủ cho cả bản mới và image rollback. Thiếu chỗ thì in `FE_PREFLIGHT=FAIL insufficient free space ...` và dừng **trước** khi build, cutover hay xóa bất cứ thứ gì: Frontend đang chạy và image rollback của nó không bị động tới, và `FE_ROLLBACK=NOT_NEEDED`. Image rollback **không bao giờ** bị xóa để lấy chỗ cho một lần deploy. Giá trị không phải số bytes cũng bị từ chối thay vì deploy mà không kiểm tra.
 
-**Build cache (`FE_BUILD_CACHE`).** Sau khi image retention xong, `retain-frontend-images.py` chạy đúng một lệnh: `docker buildx prune --force --filter until=<giờ>h --max-used-space=<bytes>`. Lệnh này **chỉ** tác động BuildKit cache store — không thể chạm image, container, volume hay backup. `docker compose build` dùng BuildKit nên cache này tăng theo mỗi lần deploy; mặc định trần 168 giờ / 4 GiB. Điều chỉnh bằng `--cache-max-age-hours`, `--cache-max-used-bytes`, hoặc tắt bằng `--no-cache-retention`. Giá trị ngoài khoảng (tuổi không thuộc 1–8760 giờ, hoặc trần < 512 MiB) bị từ chối: in `FE_BUILD_CACHE_WARNING` và không prune.
+**Build cache (`FE_BUILD_CACHE`).** Sau khi image retention xong, `retain-frontend-images.py` chạy **hai** lệnh, mỗi lệnh mang đúng một giới hạn:
+
+```
+docker buildx prune --force --filter until=<giờ>h
+docker buildx prune --force --max-used-space=<bytes>
+```
+
+Cả hai **chỉ** tác động BuildKit cache store — không thể chạm image, container, volume hay backup. Không bao giờ dùng `--all`. `docker compose build` dùng BuildKit nên cache này tăng theo mỗi lần deploy; mặc định trần 168 giờ / **8 GiB**. Điều chỉnh bằng `--cache-max-age-hours`, `--cache-max-used-bytes`, hoặc tắt bằng `--no-cache-retention`. Giá trị ngoài khoảng (tuổi không thuộc 1–8760 giờ, hoặc trần < 512 MiB) bị từ chối: in `FE_BUILD_CACHE_WARNING` và không prune.
+
+**Vì sao hai lệnh thay vì một.** Gộp lại thì trần mất hiệu lực. buildx (`commands/prune.go` v0.30.1) tách `until=` thành `KeepDuration`; BuildKit (`cache/manager.go` v0.26.2, `pruneOnce`) chỉ coi một record là ứng viên xóa khi `lastUsedAt` cũ hơn cut-off đó, rồi dừng ngay khi một lượt không giải phóng gì — dù store vẫn trên trần. Cache được tái dùng mỗi lần deploy thì không bao giờ đủ cũ, nên trần không bao giờ thi hành được. Truyền trần một mình thì BuildKit vào chế độ thu hồi theo LRU (`sortDeleteRecords`: `lastUsedAt` tăng dần + `usageCount` tăng dần, một record mỗi lượt) cho tới khi store vừa trần.
+
+**Trần là ngân sách của cả host.** Backend và Frontend build qua cùng một Docker daemon và cùng builder mặc định, nên dùng **chung một** cache store. Hai trần 8 GiB không cộng thành 16 GiB — trần nào chạy sau là trần có hiệu lực. Giá trị này **phải khớp** với `build_cache.max_used_bytes` của `BE-HSMIBot/deploy/production.example.json`; đổi một bên phải đổi bên kia.
 
 **`--max-used-space` chứ không phải `--keep-storage`.** Buildx 0.30+ (VPS) không còn `--keep-storage`; CLI in `keep-storage flag has been changed to reserved-space`. Ba flag có ngữ nghĩa khác nhau (kiểm chứng bằng `docker buildx prune --help`): `--max-used-space` là **trần** cache được giữ lại (dùng ở đây), `--reserved-space` là **sàn** luôn giữ (đây mới là tên mới của `--keep-storage`, không chặn được tăng trưởng), `--min-free-space` là dung lượng trống mục tiêu sau prune. Đây là đổi **ngữ nghĩa**, không phải đổi tên.
 

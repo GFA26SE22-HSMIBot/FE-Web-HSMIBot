@@ -38,7 +38,7 @@ class RetentionError(Exception):
 
 class Retention:
     def __init__(self, state_dir, revision, expected_image, baseline_image, run=subprocess.run, out=None,
-                 cache_max_age_hours=168, cache_max_used_bytes=4 * 1024**3, cache_enabled=True):
+                 cache_max_age_hours=168, cache_max_used_bytes=8 * 1024**3, cache_enabled=True):
         self.cache_max_age_hours = cache_max_age_hours
         self.cache_max_used_bytes = cache_max_used_bytes
         self.cache_enabled = cache_enabled
@@ -160,23 +160,34 @@ class Retention:
 
     def build_cache(self):
         """Bounded build-cache retention. `docker compose build` uses BuildKit, so this store grows
-        with every deployment. `builder prune` addresses the cache only and can never reach an image,
-        container, volume or backup, whatever the filters. Both bounds are always applied."""
+        with every deployment. `buildx prune` addresses the cache only and can never reach an image,
+        container, volume or backup, whatever the arguments.
+
+        The two bounds are applied as two separate calls, because combining them into one disables
+        the ceiling: Buildx lifts `until=<h>h` into BuildKit's KeepDuration, and BuildKit only
+        considers a record whose last-used time is older than that cut-off, then stops as soon as a
+        pass frees nothing -- however far over the ceiling the store is. A cache reused by every
+        deployment is never that old. The ceiling on its own puts BuildKit in its space-reclaiming
+        mode, evicting least-recently-used records until the store fits.
+
+        The ceiling is a budget for the whole BuildKit store on the host, not for this repository:
+        the Backend deployment builds through the same daemon and default builder, so it prunes the
+        same cache. Both ceilings have to agree; see deploy/README.md."""
         if not self.cache_enabled:
             self.log("FE_BUILD_CACHE=SKIPPED reason=disabled")
             return
         hours, cap = self.cache_max_age_hours, self.cache_max_used_bytes
         if type(hours) is not int or not 1 <= hours <= 8760 or type(cap) is not int or cap < 512 * 1024**2:
             raise RetentionError("build cache policy out of range")
-        # `--max-used-space` caps how much cache may remain. It is NOT the renamed `--keep-storage`:
+        # `--max-used-space` is the ceiling allowed to remain. It is NOT the renamed `--keep-storage`:
         # Buildx renamed that one to `--reserved-space`, a floor to keep rather than a ceiling to
         # enforce, so it would never bound growth. `--force` only answers the confirmation prompt.
-        # `buildx prune` reaches the build cache alone, never an image, container, volume or backup.
-        output = self.docker("buildx", "prune", "--force",
-                             "--filter", "until=%dh" % hours, "--max-used-space=%d" % cap)
-        total = re.search(r"(?im)^Total:\s*(.+)$", output or "")
-        self.log("FE_BUILD_CACHE=PASS max_age_hours=%d max_used_bytes=%d reclaimed=%s"
-                 % (hours, cap, total.group(1).strip() if total else "unreported"))
+        reclaimed = []
+        for bound in (("--filter", "until=%dh" % hours), ("--max-used-space=%d" % cap,)):
+            total = re.search(r"(?im)^Total:\s*(.+)$", self.docker("buildx", "prune", "--force", *bound) or "")
+            reclaimed.append(total.group(1).strip() if total else "unreported")
+        self.log("FE_BUILD_CACHE=PASS max_age_hours=%d max_used_bytes=%d reclaimed_by_age=%s reclaimed_by_ceiling=%s"
+                 % (hours, cap, reclaimed[0], reclaimed[1]))
 
     def storage_report(self):
         """Docker's own storage breakdown plus free space per filesystem: the `df -h /` of the
@@ -264,7 +275,7 @@ def main(argv=None):
     parser.add_argument("--current-image", required=True)
     parser.add_argument("--baseline-image", default="")
     parser.add_argument("--cache-max-age-hours", type=int, default=168)
-    parser.add_argument("--cache-max-used-bytes", type=int, default=4 * 1024**3)
+    parser.add_argument("--cache-max-used-bytes", type=int, default=8 * 1024**3)
     parser.add_argument("--no-cache-retention", action="store_true")
     args = parser.parse_args(argv)
     try:

@@ -4,6 +4,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -25,17 +26,17 @@ FORBIDDEN = {"prune", "-f", "--force", "-v", "--volumes", "volume", "system", "b
 
 
 def assert_bounded_advisory_call(test, call):
-    """True for the two calls the advisory steps may make, which FORBIDDEN otherwise bans.
+    """True for the calls the advisory steps may make, which FORBIDDEN otherwise bans.
 
-    `system df` is read-only. `builder prune` addresses the BuildKit cache store only and must
-    always carry both bounds. Every other shape stays banned."""
+    `system df` is read-only. `buildx prune` addresses the BuildKit cache store only and must carry
+    exactly one of the two bounds and nothing else -- each bound travels in its own call, because a
+    single call carrying both cannot enforce the ceiling. Every other shape stays banned."""
     if tuple(call) == ("docker", "system", "df"):
         return True
     if tuple(call[:4]) == ("docker", "buildx", "prune", "--force"):
-        test.assertEqual(len(call), 7, call)
-        test.assertEqual(call[4], "--filter", call)
-        test.assertTrue(call[5].startswith("until="), call)
-        test.assertTrue(call[6].startswith("--max-used-space="), call)
+        bound = "\x00".join(call[4:])
+        test.assertTrue(re.fullmatch(r"--filter\x00until=[0-9]+h", bound)
+                        or re.fullmatch(r"--max-used-space=[0-9]+", bound), call)
         return True
     return False
 
@@ -357,15 +358,27 @@ class AdvisoryStepsTest(RetentionHarness, unittest.TestCase):
         return [c for c in fake.calls if c[1:3] == ("buildx", "prune")]
 
     def test_the_cache_is_bounded_by_default_without_any_configuration(self):
+        """The default ceiling is a budget for the whole BuildKit store on the host, which the
+        Backend deployment prunes through the same daemon, so it must match the Backend's."""
         fake, output = self.deploy()
-        self.assertEqual(self.prunes(fake), [("docker", "buildx", "prune", "--force", "--filter",
-                                              "until=168h", "--max-used-space=4294967296")])
-        self.assertIn("FE_BUILD_CACHE=PASS max_age_hours=168 max_used_bytes=4294967296 reclaimed=1.5GB", output)
+        self.assertEqual(self.prunes(fake), [("docker", "buildx", "prune", "--force", "--filter", "until=168h"),
+                                             ("docker", "buildx", "prune", "--force", "--max-used-space=8589934592")])
+        self.assertIn("FE_BUILD_CACHE=PASS max_age_hours=168 max_used_bytes=8589934592"
+                      " reclaimed_by_age=1.5GB reclaimed_by_ceiling=1.5GB", output)
 
-    def test_the_operator_can_narrow_or_switch_off_the_policy(self):
+    def test_each_bound_is_applied_as_its_own_call_so_the_ceiling_is_enforceable(self):
+        """Buildx lifts `until=` into BuildKit's KeepDuration, which restricts which records may be
+        deleted at all. A cache the next deployment reuses is never older than the cut-off, so one
+        call carrying both bounds would delete nothing and leave the ceiling unenforced."""
         fake, output = self.deploy(cache_max_age_hours=24, cache_max_used_bytes=1024**3)
-        self.assertEqual(self.prunes(fake), [("docker", "buildx", "prune", "--force", "--filter",
-                                              "until=24h", "--max-used-space=1073741824")])
+        self.assertEqual(self.prunes(fake), [("docker", "buildx", "prune", "--force", "--filter", "until=24h"),
+                                             ("docker", "buildx", "prune", "--force", "--max-used-space=1073741824")])
+        for call in self.prunes(fake):
+            self.assertNotIn("--all", call)
+            self.assertNotIn("-a", call)
+        self.assertEqual(["--filter" in c for c in self.prunes(fake)], [True, False])
+
+    def test_the_operator_can_switch_off_the_policy(self):
         fake, output = self.deploy(cache_enabled=False)
         self.assertIn("FE_BUILD_CACHE=SKIPPED reason=disabled", output)
         self.assertEqual(self.prunes(fake), [])
