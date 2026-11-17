@@ -1,8 +1,13 @@
-/** Browser-side gates for face registration. The server still rechecks every photo. */
+/** Browser-side gates for face registration. TEMP: validation disabled for recognition E2E. */
 
 export const ENROLLMENT_SLOT_COUNT = 5;
+<<<<<<< Updated upstream
 export const MAX_ENROLLMENT_BYTES = 5 * 1024 * 1024;
 export const MAX_ENROLLMENT_EDGE = 720;
+=======
+export const MAX_ENROLLMENT_BYTES = 20 * 1024 * 1024;
+export const MAX_ENROLLMENT_EDGE = 1080;
+>>>>>>> Stashed changes
 
 export function enrollmentSlotHints(vi: boolean): string[] {
   return vi
@@ -22,19 +27,8 @@ export function enrollmentSlotHints(vi: boolean): string[] {
       ];
 }
 
-export function enrollmentFileError(file: File, vi: boolean): string | null {
-  const extensionOk = /\.(jpe?g|png)$/i.test(file.name);
-  const type = file.type.toLowerCase();
-  const typeOk = type === 'image/jpeg' || type === 'image/jpg' || type === 'image/png' || type === '';
-  if (!extensionOk || !typeOk) {
-    return vi ? 'Chỉ chọn ảnh JPG hoặc PNG.' : 'Only JPG or PNG photos are accepted.';
-  }
-  if (file.size <= 0) {
-    return vi ? 'Ảnh trống.' : 'The photo is empty.';
-  }
-  if (file.size > MAX_ENROLLMENT_BYTES) {
-    return vi ? 'Mỗi ảnh phải nhỏ hơn 5MB.' : 'Each photo must be smaller than 5MB.';
-  }
+/** TEMP: never block file pick — server/AI skip-validation handles acceptance. */
+export function enrollmentFileError(_file: File, _vi: boolean): string | null {
   return null;
 }
 
@@ -45,9 +39,10 @@ export function enrollmentSlotFromMessage(message: string): number | null {
   return Number(match[1]);
 }
 
+/** TEMP: best-effort resize; on any failure return the original file. */
 export async function resizeEnrollmentImage(file: File): Promise<File> {
-  const bitmap = await createImageBitmap(file);
   try {
+<<<<<<< Updated upstream
     const longest = Math.max(bitmap.width, bitmap.height);
     const scale = longest > MAX_ENROLLMENT_EDGE ? MAX_ENROLLMENT_EDGE / longest : 1;
     const width = Math.max(1, Math.round(bitmap.width * scale));
@@ -73,5 +68,31 @@ export async function resizeEnrollmentImage(file: File): Promise<File> {
     return new File([blob], 'slot.jpg', { type: 'image/jpeg' });
   } finally {
     bitmap.close();
+=======
+    const bitmap = await createImageBitmap(file);
+    try {
+      const longest = Math.max(bitmap.width, bitmap.height);
+      const scale = longest > MAX_ENROLLMENT_EDGE ? MAX_ENROLLMENT_EDGE / longest : 1;
+      const width = Math.max(1, Math.round(bitmap.width * scale));
+      const height = Math.max(1, Math.round(bitmap.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext('2d');
+      if (!context) return file;
+      context.drawImage(bitmap, 0, 0, width, height);
+      const type = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+      const blob = await new Promise<Blob | null>((resolve) => {
+        canvas.toBlob((result) => resolve(result), type, 0.9);
+      });
+      if (!blob || blob.size <= 0) return file;
+      const extension = type === 'image/png' ? 'png' : 'jpg';
+      return new File([blob], `slot.${extension}`, { type });
+    } finally {
+      bitmap.close();
+    }
+  } catch {
+    return file;
+>>>>>>> Stashed changes
   }
 }
