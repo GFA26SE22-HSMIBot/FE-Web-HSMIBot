@@ -355,15 +355,19 @@ export const FaceProfileModal: React.FC<FaceProfileModalProps> = ({
         member.houseMemberId,
         slots.filter((file): file is File => file !== null)
       );
+      setProfile(updated);
       setSuccessMsg(vi
-        ? 'Đã kiểm tra và lưu 5 ảnh. Bạn có thể bật nhận diện.'
-        : 'Five photos passed validation and were saved. You can enable recognition.');
+        ? (updated.status === 'ACTIVE'
+          ? 'Đã lưu 5 ảnh và kích hoạt nhận diện. Robot sẽ dùng bộ ảnh này để nhận diện realtime.'
+          : 'Đã lưu 5 ảnh. Hãy kích hoạt nhận diện khi sẵn sàng.')
+        : (updated.status === 'ACTIVE'
+          ? 'Saved 5 photos and enabled recognition for realtime matching.'
+          : 'Saved 5 photos. Enable recognition when ready.'));
       setSlots(Array(ENROLLMENT_SLOT_COUNT).fill(null));
       setSlotPreviews((current) => {
         current.forEach((url) => { if (url) URL.revokeObjectURL(url); });
         return Array(ENROLLMENT_SLOT_COUNT).fill(null);
       });
-      setProfile(updated);
       await loadProfile({ silent: false, force: true });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : (vi ? 'Đăng ký khuôn mặt thất bại.' : 'Face registration failed.');
