@@ -139,7 +139,31 @@ fi
 echo "FE_PREFLIGHT=PASS path=$docker_root free_bytes=$free_bytes required_bytes=$FRONTEND_MIN_FREE_BYTES"
 
 echo "Building FE container from $WEB_DIR"
+# Serialised against a Backend deployment building through the same Docker daemon and the same
+# default BuildKit builder. The two repositories hold separate deployment locks, so nothing else
+# stops them from building the same cache store at once on a three-core host. A busy or unopenable
+# lock never stops this build: a slower build beats a refused deployment, and BuildKit keeps its
+# own store consistent regardless.
+BUILDKIT_LOCK="${BUILDKIT_LOCK:-/var/lock/hsmibot-buildkit.lock}"
+BUILDKIT_LOCK_SECONDS="${BUILDKIT_LOCK_SECONDS:-900}"
+buildkit_lock_held=0
+# Probed with a plain command first so the failure path cannot leave `exec` redirections behind.
+if : >>"$BUILDKIT_LOCK" 2>/dev/null; then
+  exec 8>>"$BUILDKIT_LOCK"
+  if flock -w "$BUILDKIT_LOCK_SECONDS" 8; then
+    buildkit_lock_held=1
+    echo "FE_BUILDKIT_LOCK=HELD stage=build path=$BUILDKIT_LOCK"
+  else
+    echo "FE_BUILDKIT_LOCK=BUSY stage=build path=$BUILDKIT_LOCK waited_seconds=$BUILDKIT_LOCK_SECONDS; building anyway"
+  fi
+else
+  echo "FE_BUILDKIT_LOCK=UNAVAILABLE stage=build path=$BUILDKIT_LOCK; building anyway"
+fi
 "${COMPOSE[@]}" build --pull frontend
+if [[ "$buildkit_lock_held" == 1 ]]; then
+  flock -u 8
+  echo "FE_BUILDKIT_LOCK=RELEASED stage=build"
+fi
 expected_image="$(docker image inspect --format '{{.Id}}' "$FRONTEND_IMAGE" 2>/dev/null || true)"
 if [[ -z "$expected_image" ]]; then
   echo 'FE_HEALTH=FAIL BUILT_IMAGE_MISSING' >&2
@@ -166,6 +190,7 @@ systemctl disable hsmibot-frontend.service >/dev/null 2>&1 || true
 trap - ERR
 echo "FE_DEPLOY=PASS revision=$HSMIBOT_BUILD_REVISION image=$expected_image"
 if ! python3 "$DEPLOY_PATH/deploy/retain-frontend-images.py" \
+  --buildkit-lock "$BUILDKIT_LOCK" \
     --state-dir "$FRONTEND_DEPLOY_STATE" \
     --revision "$HSMIBOT_BUILD_REVISION" \
     --current-image "$expected_image" \

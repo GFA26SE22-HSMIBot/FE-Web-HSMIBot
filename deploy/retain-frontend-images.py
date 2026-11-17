@@ -7,6 +7,7 @@ metadata with the new current image but deliberately skips deletion for this dep
 """
 
 import argparse
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 
 def human(value):
@@ -27,6 +29,50 @@ def human(value):
         size /= 1024
 
 
+BUILDKIT_LOCK_PATH = "/var/lock/hsmibot-buildkit.lock"
+# Docker prints sizes in decimal units; accept the binary spellings too in case a client differs.
+SIZE_UNITS = {"b": 1, "kb": 1000, "mb": 1000**2, "gb": 1000**3, "tb": 1000**4,
+              "kib": 1024, "mib": 1024**2, "gib": 1024**3, "tib": 1024**4}
+
+
+def size_bytes(text):
+    """`1.5GB` back to a byte count, or None when the text is not a size. Docker rounds to one
+    decimal before printing, so this recovers the rounded figure. Reporting only."""
+    match = re.fullmatch(r"\s*([0-9]+(?:\.[0-9]+)?)\s*([kKmMgGtT]i?[bB]|[bB])\s*", text or "")
+    return int(float(match.group(1)) * SIZE_UNITS[match.group(2).lower()]) if match else None
+
+
+def buildkit_lock(path, seconds, log, stage):
+    """Take the host-wide lock guarding the shared BuildKit store, or report why not.
+
+    Frontend and Backend hold separate deployment locks, so nothing stopped them from building and
+    pruning the same BuildKit cache store at the same time. Returns `(handle, status)` with status
+    HELD, BUSY or UNAVAILABLE, and can never fail a deployment.
+
+    BUSY and UNAVAILABLE must not be treated alike: BUSY is positive evidence that the Backend is
+    inside its own build or prune window, while UNAVAILABLE only means the lock file could not be
+    opened, which is no evidence about concurrency -- treating it as BUSY would silently stop
+    bounding the cache on such a host."""
+    try:
+        handle = open(path, "a")
+    except OSError as exc:
+        log("FE_BUILDKIT_LOCK=UNAVAILABLE stage=%s path=%s reason=%s" % (stage, path, exc))
+        return None, "UNAVAILABLE"
+    deadline = time.monotonic() + max(0, seconds)
+    while True:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            log("FE_BUILDKIT_LOCK=HELD stage=%s path=%s" % (stage, path))
+            return handle, "HELD"
+        except BlockingIOError:
+            if time.monotonic() >= deadline:
+                handle.close()
+                log("FE_BUILDKIT_LOCK=BUSY stage=%s path=%s waited_seconds=%d"
+                    % (stage, path, int(max(0, seconds))))
+                return None, "BUSY"
+            time.sleep(1)
+
+
 IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}")
 REVISION = re.compile(r"[0-9a-f]{40}")
 ROLLBACK_TAG = re.compile(r"hsmibot-frontend:rollback-[0-9a-f]{64}")
@@ -38,9 +84,12 @@ class RetentionError(Exception):
 
 class Retention:
     def __init__(self, state_dir, revision, expected_image, baseline_image, run=subprocess.run, out=None,
-                 cache_max_age_hours=168, cache_max_used_bytes=8 * 1024**3, cache_enabled=True):
+                 cache_max_age_hours=168, cache_max_used_bytes=8 * 1024**3, cache_enabled=True,
+                 cache_lock_path=BUILDKIT_LOCK_PATH, cache_lock_seconds=60):
         self.cache_max_age_hours = cache_max_age_hours
         self.cache_max_used_bytes = cache_max_used_bytes
+        self.cache_lock_path = cache_lock_path
+        self.cache_lock_seconds = cache_lock_seconds
         self.cache_enabled = cache_enabled
         self.state_dir = Path(state_dir)
         self.state_file = self.state_dir / "active.json"
@@ -179,15 +228,43 @@ class Retention:
         hours, cap = self.cache_max_age_hours, self.cache_max_used_bytes
         if type(hours) is not int or not 1 <= hours <= 8760 or type(cap) is not int or cap < 512 * 1024**2:
             raise RetentionError("build cache policy out of range")
+        # Never prune while the Backend builds through the same store: that is exactly the window
+        # where a prune would evict cache a running build is about to reuse. Pruning is advisory,
+        # so a busy lock simply skips it until the next deployment.
+        handle, status = buildkit_lock(self.cache_lock_path, self.cache_lock_seconds, self.log, "cache")
+        if status == "BUSY":
+            self.log("FE_BUILD_CACHE=SKIPPED reason=buildkit_lock_busy;"
+                     " nothing pruned, the next deployment applies the same bounds")
+            return
         # `--max-used-space` is the ceiling allowed to remain. It is NOT the renamed `--keep-storage`:
         # Buildx renamed that one to `--reserved-space`, a floor to keep rather than a ceiling to
         # enforce, so it would never bound growth. `--force` only answers the confirmation prompt.
-        reclaimed = []
-        for bound in (("--filter", "until=%dh" % hours), ("--max-used-space=%d" % cap,)):
-            total = re.search(r"(?im)^Total:\s*(.+)$", self.docker("buildx", "prune", "--force", *bound) or "")
-            reclaimed.append(total.group(1).strip() if total else "unreported")
-        self.log("FE_BUILD_CACHE=PASS max_age_hours=%d max_used_bytes=%d reclaimed_by_age=%s reclaimed_by_ceiling=%s"
-                 % (hours, cap, reclaimed[0], reclaimed[1]))
+        # Each pass is reported and fails on its own, so one failure never hides the other's result.
+        outcomes = []
+        try:
+            for name, bound in (("age", ("--filter", "until=%dh" % hours)),
+                                ("ceiling", ("--max-used-space=%d" % cap,))):
+                try:
+                    output = self.docker("buildx", "prune", "--force", *bound)
+                except RetentionError as exc:
+                    outcomes.append("%s=FAIL" % name)
+                    self.log("FE_BUILD_CACHE_WARNING pass=%s status=FAIL exit=nonzero reclaimed_bytes=0"
+                             " reason=%s; the other pass still runs and the deployment remains successful"
+                             % (name, exc))
+                    continue
+                total = re.search(r"(?im)^Total:\s*(.+)$", output or "")
+                text = total.group(1).strip() if total else "unreported"
+                size = size_bytes(text)
+                outcomes.append("%s=PASS" % name)
+                self.log("FE_BUILD_CACHE_PASS pass=%s status=PASS exit=0 reclaimed=%s reclaimed_bytes=%s"
+                         % (name, text, size if size is not None else "unreported"))
+        finally:
+            if handle is not None:
+                handle.close()
+        statuses = [outcome.rpartition("=")[2] for outcome in outcomes]
+        overall = "PASS" if statuses == ["PASS", "PASS"] else ("FAIL" if "PASS" not in statuses else "PARTIAL")
+        self.log("FE_BUILD_CACHE=%s max_age_hours=%d max_used_bytes=%d %s"
+                 % (overall, hours, cap, " ".join(outcomes)))
 
     def storage_report(self):
         """Docker's own storage breakdown plus free space per filesystem: the `df -h /` of the
@@ -277,12 +354,17 @@ def main(argv=None):
     parser.add_argument("--cache-max-age-hours", type=int, default=168)
     parser.add_argument("--cache-max-used-bytes", type=int, default=8 * 1024**3)
     parser.add_argument("--no-cache-retention", action="store_true")
+    parser.add_argument("--buildkit-lock", default=BUILDKIT_LOCK_PATH,
+                        help="host-wide lock shared with the Backend deployment")
+    parser.add_argument("--buildkit-lock-seconds", type=int, default=60)
     args = parser.parse_args(argv)
     try:
         return Retention(args.state_dir, args.revision, args.current_image, args.baseline_image,
                          cache_max_age_hours=args.cache_max_age_hours,
                          cache_max_used_bytes=args.cache_max_used_bytes,
-                         cache_enabled=not args.no_cache_retention).execute()
+                         cache_enabled=not args.no_cache_retention,
+                         cache_lock_path=args.buildkit_lock,
+                         cache_lock_seconds=args.buildkit_lock_seconds).execute()
     except RetentionError as exc:
         print("FE_CLEANUP_WARNING reason=%s; deployment remains successful" % exc, flush=True)
         return 1

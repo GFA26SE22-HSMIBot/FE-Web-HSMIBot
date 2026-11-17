@@ -1,6 +1,7 @@
 """Offline Docker CLI model for frontend image retention."""
 
 import contextlib
+import fcntl
 import importlib.util
 import io
 import json
@@ -98,6 +99,12 @@ class FakeDocker:
         if command[:2] == ["buildx", "prune"]:
             if getattr(self, "prune_fails", False):
                 return self.result(args, 1, error="Error: cannot connect")
+            # Fail one pass only, to prove the two passes succeed and fail independently.
+            if getattr(self, "age_pass_fails", False) and "--filter" in args:
+                return self.result(args, 1, error="Error: cannot connect")
+            if getattr(self, "ceiling_pass_fails", False) and any(
+                    a.startswith("--max-used-space=") for a in args):
+                return self.result(args, 1, error="Error: cannot connect")
             return self.result(args, output="ID\tRECLAIMABLE\nTotal:\t1.5GB\n")
         return self.result(args, 2, error="unexpected fake Docker command")
 
@@ -122,6 +129,10 @@ class RetentionHarness:
 
     def execute(self, state_dir, fake, current, baseline, **policy):
         output = io.StringIO()
+        # The host-wide BuildKit lock lives inside the fixture, so the suite never touches
+        # /var/lock and never serialises against a real deployment.
+        policy.setdefault("cache_lock_path", str(Path(state_dir).parent / "buildkit.lock"))
+        policy.setdefault("cache_lock_seconds", 0)
         result = MODULE.Retention(state_dir, self.revision, current, baseline,
                                   run=fake, out=output, **policy).execute()
         return result, output.getvalue()
@@ -343,7 +354,7 @@ class AdvisoryStepsTest(RetentionHarness, unittest.TestCase):
             state_dir = Path(work) / "state"
             self.state(state_dir, previous)
             fake = FakeDocker(current, images)
-            for attribute in ("prune_fails", "system_df_fails"):
+            for attribute in ("prune_fails", "system_df_fails", "age_pass_fails", "ceiling_pass_fails"):
                 if policy.pop(attribute, False):
                     setattr(fake, attribute, True)
             result, output = self.execute(state_dir, fake, current, previous, **policy)
@@ -363,8 +374,12 @@ class AdvisoryStepsTest(RetentionHarness, unittest.TestCase):
         fake, output = self.deploy()
         self.assertEqual(self.prunes(fake), [("docker", "buildx", "prune", "--force", "--filter", "until=168h"),
                                              ("docker", "buildx", "prune", "--force", "--max-used-space=8589934592")])
+        for name in ("age", "ceiling"):
+            self.assertIn("FE_BUILD_CACHE_PASS pass=" + name + " status=PASS exit=0"
+                          " reclaimed=1.5GB reclaimed_bytes=1500000000", output)
         self.assertIn("FE_BUILD_CACHE=PASS max_age_hours=168 max_used_bytes=8589934592"
-                      " reclaimed_by_age=1.5GB reclaimed_by_ceiling=1.5GB", output)
+                      " age=PASS ceiling=PASS", output)
+        self.assertIn("FE_BUILDKIT_LOCK=HELD stage=cache", output)
 
     def test_each_bound_is_applied_as_its_own_call_so_the_ceiling_is_enforceable(self):
         """Buildx lifts `until=` into BuildKit's KeepDuration, which restricts which records may be
@@ -430,3 +445,89 @@ class AdvisoryStepsTest(RetentionHarness, unittest.TestCase):
         self.assertIn("FE_BUILD_CACHE=PASS", output)
         self.assertIn("FE_STORAGE_FS which=root", output)
         self.assertEqual(set(fake.images), {current})
+
+
+class BuildKitLockTest(RetentionHarness, unittest.TestCase):
+    """The host-wide lock shared with the Backend deployment.
+
+    Frontend and Backend hold separate deployment locks, so before this they could prune the same
+    BuildKit store while the other was building. The lock must never fail a deployment."""
+
+    def deploy(self, **policy):
+        current, previous = map(image_id, "ab")
+        images = {
+            current: self.image(current, ["hsmibot-frontend:latest"], size=300),
+            previous: self.image(previous, ["hsmibot-frontend:rollback-" + "b" * 64], size=200),
+        }
+        with tempfile.TemporaryDirectory() as work:
+            state_dir = Path(work) / "state"
+            self.state(state_dir, previous)
+            fake = FakeDocker(current, images)
+            for attribute in ("prune_fails", "age_pass_fails", "ceiling_pass_fails"):
+                if policy.pop(attribute, False):
+                    setattr(fake, attribute, True)
+            policy.setdefault("cache_lock_path", str(Path(work) / "buildkit.lock"))
+            policy.setdefault("cache_lock_seconds", 0)
+            if policy.pop("hold_lock", False):
+                holder = open(policy["cache_lock_path"], "a")
+                fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                self.addCleanup(holder.close)
+            result, output = self.execute(state_dir, fake, current, previous, **policy)
+        self.assertEqual(result, 0, output)
+        return fake, output
+
+    def prunes(self, fake):
+        return [c for c in fake.calls if c[1:3] == ("buildx", "prune")]
+
+    def test_a_busy_lock_skips_the_prune_and_keeps_the_deployment_successful(self):
+        fake, output = self.deploy(hold_lock=True)
+        self.assertIn("FE_BUILDKIT_LOCK=BUSY stage=cache", output)
+        self.assertIn("FE_BUILD_CACHE=SKIPPED reason=buildkit_lock_busy", output)
+        self.assertEqual(self.prunes(fake), [])
+        # Image retention and the storage report are unaffected by the cache lock.
+        self.assertIn("FE_CLEANUP=PASS", output)
+        self.assertIn("FE_STORAGE_FS which=root", output)
+
+    def test_an_unopenable_lock_file_still_bounds_the_cache(self):
+        """UNAVAILABLE is not evidence of concurrency. Treating it like BUSY would silently stop
+        bounding the cache on any host with an unwritable /var/lock."""
+        with tempfile.TemporaryDirectory() as work:
+            missing = str(Path(work) / "no-such-dir" / "l.lock")
+        fake, output = self.deploy(cache_lock_path=missing)
+        self.assertIn("FE_BUILDKIT_LOCK=UNAVAILABLE stage=cache", output)
+        self.assertIn("FE_BUILD_CACHE=PASS", output)
+        self.assertEqual(len(self.prunes(fake)), 2)
+
+    def test_the_lock_is_released_afterwards(self):
+        with tempfile.TemporaryDirectory() as work:
+            path = str(Path(work) / "buildkit.lock")
+            self.deploy(cache_lock_path=path)
+            probe = open(path, "a")
+            self.addCleanup(probe.close)
+            fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def test_one_failing_pass_never_hides_the_other_s_result(self):
+        for failing, surviving in (("age", "ceiling"), ("ceiling", "age")):
+            with self.subTest(failing=failing):
+                fake, output = self.deploy(**{failing + "_pass_fails": True})
+                self.assertIn("FE_BUILD_CACHE_WARNING pass=" + failing
+                              + " status=FAIL exit=nonzero reclaimed_bytes=0", output)
+                self.assertIn("FE_BUILD_CACHE_PASS pass=" + surviving + " status=PASS exit=0"
+                              " reclaimed=1.5GB reclaimed_bytes=1500000000", output)
+                self.assertIn("FE_BUILD_CACHE=PARTIAL", output)
+                self.assertEqual(len(self.prunes(fake)), 2)
+
+    def test_both_passes_failing_is_reported_as_a_failure_not_a_pass(self):
+        fake, output = self.deploy(prune_fails=True)
+        self.assertIn("FE_BUILD_CACHE=FAIL", output)
+        self.assertNotIn("FE_BUILD_CACHE=PASS", output)
+        self.assertIn("FE_CLEANUP=PASS", output)
+
+    def test_sizes_docker_may_print_are_converted_to_bytes_and_bad_ones_are_not_invented(self):
+        for text, expected in (("1.5GB", 1500000000), ("0B", 0), ("512MB", 512000000),
+                               ("1.5GiB", 1610612736), ("2kB", 2000)):
+            with self.subTest(text=text):
+                self.assertEqual(MODULE.size_bytes(text), expected)
+        for text in ("unreported", "", None, "lots", "1.5", "GB"):
+            with self.subTest(text=text):
+                self.assertIsNone(MODULE.size_bytes(text))
