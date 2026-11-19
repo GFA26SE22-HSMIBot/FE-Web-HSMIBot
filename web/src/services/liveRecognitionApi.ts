@@ -12,6 +12,8 @@ export interface LiveRecognitionEventView {
   subjectId?: number | null;
   displayName?: string | null;
   similarity?: number | null;
+  episodeId?: number | null;
+  trackId?: string | null;
   capturedAt: string;
   createdAt: string;
   hasEvidence: boolean;
@@ -61,12 +63,13 @@ export const liveRecognitionApi = {
   async registerVisitor(
     houseId: number,
     displayName: string,
-    file: File,
+    files: File[],
     validUntil?: string | null,
   ): Promise<FaceVisitorView> {
     const form = new FormData();
     form.append('displayName', displayName);
-    form.append('file', file);
+    if (files.length !== 5) throw new Error('Visitor enrollment requires exactly five photos');
+    files.forEach((file, index) => form.append(`slot${index + 1}`, file));
     if (validUntil) form.append('validUntil', validUntil);
     const res = await authApi.authFetch(`/api/houses/${houseId}/visitors`, { method: 'POST', body: form });
     const json = await res.json().catch(() => ({}));

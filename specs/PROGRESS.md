@@ -304,6 +304,16 @@
 
 ---
 
+### 3.23. Face VPS v2 — Multi-face realtime và enrollment bền vững
+- Modal Member vẫn thu đúng 5 góc; bổ sung trạng thái bộ ảnh mới `PENDING`/
+  `REJECTED` để người dùng biết ảnh đã được giữ và AI sẽ retry.
+- Visitor chuyển từ một ảnh sang đúng 5 ảnh, có trường thời hạn và hiển thị
+  ACTIVE/PENDING/REJECTED/REVOKED.
+- Camera overlay chuyển từ một nhãn Event đã lưu sang batch track RAM-only;
+  Canvas vẽ độc lập từng bbox chuẩn hóa và tự xóa sau 3 giây không cập nhật.
+- Kiểm thử cuối: 27 test files pass, Vite production build pass. Chưa nghiệm
+  thu bằng camera/VPS thật.
+
 ## 4. Kế Hoạch Tiếp Theo (Next Steps)
 
 1. Đã hoàn thành 100% kiểm thử tự động FE (`249/249 PASS`) và đóng gói Production (`0 errors`).

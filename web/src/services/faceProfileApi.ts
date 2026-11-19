@@ -16,6 +16,8 @@ export interface FaceProfileView {
   houseMemberId: number;
   status: FaceStatus;
   requiresOwnerActivation: boolean;
+  enrollmentStatus?: 'READY' | 'PENDING' | 'REJECTED' | 'SUPERSEDED';
+  enrollmentErrorCode?: string | null;
   images: FaceImageView[];
 }
 

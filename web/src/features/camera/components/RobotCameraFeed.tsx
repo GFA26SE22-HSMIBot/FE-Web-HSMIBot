@@ -44,7 +44,7 @@ export const RobotCameraFeed: React.FC<RobotCameraFeedProps> = ({
 
   const robot = useHouseCameraRobot(houseId);
   const { state, error, fps, retry } = useRobotCameraStream(robot.robotId ?? null, imgRef, isStreamActive);
-  const { label } = useLiveRecognition(houseId, isStreamActive);
+  const { tracks } = useLiveRecognition(houseId, isStreamActive);
   const live = isStreamActive && state === 'live';
 
   const failure = robot.failed
@@ -56,7 +56,7 @@ export const RobotCameraFeed: React.FC<RobotCameraFeedProps> = ({
   return (
     <>
       <img ref={imgRef} alt="Robot camera" className={`${imgClassName ?? ''} ${live ? '' : 'opacity-30'}`} style={imgStyle} />
-      {live && <RecognitionOverlay houseId={houseId} label={label} vi={isVI} />}
+      {live && <RecognitionOverlay tracks={tracks} imageRef={imgRef} vi={isVI} />}
 
       {/* Top Left Live/Offline Badge */}
       <div className="absolute top-3 left-4 flex items-center space-x-2 text-xs font-mono select-none z-30">

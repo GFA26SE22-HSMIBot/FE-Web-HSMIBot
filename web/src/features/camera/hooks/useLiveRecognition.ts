@@ -10,6 +10,19 @@ export interface LiveRecognitionLabel {
   capturedAt?: string;
 }
 
+export interface LiveRecognitionTrack {
+  trackId: string;
+  status: RecognitionStatus | string;
+  reason?: string;
+  subjectKind?: string;
+  subjectId?: number;
+  displayName: string;
+  similarity?: number | null;
+  bbox: [number, number, number, number];
+  quality: number;
+  capturedAt: string;
+}
+
 const labelFor = (event: LiveRecognitionEventView): LiveRecognitionLabel => {
   if (event.status === 'KNOWN') {
     return {
@@ -51,11 +64,13 @@ const labelFor = (event: LiveRecognitionEventView): LiveRecognitionLabel => {
 export const useLiveRecognition = (houseId: number | null, enabled = true) => {
   const [label, setLabel] = useState<LiveRecognitionLabel | null>(null);
   const [recent, setRecent] = useState<LiveRecognitionEventView[]>([]);
+  const [tracks, setTracks] = useState<LiveRecognitionTrack[]>([]);
 
   useEffect(() => {
     if (!houseId || !enabled) {
       setLabel(null);
       setRecent([]);
+      setTracks([]);
       return;
     }
     const controller = new AbortController();
@@ -69,8 +84,27 @@ export const useLiveRecognition = (houseId: number | null, enabled = true) => {
     const onEvent = (ev: Event) => {
       const detail = (ev as CustomEvent<RealtimeEvent>).detail;
       if (!detail || detail.houseId !== houseId) return;
-      if (detail.eventType !== 'recognition.updated' || !detail.data) return;
+      if (!detail.data) return;
       const data = detail.data;
+      if (detail.eventType === 'recognition.tracks') {
+        const capturedAt = String(data.capturedAt || detail.timestamp);
+        const next = Array.isArray(data.tracks) ? data.tracks.flatMap((raw: any) => {
+          const bbox = Array.isArray(raw?.bbox) ? raw.bbox.map(Number) : [];
+          if (!raw?.trackId || bbox.length !== 4 || bbox.some((v: number) => !Number.isFinite(v))) return [];
+          return [{
+            trackId: String(raw.trackId), status: String(raw.status || 'UNVERIFIED'),
+            reason: raw.reason == null ? undefined : String(raw.reason),
+            subjectKind: raw.subjectKind == null ? undefined : String(raw.subjectKind),
+            subjectId: raw.subjectId == null ? undefined : Number(raw.subjectId),
+            displayName: String(raw.displayName || ''),
+            similarity: raw.similarity == null ? null : Number(raw.similarity),
+            bbox: bbox as [number, number, number, number], quality: Number(raw.quality || 0), capturedAt,
+          } satisfies LiveRecognitionTrack];
+        }) : [];
+        setTracks(next);
+        return;
+      }
+      if (detail.eventType !== 'recognition.updated') return;
       const view: LiveRecognitionEventView = {
         eventId: Number(data.eventId),
         houseId,
@@ -81,6 +115,8 @@ export const useLiveRecognition = (houseId: number | null, enabled = true) => {
         subjectId: data.subjectId == null ? null : Number(data.subjectId),
         displayName: data.displayName == null ? null : String(data.displayName),
         similarity: data.similarity == null ? null : Number(data.similarity),
+        episodeId: data.episodeId == null ? null : Number(data.episodeId),
+        trackId: data.trackId == null ? null : String(data.trackId),
         capturedAt: String(data.capturedAt || new Date().toISOString()),
         createdAt: detail.timestamp,
         hasEvidence: Boolean(data.hasEvidence),
@@ -89,11 +125,16 @@ export const useLiveRecognition = (houseId: number | null, enabled = true) => {
       setRecent(prev => [view, ...prev.filter(e => e.eventId !== view.eventId)].slice(0, 20));
     };
     window.addEventListener(REALTIME_EVENT, onEvent);
+    const expiry = window.setInterval(() => {
+      const cutoff = Date.now() - 3000;
+      setTracks(current => current.filter(track => Date.parse(track.capturedAt) >= cutoff));
+    }, 1000);
     return () => {
       controller.abort();
+      window.clearInterval(expiry);
       window.removeEventListener(REALTIME_EVENT, onEvent);
     };
   }, [houseId, enabled]);
 
-  return { label, recent };
+  return { label, recent, tracks };
 };
