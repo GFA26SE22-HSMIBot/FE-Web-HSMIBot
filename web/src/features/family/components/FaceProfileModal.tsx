@@ -479,6 +479,21 @@ export const FaceProfileModal: React.FC<FaceProfileModalProps> = ({
 
         {/* Feedback alerts */}
         <div className="px-6 pt-4">
+          {profile?.enrollmentStatus === 'PENDING' && (
+            <div className="mb-3 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>{vi
+                ? 'Bộ 5 ảnh mới đã được lưu an toàn và đang chờ AI xử lý lại. Bộ nhận diện hiện tại vẫn hoạt động.'
+                : 'The new five-photo set is safely queued for AI retry. The current recognition set remains active.'}</span>
+            </div>
+          )}
+          {profile?.enrollmentStatus === 'REJECTED' && (
+            <div className="mb-3 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>{vi ? 'Bộ ảnh chờ xử lý không đạt yêu cầu' : 'The queued photo set was rejected'}
+                {profile.enrollmentErrorCode ? ` (${profile.enrollmentErrorCode})` : ''}.</span>
+            </div>
+          )}
           {errorMsg && (
             <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50/90 p-3 text-xs text-rose-700">
               <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />

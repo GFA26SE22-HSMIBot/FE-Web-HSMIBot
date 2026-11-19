@@ -11,7 +11,8 @@ export const VisitorPanel: React.FC<{
 }> = ({ houseId, isOwner, vi }) => {
   const [visitors, setVisitors] = useState<FaceVisitorView[]>([]);
   const [name, setName] = useState('');
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const [validUntil, setValidUntil] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -40,13 +41,17 @@ export const VisitorPanel: React.FC<{
   if (!houseId) return null;
 
   const register = async () => {
-    if (!isOwner || !file || !name.trim()) return;
+    if (!isOwner || files.length !== 5 || !name.trim()) return;
     setBusy(true);
     setError('');
     try {
-      await liveRecognitionApi.registerVisitor(houseId, name.trim(), file);
+      await liveRecognitionApi.registerVisitor(
+        houseId, name.trim(), files,
+        validUntil ? new Date(validUntil).toISOString() : null,
+      );
       setName('');
-      setFile(null);
+      setFiles([]);
+      setValidUntil('');
       reload();
     } catch (err: any) {
       setError(err?.message || 'Register failed');
@@ -92,17 +97,24 @@ export const VisitorPanel: React.FC<{
             />
           </label>
           <label className="flex-1 text-xs font-semibold text-slate-600">
-            {vi ? 'Ảnh khuôn mặt' : 'Face photo'}
+            {vi ? '5 ảnh: chính diện, trái, phải và hai góc bổ sung' : '5 photos: front, left, right and two extra angles'}
             <input
               type="file"
               accept="image/jpeg,image/png"
+              multiple
               className="mt-1 block w-full text-xs"
-              onChange={e => setFile(e.target.files?.[0] ?? null)}
+              onChange={e => setFiles(Array.from(e.target.files ?? []).slice(0, 5))}
             />
+            <span className="mt-1 block text-[11px] text-slate-400">{files.length}/5</span>
+          </label>
+          <label className="flex-1 text-xs font-semibold text-slate-600">
+            {vi ? 'Hiệu lực đến (tùy chọn)' : 'Valid until (optional)'}
+            <input type="datetime-local" value={validUntil} onChange={e => setValidUntil(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
           </label>
           <button
             type="button"
-            disabled={busy || !file || !name.trim()}
+            disabled={busy || files.length !== 5 || !name.trim()}
             onClick={() => void register()}
             className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
           >
@@ -119,7 +131,9 @@ export const VisitorPanel: React.FC<{
           <li key={v.faceVisitorId} className="flex items-center justify-between gap-3 py-2.5">
             <div>
               <div className="text-sm font-bold text-slate-800">{v.displayName}</div>
-              <div className="text-[11px] font-mono text-slate-500">{v.status}</div>
+              <div className="text-[11px] font-mono text-slate-500">
+                {v.status}{v.validUntil ? ` • ${new Date(v.validUntil).toLocaleString()}` : ''}
+              </div>
             </div>
             {isOwner && v.status === 'ACTIVE' && (
               <button

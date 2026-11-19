@@ -1,66 +1,82 @@
-import React, { useEffect, useState } from 'react';
-import { liveRecognitionApi } from '../../../services/liveRecognitionApi';
-import { LiveRecognitionLabel } from '../hooks/useLiveRecognition';
+import React, { useEffect, useRef } from 'react';
+import { LiveRecognitionTrack } from '../hooks/useLiveRecognition';
 
-const tone: Record<string, string> = {
-  KNOWN: 'bg-emerald-600/90 border-emerald-400/40 text-white',
-  VISITOR: 'bg-sky-600/90 border-sky-300/40 text-white',
-  UNKNOWN: 'bg-rose-600/90 border-rose-300/40 text-white',
-  UNVERIFIED: 'bg-amber-600/90 border-amber-300/40 text-white',
+const color: Record<string, string> = {
+  KNOWN: '#10b981', VISITOR: '#0ea5e9', UNKNOWN: '#e11d48', UNVERIFIED: '#d97706',
 };
 
-/** Camera overlay label from continuous recognition. Never shows embeddings. */
+const textFor = (track: LiveRecognitionTrack, vi?: boolean) => {
+  if (track.status === 'KNOWN' || track.status === 'VISITOR') return track.displayName || track.status;
+  if (track.status === 'UNKNOWN') return vi ? 'NGƯỜI LẠ' : 'UNKNOWN';
+  return vi ? 'CHƯA XÁC MINH' : 'UNVERIFIED';
+};
+
+/** RAM-only multi-face canvas. Bounding boxes use normalized 0..1 coordinates. */
 export const RecognitionOverlay: React.FC<{
-  houseId: number | null;
-  label: LiveRecognitionLabel | null;
+  tracks: LiveRecognitionTrack[];
+  imageRef: React.RefObject<HTMLImageElement | null>;
   vi?: boolean;
-}> = ({ houseId, label, vi }) => {
-  const [evidenceUrl, setEvidenceUrl] = useState<string | null>(null);
+}> = ({ tracks, imageRef, vi }) => {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
-    if (!houseId || !label?.eventId || !label.hasEvidence) {
-      setEvidenceUrl(null);
-      return;
-    }
-    let revoked = false;
-    let objectUrl: string | null = null;
-    liveRecognitionApi.fetchEvidenceBlob(houseId, label.eventId)
-      .then(blob => {
-        if (revoked) return;
-        objectUrl = URL.createObjectURL(blob);
-        setEvidenceUrl(objectUrl);
-      })
-      .catch(() => {
-        if (!revoked) setEvidenceUrl(null);
-      });
-    return () => {
-      revoked = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    const canvas = canvasRef.current;
+    const host = canvas?.parentElement;
+    if (!canvas || !host) return;
+    const draw = () => {
+      const rect = host.getBoundingClientRect();
+      const ratio = window.devicePixelRatio || 1;
+      canvas.width = Math.max(1, Math.round(rect.width * ratio));
+      canvas.height = Math.max(1, Math.round(rect.height * ratio));
+      canvas.style.width = `${rect.width}px`;
+      canvas.style.height = `${rect.height}px`;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.scale(ratio, ratio);
+      ctx.clearRect(0, 0, rect.width, rect.height);
+      ctx.font = '700 12px ui-sans-serif, system-ui';
+      ctx.textBaseline = 'middle';
+      const image = imageRef.current;
+      const imageRect = image?.getBoundingClientRect();
+      const naturalWidth = image?.naturalWidth || 0;
+      const naturalHeight = image?.naturalHeight || 0;
+      if (!imageRect || naturalWidth <= 0 || naturalHeight <= 0) return;
+      const contentScale = Math.min(imageRect.width / naturalWidth, imageRect.height / naturalHeight);
+      const contentWidth = naturalWidth * contentScale;
+      const contentHeight = naturalHeight * contentScale;
+      const contentX = imageRect.left - rect.left + (imageRect.width - contentWidth) / 2;
+      const contentY = imageRect.top - rect.top + (imageRect.height - contentHeight) / 2;
+      for (const track of tracks) {
+        const [x1, y1, x2, y2] = track.bbox;
+        const x = contentX + x1 * contentWidth;
+        const y = contentY + y1 * contentHeight;
+        const width = (x2 - x1) * contentWidth;
+        const height = (y2 - y1) * contentHeight;
+        const tone = color[track.status] || color.UNVERIFIED;
+        const label = textFor(track, vi);
+        const labelWidth = Math.min(width, Math.max(72, ctx.measureText(label).width + 16));
+        ctx.strokeStyle = tone;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x, y, width, height);
+        ctx.fillStyle = tone;
+        ctx.fillRect(x, Math.max(0, y - 24), labelWidth, 24);
+        ctx.fillStyle = '#fff';
+        ctx.fillText(label, x + 8, Math.max(12, y - 12));
+      }
     };
-  }, [houseId, label?.eventId, label?.hasEvidence]);
+    draw();
+    const observer = new ResizeObserver(draw);
+    observer.observe(host);
+    if (imageRef.current) observer.observe(imageRef.current);
+    imageRef.current?.addEventListener('load', draw);
+    const redraw = window.setInterval(draw, 250);
+    const image = imageRef.current;
+    return () => {
+      observer.disconnect();
+      window.clearInterval(redraw);
+      image?.removeEventListener('load', draw);
+    };
+  }, [tracks, imageRef, vi]);
 
-  if (!label) return null;
-  const cls = tone[label.status] || tone.UNVERIFIED;
-
-  return (
-    <div className="absolute bottom-16 left-4 z-40 flex max-w-[min(100%,20rem)] flex-col gap-2 pointer-events-none">
-      <div className={`rounded-xl border px-3 py-2 text-xs font-bold shadow-lg backdrop-blur-md ${cls}`}>
-        <div className="uppercase tracking-wide text-[10px] opacity-80">{label.status}</div>
-        <div className="text-sm font-black">
-          {label.status === 'KNOWN' || label.status === 'VISITOR'
-            ? label.displayName
-            : label.status === 'UNKNOWN'
-              ? (vi ? 'Người lạ' : 'Unknown person')
-              : (vi ? 'Chưa xác minh' : 'Unverified')}
-        </div>
-      </div>
-      {evidenceUrl && (
-        <img
-          src={evidenceUrl}
-          alt={vi ? 'Ảnh chứng cứ nhận diện' : 'Recognition evidence'}
-          className="h-20 w-28 rounded-lg border border-white/20 object-cover shadow-md"
-        />
-      )}
-    </div>
-  );
+  return <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 z-40" aria-hidden="true" />;
 };

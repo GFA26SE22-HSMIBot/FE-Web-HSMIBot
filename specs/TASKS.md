@@ -83,3 +83,9 @@
 - [x] **Task 9.4:** Trình báo cáo chi tiết để Người dùng nghiệm thu và nhận phê duyệt thực hiện lệnh commit / push lên nhánh main.
 - [x] **Task 9.6:** **[Endpoint của Zone & tải `/robots`]** Danh sách thêm điểm của Zone chỉ hiện WAYPOINT nằm trong Zone, ẩn dock/điểm dừng và điểm của Zone khác; Zone KEEP_OUT không nhận điểm. Gộp request `/api/houses/{id}/robots` đang chạy và dùng lại kết quả < 10 s.
 - [x] **Task 9.5:** **[Đồng bộ Múi giờ Toàn diện BE - FE]** Khắc phục lỗi hiển thị thời gian chụp bản ghi và các mốc thời gian trên FE bị thụt lùi 7 tiếng (ví dụ hiển thị `07:31:39` thay vì `14:31:39` giờ Việt Nam). Xây dựng tiện ích chuẩn hóa `web/src/utils/dateTime.ts` tự động bù múi giờ UTC/GMT+7 cho mọi trường `LocalDateTime` trả về từ Backend (Thư viện bản ghi, Nhật ký sự cố & Cảnh báo, Lịch trình, Hồ sơ người dùng, Quản trị hệ thống, Trạng thái cảm biến môi trường).
+
+### Phase 10: Face VPS v2
+- [x] **Task 10.1:** Member/Visitor đăng ký đúng 5 ảnh, hiển thị trạng thái pending/rejected và thời hạn Visitor.
+- [x] **Task 10.2:** Nhận batch nhiều Track ID qua STOMP và vẽ nhiều bounding box bằng Canvas trên MJPEG.
+- [x] **Task 10.3:** Tự xóa track quá hạn; tách overlay realtime khỏi Event/Evidence.
+- [ ] **Task 10.4:** Nghiệm thu ngưỡng và tọa độ box với camera Aurora930/AI Service thật trên staging.
