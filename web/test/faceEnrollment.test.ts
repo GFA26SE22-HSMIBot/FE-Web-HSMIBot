@@ -5,6 +5,8 @@ import {
   enrollmentFileError,
   enrollmentSlotFromMessage,
   enrollmentSlotHints,
+  VISITOR_PHOTO_COUNT,
+  visitorPhotoHint,
 } from '../src/features/family/faceEnrollment';
 
 function photo(name: string, size: number, type = 'image/jpeg'): File {
@@ -21,6 +23,13 @@ test('TEMP: enrollmentFileError never blocks picks', () => {
 test('enrollment slot hints stay at five', () => {
   assert.equal(enrollmentSlotHints(true).length, ENROLLMENT_SLOT_COUNT);
   assert.equal(enrollmentSlotFromMessage('Ảnh 3: blurred'), 3);
+});
+
+test('a visitor needs one photo while a member keeps the five-slot set', () => {
+  assert.equal(VISITOR_PHOTO_COUNT, 1);
+  assert.equal(ENROLLMENT_SLOT_COUNT, 5);
+  assert.match(visitorPhotoHint(true), /chính diện/i);
+  assert.match(visitorPhotoHint(false), /front-facing/i);
 });
 
 test('enrollment hints match the AI slot rules: 1 frontal, 4 left, 5 right', () => {

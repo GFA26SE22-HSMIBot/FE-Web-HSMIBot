@@ -1,6 +1,14 @@
 /** Browser-side helpers for face registration. Soft client gates; server store-first is source of truth. */
 
 export const ENROLLMENT_SLOT_COUNT = 5;
+/** A visitor (guest) is registered from a single photo; a household member needs the five-slot set. */
+export const VISITOR_PHOTO_COUNT = 1;
+
+export function visitorPhotoHint(vi: boolean): string {
+  return vi
+    ? 'Ảnh chính diện, nhìn thẳng, rõ nét, chỉ có một khuôn mặt'
+    : 'Front-facing, looking straight, in focus, one face only';
+}
 export const MAX_ENROLLMENT_BYTES = 5 * 1024 * 1024;
 export const MAX_ENROLLMENT_EDGE = 720;
 

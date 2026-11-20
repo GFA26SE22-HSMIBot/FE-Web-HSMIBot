@@ -63,13 +63,12 @@ export const liveRecognitionApi = {
   async registerVisitor(
     houseId: number,
     displayName: string,
-    files: File[],
+    photo: File,
     validUntil?: string | null,
   ): Promise<FaceVisitorView> {
     const form = new FormData();
     form.append('displayName', displayName);
-    if (files.length !== 5) throw new Error('Visitor enrollment requires exactly five photos');
-    files.forEach((file, index) => form.append(`slot${index + 1}`, file));
+    form.append('slot1', photo);
     if (validUntil) form.append('validUntil', validUntil);
     const res = await authApi.authFetch(`/api/houses/${houseId}/visitors`, { method: 'POST', body: form });
     const json = await res.json().catch(() => ({}));
