@@ -8,17 +8,17 @@ export function enrollmentSlotHints(vi: boolean): string[] {
   return vi
     ? [
         'Ảnh chính diện, nhìn thẳng, rõ nét',
-        'Ảnh chính diện hoặc góc tự nhiên',
-        'Ảnh chính diện hoặc góc tự nhiên',
-        'Ảnh nghiêng trái hoặc nghiêng phải nhẹ (~30°)',
-        'Ảnh nghiêng trái hoặc nghiêng phải nhẹ (~30°)',
+        'Chính diện hoặc góc tự nhiên (khác ảnh 1)',
+        'Chính diện hoặc góc tự nhiên (khác ảnh 1, 2)',
+        'Quay mặt nhẹ sang TRÁI của người trong ảnh (~30°)',
+        'Quay mặt nhẹ sang PHẢI của người trong ảnh (~30°)',
       ]
     : [
         'Front-facing, looking straight, in focus',
-        'Front-facing or a natural angle',
-        'Front-facing or a natural angle',
-        'A slight left or right turn (~30°)',
-        'A slight left or right turn (~30°)',
+        'Front-facing or a natural angle (not photo 1)',
+        'Front-facing or a natural angle (not photo 1 or 2)',
+        "Head turned slightly to the subject's LEFT (~30°)",
+        "Head turned slightly to the subject's RIGHT (~30°)",
       ];
 }
 
