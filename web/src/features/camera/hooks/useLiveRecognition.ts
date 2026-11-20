@@ -23,6 +23,8 @@ export interface LiveRecognitionTrack {
   capturedAt: string;
 }
 
+const TRACK_STALE_MS = 10_000;
+
 const labelFor = (event: LiveRecognitionEventView): LiveRecognitionLabel => {
   if (event.status === 'KNOWN') {
     return {
@@ -81,6 +83,7 @@ export const useLiveRecognition = (houseId: number | null, enabled = true) => {
       })
       .catch(() => { /* house may not have live recognition yet */ });
 
+    let tracksReceivedAt = 0;
     const onEvent = (ev: Event) => {
       const detail = (ev as CustomEvent<RealtimeEvent>).detail;
       if (!detail || detail.houseId !== houseId) return;
@@ -101,6 +104,7 @@ export const useLiveRecognition = (houseId: number | null, enabled = true) => {
             bbox: bbox as [number, number, number, number], quality: Number(raw.quality || 0), capturedAt,
           } satisfies LiveRecognitionTrack];
         }) : [];
+        tracksReceivedAt = Date.now();
         setTracks(next);
         return;
       }
@@ -125,9 +129,13 @@ export const useLiveRecognition = (houseId: number | null, enabled = true) => {
       setRecent(prev => [view, ...prev.filter(e => e.eventId !== view.eventId)].slice(0, 20));
     };
     window.addEventListener(REALTIME_EVENT, onEvent);
+    // Each tracks event replaces the whole set (empty when no face), so this only
+    // clears boxes after the AI stream stalls. Uses the browser clock, not capturedAt.
     const expiry = window.setInterval(() => {
-      const cutoff = Date.now() - 3000;
-      setTracks(current => current.filter(track => Date.parse(track.capturedAt) >= cutoff));
+      if (tracksReceivedAt && Date.now() - tracksReceivedAt > TRACK_STALE_MS) {
+        tracksReceivedAt = 0;
+        setTracks([]);
+      }
     }, 1000);
     return () => {
       controller.abort();

@@ -2,6 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { Loader2, UserPlus, Ban } from 'lucide-react';
 import { FaceVisitorView, liveRecognitionApi } from '../../../services/liveRecognitionApi';
 import { REALTIME_EVENT, RealtimeEvent } from '../../../services/realtimeClient';
+import { ENROLLMENT_SLOT_COUNT, enrollmentSlotHints, resizeEnrollmentImage } from '../../family/faceEnrollment';
+
+const emptySlots = (): Array<File | null> => Array(ENROLLMENT_SLOT_COUNT).fill(null);
 
 /** Owner-only visitor enroll / revoke for live recognition gallery. */
 export const VisitorPanel: React.FC<{
@@ -11,7 +14,11 @@ export const VisitorPanel: React.FC<{
 }> = ({ houseId, isOwner, vi }) => {
   const [visitors, setVisitors] = useState<FaceVisitorView[]>([]);
   const [name, setName] = useState('');
-  const [files, setFiles] = useState<File[]>([]);
+  const [slots, setSlots] = useState<Array<File | null>>(emptySlots);
+  const [slotInputKey, setSlotInputKey] = useState(0);
+  const files = slots.filter((file): file is File => file !== null);
+  const complete = files.length === ENROLLMENT_SLOT_COUNT;
+  const hints = enrollmentSlotHints(Boolean(vi));
   const [validUntil, setValidUntil] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -41,16 +48,18 @@ export const VisitorPanel: React.FC<{
   if (!houseId) return null;
 
   const register = async () => {
-    if (!isOwner || files.length !== 5 || !name.trim()) return;
+    if (!isOwner || !complete || !name.trim()) return;
     setBusy(true);
     setError('');
     try {
+      const prepared = await Promise.all(files.map(resizeEnrollmentImage));
       await liveRecognitionApi.registerVisitor(
-        houseId, name.trim(), files,
+        houseId, name.trim(), prepared,
         validUntil ? new Date(validUntil).toISOString() : null,
       );
       setName('');
-      setFiles([]);
+      setSlots(emptySlots());
+      setSlotInputKey(key => key + 1);
       setValidUntil('');
       reload();
     } catch (err: any) {
@@ -96,17 +105,25 @@ export const VisitorPanel: React.FC<{
               maxLength={120}
             />
           </label>
-          <label className="flex-1 text-xs font-semibold text-slate-600">
-            {vi ? '5 ảnh: chính diện, trái, phải và hai góc bổ sung' : '5 photos: front, left, right and two extra angles'}
-            <input
-              type="file"
-              accept="image/jpeg,image/png"
-              multiple
-              className="mt-1 block w-full text-xs"
-              onChange={e => setFiles(Array.from(e.target.files ?? []).slice(0, 5))}
-            />
-            <span className="mt-1 block text-[11px] text-slate-400">{files.length}/5</span>
-          </label>
+          <fieldset className="flex-1 text-xs font-semibold text-slate-600">
+            <legend>{vi ? `${ENROLLMENT_SLOT_COUNT} ảnh theo đúng thứ tự` : `${ENROLLMENT_SLOT_COUNT} photos in this order`}</legend>
+            {hints.map((hint, index) => (
+              <label key={`${slotInputKey}-${index}`} className="mt-1 block font-normal">
+                <span className="text-[11px] text-slate-500">{index + 1}. {hint}</span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png"
+                  aria-label={vi ? `Ảnh ${index + 1}` : `Photo ${index + 1}`}
+                  className="block w-full text-xs"
+                  onChange={e => {
+                    const file = e.target.files?.[0] ?? null;
+                    setSlots(prev => prev.map((current, i) => (i === index ? file : current)));
+                  }}
+                />
+              </label>
+            ))}
+            <span className="mt-1 block text-[11px] text-slate-400">{files.length}/{ENROLLMENT_SLOT_COUNT}</span>
+          </fieldset>
           <label className="flex-1 text-xs font-semibold text-slate-600">
             {vi ? 'Hiệu lực đến (tùy chọn)' : 'Valid until (optional)'}
             <input type="datetime-local" value={validUntil} onChange={e => setValidUntil(e.target.value)}
@@ -114,7 +131,7 @@ export const VisitorPanel: React.FC<{
           </label>
           <button
             type="button"
-            disabled={busy || files.length !== 5 || !name.trim()}
+            disabled={busy || !complete || !name.trim()}
             onClick={() => void register()}
             className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
           >

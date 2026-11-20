@@ -22,3 +22,14 @@ test('enrollment slot hints stay at five', () => {
   assert.equal(enrollmentSlotHints(true).length, ENROLLMENT_SLOT_COUNT);
   assert.equal(enrollmentSlotFromMessage('Ảnh 3: blurred'), 3);
 });
+
+test('enrollment hints match the AI slot rules: 1 frontal, 4 left, 5 right', () => {
+  for (const vi of [true, false]) {
+    const hints = enrollmentSlotHints(vi);
+    assert.match(hints[0], vi ? /chính diện/i : /front-facing/i);
+    assert.match(hints[3], vi ? /TRÁI/ : /LEFT/);
+    assert.doesNotMatch(hints[3], vi ? /PHẢI/ : /RIGHT/);
+    assert.match(hints[4], vi ? /PHẢI/ : /RIGHT/);
+    assert.doesNotMatch(hints[4], vi ? /TRÁI/ : /LEFT/);
+  }
+});
