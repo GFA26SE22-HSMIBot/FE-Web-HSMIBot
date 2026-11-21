@@ -6,8 +6,10 @@ import type { Language } from '../../../types';
 import type { HouseDetail } from '../../../services/houseApi';
 import { RobotCameraFeed } from '../components/RobotCameraFeed';
 import { RobotCaptureGallery } from '../components/RobotCaptureGallery';
+import { RecognitionEvidencePanel } from '../components/RecognitionEvidencePanel';
 import { TeleopPad } from '../components/TeleopPad';
 import { VisitorPanel } from '../components/VisitorPanel';
+import { useLiveRecognition } from '../hooks/useLiveRecognition';
 import { useLiveRobotStatus } from '../../mapping/hooks/useLiveRobotStatus';
 
 interface Props {
@@ -47,6 +49,8 @@ const CameraWorkspace: React.FC<{
   const { status, error } = useLiveRobotStatus(houseId, houseId !== null);
   const pose = !error && status?.online && status.source === 'MQTT' ? status.pose : null;
   const heading = pose ? ((pose.yaw * 180 / Math.PI) % 360 + 360) % 360 : null;
+  // One recognition subscription for overlay tracks + stranger evidence (live tab only).
+  const { tracks, recent } = useLiveRecognition(houseId, activeSubTab === 'live');
 
   const unavailable = vi
     ? 'Chức năng đang chờ kết nối thiết bị.'
@@ -127,6 +131,7 @@ const CameraWorkspace: React.FC<{
           <div className="relative aspect-video overflow-hidden">
             <RobotCameraFeed
               houseId={houseId}
+              tracks={tracks}
               imgClassName="h-full w-full object-contain transition-transform"
               imgStyle={{ transform: `scale(${zoom})` }}
             />
@@ -190,6 +195,10 @@ const CameraWorkspace: React.FC<{
         </section>
 
       </div>
+      )}
+
+      {showTeleop && (
+        <RecognitionEvidencePanel houseId={houseId} recent={recent} vi={vi} />
       )}
 
       {showTeleop && (

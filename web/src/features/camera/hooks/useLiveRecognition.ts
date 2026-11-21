@@ -76,7 +76,7 @@ export const useLiveRecognition = (houseId: number | null, enabled = true) => {
       return;
     }
     const controller = new AbortController();
-    liveRecognitionApi.listEvents(houseId, 10, controller.signal)
+    liveRecognitionApi.listEvents(houseId, 20, controller.signal)
       .then(events => {
         setRecent(events);
         if (events[0]) setLabel(labelFor(events[0]));
