@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Loader2, Play, RefreshCw, Square, VideoOff } from 'lucide-react';
 import { useAppTranslation } from '../../../i18n';
 import { useHouseCameraRobot, useRobotCameraStream } from '../hooks/useRobotCameraStream';
-import { useLiveRecognition } from '../hooks/useLiveRecognition';
+import { LiveRecognitionTrack, useLiveRecognition } from '../hooks/useLiveRecognition';
 import { RecognitionOverlay } from './RecognitionOverlay';
 
 interface RobotCameraFeedProps {
@@ -12,6 +12,8 @@ interface RobotCameraFeedProps {
   autoStart?: boolean;
   streamEnabled?: boolean;
   onToggleStream?: (active: boolean) => void;
+  /** When provided by a parent that already owns useLiveRecognition, avoids a second STOMP subscription. */
+  tracks?: LiveRecognitionTrack[];
 }
 
 const errorKey = (code?: string): string => {
@@ -31,6 +33,7 @@ export const RobotCameraFeed: React.FC<RobotCameraFeedProps> = ({
   autoStart = false,
   streamEnabled,
   onToggleStream,
+  tracks: tracksProp,
 }) => {
   const { t, isVI } = useAppTranslation();
   const imgRef = useRef<HTMLImageElement>(null);
@@ -44,7 +47,8 @@ export const RobotCameraFeed: React.FC<RobotCameraFeedProps> = ({
 
   const robot = useHouseCameraRobot(houseId);
   const { state, error, fps, retry } = useRobotCameraStream(robot.robotId ?? null, imgRef, isStreamActive);
-  const { tracks } = useLiveRecognition(houseId, isStreamActive);
+  const owned = useLiveRecognition(houseId, tracksProp === undefined && isStreamActive);
+  const tracks = tracksProp ?? owned.tracks;
   const live = isStreamActive && state === 'live';
 
   const failure = robot.failed
