@@ -24,7 +24,6 @@ export interface FaceVisitorView {
   houseId: number;
   displayName: string;
   status: 'ACTIVE' | 'REVOKED' | string;
-  validUntil?: string | null;
   createdAt: string;
   revokedAt?: string | null;
 }
@@ -63,13 +62,14 @@ export const liveRecognitionApi = {
   async registerVisitor(
     houseId: number,
     displayName: string,
-    photo: File,
-    validUntil?: string | null,
+    photos: File[],
   ): Promise<FaceVisitorView> {
+    if (!photos || photos.length !== 3) {
+      throw new Error('Visitor needs exactly 3 photos (front, left, right).');
+    }
     const form = new FormData();
     form.append('displayName', displayName);
-    form.append('slot1', photo);
-    if (validUntil) form.append('validUntil', validUntil);
+    photos.forEach((photo, index) => form.append(`slot${index + 1}`, photo));
     const res = await authApi.authFetch(`/api/houses/${houseId}/visitors`, { method: 'POST', body: form });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(json.message || `Visitor register failed (${res.status})`);

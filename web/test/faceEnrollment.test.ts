@@ -7,6 +7,7 @@ import {
   enrollmentSlotHints,
   VISITOR_PHOTO_COUNT,
   visitorPhotoHint,
+  visitorSlotHints,
 } from '../src/features/family/faceEnrollment';
 
 function photo(name: string, size: number, type = 'image/jpeg'): File {
@@ -25,9 +26,12 @@ test('enrollment slot hints stay at five', () => {
   assert.equal(enrollmentSlotFromMessage('Ảnh 3: blurred'), 3);
 });
 
-test('a visitor needs one photo while a member keeps the five-slot set', () => {
-  assert.equal(VISITOR_PHOTO_COUNT, 1);
+test('a visitor needs three photos while a member keeps the five-slot set', () => {
+  assert.equal(VISITOR_PHOTO_COUNT, 3);
   assert.equal(ENROLLMENT_SLOT_COUNT, 5);
+  assert.equal(visitorSlotHints(true).length, 3);
+  assert.match(visitorSlotHints(true)[1], /TRÁI/);
+  assert.match(visitorSlotHints(true)[2], /PHẢI/);
   assert.match(visitorPhotoHint(true), /chính diện/i);
   assert.match(visitorPhotoHint(false), /front-facing/i);
 });
