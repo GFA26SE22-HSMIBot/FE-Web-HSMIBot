@@ -1,13 +1,26 @@
 /** Browser-side helpers for face registration. Soft client gates; server store-first is source of truth. */
 
 export const ENROLLMENT_SLOT_COUNT = 5;
-/** A visitor (guest) is registered from a single photo; a household member needs the five-slot set. */
-export const VISITOR_PHOTO_COUNT = 1;
+/** A visitor (guest) is registered from three photos: front, left yaw, right yaw. */
+export const VISITOR_PHOTO_COUNT = 3;
 
-export function visitorPhotoHint(vi: boolean): string {
+export function visitorSlotHints(vi: boolean): string[] {
   return vi
-    ? 'Ảnh chính diện, nhìn thẳng, rõ nét, chỉ có một khuôn mặt'
-    : 'Front-facing, looking straight, in focus, one face only';
+    ? [
+        'Ảnh chính diện, nhìn thẳng, rõ nét',
+        'Quay mặt nhẹ sang TRÁI của người trong ảnh (~30°)',
+        'Quay mặt nhẹ sang PHẢI của người trong ảnh (~30°)',
+      ]
+    : [
+        'Front-facing, looking straight, in focus',
+        "Head turned slightly to the subject's LEFT (~30°)",
+        "Head turned slightly to the subject's RIGHT (~30°)",
+      ];
+}
+
+/** @deprecated Prefer visitorSlotHints — kept for older copy that mentioned a single photo. */
+export function visitorPhotoHint(vi: boolean): string {
+  return visitorSlotHints(vi)[0];
 }
 export const MAX_ENROLLMENT_BYTES = 5 * 1024 * 1024;
 export const MAX_ENROLLMENT_EDGE = 720;

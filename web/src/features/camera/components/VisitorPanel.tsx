@@ -2,7 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { Loader2, UserPlus, Ban } from 'lucide-react';
 import { FaceVisitorView, liveRecognitionApi } from '../../../services/liveRecognitionApi';
 import { REALTIME_EVENT, RealtimeEvent } from '../../../services/realtimeClient';
-import { resizeEnrollmentImage, visitorPhotoHint } from '../../family/faceEnrollment';
+import {
+  resizeEnrollmentImage,
+  VISITOR_PHOTO_COUNT,
+  visitorSlotHints,
+} from '../../family/faceEnrollment';
 
 /** Owner-only visitor enroll / revoke for live recognition gallery. */
 export const VisitorPanel: React.FC<{
@@ -12,11 +16,11 @@ export const VisitorPanel: React.FC<{
 }> = ({ houseId, isOwner, vi }) => {
   const [visitors, setVisitors] = useState<FaceVisitorView[]>([]);
   const [name, setName] = useState('');
-  const [photo, setPhoto] = useState<File | null>(null);
+  const [photos, setPhotos] = useState<(File | null)[]>(() => Array(VISITOR_PHOTO_COUNT).fill(null));
   const [photoInputKey, setPhotoInputKey] = useState(0);
-  const [validUntil, setValidUntil] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const hints = visitorSlotHints(Boolean(vi));
 
   const reload = () => {
     if (!houseId) return;
@@ -42,19 +46,18 @@ export const VisitorPanel: React.FC<{
 
   if (!houseId) return null;
 
+  const ready = photos.every(Boolean) && name.trim().length > 0;
+
   const register = async () => {
-    if (!isOwner || !photo || !name.trim()) return;
+    if (!isOwner || !ready) return;
     setBusy(true);
     setError('');
     try {
-      await liveRecognitionApi.registerVisitor(
-        houseId, name.trim(), await resizeEnrollmentImage(photo),
-        validUntil ? new Date(validUntil).toISOString() : null,
-      );
+      const resized = await Promise.all(photos.map(p => resizeEnrollmentImage(p!)));
+      await liveRecognitionApi.registerVisitor(houseId, name.trim(), resized);
       setName('');
-      setPhoto(null);
+      setPhotos(Array(VISITOR_PHOTO_COUNT).fill(null));
       setPhotoInputKey(key => key + 1);
-      setValidUntil('');
       reload();
     } catch (err: any) {
       setError(err?.message || 'Register failed');
@@ -84,13 +87,13 @@ export const VisitorPanel: React.FC<{
       </h2>
       <p className="text-xs text-slate-500">
         {vi
-          ? 'Visitor còn hiệu lực sẽ hiện nhãn VISITOR trên camera. Hủy đăng ký thì lần sau không còn là Visitor.'
-          : 'Active visitors show as VISITOR on the live camera. After revoke, the next match will not be Visitor.'}
+          ? 'Visitor đã đăng ký sẽ hiện nhãn VISITOR trên camera. Hủy đăng ký thì lần sau không còn là Visitor.'
+          : 'Registered visitors show as VISITOR on the live camera. After revoke, the next match will not be Visitor.'}
       </p>
       {error && <p className="text-xs font-semibold text-rose-600">{error}</p>}
       {isOwner && (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-          <label className="flex-1 text-xs font-semibold text-slate-600">
+        <div className="space-y-3">
+          <label className="block text-xs font-semibold text-slate-600">
             {vi ? 'Tên' : 'Name'}
             <input
               className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
@@ -99,26 +102,32 @@ export const VisitorPanel: React.FC<{
               maxLength={120}
             />
           </label>
-          <label className="flex-1 text-xs font-semibold text-slate-600">
-            {vi ? 'Ảnh khách (1 ảnh)' : 'Guest photo (1 photo)'}
-            <span className="mt-0.5 block text-[11px] font-normal text-slate-500">{visitorPhotoHint(Boolean(vi))}</span>
-            <input
-              key={photoInputKey}
-              type="file"
-              accept="image/jpeg,image/png"
-              aria-label={vi ? 'Ảnh khách' : 'Guest photo'}
-              className="mt-1 block w-full text-xs font-normal"
-              onChange={e => setPhoto(e.target.files?.[0] ?? null)}
-            />
-          </label>
-          <label className="flex-1 text-xs font-semibold text-slate-600">
-            {vi ? 'Hiệu lực đến (tùy chọn)' : 'Valid until (optional)'}
-            <input type="datetime-local" value={validUntil} onChange={e => setValidUntil(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
-          </label>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {hints.map((hint, index) => (
+              <label key={index} className="text-xs font-semibold text-slate-600">
+                {vi ? `Ảnh ${index + 1}` : `Photo ${index + 1}`}
+                <span className="mt-0.5 block text-[11px] font-normal text-slate-500">{hint}</span>
+                <input
+                  key={`${photoInputKey}-${index}`}
+                  type="file"
+                  accept="image/jpeg,image/png"
+                  aria-label={vi ? `Ảnh khách ${index + 1}` : `Guest photo ${index + 1}`}
+                  className="mt-1 block w-full text-xs font-normal"
+                  onChange={e => {
+                    const file = e.target.files?.[0] ?? null;
+                    setPhotos(prev => {
+                      const next = [...prev];
+                      next[index] = file;
+                      return next;
+                    });
+                  }}
+                />
+              </label>
+            ))}
+          </div>
           <button
             type="button"
-            disabled={busy || !photo || !name.trim()}
+            disabled={busy || !ready}
             onClick={() => void register()}
             className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
           >
@@ -135,9 +144,7 @@ export const VisitorPanel: React.FC<{
           <li key={v.faceVisitorId} className="flex items-center justify-between gap-3 py-2.5">
             <div>
               <div className="text-sm font-bold text-slate-800">{v.displayName}</div>
-              <div className="text-[11px] font-mono text-slate-500">
-                {v.status}{v.validUntil ? ` • ${new Date(v.validUntil).toLocaleString()}` : ''}
-              </div>
+              <div className="text-[11px] font-mono text-slate-500">{v.status}</div>
             </div>
             {isOwner && v.status === 'ACTIVE' && (
               <button
