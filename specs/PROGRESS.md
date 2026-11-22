@@ -9,6 +9,8 @@
 
 ## 1. Bảng Tóm Tắt Hiện Trạng (Current Status Summary)
 
+**2026-11-22 — Ngưỡng môi trường (source):** Trang ngưỡng dùng danh mục và cấu hình Backend, hiển thị rõ trạng thái chưa lưu và lỗi tải; bỏ giả định ngưỡng ADC/PPM và thông báo còi hoặc push. Ngưỡng nhiệt độ/độ ẩm chỉ là gợi ý, cần OWNER lưu. Web tests 254/254, build và kiểm tra TypeScript đạt. Chưa xác nhận triển khai hay nghiệm thu robot thật.
+
 | Hạng mục kiểm tra | Hiện trạng | Kết quả đo lường | Ghi chú kỹ thuật |
 | :--- | :---: | :---: | :--- |
 | **Giao diện & Chức năng** | Hoàn thành | 8/8 Phân hệ | Toàn bộ chức năng đã kết nối API Backend thực tế |

@@ -9,6 +9,8 @@
 
 ## Danh mục Công việc Theo Từng Giai đoạn (Task Breakdown)
 
+- [x] **Ngưỡng cảm biến (2026-11-22):** Trang Web phân biệt cấu hình Backend và giá trị chưa lưu, không gán ngưỡng ADC chưa hiệu chuẩn, xử lý lỗi tải và đổi nhà; gợi ý nhiệt độ/độ ẩm cần OWNER xác nhận.
+
 ### Phase 1: Xác thực, Bảo mật & Vòng đời Tài khoản (Authentication & Security)
 - [x] **Task 1.1:** Xây dựng Form Đăng ký / Đăng nhập bằng Email và Mật khẩu chuẩn BCrypt.
 - [x] **Task 1.2:** Tích hợp quy trình xác minh Email OTP 6 chữ số qua SMTP server Backend.
