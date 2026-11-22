@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { 
   Flame, 
   Thermometer, 
@@ -92,9 +92,9 @@ const DEFAULT_STANDARD_SENSORS: LocalSensorItem[] = [
     sensorType: 'DHT22',
     minimum: -50,
     maximum: 150,
-    warningThreshold: 45,
-    criticalThreshold: 60,
-    enabled: true,
+    warningThreshold: 35,
+    criticalThreshold: 50,
+    enabled: false,
   },
   {
     metricType: 'SMOKE',
@@ -108,9 +108,9 @@ const DEFAULT_STANDARD_SENSORS: LocalSensorItem[] = [
     sensorType: 'MQ2',
     minimum: 0,
     maximum: 1023,
-    warningThreshold: 200,
-    criticalThreshold: 500,
-    enabled: true,
+    warningThreshold: NaN,
+    criticalThreshold: NaN,
+    enabled: false,
   },
   {
     metricType: 'HUMIDITY',
@@ -126,7 +126,7 @@ const DEFAULT_STANDARD_SENSORS: LocalSensorItem[] = [
     maximum: 100,
     warningThreshold: 70,
     criticalThreshold: 85,
-    enabled: true,
+    enabled: false,
   },
   {
     metricType: 'AIR_QUALITY',
@@ -140,9 +140,9 @@ const DEFAULT_STANDARD_SENSORS: LocalSensorItem[] = [
     sensorType: 'MQ135',
     minimum: 0,
     maximum: 1023,
-    warningThreshold: 300,
-    criticalThreshold: 600,
-    enabled: true,
+    warningThreshold: NaN,
+    criticalThreshold: NaN,
+    enabled: false,
   },
 ];
 
@@ -156,6 +156,8 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
   const isOwner = selectedHouse?.membership.role === 'OWNER';
 
   const houseId = selectedHouse?.house.houseId ?? null;
+  const currentHouseId = useRef(houseId);
+  currentHouseId.current = houseId;
   const [houseRobotView, setHouseRobotView] = useState<RobotView | null>(propHouseRobotView ?? null);
 
   useEffect(() => {
@@ -192,15 +194,18 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
   };
 
   // State
-  const [sensors, setSensors] = useState<LocalSensorItem[]>(DEFAULT_STANDARD_SENSORS);
-  const [originalSensors, setOriginalSensors] = useState<LocalSensorItem[]>(DEFAULT_STANDARD_SENSORS);
+  const [sensors, setSensors] = useState<LocalSensorItem[]>([]);
+  const [originalSensors, setOriginalSensors] = useState<LocalSensorItem[]>([]);
   const [comparingSensor, setComparingSensor] = useState<LocalSensorItem | null>(null);
   const [showResetModal, setShowResetModal] = useState<boolean>(false);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadedHouseId, setLoadedHouseId] = useState<number | null>(null);
   const [savingMetric, setSavingMetric] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'error' | 'info' } | null>(null);
   const [hasHardwareCatalog, setHasHardwareCatalog] = useState<boolean>(false);
   const [showFaq, setShowFaq] = useState<boolean>(false);
+  const loadGeneration = useRef(0);
 
   const showToast = (text: string, type: 'success' | 'error' | 'info' = 'success') => {
     setToastMessage({ text, type });
@@ -212,28 +217,27 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
   // Tải dữ liệu từ BE: Sensor Metrics & Saved Thresholds (chỉ nạp 4 cảm biến phần cứng thật)
   const loadSensorData = useCallback(async () => {
     if (!selectedHouse) return;
+    const generation = ++loadGeneration.current;
     setIsLoading(true);
+    setLoadError(null);
+    setSensors([]);
 
     try {
       const houseId = selectedHouse.house.houseId;
 
       // Gọi đồng thời 2 API
-      const [metricsRes, thresholdsRes] = await Promise.allSettled([
+      const [beMetrics, beThresholds] = await Promise.all([
         houseApi.getSensorMetrics(houseId),
         houseApi.getSensorThresholds(houseId),
       ]);
-
-      const beMetrics: Record<string, SensorMetric> = 
-        metricsRes.status === 'fulfilled' ? metricsRes.value : {};
-      const beThresholds: SensorThresholdView[] = 
-        thresholdsRes.status === 'fulfilled' ? thresholdsRes.value : [];
+      if (generation !== loadGeneration.current) return;
 
       const metricsCount = Object.keys(beMetrics).length;
       setHasHardwareCatalog(metricsCount > 0);
 
       // Xây dựng danh sách cảm biến hiển thị
       // 1. Khởi tạo từ danh mục 4 cảm biến phần cứng chuẩn
-      let mergedList: LocalSensorItem[] = DEFAULT_STANDARD_SENSORS.map(std => {
+      let mergedList: LocalSensorItem[] = DEFAULT_STANDARD_SENSORS.filter(std => beMetrics[std.metricType]).map(std => {
         const beMeta = beMetrics[std.metricType];
         return {
           ...std,
@@ -256,37 +260,23 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
         }
       });
 
-      // 3. Nạp cấu hình lưu thử nghiệm (drafts) nếu có
-      try {
-        const draftStr = localStorage.getItem(`hsmibot_sensor_drafts_${selectedHouse.house.houseId}`);
-        if (draftStr) {
-          const drafts: Record<string, { warningThreshold: number; criticalThreshold: number; enabled: boolean }> = JSON.parse(draftStr);
-          mergedList.forEach(item => {
-            if (drafts[item.metricType] && !item.thresholdId) {
-              item.warningThreshold = drafts[item.metricType].warningThreshold;
-              item.criticalThreshold = drafts[item.metricType].criticalThreshold;
-              item.enabled = drafts[item.metricType].enabled;
-            }
-          });
-        }
-      } catch (e) {
-        // ignore
-      }
-
       // 4. Lọc nghiêm ngặt: chỉ giữ 4 cảm biến phần cứng thực tế
       const filteredSensors = mergedList.filter(s => (HARDWARE_METRICS as readonly string[]).includes(s.metricType));
 
       setSensors(filteredSensors);
-      setOriginalSensors(JSON.parse(JSON.stringify(filteredSensors)));
+      setOriginalSensors(filteredSensors.map(item => ({ ...item })));
+      setLoadedHouseId(houseId);
     } catch (err: any) {
-      console.warn('Lỗi tải dữ liệu cảm biến:', err);
+      if (generation !== loadGeneration.current) return;
+      setLoadError(err?.message || (isVI ? 'Không tải được ngưỡng cảm biến.' : 'Unable to load sensor thresholds.'));
     } finally {
-      setIsLoading(false);
+      if (generation === loadGeneration.current) setIsLoading(false);
     }
-  }, [selectedHouse]);
+  }, [selectedHouse, isVI]);
 
   useEffect(() => {
     loadSensorData();
+    return () => { loadGeneration.current++; };
   }, [loadSensorData]);
 
   // Cập nhật giá trị một trường của cảm biến trong local state
@@ -305,6 +295,9 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
 
   // Validation kiểm tra ngưỡng hợp lệ
   const validateSensor = (item: LocalSensorItem): string | null => {
+    if (!Number.isFinite(item.warningThreshold) || !Number.isFinite(item.criticalThreshold)) {
+      return isVI ? 'Nhập cả hai ngưỡng trước khi lưu.' : 'Enter both thresholds before saving.';
+    }
     if (item.warningThreshold >= item.criticalThreshold) {
       return t('fire:ruleCriticalMustBeHigher');
     }
@@ -348,6 +341,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
         item.metricType, 
         payload
       );
+      if (currentHouseId.current !== selectedHouse.house.houseId) return;
 
       // Cập nhật lại thresholdId nếu mới tạo
       setSensors(prev => prev.map(s => {
@@ -377,40 +371,12 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
         return s;
       }));
 
-      // Xóa draft nếu đã lưu thành công lên BE
-      try {
-        const draftKey = `hsmibot_sensor_drafts_${selectedHouse.house.houseId}`;
-        const currentDrafts = JSON.parse(localStorage.getItem(draftKey) || '{}');
-        delete currentDrafts[item.metricType];
-        localStorage.setItem(draftKey, JSON.stringify(currentDrafts));
-      } catch (e) {
-        // ignore
-      }
-
       showToast(t('fire:saveSuccess'), 'success');
       setComparingSensor(null);
     } catch (err: any) {
+      if (currentHouseId.current !== selectedHouse.house.houseId) return;
       const msg: string = err?.message || '';
-      if (msg.includes('SENSOR_METRIC_NOT_CONFIGURED')) {
-        // Lưu tạm vào localStorage để người dùng không bị mất giá trị vừa nhập khi robot chưa chốt phần cứng
-        try {
-          const draftKey = `hsmibot_sensor_drafts_${selectedHouse.house.houseId}`;
-          const currentDrafts = JSON.parse(localStorage.getItem(draftKey) || '{}');
-          currentDrafts[item.metricType] = {
-            warningThreshold: item.warningThreshold,
-            criticalThreshold: item.criticalThreshold,
-            enabled: item.enabled,
-          };
-          localStorage.setItem(draftKey, JSON.stringify(currentDrafts));
-        } catch (e) {
-          // ignore
-        }
-        setOriginalSensors(prev => prev.map(s => s.metricType === item.metricType ? { ...item } : s));
-        showToast(t('fire:notConfiguredNotice'), 'info');
-        setComparingSensor(null);
-      } else {
-        showToast(msg || t('fire:saveFailed'), 'error');
-      }
+      showToast(msg || t('fire:saveFailed'), 'error');
     } finally {
       setSavingMetric(null);
     }
@@ -428,27 +394,19 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
 
   // Xác nhận khôi phục tất cả về giá trị an toàn chuẩn ban đầu
   const handleConfirmResetDefaults = () => {
-    if (selectedHouse) {
-      try {
-        localStorage.removeItem(`hsmibot_sensor_drafts_${selectedHouse.house.houseId}`);
-      } catch (e) {
-        // ignore
-      }
-    }
     const resetList = sensors.map(item => {
       const defaultItem = DEFAULT_STANDARD_SENSORS.find(d => d.metricType === item.metricType);
-      if (defaultItem) {
+      if (defaultItem && Number.isFinite(defaultItem.warningThreshold) && Number.isFinite(defaultItem.criticalThreshold)) {
         return {
           ...item,
           warningThreshold: defaultItem.warningThreshold,
           criticalThreshold: defaultItem.criticalThreshold,
-          enabled: true,
+          enabled: item.enabled,
         };
       }
       return item;
     });
     setSensors(resetList);
-    setOriginalSensors(JSON.parse(JSON.stringify(resetList)));
     setShowResetModal(false);
     showToast(t('fire:resetDefaultsSuccess'), 'info');
   };
@@ -508,7 +466,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                 </h2>
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  {isVI ? 'Đang theo dõi trực tiếp' : 'Live monitoring'}
+                  {liveEnvironment.view.connected ? (isVI ? 'Đã kết nối' : 'Connected') : (isVI ? 'Chưa kết nối' : 'Disconnected')}
                 </span>
               </div>
               <p className="text-xs text-slate-500 font-medium mt-0.5">
@@ -550,8 +508,8 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
           <span className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-emerald-500" />
             {isVI
-              ? 'Hệ thống tự động gửi thông báo khẩn cấp khi các chỉ số khói, gas hoặc nhiệt độ vượt mức an toàn.'
-              : 'The system automatically sends urgent alerts if smoke, gas, or temperature exceeds safe limits.'}
+              ? 'Backend tạo cảnh báo trong ứng dụng khi số đo hợp lệ vượt ngưỡng đã bật đủ thời gian. Không có xác nhận gửi push hoặc kích hoạt còi.'
+              : 'The backend creates an in-app alert when valid readings exceed an enabled threshold for the required time. Push and siren activation are not confirmed.'}
           </span>
           {liveEnvironment.view.environment?.receivedAt && (
             <span className="text-[11px] text-slate-400 font-medium">
@@ -613,10 +571,13 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
         </div>
       )}
 
+      {(isLoading || (loadedHouseId !== houseId && !loadError)) && <div className="h-40 rounded-3xl bg-slate-100 animate-pulse" aria-busy="true" />}
+      {!isLoading && loadError && <div role="alert" className="p-4 rounded-2xl bg-rose-50 text-rose-800">{loadError} <button type="button" onClick={loadSensorData} className="underline">{isVI ? 'Thử lại' : 'Retry'}</button></div>}
+      {!isLoading && !loadError && sensors.length === 0 && <div className="p-4 rounded-2xl bg-amber-50">{isVI ? 'Backend chưa cấu hình danh mục cảm biến.' : 'The backend sensor catalog is not configured.'}</div>}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {sensors.map((item) => {
+        {(loadedHouseId === houseId && !isLoading && !loadError ? sensors : []).map((item) => {
           const IconComponent = item.icon;
-          const isWarningInvalid = item.warningThreshold >= item.criticalThreshold;
+          const isWarningInvalid = !Number.isFinite(item.warningThreshold) || !Number.isFinite(item.criticalThreshold) || item.warningThreshold >= item.criticalThreshold;
           const isRangeInvalid = item.warningThreshold < item.minimum || item.criticalThreshold > item.maximum;
           const isSavingThis = savingMetric === item.metricType;
 
@@ -632,8 +593,8 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
           const liveReading = getLiveSensorReading(item.metricType);
           const hasChanges = Boolean(
             orig && (
-              orig.warningThreshold !== item.warningThreshold ||
-              orig.criticalThreshold !== item.criticalThreshold ||
+              !Object.is(orig.warningThreshold, item.warningThreshold) ||
+              !Object.is(orig.criticalThreshold, item.criticalThreshold) ||
               orig.enabled !== item.enabled
             )
           );
@@ -664,6 +625,10 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                       <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
                         {displayDesc}
                       </p>
+                      <p className="text-xs text-amber-700 mt-1">{!item.thresholdId ? (isVI ? 'Chưa lưu: chưa đánh giá cảnh báo.' : 'Not saved: threshold alerts are disabled.') : hasChanges ? (isVI ? 'Có thay đổi chưa lưu; Backend vẫn dùng giá trị đã lưu.' : 'Unsaved changes; the backend still uses saved values.') : ''}</p>
+                      {!item.thresholdId && (item.metricType === 'TEMPERATURE' || item.metricType === 'HUMIDITY') && <p className="text-xs text-slate-600 mt-1">{isVI ? 'Giá trị tham khảo từ tài liệu, cần xác nhận và lưu để áp dụng.' : 'Suggested values from the supplied document; confirm and save to apply.'}</p>}
+                      {(item.metricType === 'SMOKE' || item.metricType === 'AIR_QUALITY') && <p className="text-xs text-slate-600 mt-1">{isVI ? 'ADC thô: cần hiệu chuẩn thực tế; không phải ppm.' : 'Raw ADC: calibration required; not ppm.'}</p>}
+                      {item.metricType === 'HUMIDITY' && <p className="text-xs text-slate-600 mt-1">{isVI ? 'Chỉ hỗ trợ cảnh báo độ ẩm cao.' : 'Only high-humidity alerts are supported.'}</p>}
                     </div>
                   </div>
 
@@ -693,21 +658,15 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                       <span className={`w-2 h-2 rounded-full ${liveReading.status === 'LIVE' ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
                       <span>{isVI ? 'Chỉ số đo hiện tại:' : 'Live current reading:'}</span>
                     </span>
-                    <span className={`font-mono font-black ${
-                      liveReading.value >= item.criticalThreshold ? 'text-rose-600' :
-                      liveReading.value >= item.warningThreshold ? 'text-amber-600' :
-                      'text-emerald-700'
-                    }`}>
+                    <span className="font-mono font-black text-slate-700">
                       {liveReading.value} {liveReading.unit}
-                      {liveReading.value >= item.criticalThreshold ? ` (${isVI ? 'Nguy hiểm' : 'Critical'})` :
-                       liveReading.value >= item.warningThreshold ? ` (${isVI ? 'Cảnh báo' : 'Warning'})` :
-                       ` (${isVI ? 'An toàn' : 'Safe'})`}
+                      {liveReading.status !== 'LIVE' ? ` (${isVI ? 'Dữ liệu cũ' : 'Stale'})` : ''}
                     </span>
                   </div>
                 )}
 
                 {/* THANH ĐO TRỰC QUAN (VISUAL GAUGE BAR) */}
-                <div className="space-y-1.5 pt-1">
+                {Number.isFinite(item.warningThreshold) && Number.isFinite(item.criticalThreshold) && <div className="space-y-1.5 pt-1">
                   <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                     <span className="text-emerald-700">● {t('fire:safeZone')} (&lt;{item.warningThreshold})</span>
                     <span className="text-amber-700">● {t('fire:warningZone')} ({item.warningThreshold} - {item.criticalThreshold})</span>
@@ -731,7 +690,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                       title={`${t('fire:criticalZone')}: > ${item.criticalThreshold} ${item.unit}`}
                     />
                   </div>
-                </div>
+                </div>}
 
                 {/* INPUT CẤU HÌNH NGƯỠNG */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
@@ -751,8 +710,8 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                         <input
                           type="number"
                           disabled={!isOwner}
-                          value={item.warningThreshold}
-                          onChange={(e) => handleFieldChange(item.metricType, 'warningThreshold', Number(e.target.value))}
+                          value={Number.isFinite(item.warningThreshold) ? item.warningThreshold : ''}
+                          onChange={(e) => handleFieldChange(item.metricType, 'warningThreshold', e.target.value === '' ? NaN : Number(e.target.value))}
                           className="w-full pl-3.5 pr-20 py-2 bg-white rounded-xl border border-amber-300 focus:border-amber-500 focus:ring-2 focus:ring-amber-200 text-xs font-black text-slate-900 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                         />
                         <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 select-none">
@@ -780,8 +739,8 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                         <input
                           type="number"
                           disabled={!isOwner}
-                          value={item.criticalThreshold}
-                          onChange={(e) => handleFieldChange(item.metricType, 'criticalThreshold', Number(e.target.value))}
+                          value={Number.isFinite(item.criticalThreshold) ? item.criticalThreshold : ''}
+                          onChange={(e) => handleFieldChange(item.metricType, 'criticalThreshold', e.target.value === '' ? NaN : Number(e.target.value))}
                           className="w-full pl-3.5 pr-20 py-2 bg-white rounded-xl border border-red-300 focus:border-red-500 focus:ring-2 focus:ring-red-200 text-xs font-black text-slate-900 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                         />
                         <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 select-none">
@@ -814,7 +773,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
               {isOwner && (
                 <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
                   <span className="text-[11px] text-slate-500 font-medium">
-                    {item.enabled ? (
+                    {!item.thresholdId ? (isVI ? 'Chưa lưu' : 'Not saved') : hasChanges ? (isVI ? 'Chưa lưu thay đổi' : 'Unsaved changes') : item.enabled ? (
                       <span className="text-emerald-700 font-bold flex items-center space-x-1">
                         <Check className="w-3 h-3 text-emerald-600" />
                         <span>{t('fire:monitoringEnabled')}</span>
@@ -983,7 +942,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                           <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                             prevEnabled ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
                           }`}>
-                            {prevEnabled ? t('fire:monitoringEnabled') : t('fire:monitoringDisabled')}
+                            {!orig?.thresholdId ? (isVI ? 'Chưa lưu' : 'Not saved') : prevEnabled ? t('fire:monitoringEnabled') : t('fire:monitoringDisabled')}
                           </span>
                           <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
@@ -1004,13 +963,13 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                         </div>
                         <div className="flex items-center space-x-2 font-mono font-bold">
                           <span className="text-slate-500">
-                            {prevWarning} {comparingSensor.unit}
+                            {orig?.thresholdId ? `${prevWarning} ${comparingSensor.unit}` : '—'}
                           </span>
                           <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           <span className="text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
                             {comparingSensor.warningThreshold} {comparingSensor.unit}
                           </span>
-                          {diffWarning !== 0 ? (
+                          {!orig?.thresholdId ? null : diffWarning !== 0 ? (
                             <span className={`text-[10px] px-1.5 py-0.5 rounded font-extrabold ${
                               diffWarning > 0 ? 'bg-amber-100 text-amber-900' : 'bg-blue-100 text-blue-900'
                             }`}>
@@ -1034,13 +993,13 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                         </div>
                         <div className="flex items-center space-x-2 font-mono font-bold">
                           <span className="text-slate-500">
-                            {prevCritical} {comparingSensor.unit}
+                            {orig?.thresholdId ? `${prevCritical} ${comparingSensor.unit}` : '—'}
                           </span>
                           <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           <span className="text-red-800 bg-red-50 border border-red-200 px-2 py-0.5 rounded">
                             {comparingSensor.criticalThreshold} {comparingSensor.unit}
                           </span>
-                          {diffCritical !== 0 ? (
+                          {!orig?.thresholdId ? null : diffCritical !== 0 ? (
                             <span className={`text-[10px] px-1.5 py-0.5 rounded font-extrabold ${
                               diffCritical > 0 ? 'bg-red-100 text-red-900' : 'bg-blue-100 text-blue-900'
                             }`}>
@@ -1153,7 +1112,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
               {(() => {
                 const sensorsWithResetChanges = sensors.map(curr => {
                   const def = DEFAULT_STANDARD_SENSORS.find(d => d.metricType === curr.metricType);
-                  if (!def) return null;
+                  if (!def || !Number.isFinite(def.warningThreshold)) return null;
                   const hasDiff = curr.warningThreshold !== def.warningThreshold ||
                                   curr.criticalThreshold !== def.criticalThreshold ||
                                   curr.enabled !== def.enabled;
