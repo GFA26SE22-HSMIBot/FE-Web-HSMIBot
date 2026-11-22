@@ -449,6 +449,16 @@ const getInitialNotificationsCache = (houseId?: number): { list: NotificationRes
   return { list: fallback, total: fallback.length, pages: Math.max(1, Math.ceil(fallback.length / 10)) };
 };
 
+/** Human-readable alert type for Nhật ký sự cố badges. */
+const formatAlertTypeLabel = (type: string, vi: boolean): string => {
+  const key = (type || '').toUpperCase();
+  if (key === 'UNKNOWN_PERSON') return vi ? 'Người lạ' : 'Stranger';
+  if (key === 'FIRE_DETECTED' || key === 'FIRE') return vi ? 'Cháy' : 'Fire';
+  if (key === 'SMOKE' || key === 'SMOKE_DETECTED') return vi ? 'Khói' : 'Smoke';
+  if (key === 'TEMPERATURE' || key === 'HIGH_TEMPERATURE') return vi ? 'Nhiệt độ' : 'Temperature';
+  return type || '—';
+};
+
 interface IncidentPageCacheEntry<T> {
   content: T[];
   totalElements: number;
@@ -741,34 +751,60 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
     }
   }, [activeTab, loadAlerts, loadNotifications]);
 
-  // Fetch Media for Selected Alert
-  const loadMediaForAlert = async (alertId: number) => {
+  const enrichMediaPlayableUrls = async (media: MediaResponse[]): Promise<MediaResponse[]> => {
+    return Promise.all(
+      media.map(async (m) => {
+        if (m.filePath && /^https?:\/\/|^data:|^blob:/i.test(m.filePath)) {
+          return m;
+        }
+        if (!m.uploadStatus || m.uploadStatus === 'AVAILABLE' || m.uploadStatus === 'PENDING') {
+          try {
+            const resolvedUrl = await alertApi.resolveMediaPlayableUrl(m);
+            return { ...m, filePath: resolvedUrl };
+          } catch {
+            return m;
+          }
+        }
+        return m;
+      })
+    );
+  };
+
+  const evidenceToMediaResponses = (alert: AlertResponse): MediaResponse[] => {
+    const items = alert.evidence;
+    if (!items || items.length === 0) return [];
+    return items.map((ev) => ({
+      id: ev.mediaId,
+      mediaType: (ev.mediaType === 'VIDEO' ? 'VIDEO' : 'IMAGE') as 'IMAGE' | 'VIDEO',
+      fileName: `evidence-${ev.mediaId}.${ev.mediaType === 'VIDEO' ? 'mp4' : 'jpg'}`,
+      mimeType: ev.contentType || (ev.mediaType === 'VIDEO' ? 'video/mp4' : 'image/jpeg'),
+      fileSize: ev.fileSizeBytes || 0,
+      alertId: alert.id,
+      capturedAt: ev.capturedAt || null,
+      createdAt: ev.capturedAt || alert.createdAt,
+      uploadStatus: 'AVAILABLE',
+    }));
+  };
+
+  // Fetch Media for Selected Alert — prefer alert.evidence (Phase-1), then /api/media/alert/{id}
+  const loadMediaForAlert = async (alert: AlertResponse) => {
     setLoadingMedia(true);
+    const alertId = alert.id;
+    const isDemoSeed = Object.prototype.hasOwnProperty.call(SAMPLE_MEDIA_MAP, alertId);
     try {
+      const fromEvidence = evidenceToMediaResponses(alert);
+      if (fromEvidence.length > 0) {
+        setAlertMediaList(await enrichMediaPlayableUrls(fromEvidence));
+        return;
+      }
       const media = await alertApi.listMediaByAlert(alertId);
       if (media && Array.isArray(media) && media.length > 0) {
-        const enriched = await Promise.all(
-          media.map(async (m) => {
-            if (m.filePath && /^https?:\/\/|^data:/i.test(m.filePath)) {
-              return m;
-            }
-            if (!m.uploadStatus || m.uploadStatus === 'AVAILABLE') {
-              try {
-                const resolvedUrl = await alertApi.resolveMediaPlayableUrl(m);
-                return { ...m, filePath: resolvedUrl };
-              } catch {
-                return m;
-              }
-            }
-            return m;
-          })
-        );
-        setAlertMediaList(enriched);
-      } else {
-        setAlertMediaList(SAMPLE_MEDIA_MAP[alertId] || []);
+        setAlertMediaList(await enrichMediaPlayableUrls(media));
+        return;
       }
+      setAlertMediaList(isDemoSeed ? (SAMPLE_MEDIA_MAP[alertId] || []) : []);
     } catch {
-      setAlertMediaList(SAMPLE_MEDIA_MAP[alertId] || []);
+      setAlertMediaList(isDemoSeed ? (SAMPLE_MEDIA_MAP[alertId] || []) : []);
     } finally {
       setLoadingMedia(false);
     }
@@ -777,7 +813,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
   // Open Alert Details
   const handleOpenDetail = async (alert: AlertResponse) => {
     setSelectedAlert(alert);
-    loadMediaForAlert(alert.id);
+    loadMediaForAlert(alert);
   };
 
   // Mark Alert Read / Unread
@@ -1347,7 +1383,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
                       {/* Type */}
                       <td className="py-3.5 px-3 whitespace-nowrap">
                         <span className="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                          {alert.type}
+                          {formatAlertTypeLabel(alert.type, isVI)}
                         </span>
                       </td>
 
@@ -1609,7 +1645,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
                     {renderSeverityBadge(selectedAlert.severity)}
                   </div>
                   <div className="text-xs text-slate-500 font-mono mt-0.5">
-                    {t('incidents:modalIncidentCode')}: #{selectedAlert.id} • {selectedAlert.type} • {formatDate(selectedAlert.createdAt)}
+                    {t('incidents:modalIncidentCode')}: #{selectedAlert.id} • {formatAlertTypeLabel(selectedAlert.type, isVI)} • {formatDate(selectedAlert.createdAt)}
                   </div>
                 </div>
               </div>

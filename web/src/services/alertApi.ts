@@ -1,5 +1,17 @@
 import { authApi } from './authApi';
 
+export interface AlertEvidenceItem {
+  mediaId: number;
+  mediaType: 'IMAGE' | 'VIDEO' | string;
+  evidenceRole?: string | null;
+  sortOrder?: number | null;
+  contentType?: string | null;
+  fileSizeBytes?: number | null;
+  thumbnailUrl?: string | null;
+  contentUrl?: string | null;
+  capturedAt?: string | null;
+}
+
 export interface AlertResponse {
   id: number;
   type: string;
@@ -10,6 +22,7 @@ export interface AlertResponse {
   status: string; // 'ACTIVE' | 'RESOLVED' | 'ACKNOWLEDGED'
   createdAt: string;
   readAt: string | null;
+  evidence?: AlertEvidenceItem[];
 }
 
 export interface NotificationResponse {
@@ -21,6 +34,7 @@ export interface NotificationResponse {
   sentAt: string | null;
   deliveredAt: string | null;
   readAt: string | null;
+  evidence?: AlertEvidenceItem[];
 }
 
 export interface MediaResponse {
@@ -289,13 +303,16 @@ export const alertApi = {
    * Tải nội dung nhị phân của media riêng tư (blob URL)
    * Method: GET /api/media/{id}/content
    */
-  async fetchMediaContentBlobUrl(id: number): Promise<string> {
+  async fetchMediaContentBlobUrl(id: number, mimeHint?: string): Promise<string> {
     const res = await authApi.authFetch(`/api/media/${id}/content`, { method: 'GET' });
     if (!res.ok) {
       const resJson = await res.json().catch(() => null);
       throw new Error(resJson?.message || 'Không thể tải nội dung media.');
     }
-    const blob = await res.blob();
+    const raw = await res.blob();
+    const headerType = (res.headers.get('content-type') || raw.type || '').split(';')[0].trim();
+    const type = mimeHint || headerType || raw.type || 'application/octet-stream';
+    const blob = type && type !== raw.type ? new Blob([raw], { type }) : raw;
     return URL.createObjectURL(blob);
   },
 
@@ -305,6 +322,11 @@ export const alertApi = {
    */
   async resolveMediaPlayableUrl(mediaOrId: MediaResponse | number): Promise<string> {
     const id = typeof mediaOrId === 'number' ? mediaOrId : mediaOrId.id;
+    const mimeHint =
+      typeof mediaOrId === 'object'
+        ? (mediaOrId.mimeType
+          || (mediaOrId.mediaType === 'VIDEO' ? 'video/mp4' : mediaOrId.mediaType === 'IMAGE' ? 'image/jpeg' : undefined))
+        : undefined;
     try {
       const signed = await this.getMediaDownloadUrl(id, 900);
       if (signed?.url) return signed.url;
@@ -312,7 +334,7 @@ export const alertApi = {
       // Fallback sang /api/media/{id}/content hoặc filePath
     }
     try {
-      return await this.fetchMediaContentBlobUrl(id);
+      return await this.fetchMediaContentBlobUrl(id, mimeHint);
     } catch (err) {
       if (typeof mediaOrId === 'object' && mediaOrId.filePath && /^https?:\/\/|^data:/i.test(mediaOrId.filePath)) {
         return mediaOrId.filePath;
