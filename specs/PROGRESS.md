@@ -9,7 +9,9 @@
 
 ## 1. Bảng Tóm Tắt Hiện Trạng (Current Status Summary)
 
-**2026-11-23 — Vùng an toàn 0.28 m:** `SAFE_CLEARANCE_M` khớp Robot `inflation_radius` 0.28 m (ưu tiên đường trống); lớp xanh/đỏ và chặn đặt điểm/"Đi tới điểm" dùng ngưỡng mới.
+**2026-11-23 — Vùng an toàn 0.2 m:** `SAFE_CLEARANCE_M` khớp Robot `inflation_radius` 0.2 m; lớp xanh/đỏ và chặn đặt điểm/"Đi tới điểm" dùng ngưỡng mới.
+
+**2026-11-23 — Vùng an toàn 0.28 m (lịch sử):** từng khớp inflation 0.28 m trước khi hạ về 0.2 m.
 
 **2026-11-23 — Vùng an toàn 0.22 m (lịch sử):** từng khớp inflation 0.22 m trước khi nâng lên 0.28 m.
 
