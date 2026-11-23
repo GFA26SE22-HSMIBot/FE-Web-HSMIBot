@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { HouseDetail } from '../../../services/houseApi';
 import { mappingApi, MapDependencies } from '../../../services/mappingApi';
-import { ApiCodeError } from '../../../services/apiErrors';
+import { ApiCodeError, codeMessage } from '../../../services/apiErrors';
 import { NavTabId } from '../../../layouts/MainLayout/Sidebar';
 import { ImportMapModal } from '../components/ImportMapModal';
 import { useHouseMaps } from '../hooks/useHouseMaps';
@@ -529,7 +529,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                         <Power className="w-3.5 h-3.5" />{isVI ? 'Đồng bộ lại' : 'Re-sync'}
                       </button>
                     )}
-                    {isActive && !!reason && (
+                    {isActive && reason === codeMessage('MAP_ALREADY_ACTIVE') && (
                       <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-700"><CheckCircle2 className="w-3.5 h-3.5" />{isVI ? 'Robot dùng bản đồ này' : 'Robot map'}</span>
                     )}
                   </li>
