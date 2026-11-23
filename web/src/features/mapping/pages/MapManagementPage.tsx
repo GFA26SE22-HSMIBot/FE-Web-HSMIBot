@@ -518,7 +518,18 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                         <Power className="w-3.5 h-3.5" />{isVI ? 'Kích hoạt' : 'Activate'}
                       </button>
                     )}
-                    {isActive && (
+                    {isOwner && isActive && !reason && (
+                      <button
+                        type="button"
+                        onClick={() => setActivationConfirm({ kind: 'activate', mapId: row.map.mapId, mapName: row.map.mapName })}
+                        disabled={isSendingActivation}
+                        title={isVI ? 'Gửi lại APPLY_MAP vì Robot đang lệch Active Map' : 'Re-send APPLY_MAP because the Robot drifted'}
+                        className="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold flex items-center gap-1 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <Power className="w-3.5 h-3.5" />{isVI ? 'Đồng bộ lại' : 'Re-sync'}
+                      </button>
+                    )}
+                    {isActive && !!reason && (
                       <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-700"><CheckCircle2 className="w-3.5 h-3.5" />{isVI ? 'Robot dùng bản đồ này' : 'Robot map'}</span>
                     )}
                   </li>

@@ -5,8 +5,8 @@ import { HouseMapItem, MapActivationView, mappingApi } from '../src/services/map
 import { ApiCodeError, codeMessage, MISSION_ERROR_MESSAGES } from '../src/services/apiErrors';
 import {
   activateBlock, activeMapIdOf, deleteBlock, deriveActivationStatus, deriveMapRows, filterByMap, houseMapByRobotKey,
-  mapBadges, readStoredMapId, resolveSelectedMapId, robotMapMismatch, rollbackBlock, selectedMapBanner, selectedMapStorageKey,
-  storeMapId, trackedFromView, workflowMapBlock, workflowMapId, workflowMapName,
+  mapBadges, readStoredMapId, resolveSelectedMapId, robotMapMismatch, robotNeedsResync, rollbackBlock, selectedMapBanner,
+  selectedMapStorageKey, storeMapId, trackedFromView, workflowMapBlock, workflowMapId, workflowMapName,
 } from '../src/features/mapping/multiMap';
 import type { RobotMode } from '../src/services/robotApi';
 import { buildQuickNavigationComposite } from '../src/features/patrol/quickNavigationMission';
@@ -161,6 +161,10 @@ test('activate / rollback / delete gating', () => {
   const ctx = { isOwner: true, activation: activation({ activeMapId: 1, previousActiveMapId: 2 }), busyReason: null, mode: mode() };
   assert.equal(activateBlock(item(2), ctx), null);
   assert.equal(activateBlock(item(1), ctx), codeMessage('MAP_ALREADY_ACTIVE'));
+  assert.equal(robotNeedsResync(item(1), mode({ activeMap: 'map_2' })), true);
+  assert.equal(activateBlock(item(1), { ...ctx, mode: mode({ activeMap: 'map_2' }) }), null, 're-Apply when Robot drifted');
+  assert.equal(activateBlock(item(1), { ...ctx, mode: mode({ activeMapSha256: SHA_B }) }), null, 're-Apply when PGM hash differs');
+  assert.equal(activateBlock(item(1), { ...ctx, mode: mode({ live: false, activeMap: 'map_2' }) }), codeMessage('MAP_ALREADY_ACTIVE'));
   assert.ok(activateBlock(item(2), { ...ctx, isOwner: false }));
   assert.equal(activateBlock(item(2, { status: 'INACTIVE' }), ctx), codeMessage('MAP_NOT_READY'));
   assert.equal(activateBlock(item(2, { imageSha256: null }), ctx), codeMessage('MAP_HASH_UNKNOWN'));
