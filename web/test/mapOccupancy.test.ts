@@ -149,7 +149,7 @@ test('computeClearanceField equals the brute-force distance to the nearest non-f
 });
 
 test('SAFE_CLEARANCE_M is not below the robot collision stop-zone circumradius', () => {
-  assert.ok(SAFE_CLEARANCE_M >= Math.hypot(0.165, 0.14));
+  assert.ok(SAFE_CLEARANCE_M >= Math.hypot(0.20, 0.175));
 });
 
 test('validateEndpointPlacement without a clearance field is the white-area check', () => {
@@ -162,18 +162,18 @@ test('validateEndpointPlacement without a clearance field is the white-area chec
 test('safe area rejects white points closer than SAFE_CLEARANCE_M to walls or unknown space', () => {
   const buffer = roomBuffer();
   const field = computeClearanceField(room, buffer);
-  // Wall ring at col 0: centre-to-centre 5 cells = 0.225 m (≥ 0.22 safe), 4 cells = 0.175 m (too close).
+  // Wall ring at col 0: 7 cells = 0.325 m (≥ 0.28 safe), 5 cells = 0.225 m (too close).
+  const seven = cellCentre(7, 15);
   const five = cellCentre(5, 15);
-  const four = cellCentre(4, 15);
-  const atThreshold = clearanceAt(field, room, five.x, five.y)!;
-  assert.ok(Math.abs(atThreshold - 0.225) < 1e-6);
-  assert.ok(isSafeClearance(atThreshold), '0.225 m clears the 0.22 m safe area');
-  assert.equal(validateEndpointPlacement(room, buffer, field, five.x, five.y).valid, true, 'above the threshold is safe');
-  const tooClose = validateEndpointPlacement(room, buffer, field, four.x, four.y);
-  assert.equal(validatePointInWhiteArea(room, buffer, four.x, four.y).valid, true, 'white, so only the safe area rejects it');
+  const far = clearanceAt(field, room, seven.x, seven.y)!;
+  assert.ok(Math.abs(far - 0.325) < 1e-6);
+  assert.ok(isSafeClearance(far), '0.325 m clears the 0.28 m safe area');
+  assert.equal(validateEndpointPlacement(room, buffer, field, seven.x, seven.y).valid, true, 'above the threshold is safe');
+  const tooClose = validateEndpointPlacement(room, buffer, field, five.x, five.y);
+  assert.equal(validatePointInWhiteArea(room, buffer, five.x, five.y).valid, true, 'white, so only the safe area rejects it');
   assert.equal(tooClose.valid, false);
   assert.equal(tooClose.status, 'TOO_CLOSE_TO_WALL');
-  assert.match(tooClose.message!, /0\.1\d m.*0\.22 m \(vùng an toàn\)/);
+  assert.match(tooClose.message!, /0\.2\d m.*0\.28 m \(vùng an toàn\)/);
   // Two cells below the unknown patch (rows 4..6): free and far from walls, still too close to unknown space.
   const nearUnknown = cellCentre(21, 9);
   assert.ok(clearanceAt(field, room, nearUnknown.x, nearUnknown.y)! < SAFE_CLEARANCE_M);
@@ -198,8 +198,8 @@ test('safeAreaOverlayPixels: safe green, too-close red, walls and unknown transp
   const pixels = safeAreaOverlayPixels(computeClearanceField(room, buffer));
   const at = (col: number, row: number) => Array.from(pixels.slice((row * 30 + col) * 4, (row * 30 + col) * 4 + 4));
   assert.deepEqual(at(15, 15), [16, 185, 129, 70]);
-  assert.deepEqual(at(5, 15), [16, 185, 129, 70], 'exactly the threshold is green');
-  assert.deepEqual(at(4, 15), [244, 63, 94, 115]);
+  assert.deepEqual(at(7, 15), [16, 185, 129, 70], '0.325 m is green under 0.28 m clearance');
+  assert.deepEqual(at(5, 15), [244, 63, 94, 115], '0.225 m is red under 0.28 m clearance');
   assert.deepEqual(at(2, 15), [244, 63, 94, 115]);
   assert.equal(at(0, 15)[3], 0);
   assert.equal(at(21, 5)[3], 0);
@@ -208,13 +208,13 @@ test('safeAreaOverlayPixels: safe green, too-close red, walls and unknown transp
 test('a navigation goal too close to a wall is refused only while the safe area is on', () => {
   const buffer = roomBuffer();
   const field = computeClearanceField(room, buffer);
-  const four = cellCentre(4, 15);
   const five = cellCentre(5, 15);
+  const seven = cellCentre(7, 15);
   const centre = cellCentre(15, 15);
-  assert.match(goalClearanceProblem(field, room, four, true) ?? '', /0\.17 m.*≥ 0\.22 m/);
-  assert.equal(goalClearanceProblem(field, room, five, true), null, '0.225 m clears the 0.22 m safe area');
+  assert.match(goalClearanceProblem(field, room, five, true) ?? '', /0\.22 m.*≥ 0\.28 m/);
+  assert.equal(goalClearanceProblem(field, room, seven, true), null, '0.325 m clears the 0.28 m safe area');
   assert.equal(goalClearanceProblem(field, room, centre, true), null);
-  assert.equal(goalClearanceProblem(null, room, four, true), null, 'safe area off: no extra check');
+  assert.equal(goalClearanceProblem(null, room, five, true), null, 'safe area off: no extra check');
   assert.equal(goalClearanceProblem(field, room, null, true), null);
   assert.equal(goalClearanceProblem(field, room, { x: -5, y: -5 }, true), null, 'outside the map is poseProblem\'s job');
 });
