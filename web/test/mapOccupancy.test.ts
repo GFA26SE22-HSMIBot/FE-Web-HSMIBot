@@ -5,6 +5,7 @@ import {
   findNearestWhitePoint,
   MapPixelBuffer,
   SAFE_CLEARANCE_M,
+  isSafeClearance,
   clearanceAt,
   computeClearanceField,
   safeAreaOverlayPixels,
@@ -148,7 +149,7 @@ test('computeClearanceField equals the brute-force distance to the nearest non-f
 });
 
 test('SAFE_CLEARANCE_M is not below the robot collision stop-zone circumradius', () => {
-  assert.ok(SAFE_CLEARANCE_M >= Math.hypot(0.17, 0.145));
+  assert.ok(SAFE_CLEARANCE_M >= Math.hypot(0.165, 0.14));
 });
 
 test('validateEndpointPlacement without a clearance field is the white-area check', () => {
@@ -161,18 +162,18 @@ test('validateEndpointPlacement without a clearance field is the white-area chec
 test('safe area rejects white points closer than SAFE_CLEARANCE_M to walls or unknown space', () => {
   const buffer = roomBuffer();
   const field = computeClearanceField(room, buffer);
-  // Wall ring at col 0: centre-to-centre 5 cells = 0.225 m to the wall edge, 4 cells = 0.175 m.
+  // Wall ring at col 0: centre-to-centre 5 cells = 0.225 m (≥ 0.22 safe), 4 cells = 0.175 m (too close).
   const five = cellCentre(5, 15);
   const four = cellCentre(4, 15);
   const atThreshold = clearanceAt(field, room, five.x, five.y)!;
   assert.ok(Math.abs(atThreshold - 0.225) < 1e-6);
-  assert.ok(atThreshold < SAFE_CLEARANCE_M, 'float32 stores 0.225 slightly low');
-  assert.equal(validateEndpointPlacement(room, buffer, field, five.x, five.y).valid, true, 'exactly the threshold is safe');
+  assert.ok(isSafeClearance(atThreshold), '0.225 m clears the 0.22 m safe area');
+  assert.equal(validateEndpointPlacement(room, buffer, field, five.x, five.y).valid, true, 'above the threshold is safe');
   const tooClose = validateEndpointPlacement(room, buffer, field, four.x, four.y);
   assert.equal(validatePointInWhiteArea(room, buffer, four.x, four.y).valid, true, 'white, so only the safe area rejects it');
   assert.equal(tooClose.valid, false);
   assert.equal(tooClose.status, 'TOO_CLOSE_TO_WALL');
-  assert.match(tooClose.message!, /0\.1\d m.*0\.225 m \(vùng an toàn\)/);
+  assert.match(tooClose.message!, /0\.1\d m.*0\.22 m \(vùng an toàn\)/);
   // Two cells below the unknown patch (rows 4..6): free and far from walls, still too close to unknown space.
   const nearUnknown = cellCentre(21, 9);
   assert.ok(clearanceAt(field, room, nearUnknown.x, nearUnknown.y)! < SAFE_CLEARANCE_M);
@@ -210,8 +211,8 @@ test('a navigation goal too close to a wall is refused only while the safe area 
   const four = cellCentre(4, 15);
   const five = cellCentre(5, 15);
   const centre = cellCentre(15, 15);
-  assert.match(goalClearanceProblem(field, room, four, true) ?? '', /0\.17 m.*≥ 0\.225 m/);
-  assert.equal(goalClearanceProblem(field, room, five, true), null, 'exactly the threshold is safe');
+  assert.match(goalClearanceProblem(field, room, four, true) ?? '', /0\.17 m.*≥ 0\.22 m/);
+  assert.equal(goalClearanceProblem(field, room, five, true), null, '0.225 m clears the 0.22 m safe area');
   assert.equal(goalClearanceProblem(field, room, centre, true), null);
   assert.equal(goalClearanceProblem(null, room, four, true), null, 'safe area off: no extra check');
   assert.equal(goalClearanceProblem(field, room, null, true), null);

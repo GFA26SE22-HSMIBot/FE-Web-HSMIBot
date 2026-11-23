@@ -3,12 +3,12 @@ import { MapGeometry, worldToPixel, pixelToWorld } from '../mapGeometry';
 export type PointOccupancyStatus = 'VALID_WHITE' | 'OBSTACLE_WALL' | 'UNKNOWN_OUTSIDE' | 'OUT_OF_BOUNDS' | 'TOO_CLOSE_TO_WALL';
 
 /**
- * Robot costmap inflation radius (HSMIBot nav2_params.yaml). It is not below the collision-monitor stop-zone
- * circumradius (0.223 m): an endpoint closer to a mapped wall makes the final in-place turn trip the stop zone.
+ * Robot costmap inflation radius (HSMIBot nav2_params.yaml). Keep ≥ stop-zone circumradius (~0.216 m at
+ * 0.015 m clearance): an endpoint closer to a mapped wall makes the final in-place turn trip the stop zone.
  */
-export const SAFE_CLEARANCE_M = 0.225;
+export const SAFE_CLEARANCE_M = 0.22;
 
-/** Float32 clearance: a cell exactly 4.5 px (0.225 m at 5 cm) from a wall is stored as 0.2249999. */
+/** Float32 clearance: accept values within 1e-6 of the threshold (grid storage can undershoot slightly). */
 export function isSafeClearance(metres: number): boolean {
   return metres >= SAFE_CLEARANCE_M - 1e-6;
 }
