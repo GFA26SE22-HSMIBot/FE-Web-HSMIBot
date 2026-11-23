@@ -148,11 +148,25 @@ export interface ActivateContext {
   mode?: RobotMode | null;
 }
 
+/**
+ * True when live Robot telemetry names another map/hash than this House map — OWNER may re-Apply
+ * the already-Active Map to resync after Robot registry drift.
+ */
+export function robotNeedsResync(
+  map: Pick<HouseMapItem, 'robotMapKey' | 'imageSha256'>,
+  mode?: RobotMode | null,
+): boolean {
+  if (!mode || mode.live === false || !mode.activeMap) return false;
+  if (mode.activeMap !== map.robotMapKey) return true;
+  return !!mode.activeMapSha256 && !!map.imageSha256
+    && mode.activeMapSha256.toLowerCase() !== map.imageSha256.toLowerCase();
+}
+
 /** Vietnamese reason why "Kích hoạt" is disabled for this map, or null (Backend re-checks every gate). */
 export function activateBlock(map: HouseMapItem, ctx: ActivateContext): string | null {
   if (!ctx.isOwner) return 'Chỉ OWNER của nhà được kích hoạt bản đồ.';
   const activeId = ctx.activation ? ctx.activation.activeMapId : (map.active ? map.mapId : null);
-  if (activeId === map.mapId) return codeMessage('MAP_ALREADY_ACTIVE');
+  if (activeId === map.mapId && !robotNeedsResync(map, ctx.mode)) return codeMessage('MAP_ALREADY_ACTIVE');
   if (map.status && map.status !== 'READY') return codeMessage('MAP_NOT_READY');
   if (map.imageSha256 === null) return codeMessage('MAP_HASH_UNKNOWN');
   if (isActivationPending(ctx.activation)) return codeMessage('ACTIVATION_PENDING');
