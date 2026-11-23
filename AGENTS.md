@@ -36,3 +36,11 @@ Sau khi hoàn thành công việc và xác nhận kiểm thử thành công:
 1. Cập nhật trạng thái công việc tương ứng trong **[TASKS.md](specs/TASKS.md)** (`[x]`).
 2. Cập nhật nhật ký phát triển và lỗi đã khắc phục trong **[PROGRESS.md](specs/PROGRESS.md)**.
 3. Báo cáo lại ngắn gọn cho Người dùng những file đã thay đổi và chờ Người dùng kiểm tra trực quan.
+
+## 4. Deploy sau merge `main` (standing order 2026-11-23)
+
+Sau khi PR FE đã merge vào `main`, agent **phải tự deploy** lên VPS (không chờ nhắc):
+1. Ưu tiên workflow `Deploy frontend to VPS`.
+2. Nếu Actions bị billing chặn: SSH `root@100.118.254.28` port `6266`, key `~/.ssh/id_ed25519`, chạy  
+   `DEPLOY_PATH=/opt/hsmibot/FE-Web-HSMIBot bash /opt/hsmibot/FE-Web-HSMIBot/deploy/deploy-hsmibot-frontend`.
+3. Xác nhận `git -C /opt/hsmibot/FE-Web-HSMIBot rev-parse HEAD` khớp `origin/main`.
