@@ -9,7 +9,9 @@
 
 ## 1. Bảng Tóm Tắt Hiện Trạng (Current Status Summary)
 
-**2026-11-23 — Vùng an toàn 0.22 m:** `SAFE_CLEARANCE_M` khớp Robot `inflation_radius` 0.22 m (map nhà nhỏ); lớp xanh/đỏ và chặn đặt điểm/"Đi tới điểm" dùng ngưỡng mới.
+**2026-11-23 — Vùng an toàn 0.28 m:** `SAFE_CLEARANCE_M` khớp Robot `inflation_radius` 0.28 m (ưu tiên đường trống); lớp xanh/đỏ và chặn đặt điểm/"Đi tới điểm" dùng ngưỡng mới.
+
+**2026-11-23 — Vùng an toàn 0.22 m (lịch sử):** từng khớp inflation 0.22 m trước khi nâng lên 0.28 m.
 
 **2026-11-22 — Ngưỡng môi trường (source):** Trang ngưỡng dùng danh mục và cấu hình Backend, hiển thị rõ trạng thái chưa lưu và lỗi tải; bỏ giả định ngưỡng ADC/PPM và thông báo còi hoặc push. Ngưỡng nhiệt độ/độ ẩm chỉ là gợi ý, cần OWNER lưu. Web tests 254/254, build và kiểm tra TypeScript đạt. Chưa xác nhận triển khai hay nghiệm thu robot thật.
 

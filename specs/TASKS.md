@@ -46,7 +46,7 @@
 - [x] **Task 4.10:** **[Goal an toàn]** Công tắc "Vùng an toàn đặt điểm" có thêm ở tab Chế độ & Lớp bản đồ (cả Điều hướng và Cấu hình), lớp màu hiện cả ở chế độ Điều hướng; "Đi tới điểm" bị chặn khi điểm cách tường < 0.22 m (vùng an toàn bật) hoặc khi định vị chưa READY.
 - [x] **Task 4.11:** **[Tuần tra toàn nhà]** Form Zone bỏ danh sách chọn Endpoint: khi lưu, Zone giới hạn tốc độ tự gán mọi điểm đến nằm trong vùng (giữ thứ tự cũ, phần mới theo điểm gần nhất, tối đa 16). Trình tạo quy trình chỉ còn Đi đến điểm, Tuần tra khu vực (dừng quét mỗi điểm `dwellSeconds`, mặc định 5 s), Chờ tại chỗ (mặc định 5 s, chèn được giữa hai bước), Về trạm sạc.
 - [x] **Task 4.9:** **[Thu hẹp dải đỏ]** Ngưỡng vùng an toàn 0.22 m (khớp `inflation_radius` Robot / stop circumradius ~0.216 m), chấp nhận đúng ngưỡng với trường khoảng cách Float32; gỡ panel "Đồng bộ Robot"/Sync Now khỏi giao diện (Mission không cần Sync).
-- [x] **Task 4.13:** **[Clearance 0.22 m]** Đồng bộ `SAFE_CLEARANCE_M` = 0.22 m với Robot inflation 0.22 m (map nhà nhỏ).
+- [x] **Task 4.13:** **[Clearance 0.28 m]** Đồng bộ `SAFE_CLEARANCE_M` = 0.28 m với Robot inflation 0.28 m (ưu tiên đường trống).
 - [x] **Task 4.12:** **[Chỉnh giao diện 2D thủ công 1:1]** Thêm tab `Chỉnh giao diện 2D` (`#map_2d_editor`) vẽ tay mặt bằng 2D (Phòng, Hành lang, Đa giác, Tường, Cửa, Nhãn, Ký hiệu) khớp tỷ lệ 1:1 trên bản đồ SLAM gốc; kéo chỉnh 8 tay cầm góc/cạnh và chỉnh thông số `Rộng X`/`Dài Y`/`Tâm X`/`Tâm Y` ở panel phải; lưu phiên bản qua Backend V66 (`/blueprint`, `/versions`, `/restore`); ẩn nút `Đối chiếu` và đồng bộ bản vẽ lên nền SLAM ở tab `Map 2D` trong `#navigation` & `#slam_studio`.
 
 ### Phase 5: Xưởng Lập Bản đồ Thời gian Thực (Mapping Studio / SLAM)
