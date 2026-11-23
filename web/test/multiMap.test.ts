@@ -165,6 +165,21 @@ test('activate / rollback / delete gating', () => {
   assert.equal(activateBlock(item(1), { ...ctx, mode: mode({ activeMap: 'map_2' }) }), null, 're-Apply when Robot drifted');
   assert.equal(activateBlock(item(1), { ...ctx, mode: mode({ activeMapSha256: SHA_B }) }), null, 're-Apply when PGM hash differs');
   assert.equal(activateBlock(item(1), { ...ctx, mode: mode({ live: false, activeMap: 'map_2' }) }), codeMessage('MAP_ALREADY_ACTIVE'));
+  // Status poll missing mode: still re-Apply from Backend activation.consistent / robotActiveMap.
+  assert.equal(
+    robotNeedsResync(item(1), null, activation({ consistent: false, robotActiveMap: 'map_2', robotActiveMapSha256: SHA_B })),
+    true,
+  );
+  assert.equal(
+    activateBlock(item(1), { ...ctx, mode: null, activation: activation({ activeMapId: 1, consistent: false, robotActiveMap: 'map_2' }) }),
+    null,
+    're-Apply when activation view reports drift without live mode',
+  );
+  assert.equal(
+    activateBlock(item(1), { ...ctx, mode: null, activation: activation({ activeMapId: 1, consistent: false, robotActiveMap: null }) }),
+    codeMessage('MAP_ALREADY_ACTIVE'),
+    'no robot map name → cannot claim drift',
+  );
   assert.ok(activateBlock(item(2), { ...ctx, isOwner: false }));
   assert.equal(activateBlock(item(2, { status: 'INACTIVE' }), ctx), codeMessage('MAP_NOT_READY'));
   assert.equal(activateBlock(item(2, { imageSha256: null }), ctx), codeMessage('MAP_HASH_UNKNOWN'));

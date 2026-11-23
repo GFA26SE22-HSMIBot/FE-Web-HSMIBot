@@ -149,24 +149,33 @@ export interface ActivateContext {
 }
 
 /**
- * True when live Robot telemetry names another map/hash than this House map — OWNER may re-Apply
- * the already-Active Map to resync after Robot registry drift.
+ * True when the Robot is on another map/hash than this House map — OWNER may re-Apply the
+ * already-Active Map after registry drift. Prefers live `mode`; falls back to the Backend
+ * activation view (same telemetry source) when the status poll has not delivered `mode` yet.
  */
 export function robotNeedsResync(
   map: Pick<HouseMapItem, 'robotMapKey' | 'imageSha256'>,
   mode?: RobotMode | null,
+  activation?: Pick<MapActivationView, 'consistent' | 'robotActiveMap' | 'robotActiveMapSha256'> | null,
 ): boolean {
-  if (!mode || mode.live === false || !mode.activeMap) return false;
-  if (mode.activeMap !== map.robotMapKey) return true;
-  return !!mode.activeMapSha256 && !!map.imageSha256
-    && mode.activeMapSha256.toLowerCase() !== map.imageSha256.toLowerCase();
+  const fromMode = mode && mode.live !== false && mode.activeMap
+    ? { name: mode.activeMap, sha: mode.activeMapSha256 ?? null }
+    : null;
+  // activation.consistent===false with a named robot map is Backend's own live-mode compare.
+  const fromActivation = activation && activation.consistent === false && activation.robotActiveMap
+    ? { name: activation.robotActiveMap, sha: activation.robotActiveMapSha256 ?? null }
+    : null;
+  const robot = fromMode ?? fromActivation;
+  if (!robot) return false;
+  if (robot.name !== map.robotMapKey) return true;
+  return !!robot.sha && !!map.imageSha256 && robot.sha.toLowerCase() !== map.imageSha256.toLowerCase();
 }
 
 /** Vietnamese reason why "Kích hoạt" is disabled for this map, or null (Backend re-checks every gate). */
 export function activateBlock(map: HouseMapItem, ctx: ActivateContext): string | null {
   if (!ctx.isOwner) return 'Chỉ OWNER của nhà được kích hoạt bản đồ.';
   const activeId = ctx.activation ? ctx.activation.activeMapId : (map.active ? map.mapId : null);
-  if (activeId === map.mapId && !robotNeedsResync(map, ctx.mode)) return codeMessage('MAP_ALREADY_ACTIVE');
+  if (activeId === map.mapId && !robotNeedsResync(map, ctx.mode, ctx.activation)) return codeMessage('MAP_ALREADY_ACTIVE');
   if (map.status && map.status !== 'READY') return codeMessage('MAP_NOT_READY');
   if (map.imageSha256 === null) return codeMessage('MAP_HASH_UNKNOWN');
   if (isActivationPending(ctx.activation)) return codeMessage('ACTIVATION_PENDING');
