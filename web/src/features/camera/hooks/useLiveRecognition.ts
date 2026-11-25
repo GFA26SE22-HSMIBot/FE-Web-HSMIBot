@@ -23,7 +23,8 @@ export interface LiveRecognitionTrack {
   capturedAt: string;
 }
 
-const TRACK_STALE_MS = 10_000;
+/** Overlay-only sticky TTL — independent of UNKNOWN confirm_votes / ingest. */
+const TRACK_STALE_MS = 20_000;
 
 const labelFor = (event: LiveRecognitionEventView): LiveRecognitionLabel => {
   if (event.status === 'KNOWN') {
@@ -104,8 +105,11 @@ export const useLiveRecognition = (houseId: number | null, enabled = true) => {
             bbox: bbox as [number, number, number, number], quality: Number(raw.quality || 0), capturedAt,
           } satisfies LiveRecognitionTrack];
         }) : [];
-        tracksReceivedAt = Date.now();
-        setTracks(next);
+        if (next.length > 0) {
+          tracksReceivedAt = Date.now();
+          setTracks(next);
+        }
+        // Empty batch: keep last face boxes until TRACK_STALE_MS (display only).
         return;
       }
       if (detail.eventType !== 'recognition.updated') return;

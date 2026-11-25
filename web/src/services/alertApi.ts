@@ -10,6 +10,7 @@ export interface AlertEvidenceItem {
   thumbnailUrl?: string | null;
   contentUrl?: string | null;
   capturedAt?: string | null;
+  uploadStatus?: 'PENDING' | 'UPLOADING' | 'AVAILABLE' | 'FAILED' | string | null;
 }
 
 export interface AlertResponse {

@@ -758,7 +758,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
         if (m.filePath && /^https?:\/\/|^data:|^blob:/i.test(m.filePath)) {
           return m;
         }
-        if (!m.uploadStatus || m.uploadStatus === 'AVAILABLE' || m.uploadStatus === 'PENDING') {
+        if (m.uploadStatus === 'AVAILABLE' || !m.uploadStatus) {
           try {
             const resolvedUrl = await alertApi.resolveMediaPlayableUrl(m);
             return { ...m, filePath: resolvedUrl };
@@ -789,7 +789,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
       alertId: alert.id,
       capturedAt: ev.capturedAt || null,
       createdAt: ev.capturedAt || alert.createdAt,
-      uploadStatus: 'AVAILABLE',
+      uploadStatus: (ev.uploadStatus || 'PENDING') as MediaResponse['uploadStatus'],
     }));
   };
 
@@ -822,6 +822,25 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
     setSelectedAlert(alert);
     loadMediaForAlert(alert);
   };
+
+  // Alert-first: while evidence is PENDING/UPLOADING, refresh until AVAILABLE or FAILED.
+  useEffect(() => {
+    if (!selectedAlert) return;
+    const pending = alertMediaList.some(
+      (m) => m.uploadStatus === 'PENDING' || m.uploadStatus === 'UPLOADING'
+    );
+    if (!pending) return;
+    const timer = window.setInterval(async () => {
+      try {
+        const fresh = await alertApi.getAlert(selectedAlert.id);
+        setSelectedAlert((prev) => (prev && prev.id === fresh.id ? { ...prev, ...fresh } : prev));
+        await loadMediaForAlert(fresh);
+      } catch {
+        /* keep showing last known PENDING state */
+      }
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [selectedAlert?.id, alertMediaList]);
 
   // Mark Alert Read / Unread
   const handleToggleRead = async (alert: AlertResponse, e?: React.MouseEvent) => {

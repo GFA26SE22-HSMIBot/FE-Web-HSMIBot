@@ -14,7 +14,8 @@ export interface LiveFireTrack {
   episodeId?: string | null;
 }
 
-const TRACK_STALE_MS = 10_000;
+/** Overlay-only sticky TTL — must not gate alerts or confirm votes. */
+const TRACK_STALE_MS = 20_000;
 
 /** Latest live-fire tracks + confirmed events (STOMP fire.* on recognition channel + REST seed). */
 export const useLiveFire = (houseId: number | null, enabled = true) => {
@@ -66,8 +67,11 @@ export const useLiveFire = (houseId: number | null, enabled = true) => {
             episodeId: data.episodeId == null ? null : String(data.episodeId),
           } satisfies LiveFireTrack];
         }) : [];
-        tracksReceivedAt = Date.now();
-        setTracks(next);
+        if (next.length > 0) {
+          tracksReceivedAt = Date.now();
+          setTracks(next);
+        }
+        // Empty batch: keep last boxes until TRACK_STALE_MS (overlay only).
         return;
       }
       if (detail.eventType !== 'fire.updated') return;
