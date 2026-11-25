@@ -2,12 +2,16 @@ import { useEffect, useState } from 'react';
 import { REALTIME_EVENT, RealtimeEvent } from '../../../services/realtimeClient';
 import { liveFireApi, LiveFireEventView } from '../../../services/liveFireApi';
 
+export type FireLifecycle = 'NORMAL' | 'SUSPECTED' | 'CONFIRMED' | 'RESOLVED' | string;
+
 export interface LiveFireTrack {
   trackId: string;
   label: string;
   confidence: number;
   bbox: [number, number, number, number];
   capturedAt: string;
+  lifecycle?: FireLifecycle;
+  episodeId?: string | null;
 }
 
 const TRACK_STALE_MS = 10_000;
@@ -17,12 +21,14 @@ export const useLiveFire = (houseId: number | null, enabled = true) => {
   const [recent, setRecent] = useState<LiveFireEventView[]>([]);
   const [tracks, setTracks] = useState<LiveFireTrack[]>([]);
   const [alertBanner, setAlertBanner] = useState<LiveFireEventView | null>(null);
+  const [lifecycle, setLifecycle] = useState<FireLifecycle>('NORMAL');
 
   useEffect(() => {
     if (!houseId || !enabled) {
       setRecent([]);
       setTracks([]);
       setAlertBanner(null);
+      setLifecycle('NORMAL');
       return;
     }
     const controller = new AbortController();
@@ -38,8 +44,15 @@ export const useLiveFire = (houseId: number | null, enabled = true) => {
       const detail = (ev as CustomEvent<RealtimeEvent>).detail;
       if (!detail || detail.houseId !== houseId || !detail.data) return;
       const data = detail.data;
+      if (detail.eventType === 'fire.lifecycle') {
+        const next = String(data.lifecycle || 'NORMAL');
+        setLifecycle(next);
+        return;
+      }
       if (detail.eventType === 'fire.tracks') {
         const capturedAt = String(data.capturedAt || detail.timestamp);
+        const batchLifecycle = data.lifecycle ? String(data.lifecycle) : undefined;
+        if (batchLifecycle) setLifecycle(batchLifecycle);
         const next = Array.isArray(data.tracks) ? data.tracks.flatMap((raw: any) => {
           const bbox = Array.isArray(raw?.bbox) ? raw.bbox.map(Number) : [];
           if (!raw?.trackId || bbox.length !== 4 || bbox.some((v: number) => !Number.isFinite(v))) return [];
@@ -49,6 +62,8 @@ export const useLiveFire = (houseId: number | null, enabled = true) => {
             confidence: Number(raw.confidence || 0),
             bbox: bbox as [number, number, number, number],
             capturedAt,
+            lifecycle: batchLifecycle,
+            episodeId: data.episodeId == null ? null : String(data.episodeId),
           } satisfies LiveFireTrack];
         }) : [];
         tracksReceivedAt = Date.now();
@@ -63,11 +78,17 @@ export const useLiveFire = (houseId: number | null, enabled = true) => {
         label: String(data.label || 'fire'),
         confidence: Number(data.confidence || 0),
         capturedAt: String(data.capturedAt || new Date().toISOString()),
+        detectedAt: data.detectedAt == null ? null : String(data.detectedAt),
         createdAt: detail.timestamp,
         hasEvidence: Boolean(data.hasEvidence),
         alertId: data.alertId == null ? null : Number(data.alertId),
         mediaId: data.mediaId == null ? null : Number(data.mediaId),
+        thumbnailMediaId: data.thumbnailMediaId == null ? null : Number(data.thumbnailMediaId),
+        episodeId: data.episodeId == null ? null : String(data.episodeId),
+        lifecycle: data.lifecycle == null ? 'CONFIRMED' : String(data.lifecycle),
+        frameId: data.frameId == null ? null : String(data.frameId),
       };
+      if (view.lifecycle) setLifecycle(view.lifecycle);
       setAlertBanner(view);
       setRecent(prev => [view, ...prev.filter(e => e.eventId !== view.eventId)].slice(0, 20));
     };
@@ -85,5 +106,5 @@ export const useLiveFire = (houseId: number | null, enabled = true) => {
     };
   }, [houseId, enabled]);
 
-  return { recent, tracks, alertBanner };
+  return { recent, tracks, alertBanner, lifecycle };
 };

@@ -454,6 +454,7 @@ const formatAlertTypeLabel = (type: string, vi: boolean): string => {
   const key = (type || '').toUpperCase();
   if (key === 'UNKNOWN_PERSON') return vi ? 'Người lạ' : 'Stranger';
   if (key === 'FIRE_DETECTED' || key === 'FIRE') return vi ? 'Cháy' : 'Fire';
+  if (key === 'SMOKE_DETECTED' || key === 'SMOKE') return vi ? 'Khói' : 'Smoke';
   if (key === 'SMOKE' || key === 'SMOKE_DETECTED') return vi ? 'Khói' : 'Smoke';
   if (key === 'TEMPERATURE' || key === 'HIGH_TEMPERATURE') return vi ? 'Nhiệt độ' : 'Temperature';
   return type || '—';
@@ -773,7 +774,13 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
   const evidenceToMediaResponses = (alert: AlertResponse): MediaResponse[] => {
     const items = alert.evidence;
     if (!items || items.length === 0) return [];
-    return items.map((ev) => ({
+    // Prefer hit-frame IMAGE thumbnails ahead of VIDEO clips for list/detail sync.
+    const ordered = [...items].sort((a, b) => {
+      const aImg = a.mediaType === 'VIDEO' ? 1 : 0;
+      const bImg = b.mediaType === 'VIDEO' ? 1 : 0;
+      return aImg - bImg;
+    });
+    return ordered.map((ev) => ({
       id: ev.mediaId,
       mediaType: (ev.mediaType === 'VIDEO' ? 'VIDEO' : 'IMAGE') as 'IMAGE' | 'VIDEO',
       fileName: `evidence-${ev.mediaId}.${ev.mediaType === 'VIDEO' ? 'mp4' : 'jpg'}`,

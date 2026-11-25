@@ -9,6 +9,7 @@ import {
 } from '../../../services/faceProfileApi';
 import {
   ENROLLMENT_SLOT_COUNT,
+  enrollmentErrorTip,
   enrollmentFileError,
   enrollmentSlotFromMessage,
   enrollmentSlotHints,
@@ -371,10 +372,13 @@ export const FaceProfileModal: React.FC<FaceProfileModalProps> = ({
       await loadProfile({ silent: false, force: true });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : (vi ? 'Đăng ký khuôn mặt thất bại.' : 'Face registration failed.');
-      setErrorMsg(message);
+      const code = err instanceof Error ? (err as Error & { code?: string | null }).code : null;
+      const tip = enrollmentErrorTip(code, vi);
+      const display = tip ? `${message} — ${tip}` : message;
+      setErrorMsg(display);
       const slot = enrollmentSlotFromMessage(message);
       if (slot) {
-        setSlotErrors((current) => current.map((item, i) => (i === slot - 1 ? message : item)));
+        setSlotErrors((current) => current.map((item, i) => (i === slot - 1 ? display : item)));
       }
     } finally {
       setUploading(false);

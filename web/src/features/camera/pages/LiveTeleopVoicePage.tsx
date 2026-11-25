@@ -51,7 +51,7 @@ const CameraWorkspace: React.FC<{
   const heading = pose ? ((pose.yaw * 180 / Math.PI) % 360 + 360) % 360 : null;
   // Overlay tracks only; stranger/fire evidence lives in Nhật ký sự cố.
   const { tracks } = useLiveRecognition(houseId, activeSubTab === 'live');
-  const { tracks: fireTracks } = useLiveFire(houseId, activeSubTab === 'live');
+  const { tracks: fireTracks, lifecycle: fireLifecycle } = useLiveFire(houseId, activeSubTab === 'live');
 
   const unavailable = vi
     ? 'Chức năng đang chờ kết nối thiết bị.'
@@ -134,6 +134,7 @@ const CameraWorkspace: React.FC<{
               houseId={houseId}
               tracks={tracks}
               fireTracks={fireTracks}
+              fireLifecycle={fireLifecycle}
               imgClassName="h-full w-full object-contain transition-transform"
               imgStyle={{ transform: `scale(${zoom})` }}
             />

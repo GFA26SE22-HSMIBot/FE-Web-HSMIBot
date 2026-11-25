@@ -8,13 +8,13 @@ export function visitorSlotHints(vi: boolean): string[] {
   return vi
     ? [
         'Ảnh chính diện, nhìn thẳng, rõ nét',
-        'Quay mặt nhẹ sang TRÁI của người trong ảnh (~30°)',
-        'Quay mặt nhẹ sang PHẢI của người trong ảnh (~30°)',
+        'Xoay mặt nhẹ về VAI TRÁI của bạn (~20–40°, vẫn thấy 2 mắt)',
+        'Xoay mặt nhẹ về VAI PHẢI của bạn (~20–40°, vẫn thấy 2 mắt)',
       ]
     : [
         'Front-facing, looking straight, in focus',
-        "Head turned slightly to the subject's LEFT (~30°)",
-        "Head turned slightly to the subject's RIGHT (~30°)",
+        'Turn your head slightly toward YOUR left shoulder (~20–40°, both eyes visible)',
+        'Turn your head slightly toward YOUR right shoulder (~20–40°, both eyes visible)',
       ];
 }
 
@@ -31,16 +31,55 @@ export function enrollmentSlotHints(vi: boolean): string[] {
         'Ảnh chính diện, nhìn thẳng, rõ nét',
         'Chính diện hoặc góc tự nhiên (khác ảnh 1)',
         'Chính diện hoặc góc tự nhiên (khác ảnh 1, 2)',
-        'Quay mặt nhẹ sang TRÁI của người trong ảnh (~30°)',
-        'Quay mặt nhẹ sang PHẢI của người trong ảnh (~30°)',
+        'Xoay mặt nhẹ về VAI TRÁI của bạn (~20–40°, vẫn thấy 2 mắt)',
+        'Xoay mặt nhẹ về VAI PHẢI của bạn (~20–40°, vẫn thấy 2 mắt)',
       ]
     : [
         'Front-facing, looking straight, in focus',
         'Front-facing or a natural angle (not photo 1)',
         'Front-facing or a natural angle (not photo 1 or 2)',
-        "Head turned slightly to the subject's LEFT (~30°)",
-        "Head turned slightly to the subject's RIGHT (~30°)",
+        'Turn your head slightly toward YOUR left shoulder (~20–40°, both eyes visible)',
+        'Turn your head slightly toward YOUR right shoulder (~20–40°, both eyes visible)',
       ];
+}
+
+/** Map backend enrollment rejection codes to a short FE tip (optional). */
+export function enrollmentErrorTip(code: string | null | undefined, vi: boolean): string | null {
+  switch ((code || '').toUpperCase()) {
+    case 'FACE_ANGLE_TOO_SMALL':
+      return vi
+        ? 'Xoay mặt thêm một chút (~20–40°), vẫn nhìn gần về phía camera.'
+        : 'Turn a bit more (~20–40°) while still facing near the camera.';
+    case 'FACE_ANGLE_TOO_LARGE':
+      return vi
+        ? 'Đừng nghiêng ngang quá mạnh — chỉ cần nhẹ và vẫn thấy cả hai mắt.'
+        : 'Avoid a full profile — keep a mild turn with both eyes visible.';
+    case 'FACE_ANGLE_WRONG_SIDE':
+    case 'FACE_ANGLE_MISSING':
+      return vi
+        ? 'Theo hướng VAI trái/phải của bạn (không phải trái/phải màn hình; selfie có thể đảo chiều).'
+        : 'Use YOUR left/right shoulder (not screen left/right; selfie preview may mirror).';
+    case 'FACE_NOT_FRONTAL':
+      return vi ? 'Ảnh 1 phải nhìn thẳng vào camera.' : 'Photo 1 must look straight at the camera.';
+    case 'FACE_TOO_DARK':
+    case 'FACE_OVEREXPOSED':
+    case 'FACE_BLURRY':
+    case 'FACE_DET_SCORE_LOW':
+      return vi ? 'Chụp lại với ánh sáng đều, khuôn mặt rõ nét.' : 'Retake with even lighting and a sharp face.';
+    default:
+      return null;
+  }
+}
+
+/** Extract 1-based slot and optional machine code from a BE/AI enrollment error. */
+export function enrollmentErrorMeta(message: string, code?: string | null): {
+  slot: number | null;
+  code: string | null;
+  tip: string | null;
+} {
+  const slot = enrollmentSlotFromMessage(message);
+  const resolved = (code || '').toUpperCase() || null;
+  return { slot, code: resolved, tip: enrollmentErrorTip(resolved, /[àáảãạăâèéêìíòóôơùúưđ]/i.test(message)) };
 }
 
 /** Soft client gate — never block picks; BE store-first + AI best-effort accept the set. */

@@ -103,7 +103,11 @@ export const faceProfileApi = {
     );
     const resJson = await res.json().catch(() => null);
     if (!res.ok) {
-      throw new Error(resJson?.message || 'Không thể đăng ký bộ ảnh khuôn mặt.');
+      const err = new Error(resJson?.message || 'Không thể đăng ký bộ ảnh khuôn mặt.') as Error & {
+        code?: string | null;
+      };
+      err.code = typeof resJson?.code === 'string' ? resJson.code : null;
+      throw err;
     }
     return resJson.data as FaceProfileView;
   },

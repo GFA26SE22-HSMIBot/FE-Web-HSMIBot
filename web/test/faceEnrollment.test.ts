@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   ENROLLMENT_SLOT_COUNT,
+  enrollmentErrorTip,
   enrollmentFileError,
   enrollmentSlotFromMessage,
   enrollmentSlotHints,
@@ -40,9 +41,18 @@ test('enrollment hints match the AI slot rules: 1 frontal, 4 left, 5 right', () 
   for (const vi of [true, false]) {
     const hints = enrollmentSlotHints(vi);
     assert.match(hints[0], vi ? /chính diện/i : /front-facing/i);
-    assert.match(hints[3], vi ? /TRÁI/ : /LEFT/);
-    assert.doesNotMatch(hints[3], vi ? /PHẢI/ : /RIGHT/);
-    assert.match(hints[4], vi ? /PHẢI/ : /RIGHT/);
-    assert.doesNotMatch(hints[4], vi ? /TRÁI/ : /LEFT/);
+    assert.match(hints[3], vi ? /TRÁI/ : /LEFT/i);
+    assert.doesNotMatch(hints[3], vi ? /PHẢI/ : /RIGHT/i);
+    assert.match(hints[4], vi ? /PHẢI/ : /RIGHT/i);
+    assert.doesNotMatch(hints[4], vi ? /TRÁI/ : /LEFT/i);
+    assert.match(hints[3], /20/);
+    assert.match(hints[4], /2 mắt|both eyes/i);
   }
+});
+
+test('enrollmentErrorTip distinguishes yaw magnitude and side', () => {
+  assert.match(enrollmentErrorTip('FACE_ANGLE_TOO_SMALL', true) || '', /20/);
+  assert.match(enrollmentErrorTip('FACE_ANGLE_TOO_LARGE', true) || '', /hai mắt|nghiêng/i);
+  assert.match(enrollmentErrorTip('FACE_ANGLE_WRONG_SIDE', true) || '', /vai|màn hình/i);
+  assert.equal(enrollmentErrorTip('UNKNOWN_CODE', true), null);
 });
