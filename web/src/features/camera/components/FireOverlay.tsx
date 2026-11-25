@@ -55,7 +55,9 @@ export const FireOverlay: React.FC<{
           ? (vi ? 'NGHI NGỜ CHÁY/KHÓI' : 'FIRE/SMOKE SUSPECTED')
           : lifecycle === 'CONFIRMED'
             ? (vi ? 'ĐÃ XÁC NHẬN' : 'CONFIRMED')
-            : lifecycle;
+            : lifecycle === 'RESOLVED'
+              ? (vi ? 'HẾT QUAN SÁT' : 'OBSERVATION ENDED')
+              : lifecycle;
         ctx.fillStyle = 'rgba(0,0,0,0.55)';
         ctx.fillRect(8, 8, Math.min(220, ctx.measureText(badge).width + 24), 28);
         ctx.fillStyle = '#fff';
