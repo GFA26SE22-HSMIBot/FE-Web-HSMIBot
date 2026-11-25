@@ -5,18 +5,22 @@ const colorFor = (label: string) => (label.toLowerCase() === 'smoke' ? '#f59e0b'
 
 const textFor = (track: LiveFireTrack, vi?: boolean) => {
   const pct = Number.isFinite(track.confidence) ? ` ${(track.confidence * 100).toFixed(0)}%` : '';
+  const life = track.lifecycle && track.lifecycle !== 'NORMAL' && track.lifecycle !== 'RESOLVED'
+    ? ` · ${track.lifecycle === 'SUSPECTED' ? (vi ? 'NGHI' : 'SUS') : (vi ? 'XN' : 'OK')}`
+    : '';
   if (track.label.toLowerCase() === 'smoke') {
-    return `${vi ? 'KHÓI' : 'SMOKE'}${pct}`;
+    return `${vi ? 'KHÓI' : 'SMOKE'}${pct}${life}`;
   }
-  return `${vi ? 'LỬA' : 'FIRE'}${pct}`;
+  return `${vi ? 'LỬA' : 'FIRE'}${pct}${life}`;
 };
 
-/** RAM-only fire/smoke canvas. Bounding boxes use normalized 0..1 coordinates. */
+/** RAM-only fire/smoke canvas. Bounding boxes use normalized 0..1 coordinates on source frame. */
 export const FireOverlay: React.FC<{
   tracks: LiveFireTrack[];
   imageRef: React.RefObject<HTMLImageElement | null>;
   vi?: boolean;
-}> = ({ tracks, imageRef, vi }) => {
+  lifecycle?: string;
+}> = ({ tracks, imageRef, vi, lifecycle }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -46,6 +50,17 @@ export const FireOverlay: React.FC<{
       const contentHeight = naturalHeight * contentScale;
       const contentX = imageRect.left - rect.left + (imageRect.width - contentWidth) / 2;
       const contentY = imageRect.top - rect.top + (imageRect.height - contentHeight) / 2;
+      if (lifecycle && lifecycle !== 'NORMAL' && tracks.length === 0) {
+        const badge = lifecycle === 'SUSPECTED'
+          ? (vi ? 'NGHI NGỜ CHÁY/KHÓI' : 'FIRE/SMOKE SUSPECTED')
+          : lifecycle === 'CONFIRMED'
+            ? (vi ? 'ĐÃ XÁC NHẬN' : 'CONFIRMED')
+            : lifecycle;
+        ctx.fillStyle = 'rgba(0,0,0,0.55)';
+        ctx.fillRect(8, 8, Math.min(220, ctx.measureText(badge).width + 24), 28);
+        ctx.fillStyle = '#fff';
+        ctx.fillText(badge, 16, 22);
+      }
       for (const track of tracks) {
         const [x1, y1, x2, y2] = track.bbox;
         const x = contentX + x1 * contentWidth;
@@ -56,8 +71,8 @@ export const FireOverlay: React.FC<{
         const label = textFor(track, vi);
         const labelWidth = Math.min(Math.max(width, 88), Math.max(88, ctx.measureText(label).width + 16));
         ctx.strokeStyle = tone;
-        ctx.lineWidth = 2.5;
-        ctx.setLineDash([6, 4]);
+        ctx.lineWidth = track.lifecycle === 'SUSPECTED' ? 2 : 2.5;
+        ctx.setLineDash(track.lifecycle === 'SUSPECTED' ? [4, 4] : [6, 4]);
         ctx.strokeRect(x, y, width, height);
         ctx.setLineDash([]);
         ctx.fillStyle = tone;
@@ -78,7 +93,7 @@ export const FireOverlay: React.FC<{
       window.clearInterval(redraw);
       image?.removeEventListener('load', draw);
     };
-  }, [tracks, imageRef, vi]);
+  }, [tracks, imageRef, vi, lifecycle]);
 
   return <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 z-40" aria-hidden="true" />;
 };

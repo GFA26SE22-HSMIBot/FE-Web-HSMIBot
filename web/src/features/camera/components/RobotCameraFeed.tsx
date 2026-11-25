@@ -18,6 +18,7 @@ interface RobotCameraFeedProps {
   tracks?: LiveRecognitionTrack[];
   /** When provided by a parent that already owns useLiveFire, avoids a second STOMP subscription. */
   fireTracks?: LiveFireTrack[];
+  fireLifecycle?: string;
 }
 
 const errorKey = (code?: string): string => {
@@ -39,6 +40,7 @@ export const RobotCameraFeed: React.FC<RobotCameraFeedProps> = ({
   onToggleStream,
   tracks: tracksProp,
   fireTracks: fireTracksProp,
+  fireLifecycle: fireLifecycleProp,
 }) => {
   const { t, isVI } = useAppTranslation();
   const imgRef = useRef<HTMLImageElement>(null);
@@ -56,6 +58,7 @@ export const RobotCameraFeed: React.FC<RobotCameraFeedProps> = ({
   const tracks = tracksProp ?? owned.tracks;
   const ownedFire = useLiveFire(houseId, fireTracksProp === undefined && isStreamActive);
   const fireTracks = fireTracksProp ?? ownedFire.tracks;
+  const fireLifecycle = fireLifecycleProp ?? ownedFire.lifecycle;
   const live = isStreamActive && state === 'live';
 
   const failure = robot.failed
@@ -68,7 +71,7 @@ export const RobotCameraFeed: React.FC<RobotCameraFeedProps> = ({
     <>
       <img ref={imgRef} alt="Robot camera" className={`${imgClassName ?? ''} ${live ? '' : 'opacity-30'}`} style={imgStyle} />
       {live && <RecognitionOverlay tracks={tracks} imageRef={imgRef} vi={isVI} />}
-      {live && <FireOverlay tracks={fireTracks} imageRef={imgRef} vi={isVI} />}
+      {live && <FireOverlay tracks={fireTracks} imageRef={imgRef} vi={isVI} lifecycle={fireLifecycle} />}
 
       {/* Top Left Live/Offline Badge */}
       <div className="absolute top-3 left-4 flex items-center space-x-2 text-xs font-mono select-none z-30">

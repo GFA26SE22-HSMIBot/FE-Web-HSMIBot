@@ -7,10 +7,15 @@ export interface LiveFireEventView {
   label: string;
   confidence: number;
   capturedAt: string;
+  detectedAt?: string | null;
   createdAt: string;
   hasEvidence: boolean;
   alertId?: number | null;
   mediaId?: number | null;
+  thumbnailMediaId?: number | null;
+  episodeId?: string | null;
+  lifecycle?: string | null;
+  frameId?: string | null;
 }
 
 export const liveFireApi = {
