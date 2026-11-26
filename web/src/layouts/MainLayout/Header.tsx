@@ -100,15 +100,6 @@ function getTabHeaderMeta(
         icon: <Video className="w-5 h-5" />,
         badgeClass: 'bg-indigo-50 border-indigo-200/80 text-indigo-600',
       };
-    case 'camera_captures':
-      return {
-        title: vi ? 'Bản ghi hình ảnh & video' : 'Captures & Recorded Media',
-        subtitle: vi
-          ? 'Duyệt danh sách ảnh, video độc lập từ Robot và quản lý bản ghi trên VPS.'
-          : 'Browse independent snapshots and videos from the robot and manage VPS media.',
-        icon: <Images className="w-5 h-5" />,
-        badgeClass: 'bg-emerald-50 border-emerald-200/80 text-emerald-600',
-      };
     case 'ai_chat':
       return {
         title: vi ? 'Trung tâm Hội thoại AI' : 'AI Conversation Center',

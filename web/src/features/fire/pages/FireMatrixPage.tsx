@@ -206,6 +206,9 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
   const [hasHardwareCatalog, setHasHardwareCatalog] = useState<boolean>(false);
   const [showFaq, setShowFaq] = useState<boolean>(false);
   const loadGeneration = useRef(0);
+  const isVIRef = useRef(isVI);
+  isVIRef.current = isVI;
+  const loadedHouseIdRef = useRef<number | null>(null);
 
   const showToast = (text: string, type: 'success' | 'error' | 'info' = 'success') => {
     setToastMessage({ text, type });
@@ -214,17 +217,18 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
     }, 4500);
   };
 
-  // Tải dữ liệu từ BE: Sensor Metrics & Saved Thresholds (chỉ nạp 4 cảm biến phần cứng thật)
+  // Tải dữ liệu từ BE: Sensor Metrics & Saved Thresholds (chỉ nạp khi đổi houseId hoặc bấm Thử lại, tránh reload định kỳ)
   const loadSensorData = useCallback(async () => {
-    if (!selectedHouse) return;
+    if (!houseId) return;
     const generation = ++loadGeneration.current;
-    setIsLoading(true);
+    const isSwitchingHouse = loadedHouseIdRef.current !== houseId;
+    if (isSwitchingHouse) {
+      setIsLoading(true);
+      setSensors([]);
+    }
     setLoadError(null);
-    setSensors([]);
 
     try {
-      const houseId = selectedHouse.house.houseId;
-
       // Gọi đồng thời 2 API
       const [beMetrics, beThresholds] = await Promise.all([
         houseApi.getSensorMetrics(houseId),
@@ -265,14 +269,15 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
 
       setSensors(filteredSensors);
       setOriginalSensors(filteredSensors.map(item => ({ ...item })));
+      loadedHouseIdRef.current = houseId;
       setLoadedHouseId(houseId);
     } catch (err: any) {
       if (generation !== loadGeneration.current) return;
-      setLoadError(err?.message || (isVI ? 'Không tải được ngưỡng cảm biến.' : 'Unable to load sensor thresholds.'));
+      setLoadError(err?.message || (isVIRef.current ? 'Không tải được ngưỡng cảm biến.' : 'Unable to load sensor thresholds.'));
     } finally {
       if (generation === loadGeneration.current) setIsLoading(false);
     }
-  }, [selectedHouse, isVI]);
+  }, [houseId]);
 
   useEffect(() => {
     loadSensorData();
@@ -571,9 +576,32 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
         </div>
       )}
 
-      {(isLoading || (loadedHouseId !== houseId && !loadError)) && <div className="h-40 rounded-3xl bg-slate-100 animate-pulse" aria-busy="true" />}
-      {!isLoading && loadError && <div role="alert" className="p-4 rounded-2xl bg-rose-50 text-rose-800">{loadError} <button type="button" onClick={loadSensorData} className="underline">{isVI ? 'Thử lại' : 'Retry'}</button></div>}
-      {!isLoading && !loadError && sensors.length === 0 && <div className="p-4 rounded-2xl bg-amber-50">{isVI ? 'Backend chưa cấu hình danh mục cảm biến.' : 'The backend sensor catalog is not configured.'}</div>}
+      {(isLoading || (loadedHouseId !== houseId && !loadError)) && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 animate-pulse" aria-busy="true">
+          {[0, 1, 2, 3].map((idx) => (
+            <div key={idx} className="bg-white rounded-3xl border border-slate-200/80 p-6 space-y-4 shadow-2xs">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3.5 flex-1">
+                  <div className="w-12 h-12 rounded-2xl bg-slate-200/80 shrink-0" />
+                  <div className="space-y-2 flex-1">
+                    <div className="h-4 w-40 bg-slate-200 rounded" />
+                    <div className="h-3 w-64 max-w-full bg-slate-100 rounded" />
+                  </div>
+                </div>
+                <div className="w-10 h-5.5 rounded-full bg-slate-200 shrink-0" />
+              </div>
+              <div className="h-9 w-full rounded-xl bg-slate-100" />
+              <div className="h-3 w-full rounded-full bg-slate-200/70" />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                <div className="h-28 rounded-2xl bg-slate-100/90 border border-slate-200/60" />
+                <div className="h-28 rounded-2xl bg-slate-100/90 border border-slate-200/60" />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {!isLoading && loadError && <div role="alert" className="p-4 rounded-2xl bg-rose-50 text-rose-800">{loadError} <button type="button" onClick={() => { setIsLoading(true); void loadSensorData(); }} className="underline cursor-pointer">{isVI ? 'Thử lại' : 'Retry'}</button></div>}
+      {!isLoading && !loadError && loadedHouseId === houseId && sensors.length === 0 && <div className="p-4 rounded-2xl bg-amber-50">{isVI ? 'Backend chưa cấu hình danh mục cảm biến.' : 'The backend sensor catalog is not configured.'}</div>}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {(loadedHouseId === houseId && !isLoading && !loadError ? sensors : []).map((item) => {
           const IconComponent = item.icon;

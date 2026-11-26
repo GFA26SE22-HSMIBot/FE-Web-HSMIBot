@@ -42,7 +42,7 @@ import {
 import { Language, UserProfile } from '../../types';
 import { translations } from '../../i18n/translations';
 
-export type NavTabId = 'dashboard' | 'camera' | 'camera_captures' | 'ai_chat' | 'navigation' | 'slam_studio' | 'mapping_studio' | 'map_management' | 'map_2d_editor' | 'mission_list' | 'mission_events' | 'mission_history' | 'mission_test' | 'mission_workflows' | 'mission_schedules' | 'family_members' | 'fire_matrix' | 'incidents' | 'settings' | 'profile' | 'system_admin';
+export type NavTabId = 'dashboard' | 'camera' | 'ai_chat' | 'navigation' | 'slam_studio' | 'mapping_studio' | 'map_management' | 'map_2d_editor' | 'mission_list' | 'mission_events' | 'mission_history' | 'mission_test' | 'mission_workflows' | 'mission_schedules' | 'family_members' | 'fire_matrix' | 'incidents' | 'settings' | 'profile' | 'system_admin';
 export type AdminSection = 'accounts' | 'audit' | 'maintenance';
 
 interface SidebarProps {
@@ -80,7 +80,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const isCollapsed = controlledIsCollapsed !== undefined ? controlledIsCollapsed : internalIsCollapsed;
 
-  const isCameraActive = currentTab === 'camera' || currentTab === 'camera_captures';
+  const isCameraActive = currentTab === 'camera';
   const [isCameraExpanded, setIsCameraExpanded] = useState<boolean>(true);
   const isMapActive = currentTab === 'navigation' || currentTab === 'slam_studio' || currentTab === 'mapping_studio' || currentTab === 'map_management' || currentTab === 'map_2d_editor';
   const [isMapExpanded, setIsMapExpanded] = useState<boolean>(true);
@@ -125,22 +125,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
     badge: 'VOICE',
     badgeColor: 'bg-purple-100 text-purple-800'
   };
-
-  const cameraSubItems = [
-    {
-      id: 'camera' as NavTabId,
-      label: isVI ? 'Trực tiếp' : 'Live',
-      icon: Video,
-      badge: 'MJPEG',
-      badgeColor: 'bg-emerald-100 text-emerald-800'
-    },
-    {
-      id: 'camera_captures' as NavTabId,
-      label: isVI ? 'Bản ghi' : 'Captures',
-      icon: Images,
-      badge: null
-    }
-  ];
 
   const mapSubItems = [
     {

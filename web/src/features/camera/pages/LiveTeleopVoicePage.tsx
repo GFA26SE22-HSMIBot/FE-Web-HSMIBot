@@ -1,11 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
-  Camera, CircleDot, Maximize2, MicOff, Navigation, SlidersHorizontal, Sun, Video, Images,
+  Maximize2, Navigation, SlidersHorizontal,
 } from 'lucide-react';
 import type { Language } from '../../../types';
 import type { HouseDetail } from '../../../services/houseApi';
 import { RobotCameraFeed } from '../components/RobotCameraFeed';
-import { RobotCaptureGallery } from '../components/RobotCaptureGallery';
 import { TeleopPad } from '../components/TeleopPad';
 import { VisitorPanel } from '../components/VisitorPanel';
 import { useLiveRecognition } from '../hooks/useLiveRecognition';
@@ -15,23 +14,17 @@ import { useLiveRobotStatus } from '../../mapping/hooks/useLiveRobotStatus';
 interface Props {
   lang: Language;
   selectedHouse?: HouseDetail | null;
-  activeSubTab?: 'live' | 'captures';
-  onSubTabChange?: (tab: 'live' | 'captures') => void;
 }
 
 export const LiveTeleopVoiceView: React.FC<Props> = ({
   lang,
   selectedHouse,
-  activeSubTab = 'live',
-  onSubTabChange,
 }) => (
   <CameraWorkspace
     key={selectedHouse?.house.houseId ?? 'no-house'}
     lang={lang}
     houseId={selectedHouse?.house.houseId ?? null}
     selectedHouse={selectedHouse}
-    activeSubTab={activeSubTab}
-    onSubTabChange={onSubTabChange}
   />
 );
 
@@ -39,9 +32,7 @@ const CameraWorkspace: React.FC<{
   lang: Language;
   houseId: number | null;
   selectedHouse?: HouseDetail | null;
-  activeSubTab?: 'live' | 'captures';
-  onSubTabChange?: (tab: 'live' | 'captures') => void;
-}> = ({ lang, houseId, selectedHouse, activeSubTab = 'live', onSubTabChange }) => {
+}> = ({ lang, houseId, selectedHouse }) => {
   const vi = lang === 'vi';
   const [zoom, setZoom] = useState(1);
   const [notice, setNotice] = useState('');
@@ -50,13 +41,8 @@ const CameraWorkspace: React.FC<{
   const pose = !error && status?.online && status.source === 'MQTT' ? status.pose : null;
   const heading = pose ? ((pose.yaw * 180 / Math.PI) % 360 + 360) % 360 : null;
   // Overlay tracks only; stranger/fire evidence lives in Nhật ký sự cố.
-  const { tracks } = useLiveRecognition(houseId, activeSubTab === 'live');
-  const { tracks: fireTracks, lifecycle: fireLifecycle } = useLiveFire(houseId, activeSubTab === 'live');
-
-  const unavailable = vi
-    ? 'Chức năng đang chờ kết nối thiết bị.'
-    : 'Feature awaiting device connection.';
-  const reportUnavailable = () => setNotice(unavailable);
+  const { tracks } = useLiveRecognition(houseId, true);
+  const { tracks: fireTracks, lifecycle: fireLifecycle } = useLiveFire(houseId, true);
 
   const fullScreen = async () => {
     try {
@@ -70,47 +56,9 @@ const CameraWorkspace: React.FC<{
 
   const toolButton = 'flex h-9 min-w-9 items-center justify-center rounded-xl bg-white/10 px-2 text-white transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-white cursor-pointer';
 
-  // The Teleop panel only exists on the live tab, so switching tabs unmounts it and its cleanup
-  // releases the session: no held direction can survive a tab change.
-  const showTeleop = activeSubTab === 'live';
-
   return (
     <div className="mx-auto max-w-[1700px] p-4 lg:p-6 space-y-6" data-testid="camera-workspace">
       <h1 className="sr-only">{vi ? 'Camera Giám Sát & Điều Khiển Teleop' : 'Surveillance Camera & Teleop Control'}</h1>
-
-      {/* Sub-navigation Tabs (Đồng bộ chuẩn phong cách #incidents) */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center bg-slate-100 p-1.5 rounded-2xl border border-slate-200 shadow-inner">
-          <button
-            type="button"
-            onClick={() => onSubTabChange?.('live')}
-            className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              activeSubTab === 'live'
-                ? 'bg-white text-blue-700 shadow-sm border border-slate-200'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Video className="w-3.5 h-3.5" />
-            <span>{vi ? 'Camera Trực Tiếp & Lái Tay' : 'Live Camera & Teleop'}</span>
-            {status?.online && (
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onSubTabChange?.('captures')}
-            className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              activeSubTab === 'captures'
-                ? 'bg-white text-blue-700 shadow-sm border border-slate-200'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Images className="w-3.5 h-3.5" />
-            <span>{vi ? 'Thư Viện Bản Ghi' : 'Captures Gallery'}</span>
-          </button>
-        </div>
-      </div>
 
       {notice && (
         <div className="px-4 py-2.5 rounded-2xl bg-blue-50 border border-blue-200 text-xs text-blue-800 font-semibold flex items-center space-x-2 animate-in fade-in">
@@ -119,8 +67,7 @@ const CameraWorkspace: React.FC<{
         </div>
       )}
 
-      {/* Tab 1: Live Camera Viewport & Teleop Motion Controller */}
-      {showTeleop && (
+      {/* Live Camera Viewport & Teleop Motion Controller */}
       <div className="grid min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
 
         {/* Left Column: Live Camera Viewport. Streaming is independent of Teleop and of any Mission. */}
@@ -154,15 +101,11 @@ const CameraWorkspace: React.FC<{
                 X: {pose ? pose.x.toFixed(2) : '—'} m | Y: {pose ? pose.y.toFixed(2) : '—'} m
               </div>
               <p className="mt-1">
-                {vi ? 'Hướng' : 'Heading'}: {heading === null ? '—' : heading.toFixed(0)}° · {vi ? 'Nguồn' : 'Source'}: {status?.source || 'MQTT'}
+                {vi ? 'Hướng' : 'Heading'}: {heading === null ? '—' : heading.toFixed(0)}°
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/10 bg-black/60 p-1.5">
-              <button type="button" className={toolButton} aria-label={vi ? 'Chụp ảnh' : 'Take snapshot'} title={vi ? 'Chụp ảnh' : 'Take Snapshot'} onClick={reportUnavailable}><Camera className="h-4 w-4" /></button>
-              <button type="button" className={toolButton} aria-label={vi ? 'Quay video' : 'Record video'} title={vi ? 'Quay video' : 'Record Video'} onClick={reportUnavailable}><CircleDot className="h-4 w-4" /></button>
-              <button type="button" className={toolButton} aria-label={vi ? 'Âm thanh hai chiều' : 'Two-way audio'} title={vi ? 'Âm thanh đàm thoại' : 'Two-way Audio'} onClick={reportUnavailable}><MicOff className="h-4 w-4" /></button>
-              <button type="button" className={toolButton} aria-label={vi ? 'Hồng ngoại ban đêm' : 'Infrared'} title={vi ? 'Đèn hồng ngoại' : 'Infrared'} onClick={reportUnavailable}><Sun className="h-4 w-4" /></button>
               <button type="button" className={`${toolButton} font-mono text-xs font-bold`} aria-label={vi ? 'Thu phóng hiển thị' : 'Display zoom'} title={vi ? 'Thu phóng màn hình' : 'Display Zoom'} onClick={() => setZoom(old => old >= 2.5 ? 1 : old + 0.5)}>{zoom.toFixed(1)}x</button>
               <button type="button" className={toolButton} aria-label={vi ? 'Toàn màn hình' : 'Fullscreen'} title={vi ? 'Xem toàn màn hình' : 'Toggle Fullscreen'} onClick={() => void fullScreen()}><Maximize2 className="h-4 w-4" /></button>
             </div>
@@ -198,25 +141,12 @@ const CameraWorkspace: React.FC<{
         </section>
 
       </div>
-      )}
 
-      {showTeleop && (
-        <VisitorPanel
-          houseId={houseId}
-          isOwner={selectedHouse?.membership?.role === 'OWNER'}
-          vi={vi}
-        />
-      )}
-
-      {/* Tab 2: Robot Captures Gallery */}
-      {activeSubTab === 'captures' && (
-        <RobotCaptureGallery
-          houseId={houseId}
-          robotId={status?.robotId ?? null}
-          lang={lang}
-          isOwner={selectedHouse?.membership?.role === 'OWNER'}
-        />
-      )}
+      <VisitorPanel
+        houseId={houseId}
+        isOwner={selectedHouse?.membership?.role === 'OWNER'}
+        vi={vi}
+      />
     </div>
   );
 };

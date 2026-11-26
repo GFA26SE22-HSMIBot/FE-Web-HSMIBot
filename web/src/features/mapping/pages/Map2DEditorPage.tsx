@@ -341,6 +341,9 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
 
   // Loading / saving / feedback state
   const [loadingBlueprint, setLoadingBlueprint] = useState(false);
+  const [loadedBlueprintMapId, setLoadedBlueprintMapId] = useState<number | null>(null);
+  const [settledRasterMapId, setSettledRasterMapId] = useState<number | null>(null);
+  const activeMapRequestRef = useRef<number | null>(null);
   const [savingStatus, setSavingStatus] = useState<'DRAFT' | 'APPLIED' | null>(null);
   const [statusMessage, setStatusMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -434,6 +437,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
     setLoadingBlueprint(true);
     try {
       const view = await mapBlueprintApi.getBlueprint(hId, mId);
+      if (activeMapRequestRef.current !== mId) return;
       setBlueprintMeta(view);
       const loaded =
         parseBlueprintDocument(view.draftBlueprintJson || view.blueprintJson) ??
@@ -445,9 +449,13 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
       setSelected(null);
       setPolygonDraft([]);
     } catch (err) {
+      if (activeMapRequestRef.current !== mId) return;
       pushToast('err', err instanceof Error ? err.message : (vi ? 'Không tải được dữ liệu bản vẽ 2D.' : 'Failed to load 2D floorplan data.'));
     } finally {
-      setLoadingBlueprint(false);
+      if (activeMapRequestRef.current === mId) {
+        setLoadedBlueprintMapId(mId);
+        setLoadingBlueprint(false);
+      }
     }
   }, [pushToast, vi]);
 
@@ -458,13 +466,17 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
       localRasterBlobRef.current = null;
     }
     if (!houseId || !selectedMapId) {
+      activeMapRequestRef.current = null;
       setMapRasterUrl(null);
       setPixelBuffer(null);
       setRasterLoading(false);
+      setLoadedBlueprintMapId(null);
+      setSettledRasterMapId(null);
       return;
     }
     let cancelled = false;
     let activeBlob: string | null = null;
+    activeMapRequestRef.current = selectedMapId;
     setRasterLoading(true);
 
     mappingApi
@@ -482,10 +494,16 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
         }
       })
       .catch(() => {
-        if (!cancelled) setMapRasterUrl(null);
+        if (!cancelled) {
+          setMapRasterUrl(null);
+          setPixelBuffer(null);
+        }
       })
       .finally(() => {
-        if (!cancelled) setRasterLoading(false);
+        if (!cancelled) {
+          setSettledRasterMapId(selectedMapId);
+          setRasterLoading(false);
+        }
       });
 
     void loadMapData(houseId, selectedMapId);
@@ -1360,6 +1378,141 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
     );
   }
 
+  const isInitialMapDataLoading =
+    mapsLoading ||
+    (maps.length > 0 &&
+      (selectedMapId === null ||
+        loadedBlueprintMapId !== selectedMapId ||
+        settledRasterMapId !== selectedMapId));
+
+  // YouTube / Facebook-style Skeleton Shimmer while SLAM map list, 2D blueprint JSON, and SLAM background image finish loading
+  if (isInitialMapDataLoading) {
+    return (
+      <div
+        className="h-[calc(100vh-4rem)] flex flex-col bg-slate-50 overflow-hidden select-none animate-pulse"
+        aria-busy="true"
+        aria-label={vi ? 'Đang tải bản đồ 2D...' : 'Loading 2D floorplan...'}
+      >
+        {/* Top Action Bar Skeleton */}
+        <div className="bg-white border-b border-slate-200 px-5 py-2 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="h-6 w-28 rounded-full bg-slate-200/80" />
+            <div className="hidden sm:block h-3.5 w-48 rounded bg-slate-100" />
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="h-7 w-20 rounded-lg bg-slate-100 border border-slate-200/60" />
+            <div className="h-7 w-20 rounded-lg bg-slate-100 border border-slate-200/60" />
+            <div className="h-7 w-24 rounded-lg bg-slate-100 border border-slate-200/60" />
+            <div className="h-7 w-32 rounded-lg bg-sky-200/70" />
+          </div>
+        </div>
+
+        {/* Toolbar Row 1 Skeleton */}
+        <div className="bg-white border-b border-slate-200 px-5 py-2 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 overflow-hidden">
+            {[72, 80, 72, 88, 76, 68, 64, 68, 108].map((w, idx) => (
+              <div
+                key={idx}
+                style={{ width: w }}
+                className={`h-7 rounded-lg shrink-0 ${idx === 0 ? 'bg-sky-100/80 border border-sky-200/70' : 'bg-slate-100'}`}
+              />
+            ))}
+          </div>
+          <div className="h-7 w-24 rounded-lg bg-slate-100 border border-slate-200/60 shrink-0" />
+        </div>
+
+        {/* Toolbar Row 2 Skeleton */}
+        <div className="bg-white border-b border-slate-200 px-5 py-1.5 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 overflow-hidden">
+            <div className="h-6 w-16 rounded bg-slate-100" />
+            <div className="h-6 w-16 rounded bg-slate-100" />
+            <span className="h-4 w-px bg-slate-200" />
+            <div className="h-6 w-48 rounded bg-slate-100" />
+            <div className="h-6 w-28 rounded bg-sky-100/70" />
+            <div className="h-6 w-28 rounded bg-slate-100" />
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <div className="h-6 w-24 rounded bg-slate-100" />
+            <div className="h-6 w-16 rounded bg-slate-100" />
+          </div>
+        </div>
+
+        {/* Main Split Workspace Skeleton: Center Canvas + Right Inspector */}
+        <div className="flex-1 min-h-0 flex overflow-hidden">
+          <div className="flex-1 min-w-0 flex flex-col">
+            <div className="px-4 py-2 bg-slate-100/80 border-b border-slate-200/80 flex items-center gap-2">
+              <div className="h-3 w-20 rounded bg-sky-200/70" />
+              <div className="h-3 w-64 rounded bg-slate-200/70" />
+            </div>
+
+            <div className="flex-1 bg-[#f1f5f9] flex items-center justify-center p-6">
+              <div className="w-[460px] max-w-full aspect-square max-h-full bg-white rounded-xl border border-slate-200/90 shadow-md p-6 flex flex-col justify-between">
+                <div className="grid grid-cols-12 gap-3 h-2/5">
+                  <div className="col-span-5 rounded-lg bg-slate-200/75 border border-slate-300/50 p-3 flex flex-col justify-center items-center gap-1.5">
+                    <div className="h-2.5 w-16 rounded bg-slate-300/80" />
+                    <div className="h-2 w-10 rounded bg-slate-200" />
+                  </div>
+                  <div className="col-span-7 rounded-lg bg-slate-100 border border-slate-200/80 p-3 flex flex-col justify-center items-center gap-1.5">
+                    <div className="h-2.5 w-20 rounded bg-slate-200" />
+                    <div className="h-2 w-12 rounded bg-slate-200/70" />
+                  </div>
+                </div>
+                <div className="h-6 rounded bg-slate-100/90 my-3" />
+                <div className="grid grid-cols-12 gap-3 h-2/5">
+                  <div className="col-span-7 rounded-lg bg-slate-100 border border-slate-200/80 p-3 flex flex-col justify-center items-center gap-1.5">
+                    <div className="h-2.5 w-24 rounded bg-slate-200" />
+                    <div className="h-2 w-14 rounded bg-slate-200/70" />
+                  </div>
+                  <div className="col-span-5 rounded-lg bg-slate-200/65 border border-slate-300/40 p-3 flex flex-col justify-center items-center gap-1.5">
+                    <div className="h-2.5 w-14 rounded bg-slate-300/70" />
+                    <div className="h-2 w-10 rounded bg-slate-200" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white border-t border-slate-200 px-5 py-2.5 flex items-center justify-between gap-4 shrink-0">
+              <div className="flex items-center gap-4">
+                <div className="h-4 w-36 rounded bg-slate-200/70" />
+                <div className="h-4 w-28 rounded bg-slate-100" />
+                <div className="h-4 w-36 rounded bg-slate-100" />
+              </div>
+              <div className="h-3.5 w-44 rounded bg-slate-100" />
+            </div>
+          </div>
+
+          {/* Right Inspector Panel Skeleton */}
+          <aside className="hidden lg:flex w-80 bg-white border-l border-slate-200 flex-col p-4 space-y-5 shrink-0">
+            <div className="flex items-center justify-between">
+              <div className="h-3.5 w-20 rounded bg-slate-200" />
+              <div className="h-5 w-16 rounded-full bg-slate-100" />
+            </div>
+            <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-5 flex flex-col items-center gap-2.5">
+              <div className="w-10 h-10 rounded-full bg-slate-200/80" />
+              <div className="h-3.5 w-36 rounded bg-slate-200" />
+              <div className="h-2.5 w-48 rounded bg-slate-100" />
+              <div className="h-7 w-24 rounded-lg bg-white border border-slate-200/70 mt-1" />
+            </div>
+            <div className="rounded-xl border border-slate-200/70 bg-slate-50/50 p-3.5 space-y-2.5">
+              <div className="h-3 w-36 rounded bg-slate-200" />
+              <div className="h-3 w-48 rounded bg-slate-100" />
+              <div className="h-2.5 w-full rounded-full bg-slate-200/80" />
+            </div>
+            <div className="space-y-2.5 pt-1">
+              <div className="flex items-center justify-between">
+                <div className="h-3.5 w-28 rounded bg-slate-200" />
+                <div className="h-4 w-5 rounded-full bg-slate-100" />
+              </div>
+              {[0, 1, 2].map((r) => (
+                <div key={r} className="h-8 w-full rounded-lg bg-slate-100/90" />
+              ))}
+            </div>
+          </aside>
+        </div>
+      </div>
+    );
+  }
+
   if (!mapsLoading && maps.length === 0) {
     return (
       <div className="p-10 flex flex-col items-center justify-center text-center bg-white rounded-2xl border border-slate-200 m-6">
@@ -1386,7 +1539,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
   }
 
   return (
-    <div ref={rootContainerRef} className="h-[calc(100vh-4rem)] flex flex-col bg-slate-50 overflow-hidden">
+    <div ref={rootContainerRef} className="h-[calc(100vh-4rem)] flex flex-col bg-slate-50 overflow-hidden animate-in fade-in duration-200">
       {/* Compact Studio Action Bar (title & Source SLAM selector are integrated in top Header) */}
       <div className="bg-white border-b border-slate-200 px-5 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex flex-wrap items-center gap-3">

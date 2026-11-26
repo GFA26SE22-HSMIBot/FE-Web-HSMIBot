@@ -64,6 +64,22 @@ export const TeleopPad: React.FC<Props> = ({
   const [phase, setPhase] = useState<TeleopPhase>('IDLE');
   const [notice, setNotice] = useState('');
   const sources = useRef<Set<TeleopSource>>(new Set());
+  const [activeAxes, setActiveAxes] = useState<{ forward: boolean; back: boolean; left: boolean; right: boolean }>({
+    forward: false,
+    back: false,
+    left: false,
+    right: false,
+  });
+
+  const syncActiveAxes = () => {
+    const s = sources.current;
+    setActiveAxes({
+      forward: s.has('key:forward') || s.has('pad:forward'),
+      back: s.has('key:back') || s.has('pad:back'),
+      left: s.has('key:left') || s.has('pad:left'),
+      right: s.has('key:right') || s.has('pad:right'),
+    });
+  };
 
   // A Robot that lowers its profile must not leave a higher speed selected behind it.
   const linear = clampToMax(linearSpeed, linearMax, SPEED_MIN);
@@ -107,6 +123,7 @@ export const TeleopPad: React.FC<Props> = ({
   /** Lost focus or a cancelled pointer. A zero command is sent only after the Gateway accepted this session. */
   const releaseTeleop = () => {
     sources.current.clear();
+    syncActiveAxes();
     queue.release();
     sync();
   };
@@ -118,6 +135,7 @@ export const TeleopPad: React.FC<Props> = ({
    */
   const emergencyStop = () => {
     sources.current.clear();
+    syncActiveAxes();
     queue.emergencyStop();
     sync();
   };
@@ -125,11 +143,13 @@ export const TeleopPad: React.FC<Props> = ({
   const press = (source: TeleopSource) => {
     if (disabled.current) return;
     sources.current.add(source);
+    syncActiveAxes();
     publish();
   };
   const unpress = (source: TeleopSource) => {
     if (!sources.current.has(source)) return;
     sources.current.delete(source);
+    syncActiveAxes();
     publish();
   };
 
@@ -228,7 +248,12 @@ export const TeleopPad: React.FC<Props> = ({
   });
 
   const roomy = density === 'comfortable';
-  const driveButton = `flex ${roomy ? 'min-h-14 sm:min-h-16 gap-1' : 'h-12'} flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-800 shadow-2xs transition hover:border-blue-400 hover:bg-blue-50/60 focus-visible:outline-2 focus-visible:outline-blue-600 active:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-40`;
+  const driveButtonClass = (pressed: boolean) =>
+    `flex ${roomy ? 'min-h-14 sm:min-h-16 gap-1' : 'h-12'} flex-col items-center justify-center rounded-2xl border transition-all duration-75 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer select-none ${
+      pressed
+        ? 'border-slate-400 bg-slate-200 text-slate-900 shadow-inner ring-2 ring-blue-500/40 scale-[0.97]'
+        : 'border-slate-200 bg-white text-slate-800 shadow-2xs hover:border-blue-400 hover:bg-slate-100 active:bg-slate-200'
+    }`;
   const blocked = !!block;
   const state = teleopState({ online, robotId, houseId, phase, blockedReason: block });
   const label = STATE_TEXT[state];
@@ -261,29 +286,29 @@ export const TeleopPad: React.FC<Props> = ({
       <div role="group" aria-label="Teleop D-Pad"
         className={`mx-auto grid ${roomy ? 'max-w-[240px] gap-2.5' : 'max-w-[200px] gap-2'} grid-cols-3`}>
         <span />
-        <button type="button" className={driveButton} disabled={blocked} aria-label={vi ? 'Tiến (W)' : 'Forward (W)'} {...pad('pad:forward')}>
-          <ArrowUp className="h-5 w-5 text-blue-600" />
-          {roomy && <span className="font-mono text-xs font-bold text-slate-700">W</span>}
+        <button type="button" className={driveButtonClass(activeAxes.forward)} data-active={activeAxes.forward ? 'true' : 'false'} disabled={blocked} aria-pressed={activeAxes.forward} aria-label={vi ? 'Tiến (W)' : 'Forward (W)'} {...pad('pad:forward')}>
+          <ArrowUp className={`h-5 w-5 ${activeAxes.forward ? 'text-blue-700' : 'text-blue-600'}`} />
+          {roomy && <span className={`font-mono text-xs font-bold ${activeAxes.forward ? 'text-slate-900' : 'text-slate-700'}`}>W</span>}
         </button>
         <span />
-        <button type="button" className={driveButton} disabled={blocked} aria-label={vi ? 'Rẽ trái (A)' : 'Turn left (A)'} {...pad('pad:left')}>
-          <ArrowLeft className="h-5 w-5 text-blue-600" />
-          {roomy && <span className="font-mono text-xs font-bold text-slate-700">A</span>}
+        <button type="button" className={driveButtonClass(activeAxes.left)} data-active={activeAxes.left ? 'true' : 'false'} disabled={blocked} aria-pressed={activeAxes.left} aria-label={vi ? 'Rẽ trái (A)' : 'Turn left (A)'} {...pad('pad:left')}>
+          <ArrowLeft className={`h-5 w-5 ${activeAxes.left ? 'text-blue-700' : 'text-blue-600'}`} />
+          {roomy && <span className={`font-mono text-xs font-bold ${activeAxes.left ? 'text-slate-900' : 'text-slate-700'}`}>A</span>}
         </button>
         <button type="button" onClick={emergencyStop} aria-label={vi ? 'Dừng' : 'Stop'}
           title={vi ? 'Yêu cầu vận tốc 0 (dừng mềm)' : 'Request zero velocity (software stop)'}
-          className={`flex ${roomy ? 'min-h-14 sm:min-h-16 flex-col gap-1' : 'h-12'} items-center justify-center rounded-2xl border border-blue-200 bg-blue-50 text-blue-600 transition hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-blue-600 active:scale-95`}>
+          className={`flex ${roomy ? 'min-h-14 sm:min-h-16 flex-col gap-1' : 'h-12'} items-center justify-center rounded-2xl border border-blue-200 bg-blue-50 text-blue-600 transition hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-blue-600 active:scale-95 cursor-pointer`}>
           <Square className={`${roomy ? 'h-5 w-5' : 'h-4 w-4'} fill-current`} />
           {roomy && <span className="font-mono text-xs font-bold">{vi ? 'Dừng' : 'Stop'}</span>}
         </button>
-        <button type="button" className={driveButton} disabled={blocked} aria-label={vi ? 'Rẽ phải (D)' : 'Turn right (D)'} {...pad('pad:right')}>
-          <ArrowRight className="h-5 w-5 text-blue-600" />
-          {roomy && <span className="font-mono text-xs font-bold text-slate-700">D</span>}
+        <button type="button" className={driveButtonClass(activeAxes.right)} data-active={activeAxes.right ? 'true' : 'false'} disabled={blocked} aria-pressed={activeAxes.right} aria-label={vi ? 'Rẽ phải (D)' : 'Turn right (D)'} {...pad('pad:right')}>
+          <ArrowRight className={`h-5 w-5 ${activeAxes.right ? 'text-blue-700' : 'text-blue-600'}`} />
+          {roomy && <span className={`font-mono text-xs font-bold ${activeAxes.right ? 'text-slate-900' : 'text-slate-700'}`}>D</span>}
         </button>
         <span />
-        <button type="button" className={driveButton} disabled={blocked} aria-label={vi ? 'Lùi (S)' : 'Backward (S)'} {...pad('pad:back')}>
-          <ArrowDown className="h-5 w-5 text-blue-600" />
-          {roomy && <span className="font-mono text-xs font-bold text-slate-700">S</span>}
+        <button type="button" className={driveButtonClass(activeAxes.back)} data-active={activeAxes.back ? 'true' : 'false'} disabled={blocked} aria-pressed={activeAxes.back} aria-label={vi ? 'Lùi (S)' : 'Backward (S)'} {...pad('pad:back')}>
+          <ArrowDown className={`h-5 w-5 ${activeAxes.back ? 'text-blue-700' : 'text-blue-600'}`} />
+          {roomy && <span className={`font-mono text-xs font-bold ${activeAxes.back ? 'text-slate-900' : 'text-slate-700'}`}>S</span>}
         </button>
         <span />
       </div>

@@ -35,7 +35,7 @@ interface AppLayoutProps {
 }
 
 const VALID_TABS: NavTabId[] = [
-  'dashboard', 'camera', 'camera_captures', 'ai_chat', 'navigation', 'slam_studio', 'mapping_studio', 'map_management', 'map_2d_editor',
+  'dashboard', 'camera', 'ai_chat', 'navigation', 'slam_studio', 'mapping_studio', 'map_management', 'map_2d_editor',
   'mission_list', 'mission_events', 'mission_history', 'mission_test', 'mission_workflows', 'mission_schedules', 'family_members', 'fire_matrix', 'incidents',
   'settings', 'profile', 'system_admin'
 ];
@@ -62,8 +62,7 @@ const missionRouteTab = (value: string): NavTabId | null => {
 
 const canonicalHashForInput = (value: string): string | null => {
   if (value === 'face_id') return '#family_members';
-  if (value === 'camera/live') return '#camera';
-  if (value === 'camera/captures') return '#camera_captures';
+  if (value === 'camera/live' || value === 'camera/captures' || value === 'camera_captures') return '#camera';
   const routeTab = missionRouteTab(value);
   if (routeTab) return hashForTab(routeTab);
   return null;
@@ -71,8 +70,7 @@ const canonicalHashForInput = (value: string): string | null => {
 
 const normalizeTab = (value: string): NavTabId | null => {
   if (value === 'face_id') return 'family_members';
-  if (value === 'camera/live') return 'camera';
-  if (value === 'camera/captures') return 'camera_captures';
+  if (value === 'camera/live' || value === 'camera/captures' || value === 'camera_captures') return 'camera';
   const missionTab = missionRouteTab(value);
   if (missionTab) return missionTab;
   const tab = value as NavTabId;
@@ -259,17 +257,23 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
       if (res.status === 'fulfilled') {
         const items = res.value.items || [];
-        setHouses(items);
-        localStorage.setItem('hsmibot_houses_cache', JSON.stringify(items));
+        const serializedItems = JSON.stringify(items);
+        setHouses(prev => (JSON.stringify(prev) === serializedItems ? prev : items));
+        localStorage.setItem('hsmibot_houses_cache', serializedItems);
 
         if (items.length > 0) {
           const savedId = savedIdStr ? parseInt(savedIdStr, 10) : null;
           const found = items.find(h => h.house.houseId === savedId);
           if (found) {
-            setSelectedHouse(found);
+            setSelectedHouse(prev =>
+              prev && JSON.stringify(prev) === JSON.stringify(found) ? prev : found
+            );
           } else {
-            setSelectedHouse(items[0]);
-            localStorage.setItem('hsmibot_selected_house_id', String(items[0].house.houseId));
+            const fallback = items[0];
+            setSelectedHouse(prev =>
+              prev && JSON.stringify(prev) === JSON.stringify(fallback) ? prev : fallback
+            );
+            localStorage.setItem('hsmibot_selected_house_id', String(fallback.house.houseId));
           }
         } else {
           setSelectedHouse(null);
@@ -407,7 +411,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   // Cập nhật trạng thái robot và telemetry tập trung
   const applyRobotStatus = useCallback((houseId: number, status: RobotStatusResponse | null, robot: RobotView | null) => {
     setLiveRobotStatus(status);
-    if (robot) setHouseRobotView(robot);
+    if (robot) {
+      setHouseRobotView(prev =>
+        prev && JSON.stringify(prev) === JSON.stringify(robot) ? prev : robot
+      );
+    }
 
     try {
       localStorage.setItem(
@@ -699,17 +707,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           <LiveTeleopVoiceView
             lang={lang}
             selectedHouse={selectedHouse}
-            activeSubTab="live"
-            onSubTabChange={(sub) => handleSelectTab(sub === 'live' ? 'camera' : 'camera_captures')}
-          />
-        );
-      case 'camera_captures':
-        return (
-          <LiveTeleopVoiceView
-            lang={lang}
-            selectedHouse={selectedHouse}
-            activeSubTab="captures"
-            onSubTabChange={(sub) => handleSelectTab(sub === 'live' ? 'camera' : 'camera_captures')}
           />
         );
       case 'ai_chat':
