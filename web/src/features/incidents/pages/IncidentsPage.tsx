@@ -30,7 +30,6 @@ import {
   AlertResponse,
   NotificationResponse,
   MediaResponse,
-  MediaRequest,
   ListAlertsParams,
   ListNotificationsParams
 } from '../../../services/alertApi';
@@ -502,15 +501,6 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
   const [selectedAlert, setSelectedAlert] = useState<AlertResponse | null>(null);
   const [alertMediaList, setAlertMediaList] = useState<MediaResponse[]>([]);
   const [loadingMedia, setLoadingMedia] = useState(false);
-  const [showAddMediaModal, setShowAddMediaModal] = useState(false);
-  const [mediaFormData, setMediaFormData] = useState<Partial<MediaRequest>>({
-    mediaType: 'IMAGE',
-    fileName: '',
-    mimeType: 'image/jpeg',
-    fileSize: 102400,
-    filePath: '',
-    duration: 0
-  });
 
   // Toast Notification
   const [toastMessage, setToastMessage] = useState<{ text: string; isError?: boolean } | null>(null);
@@ -880,38 +870,6 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
       loadAlerts();
     } catch (err: any) {
       showToast(err?.message || 'Lỗi khi cập nhật trạng thái.', true);
-    }
-  };
-
-  // Create Media Metadata
-  const handleCreateMedia = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedAlert || !mediaFormData.fileName || !mediaFormData.mimeType) return;
-    try {
-      const payload: MediaRequest = {
-        alertId: selectedAlert.id,
-        mediaType: mediaFormData.mediaType || 'IMAGE',
-        fileName: mediaFormData.fileName.trim(),
-        mimeType: mediaFormData.mimeType.trim(),
-        fileSize: Number(mediaFormData.fileSize) || 1024,
-        filePath: mediaFormData.filePath?.trim() || null,
-        duration: mediaFormData.mediaType === 'VIDEO' ? Number(mediaFormData.duration) || 10 : null
-      };
-
-      await alertApi.createMediaMetadata(payload);
-      showToast(t('incidents:toastMediaAdded'));
-      setShowAddMediaModal(false);
-      setMediaFormData({
-        mediaType: 'IMAGE',
-        fileName: '',
-        mimeType: 'image/jpeg',
-        fileSize: 102400,
-        filePath: '',
-        duration: 0
-      });
-      loadMediaForAlert(selectedAlert.id);
-    } catch (err: any) {
-      showToast(err?.message || 'Lỗi khi thêm metadata media.', true);
     }
   };
 
@@ -1734,15 +1692,6 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
                     <span className="text-xs font-extrabold text-slate-900">{t('incidents:modalSectionMedia')}</span>
                     <span className="text-xs text-slate-400 font-mono">({alertMediaList.length})</span>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowAddMediaModal(true)}
-                    className="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-xs font-bold transition flex items-center space-x-1 cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>{t('incidents:btnAddMedia')}</span>
-                  </button>
                 </div>
 
                 {loadingMedia ? (
@@ -1866,129 +1815,6 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
                 {t('incidents:btnClose')}
               </button>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* =========================================================================
-          ADD MEDIA METADATA MODAL (POST /api/media)
-         ========================================================================= */}
-      {showAddMediaModal && selectedAlert && (
-        <div
-          className="fixed inset-0 z-60 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in"
-          onClick={() => setShowAddMediaModal(false)}
-        >
-          <div
-            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden"
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
-              <h3 className="text-sm font-extrabold text-slate-900">{t('incidents:modalAddMediaTitle')}</h3>
-              <button
-                type="button"
-                onClick={() => setShowAddMediaModal(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateMedia} className="p-5 space-y-3.5 text-xs">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">{t('incidents:modalMediaType')}</label>
-                <select
-                  value={mediaFormData.mediaType}
-                  onChange={e =>
-                    setMediaFormData(prev => ({
-                      ...prev,
-                      mediaType: e.target.value as 'IMAGE' | 'VIDEO',
-                      mimeType: e.target.value === 'VIDEO' ? 'video/mp4' : 'image/jpeg'
-                    }))
-                  }
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-700 focus:bg-white focus:outline-hidden"
-                >
-                  <option value="IMAGE">{isVI ? 'Ảnh chụp' : 'Photo'}</option>
-                  <option value="VIDEO">{isVI ? 'Video clip' : 'Video clip'}</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">{t('incidents:modalMediaFileName')}</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. security_snapshot_20261016.jpg"
-                  value={mediaFormData.fileName}
-                  onChange={e => setMediaFormData(prev => ({ ...prev, fileName: e.target.value }))}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:bg-white focus:outline-hidden"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">{t('incidents:modalMimeType')}</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. image/jpeg, image/png, video/mp4"
-                  value={mediaFormData.mimeType}
-                  onChange={e => setMediaFormData(prev => ({ ...prev, mimeType: e.target.value }))}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:bg-white focus:outline-hidden"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">{t('incidents:modalFileSize')}</label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={mediaFormData.fileSize}
-                    onChange={e => setMediaFormData(prev => ({ ...prev, fileSize: Number(e.target.value) }))}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-mono focus:bg-white focus:outline-hidden"
-                  />
-                </div>
-
-                {mediaFormData.mediaType === 'VIDEO' && (
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">{t('incidents:modalDuration')}</label>
-                    <input
-                      type="number"
-                      min="1"
-                      value={mediaFormData.duration}
-                      onChange={e => setMediaFormData(prev => ({ ...prev, duration: Number(e.target.value) }))}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-mono focus:bg-white focus:outline-hidden"
-                    />
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">{t('incidents:modalFilePath')}</label>
-                <input
-                  type="text"
-                  placeholder="https://... hoặc /storage/media/..."
-                  value={mediaFormData.filePath}
-                  onChange={e => setMediaFormData(prev => ({ ...prev, filePath: e.target.value }))}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:bg-white focus:outline-hidden"
-                />
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-end space-x-2">
-                <button
-                  type="button"
-                  onClick={() => setShowAddMediaModal(false)}
-                  className="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-xl font-bold transition cursor-pointer"
-                >
-                  {t('incidents:btnCancel')}
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold transition shadow-md shadow-blue-600/20 cursor-pointer"
-                >
-                  {t('incidents:btnSaveMedia')}
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       )}
