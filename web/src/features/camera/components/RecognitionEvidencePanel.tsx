@@ -154,9 +154,8 @@ export const RecognitionEvidencePanel: React.FC<{
                     </p>
                     <p className="text-[10px] text-slate-500">
                       {event.hasEvidence
-                        ? (vi ? 'Có bằng chứng' : 'Has evidence')
+                        ? (vi ? 'Có bằng chứng hình ảnh' : 'Has photo evidence')
                         : (vi ? 'Không có bằng chứng' : 'No evidence')}
-                      {' · '}#{event.eventId}
                     </p>
                   </div>
                 </button>
@@ -181,7 +180,7 @@ export const RecognitionEvidencePanel: React.FC<{
             <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
               <div>
                 <p className="text-xs font-bold text-white">
-                  {vi ? 'Bằng chứng người lạ' : 'Stranger evidence'} · #{previewEvent.eventId}
+                  {vi ? 'Bằng chứng người lạ' : 'Stranger evidence'}
                 </p>
                 <p className="text-[11px] text-slate-400">
                   {formatWhen(previewEvent.capturedAt, Boolean(vi))}

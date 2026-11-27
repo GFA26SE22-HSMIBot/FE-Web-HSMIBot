@@ -195,6 +195,24 @@ export const alertApi = {
   },
 
   /**
+   * Đánh dấu tất cả cảnh báo đã đọc
+   * Method: PUT /api/alerts/read-all
+   */
+  async markAllAlertsRead(houseId?: number): Promise<{ markedCount: number }> {
+    const q = new URLSearchParams();
+    if (typeof houseId === 'number') q.set('houseId', String(houseId));
+    const queryStr = q.toString() ? `?${q.toString()}` : '';
+    const res = await authApi.authFetch(`/api/alerts/read-all${queryStr}`, { method: 'PUT' });
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      throw new Error(resJson?.message || 'Không thể đánh dấu tất cả cảnh báo là đã đọc.');
+    }
+
+    return resJson?.data !== undefined ? resJson.data : resJson;
+  },
+
+  /**
    * Đánh dấu cảnh báo chưa đọc
    * Method: DELETE /api/alerts/{id}/read
    */

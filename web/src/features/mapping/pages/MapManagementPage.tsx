@@ -492,11 +492,11 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                         ))}
                         {row.selected && <span className="rounded-md border border-sky-200 bg-white px-1.5 py-0.5 text-[10px] font-bold text-sky-700">{isVI ? 'Đang xem' : 'Viewing'}</span>}
                       </div>
-                      <p className="mt-0.5 font-mono text-[10px] text-slate-500">
-                        {row.map.robotMapKey} · {row.map.status} · #{row.map.mapId}
-                        {row.map.zoneCount != null && ` · ${row.map.zoneCount} zone`}
-                        {row.map.endpointCount != null && ` · ${row.map.endpointCount} endpoint`}
-                        {row.map.groupCount != null && ` · ${row.map.groupCount} group`}
+                      <p className="mt-0.5 text-[10px] text-slate-500">
+                        {row.map.status === 'ACTIVE' ? (isVI ? 'Bản đồ chính' : 'Active map') : (isVI ? 'Bản đồ lưu trữ' : 'Archived map')}
+                        {row.map.zoneCount != null && ` · ${row.map.zoneCount} ${isVI ? 'khu vực' : 'zones'}`}
+                        {row.map.endpointCount != null && ` · ${row.map.endpointCount} ${isVI ? 'điểm đến' : 'endpoints'}`}
+                        {row.map.groupCount != null && ` · ${row.map.groupCount} ${isVI ? 'nhóm' : 'groups'}`}
                       </p>
                     </div>
                     <button
@@ -618,12 +618,9 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                         {isVI ? 'Thông số kỹ thuật Nav2 & SLAM' : 'Nav2 & SLAM Specifications'}
                       </h2>
                       <p className="text-xs text-slate-500">
-                        {isVI ? 'Dữ liệu trích xuất từ tệp cấu hình YAML của robot' : 'Extracted from robot YAML config'}
+                        {isVI ? 'Dữ liệu cấu hình không gian ngôi nhà' : 'Extracted from home space configuration'}
                       </p>
                     </div>
-                    <span className="font-mono text-xs font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg">
-                      ID: #{map.mapId}
-                    </span>
                   </div>
 
                   {/* Rename Inline Form */}

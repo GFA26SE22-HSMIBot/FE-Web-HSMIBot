@@ -121,11 +121,11 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wide ${
                   isOwner ? 'bg-amber-400 text-slate-900' : 'bg-purple-200 text-purple-900'
                 }`}>
-                  {isOwner ? (isVI ? 'CHỦ NHÀ (OWNER)' : 'OWNER') : (isVI ? 'THÀNH VIÊN (MEMBER)' : 'MEMBER')}
+                  {isOwner ? (isVI ? 'Chủ sở hữu' : 'Owner') : (isVI ? 'Thành viên' : 'Member')}
                 </span>
               </div>
               <p className="text-xs text-blue-100 font-medium">
-                ID: #{selectedHouse.house.houseId} • {isVI ? 'Trạng thái:' : 'Status:'} {selectedHouse.house.status}
+                {isVI ? 'Trạng thái: Đang hoạt động' : 'Status: Active'}
               </p>
             </div>
           </div>

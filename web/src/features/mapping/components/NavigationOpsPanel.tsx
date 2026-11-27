@@ -362,9 +362,9 @@ export const NavigationOpsPanel: React.FC<NavigationOpsPanelProps> = ({
           {goal && (
             <section className="space-y-1.5 rounded-lg border border-slate-200 p-2.5">
               <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-800">{isVI ? 'Mục tiêu điều hướng' : 'Navigation goal'} <span className="font-mono text-[10px] text-slate-400">#{goal.missionId}</span></span>
+                <span className="font-bold text-slate-800">{isVI ? 'Mục tiêu điều hướng' : 'Navigation goal'}</span>
                 <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${goalTone[goal.goalStatus] ?? goalTone.PENDING}`}>
-                  {GOAL_STATUS_LABELS[goal.goalStatus] ?? goal.goalStatus} · {goal.goalStatus}
+                  {GOAL_STATUS_LABELS[goal.goalStatus] ?? goal.goalStatus}
                 </span>
               </div>
               <p className="font-mono text-[10px] text-slate-500">[{Number(goal.x).toFixed(2)}, {Number(goal.y).toFixed(2)}] · {Number(goal.yaw).toFixed(2)} rad</p>

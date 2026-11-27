@@ -17,13 +17,13 @@ export function FaceGallerySyncDetails({ robots, vi, now = Date.now() }: { robot
       && now - Date.parse(robot.lastReportedAt) <= 90_000;
     const state = !matches ? 'PENDING' : !fresh ? 'STALE' : robot.state;
     return <li key={robot.robotId} className="rounded-xl border border-slate-200 p-3">
-      <p className="font-medium">Robot #{robot.robotId}</p>
+      <p className="font-medium">{vi ? 'Robot tuần tra' : 'Patrol Robot'}</p>
       <p className={state === 'SYNCED' ? 'text-emerald-700' : 'text-amber-800'}>{labels[state] || labels.PENDING}</p>
-      <p>{robot.imageCount} {vi ? 'ảnh trong gallery đang hoạt động' : 'photos in active gallery'}</p>
+      <p>{robot.imageCount} {vi ? 'ảnh nhận diện đang hoạt động' : 'active recognition photos'}</p>
       {robot.lastReportedAt && <p>{vi ? 'Xác nhận gần nhất: ' : 'Last report: '}{robot.lastReportedAt}</p>}
       {state === 'ERROR' && <p>{robot.errorCode === 'AI_PROCESSING_FAILED'
         ? (vi ? 'AI chưa xử lý được ảnh đăng ký.' : 'AI could not process enrollment photos.')
-        : (vi ? 'Pi chưa áp dụng xong gallery.' : 'Pi has not finished applying the gallery.')}</p>}
+        : (vi ? 'Robot chưa hoàn tất cập nhật ảnh.' : 'Robot has not finished updating photos.')}</p>}
     </li>;
   })}</ul>;
 }

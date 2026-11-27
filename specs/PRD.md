@@ -81,6 +81,13 @@ Hệ thống được thiết kế theo kiến trúc phân tách ranh giới rõ
 - **Đo lường thời gian thực:** Cảm biến chất lượng không khí MQ-2 (khói/gas), MQ-135 (chất lượng không khí), nhiệt độ (°C) và độ ẩm (%).
 - **Phân loại trạng thái cảm biến:** Phân loại rõ ràng `LIVE` (dữ liệu tươi), `STALE` (dữ liệu cũ quá hạn), `UNAVAILABLE` (mất tín hiệu).
 - **Cảnh báo đa cấp:** Phân loại sự cố `CRITICAL` (Cháy, Xâm nhập ban đêm) và `WARNING` (Chướng ngại vật, Khí bất thường) kèm âm thanh cảnh báo và thông báo nổi tức thời.
+- **Trung tâm Nhật ký sự cố & Cảnh báo (Dạng Card 4x6):**
+  - Hiển thị danh sách cảnh báo theo dạng lưới Card **24 card / trang (4 cột x 6 hàng)** có phân trang, kèm ảnh/video xem trước trực tiếp trên mỗi card.
+  - Bỏ tab Lịch sử gửi thông báo; tập trung hoàn toàn vào trải nghiệm xem và xử lý cảnh báo cho chủ nhà.
+  - Bấm vào card tự động đánh dấu **Đã đọc** và đồng bộ trạng thái đọc theo thời gian thực qua WebSocket (`/topic/houses/{houseId}/alerts`) tới mọi thiết bị (Web & Mobile).
+  - **Modal chi tiết 2 cột (Split-View):** Trình chiếu ảnh/video bằng chứng kích thước lớn bên trái (hỗ trợ bấm phóng to toàn màn hình Lightbox) và thông tin sự cố gọn gàng bên phải, sử dụng 100% thuật ngữ phổ thông (không hiển thị ID/mã kỹ thuật).
+- **Ngăn kéo Thông báo nhanh (Notifications Drawer):**
+  - Hỗ trợ nút **Đọc tất cả**, bấm vào thông báo chuyển thẳng đến chi tiết sự cố, phân trang 10 mục với nút **"Xem thông báo trước đó"** ở lần đầu và tự động tải thêm khi cuộn (Infinite Scroll).
 
 ---
 

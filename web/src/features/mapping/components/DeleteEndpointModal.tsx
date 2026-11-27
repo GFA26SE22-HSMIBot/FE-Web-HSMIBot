@@ -81,10 +81,7 @@ export const DeleteEndpointModal: React.FC<DeleteEndpointModalProps> = ({
           {/* Endpoint Detail Info Card */}
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase text-slate-500 font-mono">{isVI ? 'Thông tin điểm đến:' : 'Endpoint details:'}</span>
-              <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-sky-100 text-sky-700 border border-sky-200">
-                ID: #{endpoint.endpointId}
-              </span>
+              <span className="text-[11px] font-bold uppercase text-slate-500">{isVI ? 'Thông tin điểm đến:' : 'Endpoint details:'}</span>
             </div>
 
             <div>

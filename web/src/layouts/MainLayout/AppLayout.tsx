@@ -162,6 +162,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   }, [currentTab, isSystemAdmin]);
 
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [targetAlertId, setTargetAlertId] = useState<number | null>(null);
+
+  const handleNavigateToAlert = (alertId: number | string) => {
+    setIsDrawerOpen(false);
+    const idNum = typeof alertId === 'number' ? alertId : parseInt(String(alertId), 10);
+    setTargetAlertId(Number.isFinite(idNum) ? idNum : null);
+    handleSelectTab('incidents');
+  };
 
   // Active user profile state with local update ability
   const [user, setUser] = useState<UserProfile>(currentUser);
@@ -612,7 +620,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     const handleAlertEvent = (event: Event) => {
       const detail = (event as CustomEvent<RealtimeEvent>).detail;
       if (detail?.houseId !== houseId) return;
-      if (detail.eventType === 'alert.deleted') {
+      if (detail.eventType === 'alert.deleted' || detail.eventType === 'alert.read' || detail.eventType === 'alert.read_all') {
         void fetchHouseAlerts(houseId);
         return;
       }
@@ -804,6 +812,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             incidents={incidents}
             onResolveIncident={handleResolveIncident}
             onDispatchRobot={handleDispatchRobot}
+            initialAlertId={targetAlertId}
+            onClearInitialAlertId={() => setTargetAlertId(null)}
           />
         );
       case 'settings':
@@ -910,6 +920,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         onDispatchRobot={handleDispatchRobot}
         lang={lang}
         hasHouses={hasHouses}
+        selectedHouseId={selectedHouse?.house?.houseId}
+        onNavigateToAlert={handleNavigateToAlert}
+        onRefreshUnreadCount={() => {
+          if (selectedHouse) fetchHouseAlerts(selectedHouse.house.houseId);
+        }}
         onOpenCreateHouse={() => {
           setIsDrawerOpen(false);
           setShowCreateHouseModal(true);

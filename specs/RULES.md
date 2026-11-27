@@ -83,3 +83,50 @@ Giữ nguyên toàn bộ các khối comment JSDoc, chú thích logic nghiệp v
 
 ### 2.5. Xử Lý Lỗi Tường Minh (Normalized Error Handling)
 Không sử dụng `catch (err) { console.log(err); }` âm thầm nuốt lỗi. Mọi lỗi gọi API phải được bóc tách mã lỗi (`err.response?.data?.error?.code`) và thông báo lên Toast với nội dung dễ hiểu nhất cho gia chủ.
+
+---
+
+## 3. Quy Định UX & Copywriting Giao Diện Dành Cho Khách Hàng (Consumer UX & Copywriting Guidelines)
+
+> [!IMPORTANT]
+> **TIÊU CHUẨN GIAO DIỆN KHÁCH HÀNG (CONSUMER-FACING UI):**
+> Hệ thống HSMIBot OS hướng tới đối tượng người dùng cuối (chủ nhà, gia đình). Do đó, giao diện **bắt buộc phải sử dụng ngôn ngữ tự nhiên, phổ thông, gần gũi và dễ hiểu**, tuyệt đối **không sử dụng thuật ngữ kỹ thuật, từ ngữ chuyên ngành hoặc hiển thị ID/khóa chính cơ sở dữ liệu**.
+
+### 3.1. Tuyệt Đối Không Hiển Thị ID & Khóa Chính Hệ Thống (No Raw System IDs / Primary Keys)
+1. **Loại bỏ hoàn toàn các mã ID kỹ thuật:**
+   - Không hiển thị các mã định danh thô như: `#1105`, `alert.id`, `item.alertId`, `recipientId`, `houseId`, `missionId`, `stepId`, `zoneId`, `endpointId`, `eventId`, `mapId`, `robotId` lên giao diện người dùng.
+   - Bảng cảnh báo và lịch sử thông báo **không để cột ID/STT là khóa kỹ thuật**. Cảnh báo được nhận diện qua tiêu đề, phân loại, thời gian và huy hiệu trạng thái.
+2. **Modal chi tiết sự cố:**
+   - Thay vì hiển thị `Mã sự cố: #1105 • Cháy • 18:09:28`, hiển thị rõ ràng: `Phân loại: Cháy • 18:09:28 27/11/2026`.
+
+### 3.2. Loại Bỏ Thuật Ngữ Kỹ Thuật & Chuyên Ngành (Zero Technical Jargon)
+1. **Từ ngữ hệ thống / backend cấm hiển thị trực tiếp:**
+   - `Backend ghi nhận` $\rightarrow$ Thay bằng: `Thời gian ghi nhận` hoặc `Thời gian đo`.
+   - `Lần đo Workflow` $\rightarrow$ Thay bằng: `Lần đo môi trường gần nhất`.
+   - `MIME Type` $\rightarrow$ Thay bằng: `Định dạng tệp`.
+   - `Metadata` $\rightarrow$ Thay bằng: `Thông tin đính kèm` hoặc `Bằng chứng`.
+   - `Storage URL / File Path` $\rightarrow$ Thay bằng: `Đường dẫn xem tệp`.
+   - `Pose (x, y, yaw)` $\rightarrow$ Thay bằng: `Vị trí: (X m, Y m)`.
+   - `Pi / Gateway / ROS Node` $\rightarrow$ Thay bằng: `Robot tuần tra` hoặc `Hệ thống an ninh`.
+   - `YAML config` $\rightarrow$ Thay bằng: `Cấu hình không gian nhà`.
+
+### 3.3. Ánh Xạ Chuẩn Hóa Enum Sang Ngôn Ngữ Phổ Thông (Natural Language Enum Mapping)
+Mọi enum từ API Backend phải được chuyển đổi (map) sang nhãn tiếng Việt / tiếng Anh đời thường:
+- **Nguồn phát (`source`):**
+  - `ROBOT` $\rightarrow$ `Robot tuần tra` (`Patrol Robot`)
+  - `SENSOR` $\rightarrow$ `Cảm biến môi trường` (`Environmental Sensor`)
+  - `SYSTEM` $\rightarrow$ `Hệ thống tự động` (`Automated System`)
+  - `MANUAL` $\rightarrow$ `Người dùng` (`User`)
+- **Trạng thái cảnh báo (`status`):**
+  - `ACTIVE` $\rightarrow$ `Cần xử lý` (`Action Needed`)
+  - `RESOLVED` $\rightarrow$ `Đã an toàn` (`Safe`)
+  - `ACKNOWLEDGED` $\rightarrow$ `Đã ghi nhận` (`Noted`)
+- **Trạng thái tệp media (`uploadStatus`):**
+  - `AVAILABLE` $\rightarrow$ `Đã lưu trữ` (`Stored` / `Available`)
+  - `PENDING` $\rightarrow$ `Đang tải lên` (`Uploading`)
+  - `FAILED` $\rightarrow$ `Lỗi tải lên` (`Upload Failed`)
+- **Kênh thông báo (`deliveryChannel`):**
+  - `IN_APP` $\rightarrow$ `Ứng dụng` (`In-App`)
+  - `PUSH` $\rightarrow$ `Thông báo đẩy` (`Push`)
+  - `EMAIL` $\rightarrow$ `Email`
+  - `SMS` $\rightarrow$ `Tin nhắn SMS` (`SMS`)
