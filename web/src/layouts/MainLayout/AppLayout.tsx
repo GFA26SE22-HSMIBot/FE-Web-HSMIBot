@@ -624,6 +624,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         void fetchHouseAlerts(houseId);
         return;
       }
+      if (detail.eventType === 'alert.updated') {
+        void fetchHouseAlerts(houseId);
+        return;
+      }
       if (detail.eventType !== 'alert.created') return;
       const alertId = detail.data?.alertId;
       const key = alertId === undefined || alertId === null ? `event:${detail.eventId}` : `alert:${alertId}`;
