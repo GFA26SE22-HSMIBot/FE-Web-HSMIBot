@@ -1275,20 +1275,20 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-extrabold text-slate-900">{robot.robotName}</span>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-100 text-slate-700">
-                          #{robot.robotId} • {robot.serialNumber}
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-700">
+                          Seri: {robot.serialNumber}
                         </span>
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold flex items-center space-x-1 ${
                           isOnline ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
                         }`}>
                           <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
-                          <span>{isOnline ? 'ONLINE' : (live?.status || robot.status || 'OFFLINE')}</span>
+                          <span>{isOnline ? 'Trực tuyến' : 'Ngoại tuyến'}</span>
                         </span>
                       </div>
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 mt-1">
                         <span className="flex items-center space-x-1">
                           <Cpu className="w-3.5 h-3.5 text-slate-400" />
-                          <span>Model: <strong className="text-slate-700">{robot.model || 'HSMIBot'}</strong></span>
+                          <span>Dòng máy: <strong className="text-slate-700">{robot.model || 'HSMIBot'}</strong></span>
                         </span>
                         {live?.batteryVoltage != null && (
                           <span className="flex items-center space-x-1">
@@ -1299,11 +1299,8 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
                         {pose && typeof pose.x === 'number' && typeof pose.y === 'number' && (
                           <span className="flex items-center space-x-1">
                             <Activity className="w-3.5 h-3.5 text-sky-600" />
-                            <span>Pose: <strong className="font-mono text-slate-800">({pose.x.toFixed(2)}, {pose.y.toFixed(2)}, yaw={(pose.yaw ?? pose.theta ?? 0).toFixed(2)})</strong></span>
+                            <span>Vị trí: <strong className="font-mono text-slate-800">({pose.x.toFixed(1)}m, {pose.y.toFixed(1)}m)</strong></span>
                           </span>
-                        )}
-                        {(live?.currentMapId ?? robot.currentMapId) != null && (
-                          <span>Map ID: <strong className="font-mono text-slate-700">#{live?.currentMapId ?? robot.currentMapId}</strong></span>
                         )}
                       </div>
                     </div>

@@ -136,3 +136,22 @@ Tuyệt đối không sử dụng màn hình trắng hoặc xoay vòng tròn đ�
   )}
   ```
 - **Thiết kế khối trống:** Khung viền nét đứt mờ `border-2 border-dashed border-slate-200 rounded-3xl p-12 text-center flex flex-col items-center justify-center`.
+
+---
+
+## 7. Tiêu Chuẩn Copywriting & Thuật Ngữ Giao Diện Khách Hàng (Customer-Centric Copywriting Standards)
+
+1. **Không hiển thị ID kỹ thuật:** Khách hàng quan tâm đến kết quả, không quan tâm đến mã bản ghi cơ sở dữ liệu (Database Primary Keys). Ẩn hoàn toàn các ký hiệu `#id`, `#alertId`, `#missionId`, `#zoneId`, `#endpointId`.
+2. **Loại bỏ biệt ngữ kỹ sư:** Thay thế các thuật ngữ như `Workflow`, `Backend ghi nhận`, `MIME Type`, `Metadata`, `Pose/Yaw` bằng từ ngữ sinh hoạt thông thường: `Thời gian ghi nhận`, `Định dạng tệp`, `Vị trí`, v.v.
+3. **Ánh xạ Enum thân thiện:** Mọi trạng thái hệ thống phải hiển thị dưới dạng nhãn dễ hiểu (`Cần xử lý`, `Đã an toàn`, `Robot tuần tra`, `Cảm biến môi trường`, `Đã lưu trữ`).
+
+---
+
+## 8. Quy chuẩn Thiết kế Trang Cảnh báo & Chi tiết Sự cố (Alerts Card Grid & Split-View Modal)
+
+1. **Lưới Card Cảnh báo (4x6 Grid — 24 cards/trang):**
+   - Sử dụng bố cục `grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4` với khung ảnh `aspect-video` ở phần đầu mỗi card để người dùng nhìn thấy ngay hình ảnh sự cố.
+   - Bấm vào card để mở Modal chi tiết và tự động đánh dấu **Đã đọc** (không hiển thị nút "Xem chi tiết" thừa).
+2. **Modal Chi tiết 2 cột (Split-View) & Lightbox:**
+   - **Cột trái (`md:col-span-7`, nền tối `bg-slate-950`):** Khung trình chiếu ảnh/video bằng chứng cỡ lớn, hỗ trợ bấm để phóng to toàn màn hình (Lightbox) và dải thumbnail chuyển đổi khi có nhiều tệp. Không hiển thị tên file kỹ thuật hay URL thô.
+   - **Cột phải (`md:col-span-5`, nền trắng):** Tiêu đề, huy hiệu Mức độ/Phân loại, nội dung chi tiết, lưới thông tin 2x2 (Trạng thái, Nguồn phát, Thời gian, Trạng thái xem) và nút **Đóng**.

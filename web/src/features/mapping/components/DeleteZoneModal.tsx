@@ -94,10 +94,7 @@ export const DeleteZoneModal: React.FC<DeleteZoneModalProps> = ({
           {/* Zone Detail Info Card */}
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase text-slate-500 font-mono">Thông tin khu vực:</span>
-              <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-sky-100 text-sky-700 border border-sky-200">
-                ID: #{zone.zoneId}
-              </span>
+              <span className="text-[11px] font-bold uppercase text-slate-500">{isVI ? 'Thông tin khu vực:' : 'Zone details:'}</span>
             </div>
 
             <div>

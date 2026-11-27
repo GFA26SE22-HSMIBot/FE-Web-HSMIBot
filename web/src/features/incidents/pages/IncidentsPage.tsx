@@ -28,10 +28,8 @@ import { formatDateTime } from '../../../utils/dateTime';
 import {
   alertApi,
   AlertResponse,
-  NotificationResponse,
   MediaResponse,
-  ListAlertsParams,
-  ListNotificationsParams
+  ListAlertsParams
 } from '../../../services/alertApi';
 import { HouseDetail } from '../../../services/houseApi';
 
@@ -41,6 +39,8 @@ interface IncidentsViewProps {
   incidents?: any[];
   onResolveIncident?: (id: string) => void;
   onDispatchRobot?: (incident: any) => void;
+  initialAlertId?: number | null;
+  onClearInitialAlertId?: () => void;
 }
 
 // =========================================================================
@@ -324,33 +324,6 @@ const getTestAlertsForHouse = (houseId?: number): AlertResponse[] => {
   return houseId === 2 ? DEFAULT_TEST_ALERTS_HOUSE_2 : DEFAULT_TEST_ALERTS_HOUSE_1;
 };
 
-// --- NOTIFICATIONS TEST DATA ---
-const DEFAULT_TEST_NOTIFICATIONS_HOUSE_1: NotificationResponse[] = DEFAULT_TEST_ALERTS_HOUSE_1.map((a, idx) => ({
-  id: idx + 1,
-  alertId: a.id,
-  title: a.title,
-  deliveryChannel: (['IN_APP', 'PUSH', 'EMAIL', 'SMS'] as const)[idx % 4],
-  deliveryStatus: a.status === 'RESOLVED' ? 'DELIVERED' : (['DELIVERED', 'SENT', 'PENDING', 'FAILED'] as const)[idx % 4],
-  sentAt: a.createdAt,
-  deliveredAt: a.createdAt,
-  readAt: a.readAt
-}));
-
-const DEFAULT_TEST_NOTIFICATIONS_HOUSE_2: NotificationResponse[] = DEFAULT_TEST_ALERTS_HOUSE_2.map((a, idx) => ({
-  id: idx + 13,
-  alertId: a.id,
-  title: a.title,
-  deliveryChannel: (['IN_APP', 'PUSH', 'EMAIL', 'SMS'] as const)[idx % 4],
-  deliveryStatus: a.status === 'RESOLVED' ? 'DELIVERED' : (['DELIVERED', 'SENT', 'PENDING', 'FAILED'] as const)[idx % 4],
-  sentAt: a.createdAt,
-  deliveredAt: a.createdAt,
-  readAt: a.readAt
-}));
-
-const getTestNotificationsForHouse = (houseId?: number): NotificationResponse[] => {
-  return houseId === 2 ? DEFAULT_TEST_NOTIFICATIONS_HOUSE_2 : DEFAULT_TEST_NOTIFICATIONS_HOUSE_1;
-};
-
 const SAMPLE_MEDIA_MAP: Record<number, MediaResponse[]> = {
   1: [
     {
@@ -426,26 +399,7 @@ const getInitialAlertsCache = (houseId?: number): { list: AlertResponse[]; total
     }
   } catch {}
   const fallback = getTestAlertsForHouse(houseId);
-  return { list: fallback, total: fallback.length, pages: Math.max(1, Math.ceil(fallback.length / 10)) };
-};
-
-const getInitialNotificationsCache = (houseId?: number): { list: NotificationResponse[]; total: number; pages: number } => {
-  try {
-    const key = `hsmibot_notifs_cache_${houseId || 'default'}`;
-    const cached = typeof window !== 'undefined' ? (sessionStorage.getItem(key) || localStorage.getItem(key)) : null;
-    if (cached) {
-      const parsed = JSON.parse(cached);
-      if (Array.isArray(parsed?.content) && parsed.content.length > 0) {
-        return {
-          list: parsed.content,
-          total: parsed.totalElements ?? parsed.content.length,
-          pages: Math.max(1, parsed.totalPages || 1)
-        };
-      }
-    }
-  } catch {}
-  const fallback = getTestNotificationsForHouse(houseId);
-  return { list: fallback, total: fallback.length, pages: Math.max(1, Math.ceil(fallback.length / 10)) };
+  return { list: fallback, total: fallback.length, pages: Math.max(1, Math.ceil(fallback.length / 24)) };
 };
 
 /** Human-readable alert type for Nhật ký sự cố badges. */
@@ -454,9 +408,32 @@ const formatAlertTypeLabel = (type: string, vi: boolean): string => {
   if (key === 'UNKNOWN_PERSON') return vi ? 'Người lạ' : 'Stranger';
   if (key === 'FIRE_DETECTED' || key === 'FIRE') return vi ? 'Cháy' : 'Fire';
   if (key === 'SMOKE_DETECTED' || key === 'SMOKE') return vi ? 'Khói' : 'Smoke';
-  if (key === 'SMOKE' || key === 'SMOKE_DETECTED') return vi ? 'Khói' : 'Smoke';
-  if (key === 'TEMPERATURE' || key === 'HIGH_TEMPERATURE') return vi ? 'Nhiệt độ' : 'Temperature';
+  if (key === 'TEMPERATURE' || key === 'HIGH_TEMPERATURE') return vi ? 'Nhiệt độ cao' : 'High Temperature';
+  if (key === 'GAS' || key === 'GAS_LEAK') return vi ? 'Khí Gas' : 'Gas Leak';
+  if (key === 'INTRUSION') return vi ? 'Xâm nhập' : 'Intrusion';
+  if (key === 'OBSTACLE') return vi ? 'Vật cản' : 'Obstacle';
+  if (key === 'SENSOR_ANOMALY') return vi ? 'Bất thường cảm biến' : 'Sensor Anomaly';
+  if (key === 'ROBOT_STATUS') return vi ? 'Trạng thái robot' : 'Robot Status';
+  if (key === 'SYSTEM') return vi ? 'Hệ thống' : 'System';
   return type || '—';
+};
+
+const formatSourceLabel = (source?: string, vi = true): string => {
+  const s = (source || '').toUpperCase();
+  if (s === 'ROBOT') return vi ? 'Robot tuần tra' : 'Patrol Robot';
+  if (s === 'SENSOR') return vi ? 'Cảm biến môi trường' : 'Sensor';
+  if (s === 'SYSTEM') return vi ? 'Hệ thống tự động' : 'System';
+  if (s === 'MANUAL') return vi ? 'Người dùng' : 'Manual';
+  return source || (vi ? 'Robot tuần tra' : 'Patrol Robot');
+};
+
+const formatUploadStatusLabel = (status?: string, vi = true): string => {
+  const s = (status || '').toUpperCase();
+  if (s === 'AVAILABLE') return vi ? 'Đã lưu trữ' : 'Available';
+  if (s === 'PENDING' || s === 'UPLOADING') return vi ? 'Đang tải lên' : 'Uploading';
+  if (s === 'FAILED') return vi ? 'Lỗi tải lên' : 'Upload Failed';
+  if (s === 'MISSING') return vi ? 'Chưa có tệp' : 'File Missing';
+  return status || '';
 };
 
 interface IncidentPageCacheEntry<T> {
@@ -465,14 +442,152 @@ interface IncidentPageCacheEntry<T> {
   totalPages: number;
 }
 const incidentsAlertPageCache = new Map<string, IncidentPageCacheEntry<AlertResponse>>();
-const incidentsNotifPageCache = new Map<string, IncidentPageCacheEntry<NotificationResponse>>();
+const cardThumbnailCache = new Map<number, string>();
 
-export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) => {
+const AlertCardThumbnail: React.FC<{ alert: AlertResponse; isVI: boolean }> = ({ alert, isVI }) => {
+  const [thumbUrl, setThumbUrl] = useState<string | null>(() => {
+    const cached = cardThumbnailCache.get(alert.id);
+    if (cached && cached !== 'NONE') return cached;
+    const sample = SAMPLE_MEDIA_MAP[alert.id]?.find(m => m.mediaType === 'IMAGE') || SAMPLE_MEDIA_MAP[alert.id]?.[0];
+    if (sample?.thumbnailPath || sample?.filePath) return sample.thumbnailPath || sample.filePath || null;
+    return null;
+  });
+  const [isVideo, setIsVideo] = useState<boolean>(() => {
+    const items = alert.evidence;
+    if (items && items.length > 0) {
+      return items.every(ev => ev.mediaType === 'VIDEO');
+    }
+    return false;
+  });
+
+  useEffect(() => {
+    let active = true;
+    const cached = cardThumbnailCache.get(alert.id);
+    if (cached) {
+      if (cached !== 'NONE') setThumbUrl(cached);
+      return;
+    }
+
+    const resolveThumb = async () => {
+      try {
+        const items = alert.evidence;
+        if (items && items.length > 0) {
+          const imgEv = items.find(ev => ev.mediaType === 'IMAGE') || items[0];
+          if (imgEv.mediaType === 'VIDEO' && active) {
+            setIsVideo(true);
+          }
+          if (imgEv.thumbnailUrl && /^https?:\/\/|^data:|^blob:/i.test(imgEv.thumbnailUrl)) {
+            cardThumbnailCache.set(alert.id, imgEv.thumbnailUrl);
+            if (active) setThumbUrl(imgEv.thumbnailUrl);
+            return;
+          }
+          if (imgEv.uploadStatus === 'AVAILABLE' || !imgEv.uploadStatus) {
+            const url = await alertApi.resolveMediaPlayableUrl(imgEv.mediaId);
+            cardThumbnailCache.set(alert.id, url);
+            if (active) setThumbUrl(url);
+            return;
+          }
+          cardThumbnailCache.set(alert.id, 'NONE');
+          return;
+        }
+
+        if (Object.prototype.hasOwnProperty.call(SAMPLE_MEDIA_MAP, alert.id)) {
+          const sample = SAMPLE_MEDIA_MAP[alert.id]?.[0];
+          const url = sample?.thumbnailPath || sample?.filePath;
+          if (url) {
+            cardThumbnailCache.set(alert.id, url);
+            if (active) setThumbUrl(url);
+            return;
+          }
+        }
+
+        if (alert.evidence === undefined) {
+          const mediaList = await alertApi.listMediaByAlert(alert.id);
+          if (mediaList && mediaList.length > 0) {
+            const img = mediaList.find(m => m.mediaType === 'IMAGE') || mediaList[0];
+            if (img.mediaType === 'VIDEO' && active) setIsVideo(true);
+            if (img.filePath && /^https?:\/\/|^data:|^blob:/i.test(img.filePath)) {
+              cardThumbnailCache.set(alert.id, img.filePath);
+              if (active) setThumbUrl(img.filePath);
+              return;
+            }
+            if (img.uploadStatus === 'AVAILABLE' || !img.uploadStatus) {
+              const url = await alertApi.resolveMediaPlayableUrl(img.id);
+              cardThumbnailCache.set(alert.id, url);
+              if (active) setThumbUrl(url);
+              return;
+            }
+          }
+        }
+        cardThumbnailCache.set(alert.id, 'NONE');
+      } catch {
+        cardThumbnailCache.set(alert.id, 'NONE');
+      }
+    };
+
+    resolveThumb();
+    return () => { active = false; };
+  }, [alert.id, alert.evidence]);
+
+  if (thumbUrl && !isVideo) {
+    return (
+      <img
+        src={thumbUrl}
+        alt={alert.title}
+        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+        loading="lazy"
+      />
+    );
+  }
+
+  if (thumbUrl && isVideo) {
+    return (
+      <div className="relative w-full h-full bg-slate-900">
+        <video
+          src={thumbUrl}
+          className="w-full h-full object-cover opacity-85"
+          muted
+          preload="metadata"
+        />
+        <div className="absolute inset-0 flex items-center justify-center bg-black/25">
+          <div className="w-10 h-10 rounded-full bg-white/90 text-slate-900 flex items-center justify-center shadow-lg">
+            <VideoIcon className="w-5 h-5" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const sev = (alert.severity || '').toUpperCase();
+  const isCritical = sev === 'CRITICAL' || sev === 'DANGER';
+  const isWarning = sev === 'WARNING';
+  return (
+    <div
+      className={`w-full h-full flex flex-col items-center justify-center p-4 ${
+        isCritical
+          ? 'bg-linear-to-br from-rose-50 via-red-50 to-orange-50 text-rose-400'
+          : isWarning
+          ? 'bg-linear-to-br from-amber-50 via-yellow-50 to-orange-50 text-amber-400'
+          : 'bg-linear-to-br from-slate-50 via-sky-50 to-blue-50 text-sky-400'
+      }`}
+    >
+      {isCritical ? (
+        <ShieldAlert className="w-9 h-9 mb-1.5 opacity-80" />
+      ) : isWarning ? (
+        <AlertTriangle className="w-9 h-9 mb-1.5 opacity-80" />
+      ) : (
+        <Info className="w-9 h-9 mb-1.5 opacity-80" />
+      )}
+      <span className="text-[10px] font-semibold text-slate-400">
+        {isVI ? 'Cảnh báo từ hệ thống' : 'System alert'}
+      </span>
+    </div>
+  );
+};
+
+export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, initialAlertId, onClearInitialAlertId }) => {
   const { t, isVI } = useAppTranslation();
   const currentHouseId = selectedHouse?.house?.houseId;
-
-  // Active Tab
-  const [activeTab, setActiveTab] = useState<'alerts' | 'notifications'>('alerts');
 
   // Cache-first initial state to eliminate blank screen and loading delay
   const [alerts, setAlerts] = useState<AlertResponse[]>(() => getInitialAlertsCache(currentHouseId).list);
@@ -480,7 +595,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
   const [totalAlerts, setTotalAlerts] = useState(() => getInitialAlertsCache(currentHouseId).total);
   const [alertTotalPages, setAlertTotalPages] = useState(() => getInitialAlertsCache(currentHouseId).pages);
   const [alertCurrentPage, setAlertCurrentPage] = useState(1); // 1-indexed for UI
-  const pageSize = 10;
+  const pageSize = 24;
 
   // Alerts Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -489,18 +604,31 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
   const [filterRead, setFilterRead] = useState<string>('all');
   const [filterDateRange, setFilterDateRange] = useState<string>('all');
 
-  // Notifications State
-  const [notifications, setNotifications] = useState<NotificationResponse[]>(() => getInitialNotificationsCache(currentHouseId).list);
-  const [loadingNotifications, setLoadingNotifications] = useState(false);
-  const [totalNotifications, setTotalNotifications] = useState(() => getInitialNotificationsCache(currentHouseId).total);
-  const [notifTotalPages, setNotifTotalPages] = useState(() => getInitialNotificationsCache(currentHouseId).pages);
-  const [notifCurrentPage, setNotifCurrentPage] = useState(1);
-  const [notifStatusFilter, setNotifStatusFilter] = useState<string>('all');
-
   // Modal / Detail States
   const [selectedAlert, setSelectedAlert] = useState<AlertResponse | null>(null);
   const [alertMediaList, setAlertMediaList] = useState<MediaResponse[]>([]);
   const [loadingMedia, setLoadingMedia] = useState(false);
+  const [activeMediaIndex, setActiveMediaIndex] = useState(0);
+  const [lightboxImage, setLightboxImage] = useState<{ url: string; title: string } | null>(null);
+
+  useEffect(() => {
+    if (initialAlertId) {
+      alertApi.getAlert(initialAlertId)
+        .then(alert => {
+          setSelectedAlert(alert);
+          loadMediaForAlert(alert);
+          onClearInitialAlertId?.();
+        })
+        .catch(() => {
+          const found = alerts.find(a => a.id === initialAlertId);
+          if (found) {
+            setSelectedAlert(found);
+            loadMediaForAlert(found);
+          }
+          onClearInitialAlertId?.();
+        });
+    }
+  }, [initialAlertId, alerts, onClearInitialAlertId]);
 
   // Toast Notification
   const [toastMessage, setToastMessage] = useState<{ text: string; isError?: boolean } | null>(null);
@@ -529,15 +657,10 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
   // Reset page and reload when house changes
   useEffect(() => {
     setAlertCurrentPage(1);
-    setNotifCurrentPage(1);
     const initialA = getInitialAlertsCache(currentHouseId);
     setAlerts(initialA.list);
     setTotalAlerts(initialA.total);
     setAlertTotalPages(initialA.pages);
-    const initialN = getInitialNotificationsCache(currentHouseId);
-    setNotifications(initialN.list);
-    setTotalNotifications(initialN.total);
-    setNotifTotalPages(initialN.pages);
   }, [currentHouseId]);
 
   // Fetch Alerts from Backend
@@ -639,108 +762,10 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
     }
   }, [currentHouseId, alertCurrentPage, filterSeverity, filterStatus, filterRead, filterDateRange, getTimeframeDates, isVI, pageSize, alerts.length]);
 
-  // Fetch Notifications from Backend
-  const loadNotifications = useCallback(async (isManual = false) => {
-    const params: ListNotificationsParams = {
-      houseId: currentHouseId,
-      page: notifCurrentPage - 1,
-      size: pageSize,
-      sort: 'sentAt,desc',
-      status: notifStatusFilter !== 'all' ? notifStatusFilter : undefined
-    };
-
-    const cacheKey = `${currentHouseId || 'default'}_np${notifCurrentPage}_st${notifStatusFilter}`;
-    const cached = incidentsNotifPageCache.get(cacheKey);
-    if (cached) {
-      setNotifications(cached.content);
-      setTotalNotifications(cached.totalElements);
-      setNotifTotalPages(cached.totalPages);
-      setLoadingNotifications(false);
-    } else {
-      setLoadingNotifications(true);
-    }
-
-    try {
-      const res = await alertApi.listNotificationHistory(params);
-      if (res && Array.isArray(res.content) && res.content.length > 0) {
-        setNotifications(res.content);
-        setTotalNotifications(res.totalElements ?? res.content.length);
-        const totalP = Math.max(1, res.totalPages || 1);
-        setNotifTotalPages(totalP);
-        incidentsNotifPageCache.set(cacheKey, {
-          content: res.content,
-          totalElements: res.totalElements ?? res.content.length,
-          totalPages: totalP,
-        });
-
-        // Background prefetch adjacent notification pages
-        if (totalP > 1) {
-          const toPrefetch: number[] = [];
-          if (notifCurrentPage < totalP) toPrefetch.push(notifCurrentPage + 1);
-          if (notifCurrentPage > 1) toPrefetch.push(notifCurrentPage - 1);
-          toPrefetch.forEach((p) => {
-            const pKey = `${currentHouseId || 'default'}_np${p}_st${notifStatusFilter}`;
-            if (!incidentsNotifPageCache.has(pKey)) {
-              alertApi.listNotificationHistory({ ...params, page: p - 1 }).then((nextRes) => {
-                if (nextRes && Array.isArray(nextRes.content)) {
-                  incidentsNotifPageCache.set(pKey, {
-                    content: nextRes.content,
-                    totalElements: nextRes.totalElements ?? nextRes.content.length,
-                    totalPages: Math.max(1, nextRes.totalPages || 1),
-                  });
-                }
-              }).catch(() => {});
-            }
-          });
-        }
-        try {
-          const key = `hsmibot_notifs_cache_${currentHouseId || 'default'}`;
-          sessionStorage.setItem(key, JSON.stringify(res));
-          localStorage.setItem(key, JSON.stringify(res));
-        } catch {}
-      } else if (res && Array.isArray(res.content) && res.content.length === 0) {
-        if (notifStatusFilter !== 'all') {
-          setNotifications([]);
-          setTotalNotifications(0);
-          setNotifTotalPages(1);
-        } else {
-          const fallback = getTestNotificationsForHouse(currentHouseId);
-          setNotifications(fallback);
-          setTotalNotifications(fallback.length);
-          setNotifTotalPages(Math.max(1, Math.ceil(fallback.length / pageSize)));
-        }
-      } else {
-        const fallback = getTestNotificationsForHouse(currentHouseId);
-        setNotifications(fallback);
-        setTotalNotifications(fallback.length);
-        setNotifTotalPages(Math.max(1, Math.ceil(fallback.length / pageSize)));
-      }
-      if (isManual) {
-        showToast(isVI ? 'Đã làm mới lịch sử thông báo.' : 'Notification history refreshed.');
-      }
-    } catch {
-      if (notifications.length === 0) {
-        const fallback = getTestNotificationsForHouse(currentHouseId);
-        setNotifications(fallback);
-        setTotalNotifications(fallback.length);
-        setNotifTotalPages(Math.max(1, Math.ceil(fallback.length / pageSize)));
-      }
-      if (isManual) {
-        showToast(isVI ? 'Lỗi tải lịch sử thông báo.' : 'Failed to load notifications.', true);
-      }
-    } finally {
-      setLoadingNotifications(false);
-    }
-  }, [currentHouseId, notifCurrentPage, notifStatusFilter, isVI, pageSize, notifications.length]);
-
   // Load initial data
   useEffect(() => {
-    if (activeTab === 'alerts') {
-      loadAlerts();
-    } else {
-      loadNotifications();
-    }
-  }, [activeTab, loadAlerts, loadNotifications]);
+    loadAlerts();
+  }, [loadAlerts]);
 
   const enrichMediaPlayableUrls = async (media: MediaResponse[]): Promise<MediaResponse[]> => {
     return Promise.all(
@@ -776,6 +801,8 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
       fileName: `evidence-${ev.mediaId}.${ev.mediaType === 'VIDEO' ? 'mp4' : 'jpg'}`,
       mimeType: ev.contentType || (ev.mediaType === 'VIDEO' ? 'video/mp4' : 'image/jpeg'),
       fileSize: ev.fileSizeBytes || 0,
+      filePath: ev.contentUrl || ev.thumbnailUrl || undefined,
+      thumbnailPath: ev.thumbnailUrl || undefined,
       alertId: alert.id,
       capturedAt: ev.capturedAt || null,
       createdAt: ev.capturedAt || alert.createdAt,
@@ -807,10 +834,27 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
     }
   };
 
-  // Open Alert Details
+  // Open Alert Details & auto-mark as read
   const handleOpenDetail = async (alert: AlertResponse) => {
-    setSelectedAlert(alert);
-    loadMediaForAlert(alert);
+    const nowIso = new Date().toISOString();
+    const wasUnread = !alert.readAt;
+    const optimisticAlert = wasUnread ? { ...alert, readAt: nowIso } : alert;
+    setActiveMediaIndex(0);
+    setSelectedAlert(optimisticAlert);
+    loadMediaForAlert(optimisticAlert);
+
+    if (wasUnread) {
+      setAlerts(prev => prev.map(a => (a.id === alert.id ? { ...a, readAt: nowIso } : a)));
+      try {
+        const updated = await alertApi.markAlertRead(alert.id);
+        const confirmedReadAt = updated.readAt || nowIso;
+        setAlerts(prev => prev.map(a => (a.id === alert.id ? { ...a, readAt: confirmedReadAt } : a)));
+        setSelectedAlert(prev => (prev && prev.id === alert.id ? { ...prev, readAt: confirmedReadAt } : prev));
+        window.dispatchEvent(new CustomEvent('hsmibot:alerts-updated'));
+      } catch {
+        /* keep optimistic state or let next refresh sync */
+      }
+    }
   };
 
   // Alert-first: while evidence is PENDING/UPLOADING, refresh until AVAILABLE or FAILED.
@@ -861,10 +905,8 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
 
   // Mark all unread alerts in current view as read
   const handleMarkAllRead = async () => {
-    const unreadList = alerts.filter(a => !a.readAt);
-    if (unreadList.length === 0) return;
     try {
-      await Promise.all(unreadList.map(a => alertApi.markAlertRead(a.id)));
+      await alertApi.markAllAlertsRead(currentHouseId ?? undefined);
       showToast(t('incidents:toastReadSuccess'));
       window.dispatchEvent(new CustomEvent('hsmibot:alerts-updated'));
       loadAlerts();
@@ -955,20 +997,10 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
     return list;
   }, [alerts, filterSeverity, filterStatus, filterRead, filterDateRange, searchQuery, getTimeframeDates]);
 
-  // Filtered in-memory search for notifications
-  const displayNotifications = useMemo(() => {
-    let list = notifications;
-    if (notifStatusFilter !== 'all') {
-      list = list.filter(n => (n.deliveryStatus || '').toUpperCase() === notifStatusFilter.toUpperCase());
-    }
-    return list;
-  }, [notifications, notifStatusFilter]);
-
   // Effective pages
   const effectiveAlertTotalPages = totalAlerts > alerts.length ? alertTotalPages : Math.max(1, Math.ceil(displayAlerts.length / pageSize));
-  const effectiveNotifTotalPages = totalNotifications > notifications.length ? notifTotalPages : Math.max(1, Math.ceil(displayNotifications.length / pageSize));
 
-  // Paginated display list for alerts (ensures exactly 10 per page in both online & fallback modes)
+  // Paginated display list for alerts (24 cards per page: 4x6 grid)
   const paginatedAlerts = useMemo(() => {
     if (totalAlerts > alerts.length) {
       return displayAlerts;
@@ -976,15 +1008,6 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
     const start = (alertCurrentPage - 1) * pageSize;
     return displayAlerts.slice(start, start + pageSize);
   }, [displayAlerts, alertCurrentPage, pageSize, totalAlerts, alerts.length]);
-
-  // Paginated display list for notifications
-  const paginatedNotifications = useMemo(() => {
-    if (totalNotifications > notifications.length) {
-      return displayNotifications;
-    }
-    const start = (notifCurrentPage - 1) * pageSize;
-    return displayNotifications.slice(start, start + pageSize);
-  }, [displayNotifications, notifCurrentPage, pageSize, totalNotifications, notifications.length]);
 
   // Derived KPI metrics
   const activeCount = useMemo(() => alerts.filter(a => a.status === 'ACTIVE').length, [alerts]);
@@ -1046,36 +1069,6 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
     );
   };
 
-  const renderDeliveryBadge = (status: string) => {
-    const s = (status || '').toUpperCase();
-    if (s === 'DELIVERED') {
-      return (
-        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-          {t('incidents:deliveryDelivered')}
-        </span>
-      );
-    }
-    if (s === 'SENT') {
-      return (
-        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200">
-          {t('incidents:deliverySent')}
-        </span>
-      );
-    }
-    if (s === 'FAILED') {
-      return (
-        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-          {t('incidents:deliveryFailed')}
-        </span>
-      );
-    }
-    return (
-      <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-        {t('incidents:deliveryPending')}
-      </span>
-    );
-  };
-
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6 select-none font-sans">
       {/* Toast Notification (Moved to bottom-right corner to avoid covering top tabs) */}
@@ -1092,44 +1085,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
         </div>
       )}
 
-      {/* Sub-navigation Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="sr-only">{t('incidents:pageTitle')}</h1>
-
-        {/* Tab Toggle Buttons */}
-        <div className="flex items-center bg-slate-100 p-1.5 rounded-2xl border border-slate-200 shadow-inner">
-          <button
-            type="button"
-            onClick={() => setActiveTab('alerts')}
-            className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              activeTab === 'alerts'
-                ? 'bg-white text-blue-700 shadow-sm border border-slate-200'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Radio className="w-3.5 h-3.5" />
-            <span>{t('incidents:tabAlerts')}</span>
-            {unreadCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-rose-500 text-white">
-                {unreadCount}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('notifications')}
-            className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              activeTab === 'notifications'
-                ? 'bg-white text-blue-700 shadow-sm border border-slate-200'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Bell className="w-3.5 h-3.5" />
-            <span>{t('incidents:tabNotifications')}</span>
-          </button>
-        </div>
-      </div>
+      <h1 className="sr-only">{t('incidents:pageTitle')}</h1>
 
       {/* KPI Cards Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1189,10 +1145,9 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
       </div>
 
       {/* =========================================================================
-          TAB 1: ALERTS MANAGEMENT
+          ALERTS CARD GRID (24 cards / page: 4x6)
          ========================================================================= */}
-      {activeTab === 'alerts' && (
-        <div className="bg-white rounded-3xl border border-slate-200 shadow-2xs overflow-hidden space-y-4">
+      <div className="bg-white rounded-3xl border border-slate-200 shadow-2xs overflow-hidden space-y-4">
           {/* Header Controls Bar */}
           <div className="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-4">
             <div>
@@ -1317,125 +1272,106 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
             </div>
           </div>
 
-          {/* Table */}
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-600">
-              <thead className="bg-slate-50 border-y border-slate-200/80 font-mono text-[10px] text-slate-500 uppercase tracking-wider">
-                <tr>
-                  <th className="py-3 px-4 font-bold">{t('incidents:thId')}</th>
-                  <th className="py-3 px-3 font-bold">{t('incidents:thSeverity')}</th>
-                  <th className="py-3 px-3 font-bold">{t('incidents:thType')}</th>
-                  <th className="py-3 px-4 font-bold">{t('incidents:thTitleContent')}</th>
-                  <th className="py-3 px-3 font-bold">{t('incidents:thSource')}</th>
-                  <th className="py-3 px-3 font-bold text-center">{t('incidents:thStatus')}</th>
-                  <th className="py-3 px-4 font-bold">{t('incidents:thTime')}</th>
-                  <th className="py-3 px-3 font-bold text-center">{t('incidents:thReadState')}</th>
-                  <th className="py-3 px-4 font-bold text-right">{t('incidents:thActions')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {loadingAlerts && alerts.length === 0 ? (
-                  <tr>
-                    <td colSpan={9} className="py-12 text-center text-slate-400 font-medium">
-                      <div className="flex items-center justify-center space-x-2">
-                        <RefreshCw className="w-5 h-5 animate-spin text-blue-600" />
-                        <span>{t('incidents:loading')}</span>
-                      </div>
-                    </td>
-                  </tr>
-                ) : paginatedAlerts.length === 0 ? (
-                  <tr>
-                    <td colSpan={9} className="py-12 text-center text-slate-400 font-medium">
-                      {t('incidents:noAlertsFound')}
-                    </td>
-                  </tr>
-                ) : (
-                  paginatedAlerts.map(alert => (
-                    <tr
+          {/* 4x6 Card Grid (24 cards / page) */}
+          <div className="px-5 pb-2">
+            {loadingAlerts && alerts.length === 0 ? (
+              <div className="py-16 text-center text-slate-400 font-medium">
+                <div className="flex items-center justify-center space-x-2">
+                  <RefreshCw className="w-5 h-5 animate-spin text-blue-600" />
+                  <span>{t('incidents:loading')}</span>
+                </div>
+              </div>
+            ) : paginatedAlerts.length === 0 ? (
+              <div className="py-16 text-center text-slate-400 font-medium bg-slate-50/70 rounded-2xl border border-dashed border-slate-200">
+                {t('incidents:noAlertsFound')}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                {paginatedAlerts.map(alert => {
+                  const isUnread = !alert.readAt;
+                  return (
+                    <div
                       key={alert.id}
                       onClick={() => handleOpenDetail(alert)}
-                      className={`hover:bg-blue-50/40 transition cursor-pointer group ${
-                        !alert.readAt ? 'bg-sky-50/20 font-semibold' : ''
+                      className={`group rounded-2xl border overflow-hidden flex flex-col justify-between transition-all duration-200 cursor-pointer hover:shadow-lg hover:-translate-y-0.5 ${
+                        isUnread
+                          ? 'bg-sky-50/30 border-blue-300 ring-1 ring-blue-500/20 shadow-xs'
+                          : 'bg-white border-slate-200 hover:border-slate-300 shadow-2xs'
                       }`}
                     >
-                      {/* ID */}
-                      <td className="py-3.5 px-4 font-mono font-bold text-slate-500">#{alert.id}</td>
+                      {/* Top Image Preview */}
+                      <div className="relative aspect-video w-full overflow-hidden bg-slate-100 border-b border-slate-100">
+                        <AlertCardThumbnail alert={alert} isVI={isVI} />
 
-                      {/* Severity */}
-                      <td className="py-3.5 px-3 whitespace-nowrap">{renderSeverityBadge(alert.severity)}</td>
-
-                      {/* Type */}
-                      <td className="py-3.5 px-3 whitespace-nowrap">
-                        <span className="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                          {formatAlertTypeLabel(alert.type, isVI)}
-                        </span>
-                      </td>
-
-                      {/* Title & Message */}
-                      <td className="py-3.5 px-4 max-w-sm">
-                        <div className="font-bold text-slate-900 line-clamp-1">{alert.title}</div>
-                        <div className="text-[11px] text-slate-500 line-clamp-1 mt-0.5 font-normal">
-                          {alert.message}
+                        {/* Top-Left: Severity */}
+                        <div className="absolute top-2.5 left-2.5 z-10 shadow-xs">
+                          {renderSeverityBadge(alert.severity)}
                         </div>
-                      </td>
 
-                      {/* Source */}
-                      <td className="py-3.5 px-3 whitespace-nowrap">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600">
-                          {alert.source || 'ROBOT'}
-                        </span>
-                      </td>
-
-                      {/* Status */}
-                      <td className="py-3.5 px-3 text-center whitespace-nowrap">{renderStatusBadge(alert.status)}</td>
-
-                      {/* Timestamp */}
-                      <td className="py-3.5 px-4 font-mono text-[11px] text-slate-500 whitespace-nowrap">
-                        {formatDate(alert.createdAt)}
-                      </td>
-
-                      {/* Read Toggle */}
-                      <td
-                        className="py-3.5 px-3 text-center whitespace-nowrap"
-                        onClick={e => e.stopPropagation()}
-                      >
-                        <button
-                          type="button"
-                          onClick={e => handleToggleRead(alert, e)}
-                          title={alert.readAt ? t('incidents:btnMarkUnread') : t('incidents:btnMarkRead')}
-                          className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
-                            alert.readAt
-                              ? 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
-                              : 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700 shadow-xs'
-                          }`}
+                        {/* Top-Right: Unread / Read pill */}
+                        <div
+                          className="absolute top-2.5 right-2.5 z-10"
+                          onClick={e => e.stopPropagation()}
                         >
-                          {alert.readAt ? t('incidents:badgeRead') : t('incidents:badgeUnread')}
-                        </button>
-                      </td>
+                          <button
+                            type="button"
+                            onClick={e => handleToggleRead(alert, e)}
+                            title={isUnread ? t('incidents:btnMarkRead') : t('incidents:btnMarkUnread')}
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shadow-xs transition cursor-pointer flex items-center space-x-1 ${
+                              isUnread
+                                ? 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700'
+                                : 'bg-white/90 backdrop-blur-xs text-slate-600 border-slate-200 hover:bg-white'
+                            }`}
+                          >
+                            {isUnread && <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
+                            <span>{isUnread ? t('incidents:badgeUnread') : t('incidents:badgeRead')}</span>
+                          </button>
+                        </div>
 
-                      {/* Actions */}
-                      <td
-                        className="py-3.5 px-4 text-right whitespace-nowrap"
-                        onClick={e => e.stopPropagation()}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleOpenDetail(alert)}
-                          className="px-3 py-1.5 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 rounded-lg text-xs font-bold transition flex items-center space-x-1 inline-flex cursor-pointer"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                          <span>{t('incidents:btnViewDetails')}</span>
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                        {/* Bottom-Left: Alert Type */}
+                        <div className="absolute bottom-2 left-2.5 z-10">
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-900/75 backdrop-blur-xs text-white shadow-xs">
+                            {formatAlertTypeLabel(alert.type, isVI)}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Card Body */}
+                      <div className="p-3.5 flex-1 flex flex-col justify-between space-y-2.5">
+                        <div className="space-y-1">
+                          <h3 className="text-xs font-extrabold text-slate-900 line-clamp-1 group-hover:text-blue-700 transition-colors">
+                            {alert.title}
+                          </h3>
+                          <p className="text-[11px] text-slate-500 line-clamp-2 leading-relaxed">
+                            {alert.message}
+                          </p>
+                        </div>
+
+                        <div className="space-y-2 pt-2 border-t border-slate-100">
+                          <div className="flex items-center justify-between text-[10px] text-slate-500">
+                            <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold truncate max-w-[52%]">
+                              {formatSourceLabel(alert.source, isVI)}
+                            </span>
+                            <span className="font-mono text-slate-400 flex items-center space-x-1 shrink-0">
+                              <Clock className="w-3 h-3" />
+                              <span>{formatDate(alert.createdAt)}</span>
+                            </span>
+                          </div>
+
+                          <div className="flex items-center justify-between pt-1">
+                            {renderStatusBadge(alert.status)}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Pagination */}
-          <div className="p-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 font-mono">
+          <div className="p-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
             <div>
               {t('incidents:paginationShowing')} <strong className="text-slate-900">{paginatedAlerts.length}</strong> / {t('incidents:paginationTotal')}{' '}
               <strong className="text-slate-900">{totalAlerts}</strong> {t('incidents:paginationAlerts')}
@@ -1450,7 +1386,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <span className="px-3 py-1 bg-blue-50 text-blue-700 font-bold rounded-lg border border-blue-200">
+              <span className="px-3 py-1 bg-blue-50 text-blue-700 font-bold rounded-lg border border-blue-200 font-mono">
                 {alertCurrentPage} / {effectiveAlertTotalPages}
               </span>
               <button
@@ -1463,358 +1399,250 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
               </button>
             </div>
           </div>
-        </div>
-      )}
+      </div>
 
       {/* =========================================================================
-          TAB 2: NOTIFICATIONS DELIVERY HISTORY
+          ALERT DETAIL & MEDIA MODAL (MODERN 2-COLUMN SPLIT-VIEW)
          ========================================================================= */}
-      {activeTab === 'notifications' && (
-        <div className="bg-white rounded-3xl border border-slate-200 shadow-2xs overflow-hidden space-y-4">
-          {/* Header Controls Bar */}
-          <div className="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h2 className="text-base font-extrabold text-slate-900">{t('incidents:tabNotifications')}</h2>
-              <p className="text-xs text-slate-500 mt-0.5 font-medium">
-                {t('incidents:tabNotificationsSubtitle')}
-              </p>
-            </div>
-
-            <div className="flex items-center space-x-2">
-              <select
-                value={notifStatusFilter}
-                onChange={e => {
-                  setNotifStatusFilter(e.target.value);
-                  setNotifCurrentPage(1);
-                }}
-                className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:bg-white focus:outline-hidden cursor-pointer"
-              >
-                <option value="all">{t('incidents:filterAll')}</option>
-                <option value="DELIVERED">{t('incidents:deliveryDelivered')}</option>
-                <option value="SENT">{t('incidents:deliverySent')}</option>
-                <option value="PENDING">{t('incidents:deliveryPending')}</option>
-                <option value="FAILED">{t('incidents:deliveryFailed')}</option>
-              </select>
-
-              <button
-                type="button"
-                onClick={() => loadNotifications(true)}
-                disabled={loadingNotifications}
-                className="px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${loadingNotifications ? 'animate-spin text-blue-600' : ''}`} />
-                <span>{t('incidents:btnRefresh')}</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Notifications Table */}
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-600">
-              <thead className="bg-slate-50 border-y border-slate-200/80 font-mono text-[10px] text-slate-500 uppercase tracking-wider">
-                <tr>
-                  <th className="py-3 px-4 font-bold">{t('incidents:thRecipientId')}</th>
-                  <th className="py-3 px-3 font-bold">{t('incidents:thAlertId')}</th>
-                  <th className="py-3 px-4 font-bold">{t('incidents:thTitleContent')}</th>
-                  <th className="py-3 px-3 font-bold">{t('incidents:thDeliveryChannel')}</th>
-                  <th className="py-3 px-3 font-bold text-center">{t('incidents:thDeliveryStatus')}</th>
-                  <th className="py-3 px-4 font-bold">{t('incidents:thSentAt')}</th>
-                  <th className="py-3 px-4 font-bold">{t('incidents:thDeliveredAt')}</th>
-                  <th className="py-3 px-4 font-bold">{t('incidents:thReadAt')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {loadingNotifications && notifications.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} className="py-12 text-center text-slate-400 font-medium">
-                      <div className="flex items-center justify-center space-x-2">
-                        <RefreshCw className="w-5 h-5 animate-spin text-blue-600" />
-                        <span>{t('incidents:loading')}</span>
-                      </div>
-                    </td>
-                  </tr>
-                ) : paginatedNotifications.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} className="py-12 text-center text-slate-400 font-medium">
-                      {t('incidents:noNotificationsFound')}
-                    </td>
-                  </tr>
-                ) : (
-                  paginatedNotifications.map(item => (
-                    <tr key={item.id} className="hover:bg-slate-50 transition">
-                      <td className="py-3.5 px-4 font-mono font-bold text-slate-500">#{item.id}</td>
-                      <td className="py-3.5 px-3 font-mono font-bold text-blue-600">#{item.alertId}</td>
-                      <td className="py-3.5 px-4 font-bold text-slate-900 max-w-sm">{item.title}</td>
-                      <td className="py-3.5 px-3">
-                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                          {item.deliveryChannel}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-3 text-center whitespace-nowrap">
-                        {renderDeliveryBadge(item.deliveryStatus)}
-                      </td>
-                      <td className="py-3.5 px-4 font-mono text-[11px] text-slate-500 whitespace-nowrap">
-                        {formatDate(item.sentAt)}
-                      </td>
-                      <td className="py-3.5 px-4 font-mono text-[11px] text-slate-500 whitespace-nowrap">
-                        {formatDate(item.deliveredAt)}
-                      </td>
-                      <td className="py-3.5 px-4 font-mono text-[11px] text-slate-500 whitespace-nowrap">
-                        {item.readAt ? (
-                          <span className="text-emerald-600 font-bold">{formatDate(item.readAt)}</span>
-                        ) : (
-                          <span className="text-slate-400 font-normal">{t('incidents:badgeUnread')}</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Pagination */}
-          <div className="p-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 font-mono">
-            <div>
-              {t('incidents:paginationShowing')} <strong className="text-slate-900">{paginatedNotifications.length}</strong> / {t('incidents:paginationTotal')}{' '}
-              <strong className="text-slate-900">{totalNotifications}</strong> {t('incidents:paginationNotifications')}
-            </div>
-
-            <div className="flex items-center space-x-1">
-              <button
-                type="button"
-                disabled={notifCurrentPage <= 1}
-                onClick={() => setNotifCurrentPage(p => Math.max(1, p - 1))}
-                className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <span className="px-3 py-1 bg-blue-50 text-blue-700 font-bold rounded-lg border border-blue-200">
-                {notifCurrentPage} / {effectiveNotifTotalPages}
-              </span>
-              <button
-                type="button"
-                disabled={notifCurrentPage >= effectiveNotifTotalPages}
-                onClick={() => setNotifCurrentPage(p => Math.min(effectiveNotifTotalPages, p + 1))}
-                className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* =========================================================================
-          ALERT DETAIL & MEDIA MODAL
-         ========================================================================= */}
-      {selectedAlert && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6 overflow-y-auto animate-in fade-in"
-          onClick={() => setSelectedAlert(null)}
-        >
+      {selectedAlert && (() => {
+        const safeIndex = Math.min(activeMediaIndex, Math.max(0, alertMediaList.length - 1));
+        const activeMedia = alertMediaList[safeIndex];
+        return (
           <div
-            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-3xl w-full overflow-hidden my-8 space-y-0"
-            onClick={e => e.stopPropagation()}
+            className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 overflow-y-auto animate-in fade-in"
+            onClick={() => setSelectedAlert(null)}
           >
-            {/* Modal Header */}
-            <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
-              <div className="flex items-center space-x-3">
-                <div className="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100">
-                  <ShieldAlert className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="flex items-center space-x-2">
-                    <h3 className="text-base font-black text-slate-900">{selectedAlert.title}</h3>
-                    {renderSeverityBadge(selectedAlert.severity)}
-                  </div>
-                  <div className="text-xs text-slate-500 font-mono mt-0.5">
-                    {t('incidents:modalIncidentCode')}: #{selectedAlert.id} • {formatAlertTypeLabel(selectedAlert.type, isVI)} • {formatDate(selectedAlert.createdAt)}
-                  </div>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setSelectedAlert(null)}
-                className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Modal Content */}
-            <div className="p-6 space-y-6 max-h-[75vh] overflow-y-auto">
-              {/* Message Banner */}
-              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-1.5">
-                <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                  {t('incidents:modalAlertMessage')}
-                </div>
-                <p className="text-xs text-slate-800 leading-relaxed font-medium">{selectedAlert.message}</p>
-              </div>
-
-              {/* Status & Attributes Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                  <div className="text-[10px] font-bold text-slate-400 uppercase">{t('incidents:thStatus')}</div>
-                  <div className="mt-1">{renderStatusBadge(selectedAlert.status)}</div>
-                </div>
-
-                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                  <div className="text-[10px] font-bold text-slate-400 uppercase">{t('incidents:thSource')}</div>
-                  <div className="text-xs font-bold text-slate-800 mt-1">{selectedAlert.source || 'ROBOT'}</div>
-                </div>
-
-                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                  <div className="text-[10px] font-bold text-slate-400 uppercase">{t('incidents:thReadState')}</div>
-                  <div className="text-xs font-bold text-slate-800 mt-1">
-                    {selectedAlert.readAt ? (
-                      <span className="text-emerald-600 font-bold">{t('incidents:badgeRead')}</span>
-                    ) : (
-                      <span className="text-rose-600 font-bold">{t('incidents:badgeUnread')}</span>
+            <div
+              className="bg-white rounded-3xl border border-slate-200/80 shadow-2xl max-w-4xl w-full overflow-hidden my-4 grid grid-cols-1 md:grid-cols-12"
+              onClick={e => e.stopPropagation()}
+            >
+              {/* LEFT COLUMN: Visual Evidence Showcase */}
+              <div className="md:col-span-7 bg-slate-950 flex flex-col justify-between relative min-h-[280px] md:min-h-[460px]">
+                {/* Top Overlay Bar */}
+                <div className="absolute top-3.5 left-3.5 right-3.5 z-10 flex items-center justify-between pointer-events-none">
+                  <div className="flex items-center space-x-2 pointer-events-auto">
+                    {activeMedia && (
+                      <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-900/75 backdrop-blur-md text-white border border-white/15 flex items-center space-x-1.5">
+                        {activeMedia.mediaType === 'VIDEO' ? (
+                          <VideoIcon className="w-3.5 h-3.5 text-sky-400" />
+                        ) : (
+                          <ImageIcon className="w-3.5 h-3.5 text-emerald-400" />
+                        )}
+                        <span>{activeMedia.mediaType === 'VIDEO' ? 'Video' : (isVI ? 'Hình ảnh bằng chứng' : 'Photo evidence')}</span>
+                      </span>
+                    )}
+                    {activeMedia?.uploadStatus && activeMedia.uploadStatus !== 'AVAILABLE' && (
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border backdrop-blur-md ${
+                        activeMedia.uploadStatus === 'FAILED'
+                          ? 'bg-rose-500/80 text-white border-rose-400'
+                          : 'bg-amber-500/80 text-white border-amber-400'
+                      }`}>
+                        {formatUploadStatusLabel(activeMedia.uploadStatus, isVI)}
+                      </span>
                     )}
                   </div>
-                </div>
 
-                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                  <div className="text-[10px] font-bold text-slate-400 uppercase">{t('incidents:thTime')}</div>
-                  <div className="text-[11px] font-mono font-semibold text-slate-800 mt-1">
-                    {formatDate(selectedAlert.createdAt)}
-                  </div>
-                </div>
-              </div>
-
-              {/* Media Attachments Section */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-2">
-                    <ImageIcon className="w-4 h-4 text-slate-600" />
-                    <span className="text-xs font-extrabold text-slate-900">{t('incidents:modalSectionMedia')}</span>
-                    <span className="text-xs text-slate-400 font-mono">({alertMediaList.length})</span>
-                  </div>
-                </div>
-
-                {loadingMedia ? (
-                  <div className="py-8 text-center text-slate-400 font-medium flex items-center justify-center space-x-2">
-                    <RefreshCw className="w-4 h-4 animate-spin text-blue-600" />
-                    <span>{t('incidents:loading')}</span>
-                  </div>
-                ) : alertMediaList.length === 0 ? (
-                  <div className="p-6 bg-slate-50 rounded-2xl border border-dashed border-slate-300 text-center text-xs text-slate-500 font-medium">
-                    {t('incidents:modalNoMedia')}
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {alertMediaList.map(media => (
-                      <div
-                        key={media.id}
-                        className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 flex flex-col justify-between space-y-2.5 hover:border-slate-300 transition"
+                  {activeMedia && (
+                    <div className="flex items-center space-x-1.5 pointer-events-auto">
+                      {activeMedia.mediaType === 'IMAGE' && activeMedia.filePath && (
+                        <button
+                          type="button"
+                          onClick={() => setLightboxImage({ url: activeMedia.filePath!, title: selectedAlert.title })}
+                          className="px-2.5 py-1 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white text-[11px] font-bold border border-white/15 flex items-center space-x-1 transition cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>{isVI ? 'Phóng to' : 'Zoom'}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleDeleteMedia(activeMedia.id);
+                          setActiveMediaIndex(0);
+                        }}
+                        title={t('incidents:btnDeleteMedia')}
+                        className="p-1.5 rounded-full bg-slate-900/75 hover:bg-rose-600 text-slate-300 hover:text-white border border-white/15 transition cursor-pointer"
                       >
-                        <div className="flex items-start justify-between">
-                          <div className="flex items-center space-x-2">
-                            {media.mediaType === 'VIDEO' ? (
-                              <div className="w-8 h-8 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
-                                <VideoIcon className="w-4 h-4" />
-                              </div>
-                            ) : (
-                              <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-                                <ImageIcon className="w-4 h-4" />
-                              </div>
-                            )}
-                            <div>
-                              <div className="text-xs font-bold text-slate-800 line-clamp-1">{media.fileName}</div>
-                              <div className="text-[10px] text-slate-400 font-mono flex items-center gap-1.5">
-                                <span>{media.mediaType} • {((media.fileSize || 0) / 1024).toFixed(1)} KB</span>
-                                {media.uploadStatus && (
-                                  <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
-                                    media.uploadStatus === 'AVAILABLE'
-                                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                      : media.uploadStatus === 'FAILED'
-                                      ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                                      : 'bg-amber-50 text-amber-700 border border-amber-200'
-                                  }`}>
-                                    {media.uploadStatus}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
 
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteMedia(media.id)}
-                            title={t('incidents:btnDeleteMedia')}
-                            className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-
-                        {/* Real Media Preview for Evidence */}
-                        {media.mediaType === 'IMAGE' && media.filePath && (
-                          <div className="relative rounded-xl overflow-hidden aspect-video bg-black/5 border border-slate-200">
-                            <img
-                              src={media.filePath}
-                              alt={media.fileName}
-                              className="w-full h-full object-cover"
-                              loading="lazy"
-                            />
-                          </div>
-                        )}
-                        {media.mediaType === 'VIDEO' && media.filePath && (
-                          <div className="relative rounded-xl overflow-hidden aspect-video bg-black border border-slate-200">
-                            <video
-                              src={media.filePath}
-                              controls
-                              className="w-full h-full object-cover"
-                              preload="metadata"
-                            />
-                          </div>
-                        )}
-
-                        {media.filePath && (
-                          <div className="text-[10px] font-mono text-slate-500 bg-white p-2 rounded-lg border border-slate-200 line-clamp-1 flex items-center justify-between">
-                            <span className="truncate">URL: {media.filePath}</span>
-                            <a
-                              href={media.filePath}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="ml-1 text-blue-600 hover:text-blue-800 shrink-0"
-                            >
-                              <ExternalLink className="w-3 h-3" />
-                            </a>
-                          </div>
-                        )}
+                {/* Main Media Display */}
+                <div className="flex-1 flex items-center justify-center p-3">
+                  {loadingMedia ? (
+                    <div className="flex flex-col items-center space-y-2 text-slate-400 text-xs">
+                      <RefreshCw className="w-6 h-6 animate-spin text-blue-400" />
+                      <span>{t('incidents:loading')}</span>
+                    </div>
+                  ) : !activeMedia || !activeMedia.filePath ? (
+                    <div className="flex flex-col items-center justify-center text-center p-8 space-y-3">
+                      <div className="w-16 h-16 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-slate-400">
+                        <ImageIcon className="w-8 h-8 opacity-60" />
                       </div>
+                      <p className="text-xs text-slate-400 max-w-xs leading-relaxed">
+                        {t('incidents:modalNoMedia')}
+                      </p>
+                    </div>
+                  ) : activeMedia.mediaType === 'VIDEO' ? (
+                    <video
+                      src={activeMedia.filePath}
+                      controls
+                      className="w-full max-h-[400px] rounded-2xl object-contain bg-black"
+                      preload="metadata"
+                    />
+                  ) : (
+                    <div
+                      onClick={() => setLightboxImage({ url: activeMedia.filePath!, title: selectedAlert.title })}
+                      className="w-full h-full flex items-center justify-center cursor-zoom-in group/hero"
+                      title={isVI ? 'Nhấn để phóng to ảnh' : 'Click to enlarge'}
+                    >
+                      <img
+                        src={activeMedia.filePath}
+                        alt={selectedAlert.title}
+                        className="w-full max-h-[400px] object-contain rounded-2xl group-hover/hero:scale-[1.02] transition-transform duration-300"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* Thumbnail Strip (if multiple attachments) */}
+                {alertMediaList.length > 1 && (
+                  <div className="px-4 pb-3.5 pt-2 border-t border-white/10 flex items-center space-x-2 overflow-x-auto">
+                    {alertMediaList.map((m, idx) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setActiveMediaIndex(idx)}
+                        className={`relative w-14 h-10 rounded-lg overflow-hidden border-2 shrink-0 transition cursor-pointer ${
+                          idx === safeIndex ? 'border-blue-500 ring-2 ring-blue-500/40' : 'border-white/15 opacity-60 hover:opacity-100'
+                        }`}
+                      >
+                        {m.mediaType === 'IMAGE' && m.filePath ? (
+                          <img src={m.filePath} alt="" className="w-full h-full object-cover" />
+                        ) : (
+                          <div className="w-full h-full bg-slate-800 flex items-center justify-center text-white">
+                            <VideoIcon className="w-4 h-4" />
+                          </div>
+                        )}
+                      </button>
                     ))}
                   </div>
                 )}
               </div>
-            </div>
 
-            {/* Modal Footer */}
-            <div className="p-4 border-t border-slate-100 bg-slate-50 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={e => handleToggleRead(selectedAlert, e)}
-                className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer ${
-                  selectedAlert.readAt
-                    ? 'bg-slate-200 text-slate-700 hover:bg-slate-300'
-                    : 'bg-blue-600 text-white hover:bg-blue-700 shadow-md shadow-blue-600/20'
-                }`}
-              >
-                <Check className="w-3.5 h-3.5" />
-                <span>{selectedAlert.readAt ? t('incidents:btnMarkUnread') : t('incidents:btnMarkRead')}</span>
-              </button>
+              {/* RIGHT COLUMN: Clean Alert Details */}
+              <div className="md:col-span-5 flex flex-col justify-between bg-white">
+                <div className="p-5 sm:p-6 space-y-5 overflow-y-auto max-h-[75vh]">
+                  {/* Header */}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {renderSeverityBadge(selectedAlert.severity)}
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-100">
+                          {formatAlertTypeLabel(selectedAlert.type, isVI)}
+                        </span>
+                      </div>
+                      <h3 className="text-lg font-extrabold text-slate-900 leading-snug">
+                        {selectedAlert.title}
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedAlert(null)}
+                      className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer shrink-0"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
 
-              <button
-                type="button"
-                onClick={() => setSelectedAlert(null)}
-                className="px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition cursor-pointer"
-              >
-                {t('incidents:btnClose')}
-              </button>
+                  {/* Message */}
+                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                      {t('incidents:modalAlertMessage')}
+                    </div>
+                    <p className="text-xs text-slate-700 leading-relaxed font-medium">
+                      {selectedAlert.message}
+                    </p>
+                  </div>
+
+                  {/* 2x2 Info Grid */}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+                      <div className="text-[10px] font-bold text-slate-400 uppercase">{t('incidents:thStatus')}</div>
+                      <div className="mt-1.5">{renderStatusBadge(selectedAlert.status)}</div>
+                    </div>
+
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+                      <div className="text-[10px] font-bold text-slate-400 uppercase">{t('incidents:thSource')}</div>
+                      <div className="text-xs font-bold text-slate-800 mt-1.5">
+                        {formatSourceLabel(selectedAlert.source, isVI)}
+                      </div>
+                    </div>
+
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+                      <div className="text-[10px] font-bold text-slate-400 uppercase">{t('incidents:thTime')}</div>
+                      <div className="text-[11px] font-mono font-semibold text-slate-800 mt-1.5">
+                        {formatDate(selectedAlert.createdAt)}
+                      </div>
+                    </div>
+
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+                      <div className="text-[10px] font-bold text-slate-400 uppercase">{t('incidents:thReadState')}</div>
+                      <div className="text-xs font-bold mt-1.5">
+                        {selectedAlert.readAt ? (
+                          <span className="text-emerald-600">{t('incidents:badgeRead')}</span>
+                        ) : (
+                          <span className="text-rose-600">{t('incidents:badgeUnread')}</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Footer */}
+                <div className="p-4 border-t border-slate-100 bg-slate-50/70 flex items-center justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedAlert(null)}
+                    className="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition cursor-pointer shadow-xs"
+                  >
+                    {t('incidents:btnClose')}
+                  </button>
+                </div>
+              </div>
             </div>
+          </div>
+        );
+      })()}
+
+      {/* =========================================================================
+          FULLSCREEN IMAGE LIGHTBOX
+         ========================================================================= */}
+      {lightboxImage && (
+        <div
+          className="fixed inset-0 z-60 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4 sm:p-8 animate-in fade-in"
+          onClick={() => setLightboxImage(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxImage(null)}
+            className="absolute top-5 right-5 p-2.5 rounded-full bg-white/10 hover:bg-white/25 text-white transition cursor-pointer"
+            title={t('incidents:btnClose')}
+          >
+            <X className="w-6 h-6" />
+          </button>
+          <div
+            className="max-w-5xl max-h-[90vh] flex flex-col items-center space-y-3"
+            onClick={e => e.stopPropagation()}
+          >
+            <img
+              src={lightboxImage.url}
+              alt={lightboxImage.title}
+              className="max-w-full max-h-[82vh] object-contain rounded-2xl shadow-2xl border border-white/10"
+            />
+            <span className="text-xs text-slate-300 font-medium">{lightboxImage.title}</span>
           </div>
         </div>
       )}

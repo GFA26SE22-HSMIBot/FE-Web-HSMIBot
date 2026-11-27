@@ -220,16 +220,15 @@ export function EnvironmentMeasurementStatus({ view, now, vi, refresh }: {
   return <div data-testid="dashboard-environment-status" data-phase={phase} data-freshness={freshness}
     className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs">
     <div role={failed ? 'alert' : 'status'} className="space-y-1 text-slate-600">
-      <p className="font-semibold">{vi ? 'Lần đo Workflow gần nhất' : 'Latest Workflow measurement'}</p>
+      <p className="font-semibold">{vi ? 'Lần đo môi trường gần nhất' : 'Latest environmental measurement'}</p>
       {messages[phase] && <p>{messages[phase]}</p>}
       {measurement && <>
         {failed && <p>{vi ? 'Đang hiển thị kết quả đã tải trước đó.' : 'Showing the previously loaded measurement.'}</p>}
         <p>
-          {vi ? 'Backend ghi nhận: ' : 'Recorded by Backend: '}
+          {vi ? 'Thời gian ghi nhận: ' : 'Recorded at: '}
           {measurement.completedAt ? <time dateTime={measurement.completedAt}>{new Intl.DateTimeFormat(vi ? 'vi-VN' : 'en-GB', {
             dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Ho_Chi_Minh',
           }).format(parseBackendDate(measurement.completedAt) || new Date(measurement.completedAt))} (UTC+7)</time> : '—'}
-          {' · '}Mission #{measurement.missionId ?? '—'} · Step #{measurement.stepId ?? '—'}
         </p>
         <p className={freshness === 'stale' ? 'font-semibold text-amber-700' : 'text-slate-500'}>
           {freshness === 'stale' ? (vi ? 'Dữ liệu cũ (>60 giây)' : 'Stale data (>60 seconds)')

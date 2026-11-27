@@ -16,12 +16,15 @@ import {
   RefreshCw,
   Bell,
   BellOff,
-  PlusCircle
+  PlusCircle,
+  Clock,
+  ChevronRight
 } from 'lucide-react';
 import { Language, SecurityIncident } from '../../types';
 import { formatTimeOnly } from '../../utils/dateTime';
 import { alertApi, AlertResponse } from '../../services/alertApi';
 import { alertSeverityTone } from '../../services/alertSeverity';
+import { REALTIME_EVENT, RealtimeEvent } from '../../services/realtimeClient';
 
 interface NotificationsDrawerProps {
   isOpen: boolean;
@@ -31,8 +34,20 @@ interface NotificationsDrawerProps {
   onDispatchRobot: (incident: SecurityIncident) => void;
   lang: Language;
   hasHouses?: boolean;
+  selectedHouseId?: number;
   onOpenCreateHouse?: () => void;
+  onNavigateToAlert?: (alertId: number | string) => void;
+  onRefreshUnreadCount?: () => void;
 }
+
+const formatDrawerSource = (source?: string, vi = true): string => {
+  const s = (source || '').toUpperCase();
+  if (s === 'ROBOT') return vi ? 'Robot tuần tra' : 'Patrol Robot';
+  if (s === 'SENSOR') return vi ? 'Cảm biến' : 'Sensor';
+  if (s === 'SYSTEM') return vi ? 'Hệ thống' : 'System';
+  if (s === 'MANUAL') return vi ? 'Người dùng' : 'User';
+  return source || (vi ? 'Robot tuần tra' : 'Patrol Robot');
+};
 
 export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   isOpen,
@@ -42,30 +57,89 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   onDispatchRobot,
   lang,
   hasHouses = true,
-  onOpenCreateHouse
+  selectedHouseId,
+  onOpenCreateHouse,
+  onNavigateToAlert,
+  onRefreshUnreadCount
 }) => {
   const { t, isVI } = useAppTranslation();
 
   const [realAlerts, setRealAlerts] = useState<AlertResponse[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [hasClickedLoadMoreOnce, setHasClickedLoadMoreOnce] = useState(false);
+  const [markingAllRead, setMarkingAllRead] = useState(false);
 
   const fetchAlerts = useCallback(async () => {
     if (!hasHouses) {
       setRealAlerts([]);
       setLoading(false);
+      setHasMore(false);
       return;
     }
     setLoading(true);
+    setPage(0);
+    setHasClickedLoadMoreOnce(false);
     try {
-      const res = await alertApi.listAlerts({ page: 0, size: 20, sort: 'createdAt,desc' });
-      setRealAlerts(res.content || []);
+      const res = await alertApi.listAlerts({
+        houseId: selectedHouseId,
+        page: 0,
+        size: 10,
+        sort: 'createdAt,desc',
+      });
+      const items = res.content || [];
+      setRealAlerts(items);
+      setHasMore(!res.last && items.length === 10);
     } catch {
       // If error or unauthenticated, fallback to prop incidents
       setRealAlerts([]);
+      setHasMore(false);
     } finally {
       setLoading(false);
     }
-  }, [hasHouses]);
+  }, [hasHouses, selectedHouseId]);
+
+  const loadMoreAlerts = useCallback(async () => {
+    if (loadingMore || !hasMore || !hasHouses) return;
+    setLoadingMore(true);
+    const nextPage = page + 1;
+    try {
+      const res = await alertApi.listAlerts({
+        houseId: selectedHouseId,
+        page: nextPage,
+        size: 10,
+        sort: 'createdAt,desc',
+      });
+      const newItems = res.content || [];
+      setRealAlerts(prev => {
+        const existingIds = new Set(prev.map(a => a.id));
+        const filteredNew = newItems.filter(item => !existingIds.has(item.id));
+        return [...prev, ...filteredNew];
+      });
+      setPage(nextPage);
+      setHasMore(!res.last && newItems.length === 10);
+    } catch (err) {
+      console.warn('Failed to load more alerts:', err);
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [loadingMore, hasMore, hasHouses, page, selectedHouseId]);
+
+  const handleFirstTimeLoadMore = () => {
+    setHasClickedLoadMoreOnce(true);
+    loadMoreAlerts();
+  };
+
+  const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
+    if (scrollHeight - scrollTop - clientHeight < 60) {
+      if (hasClickedLoadMoreOnce && hasMore && !loadingMore && !loading) {
+        loadMoreAlerts();
+      }
+    }
+  };
 
   useEffect(() => {
     if (isOpen) {
@@ -73,23 +147,74 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
     }
   }, [isOpen, fetchAlerts]);
 
-  const handleMarkAlertRead = async (alertId: number) => {
+  // Realtime WebSocket listener for alert updates across devices (Web <-> Mobile)
+  useEffect(() => {
+    const handleRealtime = (event: Event) => {
+      const detail = (event as CustomEvent<RealtimeEvent>).detail;
+      if (!detail) return;
+      if (selectedHouseId && detail.houseId && detail.houseId !== selectedHouseId) return;
+
+      if (detail.eventType === 'alert.read') {
+        const targetId = detail.data?.alertId;
+        const readAt = (detail.data?.readAt as string) || new Date().toISOString();
+        if (targetId) {
+          setRealAlerts(prev => prev.map(a => a.id === targetId ? { ...a, readAt } : a));
+          onRefreshUnreadCount?.();
+        }
+      } else if (detail.eventType === 'alert.read_all') {
+        const readAt = (detail.data?.readAt as string) || new Date().toISOString();
+        setRealAlerts(prev => prev.map(a => ({ ...a, readAt: a.readAt || readAt })));
+        onRefreshUnreadCount?.();
+      } else if (detail.eventType === 'alert.created') {
+        fetchAlerts();
+        onRefreshUnreadCount?.();
+      }
+    };
+
+    window.addEventListener(REALTIME_EVENT, handleRealtime);
+    return () => {
+      window.removeEventListener(REALTIME_EVENT, handleRealtime);
+    };
+  }, [selectedHouseId, fetchAlerts, onRefreshUnreadCount]);
+
+  const handleMarkAlertRead = async (alertId: number, e?: React.MouseEvent) => {
+    e?.stopPropagation();
     try {
       await alertApi.markAlertRead(alertId);
       setRealAlerts(prev => prev.map(a => a.id === alertId ? { ...a, readAt: new Date().toISOString() } : a));
+      onRefreshUnreadCount?.();
     } catch {
       // fallback
     }
   };
 
   const handleMarkAllRead = async () => {
-    const unread = realAlerts.filter(a => !a.readAt);
-    if (unread.length > 0) {
-      await Promise.all(unread.map(a => alertApi.markAlertRead(a.id).catch(() => null)));
-      fetchAlerts();
-    } else {
+    if (markingAllRead) return;
+    setMarkingAllRead(true);
+    try {
+      await alertApi.markAllAlertsRead(selectedHouseId);
+      const nowIso = new Date().toISOString();
+      setRealAlerts(prev => prev.map(a => ({ ...a, readAt: a.readAt || nowIso })));
       incidents.forEach(i => onResolveIncident(i.id));
+      onRefreshUnreadCount?.();
+    } catch (err) {
+      console.warn('Failed to mark all alerts read:', err);
+    } finally {
+      setMarkingAllRead(false);
     }
+  };
+
+  const handleAlertClick = (alert: AlertResponse) => {
+    if (!alert.readAt) {
+      handleMarkAlertRead(alert.id);
+    }
+    onClose();
+    onNavigateToAlert?.(alert.id);
+  };
+
+  const handleIncidentClick = (incident: SecurityIncident) => {
+    onClose();
+    onNavigateToAlert?.(incident.id);
   };
 
   const getAlertIcon = (type: string) => {
@@ -107,7 +232,6 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   };
 
   const getSeverityBadge = (severity: string) => {
-    // HIGH and MEDIUM come from the Backend's environment alerts; both read as a warning, not info.
     const tone = alertSeverityTone(severity);
     if (tone === 'critical') {
       return (
@@ -175,7 +299,22 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center space-x-1">
+              <div className="flex items-center space-x-1.5">
+                {hasHouses && (
+                  <button
+                    onClick={handleMarkAllRead}
+                    disabled={markingAllRead || unreadAlertsCount === 0}
+                    title={isVI ? 'Đánh dấu tất cả là đã đọc' : 'Mark all as read'}
+                    className={`py-1.5 px-2.5 rounded-lg text-xs font-bold transition flex items-center space-x-1 border cursor-pointer ${
+                      unreadAlertsCount > 0
+                        ? 'bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200 shadow-2xs'
+                        : 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                    }`}
+                  >
+                    <CheckCheck className={`w-3.5 h-3.5 ${markingAllRead ? 'animate-pulse' : ''}`} />
+                    <span>{isVI ? 'Đọc tất cả' : 'Read all'}</span>
+                  </button>
+                )}
                 <button
                   onClick={fetchAlerts}
                   disabled={loading || !hasHouses}
@@ -194,7 +333,10 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
             </div>
 
             {/* List of Real Alerts or Incidents */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-3 divide-y divide-slate-100">
+            <div
+              onScroll={handleScroll}
+              className="flex-1 overflow-y-auto p-4 space-y-3 divide-y divide-slate-100"
+            >
               {!hasHouses ? (
                 <div className="py-16 px-4 text-center">
                   <div className="w-14 h-14 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-4 border border-blue-100 shadow-2xs">
@@ -222,69 +364,113 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                   )}
                 </div>
               ) : realAlerts.length > 0 ? (
-                realAlerts.map(alert => (
-                  <div
-                    key={alert.id}
-                    className={`pt-3 first:pt-0 p-3.5 rounded-xl border transition-all ${
-                      alert.readAt
-                        ? 'bg-slate-50/60 border-slate-200 opacity-70'
-                        : alertSeverityTone(alert.severity) === 'critical'
-                        ? 'bg-red-50/50 border-red-200 shadow-2xs'
-                        : alertSeverityTone(alert.severity) === 'warning'
-                        ? 'bg-amber-50/50 border-amber-200 shadow-2xs'
-                        : 'bg-white border-slate-200 shadow-2xs'
-                    }`}
-                  >
-                    {/* Top row */}
-                    <div className="flex items-center justify-between mb-1.5">
-                      <div className="flex items-center space-x-2">
-                        <div className="p-1.5 rounded-lg bg-white shadow-2xs border border-slate-200">
-                          {getAlertIcon(alert.type)}
+                <>
+                  {realAlerts.map(alert => (
+                    <div
+                      key={alert.id}
+                      onClick={() => handleAlertClick(alert)}
+                      className={`pt-3 first:pt-0 p-3.5 rounded-xl border transition-all cursor-pointer hover:shadow-md ${
+                        alert.readAt
+                          ? 'bg-slate-50/60 border-slate-200 opacity-75 hover:opacity-100'
+                          : alertSeverityTone(alert.severity) === 'critical'
+                          ? 'bg-red-50/60 border-red-200 shadow-2xs hover:bg-red-50'
+                          : alertSeverityTone(alert.severity) === 'warning'
+                          ? 'bg-amber-50/60 border-amber-200 shadow-2xs hover:bg-amber-50'
+                          : 'bg-white border-slate-200 shadow-2xs hover:bg-slate-50/80'
+                      }`}
+                    >
+                      {/* Top row */}
+                      <div className="flex items-center justify-between mb-1.5">
+                        <div className="flex items-center space-x-2">
+                          <div className="p-1.5 rounded-lg bg-white shadow-2xs border border-slate-200">
+                            {getAlertIcon(alert.type)}
+                          </div>
+                          <span className="text-xs font-bold text-slate-900 line-clamp-1">
+                            {alert.title}
+                          </span>
                         </div>
-                        <span className="text-xs font-bold text-slate-900 line-clamp-1">
-                          {alert.title}
+                        {getSeverityBadge(alert.severity)}
+                      </div>
+
+                      {/* Description */}
+                      <p className="text-xs text-slate-600 mb-2 leading-relaxed line-clamp-2">
+                        {alert.message}
+                      </p>
+
+                      {/* Metadata */}
+                      <div className="flex items-center justify-between text-[11px] text-slate-600 font-medium mb-2.5">
+                        <span className="bg-slate-100 px-2 py-0.5 rounded text-slate-700 text-[10px] font-semibold">
+                          {isVI ? 'Nguồn:' : 'Source:'} {formatDrawerSource(alert.source, isVI)}
+                        </span>
+                        <span className="text-[10px] text-slate-400 font-mono">
+                          {formatTimeOnly(alert.createdAt, isVI)}
                         </span>
                       </div>
-                      {getSeverityBadge(alert.severity)}
-                    </div>
 
-                    {/* Description */}
-                    <p className="text-xs text-slate-600 mb-2 leading-relaxed">
-                      {alert.message}
-                    </p>
+                      {/* Actions */}
+                      <div className="flex items-center justify-between pt-1 border-t border-slate-100/80">
+                        <span className="text-[11px] text-blue-600 font-semibold flex items-center space-x-0.5 hover:underline">
+                          <span>{isVI ? 'Xem chi tiết' : 'View details'}</span>
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </span>
 
-                    {/* Metadata */}
-                    <div className="flex items-center justify-between text-[11px] text-slate-600 font-medium mb-3">
-                      <span className="bg-slate-100 px-2 py-0.5 rounded text-slate-700 font-mono text-[10px]">
-                        {isVI ? 'Nguồn:' : 'Source:'} {alert.source || 'ROBOT'}
-                      </span>
-                      <span className="text-[10px] text-slate-400 font-mono">
-                        {formatTimeOnly(alert.createdAt, isVI)}
-                      </span>
-                    </div>
-
-                    {/* Actions */}
-                    {!alert.readAt ? (
-                      <div className="flex items-center justify-end space-x-2 pt-1">
-                        <button
-                          onClick={() => handleMarkAlertRead(alert.id)}
-                          className="py-1 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold transition cursor-pointer"
-                        >
-                          {isVI ? 'Đánh dấu đã đọc' : 'Mark as read'}
-                        </button>
+                        {!alert.readAt ? (
+                          <button
+                            type="button"
+                            onClick={(e) => handleMarkAlertRead(alert.id, e)}
+                            className="py-1 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-semibold transition cursor-pointer shadow-2xs"
+                          >
+                            {isVI ? 'Đánh dấu đã đọc' : 'Mark as read'}
+                          </button>
+                        ) : (
+                          <div className="flex items-center text-[11px] font-semibold text-emerald-600 space-x-1">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>{isVI ? 'Đã đọc' : 'Read'}</span>
+                          </div>
+                        )}
                       </div>
-                    ) : (
-                      <div className="flex items-center text-xs font-semibold text-emerald-600 space-x-1">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>{isVI ? 'Đã đọc' : 'Read'}</span>
-                      </div>
-                    )}
-                  </div>
-                ))
+                    </div>
+                  ))}
+
+                  {/* Nút 'Xem thông báo trước đó' chỉ hiển thị lần đầu khi kéo hết 10 thông báo */}
+                  {!hasClickedLoadMoreOnce && hasMore && (
+                    <div className="pt-2 pb-2 text-center">
+                      <button
+                        type="button"
+                        disabled={loadingMore}
+                        onClick={handleFirstTimeLoadMore}
+                        className="w-full py-2.5 px-4 rounded-xl border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-blue-700 font-bold text-xs transition flex items-center justify-center space-x-1.5 shadow-2xs cursor-pointer"
+                      >
+                        {loadingMore ? (
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Clock className="w-3.5 h-3.5" />
+                        )}
+                        <span>{isVI ? 'Xem thông báo trước đó' : 'Load previous notifications'}</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Lần 2, 3,... tự động tải thêm khi cuộn full (infinite scroll như FB) */}
+                  {hasClickedLoadMoreOnce && loadingMore && (
+                    <div className="py-3 text-center flex items-center justify-center space-x-2 text-xs text-slate-500 font-medium">
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin text-blue-600" />
+                      <span>{isVI ? 'Đang tải thêm thông báo...' : 'Loading more notifications...'}</span>
+                    </div>
+                  )}
+
+                  {!hasMore && realAlerts.length >= 10 && (
+                    <div className="py-3 text-center text-[11px] text-slate-400 font-medium">
+                      {isVI ? 'Đã hiển thị tất cả thông báo' : 'All notifications displayed'}
+                    </div>
+                  )}
+                </>
               ) : incidents.length === 0 ? (
                 <div className="py-16 text-center">
                   <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-3" />
-                  <p className="text-sm font-semibold text-slate-700">{isVI ? 'Không có sự cố nào cần xử lý. Nhà của bạn đang an toàn!' : 'No pending security incidents. Your property is secure!'}</p>
+                  <p className="text-sm font-semibold text-slate-700">
+                    {isVI ? 'Không có sự cố nào cần xử lý. Nhà của bạn đang an toàn!' : 'No pending security incidents. Your property is secure!'}
+                  </p>
                 </div>
               ) : (
                 incidents.map((incident) => {
@@ -295,7 +481,8 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                   return (
                     <div
                       key={incident.id}
-                      className={`pt-3 first:pt-0 p-3.5 rounded-xl border transition-all ${
+                      onClick={() => handleIncidentClick(incident)}
+                      className={`pt-3 first:pt-0 p-3.5 rounded-xl border transition-all cursor-pointer hover:shadow-md ${
                         incident.resolved
                           ? 'bg-slate-50/60 border-slate-200 opacity-60'
                           : incident.severity === 'danger'
@@ -335,7 +522,10 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                       {!incident.resolved ? (
                         <div className="flex items-center space-x-2 pt-1">
                           <button
-                            onClick={() => onDispatchRobot(incident)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onDispatchRobot(incident);
+                            }}
                             className="flex-1 py-1.5 px-2.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700 text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-xs cursor-pointer"
                           >
                             <Send className="w-3.5 h-3.5" />
@@ -343,7 +533,10 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                           </button>
 
                           <button
-                            onClick={() => onResolveIncident(incident.id)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onResolveIncident(incident.id);
+                            }}
                             className="py-1.5 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold transition cursor-pointer"
                           >
                             {isVI ? 'Bỏ qua' : 'Dismiss'}
@@ -368,10 +561,12 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
               </span>
               {hasHouses && (
                 <button
+                  type="button"
                   onClick={handleMarkAllRead}
-                  className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center space-x-1 cursor-pointer"
+                  disabled={markingAllRead || unreadAlertsCount === 0}
+                  className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center space-x-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
-                  <CheckCheck className="w-4 h-4" />
+                  <CheckCheck className={`w-4 h-4 ${markingAllRead ? 'animate-pulse' : ''}`} />
                   <span>{isVI ? 'Đã đọc tất cả' : 'Mark all as read'}</span>
                 </button>
               )}

@@ -537,7 +537,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                 </span>
               </div>
               <div className="p-3 bg-white rounded-xl border border-slate-200/80">
-                <span className="text-slate-400 text-[10px] font-bold uppercase block">{isVI ? 'Thời gian máy chủ ghi nhận' : 'Server Timestamp'}</span>
+                <span className="text-slate-400 text-[10px] font-bold uppercase block">{isVI ? 'Thời gian ghi nhận' : 'Recorded Time'}</span>
                 <span className="font-mono text-slate-800 text-[11px]">
                   {liveEnvironment.view.environment?.receivedAt ? (parseBackendDate(liveEnvironment.view.environment.receivedAt)?.toLocaleString(isVI ? 'vi-VN' : 'en-GB', { timeZone: 'Asia/Ho_Chi_Minh' }) ?? '—') : '—'}
                 </span>
@@ -545,7 +545,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
               <div className="p-3 bg-white rounded-xl border border-slate-200/80">
                 <span className="text-slate-400 text-[10px] font-bold uppercase block">{isVI ? 'Thiết bị đo' : 'Measurement Device'}</span>
                 <span className="font-bold text-slate-800">
-                  {houseRobotView?.robotName || 'Robot tuần tra'} #{sensorRobotId ?? '—'}
+                  {houseRobotView?.robotName || (isVI ? 'Robot tuần tra' : 'Patrol Robot')}
                 </span>
               </div>
             </div>
