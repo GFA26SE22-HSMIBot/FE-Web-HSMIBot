@@ -7,9 +7,10 @@ import { TELEMETRY_EVENTS } from '../src/services/realtimeClient';
 import { alertSeverityTone, incidentSeverity } from '../src/services/alertSeverity';
 import type { RealtimeEvent } from '../src/services/realtimeClient';
 import {
-  applyEnvironment, applySnapshot, environmentFromStatus, ENVIRONMENT_ALERT_METRICS, hasLiveReading,
-  initialLiveEnvironmentView, isEnvironmentAlertType, isEnvironmentEvent, LiveEnvironment,
-  parseLiveEnvironment, recheckFreshness, STALE_THRESHOLD_MS, unitLabel,
+  applyEnvironment, applySnapshot, displayGasReading, environmentFromStatus, ENVIRONMENT_ALERT_METRICS,
+  gasTargetLabel, hasLiveReading, hasUsablePpm, initialLiveEnvironmentView, isEnvironmentAlertType,
+  isEnvironmentEvent, LiveEnvironment, parseGasEstimate, parseLiveEnvironment, recheckFreshness,
+  STALE_THRESHOLD_MS, unitLabel,
 } from '../src/features/dashboard/liveEnvironment';
 import {
   EnvironmentAlertSummary, LiveEnvironmentCards, LiveEnvironmentStatus,
@@ -82,8 +83,10 @@ test('a status without environment, or a DATABASE status, yields no live data in
 test('LIVE readings render their value and a live badge', () => {
   const markup = renderToStaticMarkup(<LiveEnvironmentCards view={ready(parseLiveEnvironment(payload()))} vi={false} />);
   assert.equal(markup.match(/data-status="LIVE"/g)?.length, 4);
-  assert.ok(markup.includes('>213<') && markup.includes('>198<') && markup.includes('>27.4<') && markup.includes('>61<'));
-  assert.ok(markup.includes('ADC raw') && markup.includes('°C') && markup.includes('%'));
+  // MQ cards are ppm-first: without a usable estimate they show --, ADC only in secondary debug.
+  assert.ok(markup.includes('ADC 213') && markup.includes('ADC 198'));
+  assert.ok(markup.includes('>27.4<') && markup.includes('>61<'));
+  assert.ok(markup.includes('°C') && markup.includes('%'));
 });
 
 test('a Backend STALE verdict keeps the value visible but is never shown as live', () => {
@@ -92,7 +95,7 @@ test('a Backend STALE verdict keeps the value visible but is never shown as live
   }));
   const markup = renderToStaticMarkup(<LiveEnvironmentCards view={ready(stale)} vi={false} />);
   assert.ok(markup.includes('data-metric="SMOKE" data-status="STALE"'));
-  assert.ok(markup.includes('>213<'), 'a stale reading is still displayed');
+  assert.ok(markup.includes('ADC 213'), 'stale ADC remains available for debug');
   assert.ok(markup.includes('Stale'));
 });
 
@@ -106,7 +109,8 @@ test('UNAVAILABLE sensors show -- and never a fabricated number', () => {
   const markup = renderToStaticMarkup(<LiveEnvironmentCards view={ready(unavailable)} vi={false} />);
   assert.equal(markup.match(/data-status="UNAVAILABLE"/g)?.length, 2);
   assert.equal(markup.match(/data-status="LIVE"/g)?.length, 2);
-  assert.equal(markup.match(/>--</g)?.length, 2);
+  // Temp/humidity UNAVAILABLE + MQ without usable ppm → four "--" primaries.
+  assert.equal(markup.match(/>--</g)?.length, 4);
 });
 
 // ---------- 5. Per-sensor null ----------
@@ -119,11 +123,11 @@ test('one dead sensor never hides the others and null is never coerced to zero',
   assert.equal(mixed!.readings.humidityPct.value, null);
   assert.equal(mixed!.readings.mq2RawAdc.status, 'LIVE');
   assert.equal(mixed!.readings.mq2RawAdc.value, 213);
-  // Zero is a real ADC reading and must survive as a value, not become "--".
+  // Zero is a real ADC reading and must survive in the reading model (debug secondary).
   const zero = parseLiveEnvironment(payload({ mq2RawAdc: reading('LIVE', 0, 'ADC_COUNT', 'SMOKE', 100) }));
   assert.equal(zero!.readings.mq2RawAdc.value, 0);
   assert.equal(zero!.readings.mq2RawAdc.status, 'LIVE');
-  assert.ok(renderToStaticMarkup(<LiveEnvironmentCards view={ready(zero)} vi={false} />).includes('>0<'));
+  assert.ok(renderToStaticMarkup(<LiveEnvironmentCards view={ready(zero)} vi={false} />).includes('ADC 0'));
 });
 
 test('malformed payloads degrade to UNAVAILABLE rather than rendering a value under a live badge', () => {
@@ -198,7 +202,7 @@ test('the browser clock ages a LIVE reading into STALE with no event and no new 
   assert.equal(hasLiveReading(aged), false, 'a dashboard with no events must not keep a fake LIVE badge');
   const markup = renderToStaticMarkup(<LiveEnvironmentCards view={ready(aged)} vi={false} />);
   assert.equal(markup.match(/data-status="STALE"/g)?.length, 4);
-  assert.ok(markup.includes('>213<'), 'the last known value is still shown, just marked stale');
+  assert.ok(markup.includes('ADC 213'), 'the last known ADC is still shown for debug when stale');
 });
 
 test('the re-check only escalates: it never promotes a Backend STALE or UNAVAILABLE back to LIVE', () => {
@@ -552,4 +556,94 @@ test('a HIGH environment alert is rendered as a warning in the notification list
     id: '12', metric: 'SMOKE', type: 'SMOKE_DETECTED', severity: 'CRITICAL', status: 'OPEN', title: 'Smoke',
   }]} />);
   assert.ok(critical.includes('bg-red-50'));
+});
+
+// ---------- MQ gas estimate display (production, no invented ppm) ----------
+
+const gasEstimate = (overrides: Record<string, unknown> = {}) => ({
+  gas: 'SMOKE',
+  calibrationStatus: 'CALIBRATED',
+  measurementStatus: 'READY',
+  ppm: 420.5,
+  rsOhm: 12000,
+  rsOverR0: 1.2,
+  ...overrides,
+});
+
+test('parseGasEstimate accepts calibrated READY ppm and rejects invented ppm on UNCALIBRATED', () => {
+  const ready = parseGasEstimate(gasEstimate({ calibrationStatus: 'READY', measurementStatus: null }));
+  assert.equal(ready?.ppm, 420.5);
+  assert.equal(hasUsablePpm(ready), true);
+
+  const calibrated = parseGasEstimate(gasEstimate());
+  assert.equal(calibrated?.calibrationStatus, 'CALIBRATED');
+  assert.equal(hasUsablePpm(calibrated), true);
+
+  const uncal = parseGasEstimate(gasEstimate({
+    calibrationStatus: 'UNCALIBRATED', measurementStatus: 'UNAVAILABLE', ppm: null,
+  }));
+  assert.equal(uncal?.ppm, null);
+  assert.equal(hasUsablePpm(uncal), false);
+
+  assert.equal(
+    parseGasEstimate(gasEstimate({ calibrationStatus: 'UNCALIBRATED', ppm: 200 })),
+    null,
+    'ppm must not accompany UNCALIBRATED',
+  );
+});
+
+test('displayGasReading uses ppm continuously including extrapolated out-of-band values', () => {
+  const adc = reading('LIVE', 213, 'ADC_COUNT', 'SMOKE', 100);
+  const ppmView = displayGasReading(adc, parseGasEstimate(gasEstimate()));
+  assert.equal(ppmView.estimated, true);
+  assert.equal(ppmView.value, 420.5);
+  assert.equal(ppmView.unit, 'PPM');
+  assert.ok(ppmView.secondary?.includes('ADC 213'));
+
+  const rawView = displayGasReading(adc, parseGasEstimate(gasEstimate({
+    calibrationStatus: 'UNCALIBRATED', measurementStatus: 'UNAVAILABLE', ppm: null,
+  })));
+  assert.equal(rawView.estimated, false);
+  assert.equal(rawView.value, null, 'no invented ppm without calibration');
+  assert.ok(rawView.secondary?.includes('UNCALIBRATED'));
+
+  const below = displayGasReading(adc, parseGasEstimate(gasEstimate({
+    calibrationStatus: 'CALIBRATED', measurementStatus: 'BELOW_RANGE', ppm: 18.4,
+  })));
+  assert.equal(below.estimated, true);
+  assert.equal(below.value, 18.4);
+  assert.ok(below.secondary?.includes('extrapolated'));
+  assert.ok(below.secondary?.includes('ADC 213'));
+
+  const above = displayGasReading(adc, parseGasEstimate(gasEstimate({
+    calibrationStatus: 'CALIBRATED', measurementStatus: 'OUT_OF_RANGE', ppm: 15000,
+  })));
+  assert.equal(above.value, 15000);
+  assert.ok(above.secondary?.includes('extrapolated'));
+});
+test('CO2_EQ is labelled as MQ-135 proxy, never as real CO₂ or AQI', () => {
+  assert.ok(gasTargetLabel('CO2_EQ', false)?.includes('not NDIR CO₂ / AQI'));
+  assert.ok(gasTargetLabel('CO2_EQ', true)?.includes('không phải CO₂'));
+  assert.ok(!gasTargetLabel('CO2_EQ', false)?.toLowerCase().includes('aqi index'));
+  assert.ok(gasTargetLabel('SMOKE', false)?.includes('estimate'));
+});
+
+test('live cards render estimated ppm with calibration attrs when gas estimate is READY', () => {
+  const env = parseLiveEnvironment(payload({
+    mq2: gasEstimate({ calibrationStatus: 'READY', measurementStatus: null, ppm: 350 }),
+    mq135: {
+      gas: 'CO2_EQ',
+      calibrationStatus: 'UNCALIBRATED',
+      measurementStatus: 'UNAVAILABLE',
+      ppm: null,
+    },
+  }));
+  assert.equal(env!.mq2?.ppm, 350);
+  assert.equal(env!.mq135?.calibrationStatus, 'UNCALIBRATED');
+  const markup = renderToStaticMarkup(<LiveEnvironmentCards view={ready(env)} vi={false} />);
+  assert.ok(markup.includes('>350<'));
+  assert.ok(markup.includes('est. ppm'));
+  assert.ok(markup.includes('data-calibration="READY"'));
+  assert.ok(markup.includes('data-calibration="UNCALIBRATED"'));
+  assert.ok(markup.includes('CO2_EQ') && markup.includes('proxy'));
 });
