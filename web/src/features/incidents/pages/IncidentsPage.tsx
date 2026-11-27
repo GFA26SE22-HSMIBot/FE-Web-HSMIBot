@@ -776,19 +776,48 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
     loadAlerts();
   }, [loadAlerts]);
 
-  // Retention cleanup publishes alert.deleted; drop page caches and refetch so lists shrink.
+  // Realtime alerts sync: created, read, read_all, deleted
   useEffect(() => {
     const onRealtime = (event: Event) => {
       const detail = (event as CustomEvent<RealtimeEvent>).detail;
-      if (!detail || detail.eventType !== 'alert.deleted') return;
+      if (!detail) return;
       if (currentHouseId != null && detail.houseId !== currentHouseId) return;
-      clearIncidentsCachesForHouse(currentHouseId ?? detail.houseId);
-      const rawIds = detail.data?.alertIds;
-      const deletedIds = Array.isArray(rawIds) ? rawIds.map(Number) : [];
-      if (selectedAlert && deletedIds.includes(Number(selectedAlert.id))) {
-        setSelectedAlert(null);
+
+      if (detail.eventType === 'alert.deleted') {
+        clearIncidentsCachesForHouse(currentHouseId ?? detail.houseId);
+        const rawIds = detail.data?.alertIds;
+        const deletedIds = Array.isArray(rawIds) ? rawIds.map(Number) : [];
+        if (selectedAlert && deletedIds.includes(Number(selectedAlert.id))) {
+          setSelectedAlert(null);
+        }
+        void loadAlerts(true);
+        return;
       }
-      void loadAlerts(true);
+
+      if (detail.eventType === 'alert.created') {
+        clearIncidentsCachesForHouse(currentHouseId ?? detail.houseId);
+        void loadAlerts(false);
+        return;
+      }
+
+      if (detail.eventType === 'alert.read') {
+        const alertId = Number(detail.data?.alertId);
+        const isRead = Boolean(detail.data?.read);
+        const readAt = isRead ? (String(detail.data?.readAt || '') || new Date().toISOString()) : null;
+        if (Number.isFinite(alertId)) {
+          setAlerts(prev => prev.map(a => (a.id === alertId ? { ...a, readAt } : a)));
+          setSelectedAlert(prev => (prev && prev.id === alertId ? { ...prev, readAt } : prev));
+        }
+        clearIncidentsCachesForHouse(currentHouseId ?? detail.houseId);
+        return;
+      }
+
+      if (detail.eventType === 'alert.read_all') {
+        const readAt = String(detail.data?.readAt || '') || new Date().toISOString();
+        setAlerts(prev => prev.map(a => ({ ...a, readAt: a.readAt || readAt })));
+        setSelectedAlert(prev => (prev ? { ...prev, readAt: prev.readAt || readAt } : prev));
+        clearIncidentsCachesForHouse(currentHouseId ?? detail.houseId);
+      }
     };
     window.addEventListener(REALTIME_EVENT, onRealtime);
     return () => window.removeEventListener(REALTIME_EVENT, onRealtime);
