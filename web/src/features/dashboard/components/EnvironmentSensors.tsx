@@ -3,7 +3,7 @@ import { Droplets, Flame, Thermometer, Wind } from 'lucide-react';
 import { parseBackendDate } from '../../../utils/dateTime';
 import { EnvironmentMeasurement, MeasurementView, measurementFreshness } from '../environmentMeasurements';
 import {
-  displayGasReading, gasTargetLabel, hasLiveReading, LIVE_SENSOR_KEYS, LiveEnvironmentView, LiveSensorKey,
+  displayGasReading, hasLiveReading, LIVE_SENSOR_KEYS, LiveEnvironmentView, LiveSensorKey,
   SENSOR_DESCRIPTORS, SensorStatus, STALE_THRESHOLD_MS, unitLabel,
 } from '../liveEnvironment';
 
@@ -61,10 +61,8 @@ export function LiveEnvironmentCards({ view, vi, compact = false }: {
         gas: null,
         estimated: false,
       };
-    const gasLabel = gasTargetLabel(shown.gas, vi);
-    const title = gasLabel
-      ? `${vi ? descriptor.vi : descriptor.en}`
-      : (vi ? descriptor.vi : descriptor.en);
+    const title = vi ? descriptor.vi : descriptor.en;
+    const displayUnit = shown.estimated ? 'ppm' : unitLabel(shown.unit);
     return (
       <div key={key} data-testid={`${compact ? 'live-summary' : 'live-sensor'}-${key}`}
         data-metric={reading?.metric ?? descriptor.metric} data-status={status}
@@ -83,27 +81,15 @@ export function LiveEnvironmentCards({ view, vi, compact = false }: {
         </div>
         <div className="mt-3">
           <div className="text-xs font-semibold text-slate-500">{title}</div>
-          {gasLabel && (
-            <div className="mt-0.5 text-[10px] font-medium text-slate-400" data-testid={`live-gas-${key}`}>
-              {shown.estimated
-                ? (vi ? `Ước tính · ${gasLabel}` : `Estimate · ${gasLabel}`)
-                : gasLabel}
-            </div>
-          )}
           <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5 font-mono">
             <span className={`${compact ? 'text-base' : 'text-2xl'} font-black tracking-tight ${status === 'UNAVAILABLE' ? 'text-slate-400' : status === 'STALE' ? 'text-amber-700' : 'text-slate-900'}`}
               data-testid={`live-value-${key}`}>
               {shown.value !== null ? shown.value : '--'}
             </span>
             <span className="text-xs font-bold text-slate-400" data-testid={`live-unit-${key}`}>
-              {shown.estimated ? (vi ? 'ppm ước tính' : 'est. ppm') : unitLabel(shown.unit)}
+              {displayUnit}
             </span>
           </div>
-          {shown.secondary && (
-            <div className="mt-1 text-[10px] font-medium text-slate-400" data-testid={`live-secondary-${key}`}>
-              {shown.secondary}
-            </div>
-          )}
         </div>
         {!compact && <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
           <span>{vi ? 'Tuổi mẫu' : 'Sample age'}</span>

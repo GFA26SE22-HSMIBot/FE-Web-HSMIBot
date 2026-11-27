@@ -83,8 +83,8 @@ test('a status without environment, or a DATABASE status, yields no live data in
 test('LIVE readings render their value and a live badge', () => {
   const markup = renderToStaticMarkup(<LiveEnvironmentCards view={ready(parseLiveEnvironment(payload()))} vi={false} />);
   assert.equal(markup.match(/data-status="LIVE"/g)?.length, 4);
-  // MQ cards are ppm-first: without a usable estimate they show --, ADC only in secondary debug.
-  assert.ok(markup.includes('ADC 213') && markup.includes('ADC 198'));
+  // MQ cards are ppm-first: without estimate they show -- (no ADC/debug text on the card).
+  assert.ok(!markup.includes('ADC 213') && !markup.includes('ADC 198'));
   assert.ok(markup.includes('>27.4<') && markup.includes('>61<'));
   assert.ok(markup.includes('°C') && markup.includes('%'));
 });
@@ -95,7 +95,6 @@ test('a Backend STALE verdict keeps the value visible but is never shown as live
   }));
   const markup = renderToStaticMarkup(<LiveEnvironmentCards view={ready(stale)} vi={false} />);
   assert.ok(markup.includes('data-metric="SMOKE" data-status="STALE"'));
-  assert.ok(markup.includes('ADC 213'), 'stale ADC remains available for debug');
   assert.ok(markup.includes('Stale'));
 });
 
@@ -127,7 +126,9 @@ test('one dead sensor never hides the others and null is never coerced to zero',
   const zero = parseLiveEnvironment(payload({ mq2RawAdc: reading('LIVE', 0, 'ADC_COUNT', 'SMOKE', 100) }));
   assert.equal(zero!.readings.mq2RawAdc.value, 0);
   assert.equal(zero!.readings.mq2RawAdc.status, 'LIVE');
-  assert.ok(renderToStaticMarkup(<LiveEnvironmentCards view={ready(zero)} vi={false} />).includes('ADC 0'));
+  const zeroMarkup = renderToStaticMarkup(<LiveEnvironmentCards view={ready(zero)} vi={false} />);
+  assert.ok(!zeroMarkup.includes('ADC 0'));
+  assert.ok(zeroMarkup.includes('>--<') || zeroMarkup.includes('ppm'));
 });
 
 test('malformed payloads degrade to UNAVAILABLE rather than rendering a value under a live badge', () => {
@@ -202,7 +203,7 @@ test('the browser clock ages a LIVE reading into STALE with no event and no new 
   assert.equal(hasLiveReading(aged), false, 'a dashboard with no events must not keep a fake LIVE badge');
   const markup = renderToStaticMarkup(<LiveEnvironmentCards view={ready(aged)} vi={false} />);
   assert.equal(markup.match(/data-status="STALE"/g)?.length, 4);
-  assert.ok(markup.includes('ADC 213'), 'the last known ADC is still shown for debug when stale');
+  assert.ok(markup.includes('Stale'));
 });
 
 test('the re-check only escalates: it never promotes a Backend STALE or UNAVAILABLE back to LIVE', () => {
@@ -642,8 +643,11 @@ test('live cards render estimated ppm with calibration attrs when gas estimate i
   assert.equal(env!.mq135?.calibrationStatus, 'UNCALIBRATED');
   const markup = renderToStaticMarkup(<LiveEnvironmentCards view={ready(env)} vi={false} />);
   assert.ok(markup.includes('>350<'));
-  assert.ok(markup.includes('est. ppm'));
+  assert.ok(markup.includes('ppm'));
   assert.ok(markup.includes('data-calibration="READY"'));
   assert.ok(markup.includes('data-calibration="UNCALIBRATED"'));
-  assert.ok(markup.includes('CO2_EQ') && markup.includes('proxy'));
+  assert.ok(!markup.includes('extrapolated'));
+  assert.ok(!markup.includes('proxy'));
+  assert.ok(!markup.includes('Estimate ·'));
+  assert.ok(!markup.includes('ADC 213'));
 });
