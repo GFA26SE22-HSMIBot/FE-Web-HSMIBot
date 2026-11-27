@@ -38,6 +38,8 @@ import { RealisticMappingSidebar } from '../components/RealisticMappingSidebar';
 import { MAPS_CATALOG, MapCatalogItem, DEFAULT_MAP_KEY } from '../data/mapsCatalog';
 import { NoMapEmptyState } from '../components/NoMapEmptyState';
 import { MapGeometry } from '../mapGeometry';
+import { alertApi, AlertResponse } from '../../../services/alertApi';
+import { REALTIME_EVENT, RealtimeEvent } from '../../../services/realtimeClient';
 import {
   computeClearanceField,
   findNearestWhitePoint,
@@ -389,6 +391,55 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   // On the House map the marker is the robot's real pose from telemetry (null until localized).
   const isLiveMap = !isDemoSelected && !!backendMap && activeMapKey !== 'no_map';
   const liveRobot = useLiveRobotStatus(effectiveHouse?.house.houseId ?? null, isLiveMap);
+  const [openAlerts, setOpenAlerts] = useState<AlertResponse[]>([]);
+
+  useEffect(() => {
+    const houseId = realHouseId;
+    if (!houseId || isDemoSelected) {
+      setOpenAlerts([]);
+      return;
+    }
+    let cancelled = false;
+    const load = () => {
+      void alertApi.listAlerts({ houseId, status: 'OPEN', size: 50 })
+        .then(page => { if (!cancelled) setOpenAlerts(page.content || []); })
+        .catch(() => { if (!cancelled) setOpenAlerts([]); });
+    };
+    load();
+    const onRealtime = (event: Event) => {
+      const detail = (event as CustomEvent<RealtimeEvent>).detail;
+      if (!detail || detail.houseId !== houseId) return;
+      if (detail.eventType === 'alert.created' || detail.eventType === 'alert.updated' || detail.eventType === 'alert.deleted') {
+        load();
+      }
+    };
+    window.addEventListener(REALTIME_EVENT, onRealtime);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(REALTIME_EVENT, onRealtime);
+    };
+  }, [realHouseId, isDemoSelected]);
+
+  const alertMarkers = useMemo(() => {
+    const mapId = backendMap?.mapId;
+    if (!mapId) return [];
+    return openAlerts
+      .filter(a => {
+        const status = (a.status || '').toUpperCase();
+        if (status === 'RESOLVED') return false;
+        if (a.positionX == null || a.positionY == null) return false;
+        const alertMapId = a.location?.mapId;
+        return alertMapId == null || Number(alertMapId) === Number(mapId);
+      })
+      .map(a => ({
+        id: a.id,
+        x: Number(a.positionX),
+        y: Number(a.positionY),
+        severity: a.severity,
+        title: a.title,
+        zoneName: a.zoneNameSnapshot || a.location?.zoneName || null,
+      }));
+  }, [openAlerts, backendMap?.mapId]);
   // The live pose is in the frame of the Active Map: never draw it on another map.
   const legacyMaps = !!houseMaps.error && houseMaps.maps.length === 0;
   const showsActiveMap = !!backendMap && (legacyMaps || backendMap.mapId === houseMaps.activeMapId);
@@ -1247,6 +1298,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                 robotPose={displayedPose}
                 isRobotLive={isLiveMap}
                 robotPlan={livePlan}
+                alertMarkers={alertMarkers}
                 onRobotPoseChange={isLiveMap ? undefined : (pose) => setRobotPose({ ...pose, speed: pose.speed ?? robotPose.speed })}
                 navGoal={navGoal}
                 setNavGoal={setNavGoal}

@@ -472,8 +472,9 @@ const AlertCardThumbnail: React.FC<{ alert: AlertResponse; isVI: boolean }> = ({
   useEffect(() => {
     let active = true;
     const cached = cardThumbnailCache.get(alert.id);
-    if (cached) {
-      if (cached !== 'NONE') setThumbUrl(cached);
+    // 'NONE' must not permanently block retry — JPEG often becomes AVAILABLE after alert.created.
+    if (cached && cached !== 'NONE') {
+      setThumbUrl(cached);
       return;
     }
 
@@ -490,13 +491,20 @@ const AlertCardThumbnail: React.FC<{ alert: AlertResponse; isVI: boolean }> = ({
             if (active) setThumbUrl(imgEv.thumbnailUrl);
             return;
           }
-          if (imgEv.uploadStatus === 'AVAILABLE' || !imgEv.uploadStatus) {
+          const status = (imgEv.uploadStatus || '').toUpperCase();
+          if (status === 'PENDING' || status === 'UPLOADING') {
+            // Do not cache failure — silent refresh / evidence update will retry.
+            cardThumbnailCache.delete(alert.id);
+            return;
+          }
+          if (status === 'AVAILABLE' || !status) {
             const url = await alertApi.resolveMediaPlayableUrl(imgEv.mediaId);
             cardThumbnailCache.set(alert.id, url);
             if (active) setThumbUrl(url);
             return;
           }
-          cardThumbnailCache.set(alert.id, 'NONE');
+          // FAILED / UNAVAILABLE: show placeholder but allow later evidence attach to retry.
+          cardThumbnailCache.delete(alert.id);
           return;
         }
 
@@ -510,7 +518,7 @@ const AlertCardThumbnail: React.FC<{ alert: AlertResponse; isVI: boolean }> = ({
           }
         }
 
-        if (alert.evidence === undefined) {
+        if (alert.evidence === undefined || alert.evidence.length === 0) {
           const mediaList = await alertApi.listMediaByAlert(alert.id);
           if (mediaList && mediaList.length > 0) {
             const img = mediaList.find(m => m.mediaType === 'IMAGE') || mediaList[0];
@@ -520,7 +528,12 @@ const AlertCardThumbnail: React.FC<{ alert: AlertResponse; isVI: boolean }> = ({
               if (active) setThumbUrl(img.filePath);
               return;
             }
-            if (img.uploadStatus === 'AVAILABLE' || !img.uploadStatus) {
+            const st = (img.uploadStatus || '').toUpperCase();
+            if (st === 'PENDING' || st === 'UPLOADING') {
+              cardThumbnailCache.delete(alert.id);
+              return;
+            }
+            if (st === 'AVAILABLE' || !st) {
               const url = await alertApi.resolveMediaPlayableUrl(img.id);
               cardThumbnailCache.set(alert.id, url);
               if (active) setThumbUrl(url);
@@ -528,15 +541,46 @@ const AlertCardThumbnail: React.FC<{ alert: AlertResponse; isVI: boolean }> = ({
             }
           }
         }
-        cardThumbnailCache.set(alert.id, 'NONE');
+        cardThumbnailCache.delete(alert.id);
       } catch {
-        cardThumbnailCache.set(alert.id, 'NONE');
+        cardThumbnailCache.delete(alert.id);
       }
     };
 
     resolveThumb();
     return () => { active = false; };
   }, [alert.id, alert.evidence]);
+
+  // When JPEG upload finishes after alert.created, refresh evidence so the card gets a real thumb.
+  useEffect(() => {
+    const pending = (alert.evidence || []).some(ev => {
+      const s = (ev.uploadStatus || '').toUpperCase();
+      return s === 'PENDING' || s === 'UPLOADING';
+    });
+    if (!pending || thumbUrl) return;
+    let attempts = 0;
+    const timer = window.setInterval(async () => {
+      attempts += 1;
+      if (attempts > 12) {
+        window.clearInterval(timer);
+        return;
+      }
+      try {
+        const mediaList = await alertApi.listMediaByAlert(alert.id);
+        const img = mediaList.find(m => m.mediaType === 'IMAGE' && (m.uploadStatus === 'AVAILABLE' || !m.uploadStatus));
+        if (!img) return;
+        const url = img.filePath && /^https?:\/\/|^data:|^blob:/i.test(img.filePath)
+          ? img.filePath
+          : await alertApi.resolveMediaPlayableUrl(img.id);
+        cardThumbnailCache.set(alert.id, url);
+        setThumbUrl(url);
+        window.clearInterval(timer);
+      } catch {
+        /* keep placeholder until next attempt */
+      }
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [alert.id, alert.evidence, thumbUrl]);
 
   if (thumbUrl && !isVideo) {
     return (
@@ -797,6 +841,49 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
       if (detail.eventType === 'alert.created') {
         clearIncidentsCachesForHouse(currentHouseId ?? detail.houseId);
         void loadAlerts(false);
+        return;
+      }
+
+      if (detail.eventType === 'alert.updated') {
+        const alertId = Number(detail.data?.alertId);
+        if (!Number.isFinite(alertId)) return;
+        const severity = detail.data?.severity != null ? String(detail.data.severity) : undefined;
+        const title = detail.data?.title != null ? String(detail.data.title) : undefined;
+        const message = detail.data?.message != null ? String(detail.data.message) : undefined;
+        const status = detail.data?.status != null ? String(detail.data.status) : undefined;
+        const zoneNameSnapshot = detail.data?.zoneNameSnapshot != null ? String(detail.data.zoneNameSnapshot) : undefined;
+        const locationStatus = detail.data?.locationStatus != null ? String(detail.data.locationStatus) : undefined;
+        const category = detail.data?.category != null ? String(detail.data.category) : undefined;
+        const positionX = detail.data?.positionX != null ? Number(detail.data.positionX) : undefined;
+        const positionY = detail.data?.positionY != null ? Number(detail.data.positionY) : undefined;
+        const patch = (a: AlertResponse): AlertResponse => ({
+          ...a,
+          ...(severity !== undefined ? { severity } : {}),
+          ...(title !== undefined ? { title } : {}),
+          ...(message !== undefined ? { message } : {}),
+          ...(status !== undefined ? { status } : {}),
+          ...(zoneNameSnapshot !== undefined ? { zoneNameSnapshot } : {}),
+          ...(locationStatus !== undefined ? { locationStatus } : {}),
+          ...(category !== undefined ? { category } : {}),
+          ...(positionX !== undefined && Number.isFinite(positionX) ? { positionX } : {}),
+          ...(positionY !== undefined && Number.isFinite(positionY) ? { positionY } : {}),
+        });
+        setAlerts(prev => {
+          const idx = prev.findIndex(a => a.id === alertId);
+          if (idx < 0) {
+            clearIncidentsCachesForHouse(currentHouseId ?? detail.houseId);
+            void loadAlerts(false);
+            return prev;
+          }
+          return prev.map(a => (a.id === alertId ? patch(a) : a));
+        });
+        setSelectedAlert(prev => {
+          if (!prev || prev.id !== alertId) return prev;
+          // Refresh detail so severity history stays in sync with REST.
+          void alertApi.getAlert(alertId).then(fresh => setSelectedAlert(fresh)).catch(() => undefined);
+          return patch(prev);
+        });
+        clearIncidentsCachesForHouse(currentHouseId ?? detail.houseId);
         return;
       }
 
@@ -1099,7 +1186,15 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
       return (
         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-500/10 text-rose-700 border border-rose-300">
           <ShieldAlert className="w-3 h-3 mr-1 text-rose-600" />
-          {t('incidents:sevCritical')}
+          CRITICAL
+        </span>
+      );
+    }
+    if (s === 'HIGH') {
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-orange-500/10 text-orange-800 border border-orange-300">
+          <AlertTriangle className="w-3 h-3 mr-1 text-orange-600" />
+          HIGH
         </span>
       );
     }
@@ -1107,7 +1202,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
       return (
         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-500/10 text-amber-800 border border-amber-300">
           <AlertTriangle className="w-3 h-3 mr-1 text-amber-600" />
-          {t('incidents:sevWarning')}
+          WARNING
         </span>
       );
     }
@@ -1117,6 +1212,18 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
         {t('incidents:sevInfo')}
       </span>
     );
+  };
+
+  const locationLabel = (alert: AlertResponse) => {
+    const name = alert.zoneNameSnapshot || alert.location?.zoneName;
+    if (name) return isVI ? `Khu vực robot ghi nhận: ${name}` : `Robot-recorded area: ${name}`;
+    if (alert.locationStatus === 'UNNAMED') {
+      return isVI ? 'Khu vực robot ghi nhận: khu vực chưa được đặt tên' : 'Robot-recorded area: unnamed';
+    }
+    if (alert.locationStatus === 'UNKNOWN' || (!name && alert.positionX == null)) {
+      return isVI ? 'Khu vực robot ghi nhận: chưa xác định' : 'Robot-recorded area: unknown';
+    }
+    return isVI ? 'Khu vực robot ghi nhận: khu vực chưa được đặt tên' : 'Robot-recorded area: unnamed';
   };
 
   const renderStatusBadge = (status: string) => {
@@ -1291,6 +1398,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
               >
                 <option value="all">{t('incidents:filterAllSeverities')}</option>
                 <option value="CRITICAL">{t('incidents:sevCritical')}</option>
+                <option value="HIGH">HIGH</option>
                 <option value="WARNING">{t('incidents:sevWarning')}</option>
                 <option value="INFO">{t('incidents:sevInfo')}</option>
               </select>
@@ -1432,6 +1540,14 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
                               <span>{formatDate(alert.createdAt)}</span>
                             </span>
                           </div>
+                          {(alert.zoneNameSnapshot || alert.location?.zoneName || alert.locationStatus) && (
+                            <div className="text-[10px] text-slate-500 truncate" title={locationLabel(alert)}>
+                              {alert.zoneNameSnapshot || alert.location?.zoneName
+                                || (alert.locationStatus === 'UNNAMED'
+                                  ? (isVI ? 'Khu vực chưa đặt tên' : 'Unnamed area')
+                                  : (isVI ? 'Khu vực chưa xác định' : 'Area unknown'))}
+                            </div>
+                          )}
 
                           <div className="flex items-center justify-between pt-1">
                             {renderStatusBadge(alert.status)}
@@ -1642,6 +1758,18 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
                     </p>
                   </div>
 
+                  <div className="p-3 rounded-xl bg-orange-50/70 border border-orange-200/80">
+                    <div className="text-[10px] font-bold text-orange-700/70 uppercase tracking-wider">
+                      {isVI ? 'Khu vực' : 'Location'}
+                    </div>
+                    <div className="text-xs font-semibold text-slate-800 mt-1.5">{locationLabel(selectedAlert)}</div>
+                    {selectedAlert.positionX != null && selectedAlert.positionY != null && (
+                      <div className="text-[10px] font-mono text-slate-500 mt-1">
+                        x={Number(selectedAlert.positionX).toFixed(2)} m, y={Number(selectedAlert.positionY).toFixed(2)} m
+                      </div>
+                    )}
+                  </div>
+
                   {/* 2x2 Info Grid */}
                   <div className="grid grid-cols-2 gap-2.5">
                     <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
@@ -1653,13 +1781,14 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
                       <div className="text-[10px] font-bold text-slate-400 uppercase">{t('incidents:thSource')}</div>
                       <div className="text-xs font-bold text-slate-800 mt-1.5">
                         {formatSourceLabel(selectedAlert.source, isVI)}
+                        {selectedAlert.category ? ` · ${selectedAlert.category}` : ''}
                       </div>
                     </div>
 
                     <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
                       <div className="text-[10px] font-bold text-slate-400 uppercase">{t('incidents:thTime')}</div>
                       <div className="text-[11px] font-mono font-semibold text-slate-800 mt-1.5">
-                        {formatDate(selectedAlert.createdAt)}
+                        {formatDate(selectedAlert.firstDetectedAt || selectedAlert.createdAt)}
                       </div>
                     </div>
 
@@ -1674,6 +1803,25 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
                       </div>
                     </div>
                   </div>
+
+                  {!!selectedAlert.severityHistory?.length && (
+                    <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+                      <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                        {isVI ? 'Lịch sử mức độ' : 'Severity history'}
+                      </div>
+                      <ul className="space-y-2">
+                        {selectedAlert.severityHistory.map((h, i) => (
+                          <li key={`${h.changedAt}-${i}`} className="text-xs text-slate-700">
+                            <span className="font-mono text-[10px] text-slate-500 mr-2">
+                              {formatDate(h.changedAt)}
+                            </span>
+                            <span className="font-bold">{h.previousSeverity ? `${h.previousSeverity} → ` : ''}{h.newSeverity}</span>
+                            <span className="text-slate-500"> — {h.reason}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </div>
 
                 {/* Footer */}

@@ -13,17 +13,48 @@ export interface AlertEvidenceItem {
   uploadStatus?: 'PENDING' | 'UPLOADING' | 'AVAILABLE' | 'FAILED' | string | null;
 }
 
+export interface AlertSeverityHistoryItem {
+  previousSeverity?: string | null;
+  newSeverity: string;
+  reason: string;
+  sourceType?: string | null;
+  changedAt: string;
+}
+
+export interface AlertLocationInfo {
+  houseId?: number | null;
+  houseName?: string | null;
+  mapId?: number | null;
+  mapName?: string | null;
+  mapVersion?: string | null;
+  zoneId?: number | null;
+  zoneKey?: string | null;
+  zoneName?: string | null;
+  boundaryData?: string | null;
+}
+
 export interface AlertResponse {
   id: number;
   type: string;
-  severity: string; // 'CRITICAL' | 'WARNING' | 'INFO'
+  severity: string; // 'CRITICAL' | 'HIGH' | 'WARNING' | 'INFO'
   title: string;
   message: string;
   source: string; // 'ROBOT' | 'SENSOR' | 'SYSTEM' | 'MANUAL'
-  status: string; // 'ACTIVE' | 'RESOLVED' | 'ACKNOWLEDGED'
+  status: string; // 'OPEN' | 'ACTIVE' | 'RESOLVED' | 'ACKNOWLEDGED'
   createdAt: string;
   readAt: string | null;
   evidence?: AlertEvidenceItem[];
+  location?: AlertLocationInfo | null;
+  category?: string | null;
+  zoneNameSnapshot?: string | null;
+  locationStatus?: string | null;
+  locationSource?: string | null;
+  positionX?: number | null;
+  positionY?: number | null;
+  robotYaw?: number | null;
+  firstDetectedAt?: string | null;
+  lastDetectedAt?: string | null;
+  severityHistory?: AlertSeverityHistoryItem[];
 }
 
 export interface NotificationResponse {
