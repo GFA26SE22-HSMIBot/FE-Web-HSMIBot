@@ -90,14 +90,9 @@ export const RobotCameraFeed: React.FC<RobotCameraFeedProps> = ({
             MJPEG • {fps} fps
           </span>
         )}
-        {live && fireTracks.length > 0 && (
+        {live && fireTracks.some((tr) => tr.label.toLowerCase() === 'fire') && (
           <span className="px-2.5 py-1 rounded-lg bg-orange-600/95 text-white font-black text-[10px] shadow-md border border-orange-400/40">
-            {fireTracks.some((tr) => tr.label.toLowerCase() === 'smoke') &&
-            !fireTracks.some((tr) => tr.label.toLowerCase() === 'fire')
-              ? (isVI ? 'KHÓI' : 'SMOKE')
-              : fireTracks.some((tr) => tr.label.toLowerCase() === 'smoke')
-                ? (isVI ? 'LỬA · KHÓI' : 'FIRE · SMOKE')
-                : (isVI ? 'LỬA' : 'FIRE')}
+            {isVI ? 'LỬA' : 'FIRE'}
           </span>
         )}
       </div>

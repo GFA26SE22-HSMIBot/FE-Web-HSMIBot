@@ -76,8 +76,10 @@ interface LocalSensorItem {
   isCustomFromBackend?: boolean;
 }
 
-// Danh mục 4 chỉ số cảm biến phần cứng thực tế trên Robot (DHT22, MQ-2, MQ-135)
-export const HARDWARE_METRICS = ['TEMPERATURE', 'SMOKE', 'HUMIDITY', 'AIR_QUALITY'] as const;
+// Hardware metrics: ADC path (SMOKE/AIR_QUALITY) plus optional ppm metrics after Robot R0 calibration.
+export const HARDWARE_METRICS = [
+  'TEMPERATURE', 'SMOKE', 'HUMIDITY', 'AIR_QUALITY', 'SMOKE_PPM', 'AIR_QUALITY_PPM',
+] as const;
 
 const DEFAULT_STANDARD_SENSORS: LocalSensorItem[] = [
   {
@@ -140,6 +142,38 @@ const DEFAULT_STANDARD_SENSORS: LocalSensorItem[] = [
     sensorType: 'MQ135',
     minimum: 0,
     maximum: 1023,
+    warningThreshold: NaN,
+    criticalThreshold: NaN,
+    enabled: false,
+  },
+  {
+    metricType: 'SMOKE_PPM',
+    nameKey: 'fire:sensorSmokePpmName',
+    descKey: 'fire:sensorSmokePpmDesc',
+    icon: Flame,
+    iconBg: 'bg-orange-50',
+    iconColor: 'text-orange-600',
+    badgeColor: 'bg-orange-100 text-orange-800 border-orange-300',
+    unit: 'PPM',
+    sensorType: 'MQ2',
+    minimum: 200,
+    maximum: 10000,
+    warningThreshold: NaN,
+    criticalThreshold: NaN,
+    enabled: false,
+  },
+  {
+    metricType: 'AIR_QUALITY_PPM',
+    nameKey: 'fire:sensorAirQualityPpmName',
+    descKey: 'fire:sensorAirQualityPpmDesc',
+    icon: Wind,
+    iconBg: 'bg-cyan-50',
+    iconColor: 'text-cyan-600',
+    badgeColor: 'bg-cyan-100 text-cyan-800 border-cyan-300',
+    unit: 'PPM',
+    sensorType: 'MQ135',
+    minimum: 10,
+    maximum: 10000,
     warningThreshold: NaN,
     criticalThreshold: NaN,
     enabled: false,
@@ -655,7 +689,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                       </p>
                       <p className="text-xs text-amber-700 mt-1">{!item.thresholdId ? (isVI ? 'Chưa lưu: chưa đánh giá cảnh báo.' : 'Not saved: threshold alerts are disabled.') : hasChanges ? (isVI ? 'Có thay đổi chưa lưu; Backend vẫn dùng giá trị đã lưu.' : 'Unsaved changes; the backend still uses saved values.') : ''}</p>
                       {!item.thresholdId && (item.metricType === 'TEMPERATURE' || item.metricType === 'HUMIDITY') && <p className="text-xs text-slate-600 mt-1">{isVI ? 'Giá trị tham khảo từ tài liệu, cần xác nhận và lưu để áp dụng.' : 'Suggested values from the supplied document; confirm and save to apply.'}</p>}
-                      {(item.metricType === 'SMOKE' || item.metricType === 'AIR_QUALITY') && <p className="text-xs text-slate-600 mt-1">{isVI ? 'ADC thô: cần hiệu chuẩn thực tế; không phải ppm.' : 'Raw ADC: calibration required; not ppm.'}</p>}
+                      {(item.metricType === 'SMOKE' || item.metricType === 'AIR_QUALITY') && <p className="text-xs text-slate-600 mt-1">{isVI ? 'Ngưỡng ADC thô (ADC_COUNT). Để cảnh báo theo ppm, cấu hình metric SMOKE_PPM / AIR_QUALITY_PPM sau khi hiệu chuẩn R0 trên Robot — không dùng ngưỡng ADC cho ppm.' : 'ADC_COUNT thresholds only. For ppm alerts configure SMOKE_PPM / AIR_QUALITY_PPM after Robot R0 calibration — never reuse ADC thresholds as ppm.'}</p>}
                       {item.metricType === 'HUMIDITY' && <p className="text-xs text-slate-600 mt-1">{isVI ? 'Chỉ hỗ trợ cảnh báo độ ẩm cao.' : 'Only high-humidity alerts are supported.'}</p>}
                     </div>
                   </div>

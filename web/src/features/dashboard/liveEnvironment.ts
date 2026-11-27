@@ -37,6 +37,9 @@ export interface LiveEnvironment {
   /** Sample age the Robot reported; null when the Robot had no usable sample. */
   sampleAgeMs: number | null;
   readings: Record<LiveSensorKey, LiveSensorReading>;
+  /** Optional MQ ppm estimates from the Robot; absent on older backends. */
+  mq2: LiveGasEstimate | null;
+  mq135: LiveGasEstimate | null;
 }
 
 export type LiveEnvironmentPhase = 'idle' | 'loading' | 'ready' | 'absent' | 'unauthorized' | 'forbidden' | 'error';
@@ -61,14 +64,77 @@ export const SENSOR_DESCRIPTORS: Record<LiveSensorKey, { metric: string; unit: s
   humidityPct: { metric: 'HUMIDITY', unit: 'PERCENT', vi: 'Độ ẩm', en: 'Humidity' },
 };
 
-/** Suffix shown next to the value. ADC counts are raw: never relabelled as ppm or AQI. */
+/** Suffix shown next to the value. ADC counts stay raw; PPM only when Backend/Robot say READY. */
 export const UNIT_LABELS: Record<string, string> = {
   ADC_COUNT: 'ADC raw',
   CELSIUS: '°C',
   PERCENT: '%',
+  PPM: 'ppm',
 };
 
 export const unitLabel = (unit: string): string => UNIT_LABELS[unit] ?? unit;
+
+export type GasCalibrationStatus =
+  | 'READY'
+  | 'UNCALIBRATED'
+  | 'WARMING_UP'
+  | 'MISSING_HARDWARE_CONFIG'
+  | 'INVALID_ADC'
+  | 'OUT_OF_RANGE';
+
+export interface LiveGasEstimate {
+  gas: string;
+  calibrationStatus: GasCalibrationStatus | string;
+  ppm: number | null;
+  rsOhm: number | null;
+  rsOverR0: number | null;
+}
+
+const GAS_STATUSES = new Set([
+  'READY', 'UNCALIBRATED', 'WARMING_UP', 'MISSING_HARDWARE_CONFIG', 'INVALID_ADC', 'OUT_OF_RANGE',
+]);
+
+export function parseGasEstimate(raw: unknown): LiveGasEstimate | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const node = raw as Record<string, unknown>;
+  const gas = text(node.gas);
+  const status = text(node.calibrationStatus);
+  if (!gas || !status || !GAS_STATUSES.has(status)) return null;
+  const ppm = finite(node.ppm);
+  if (status === 'READY') {
+    if (ppm === null) return null;
+  } else if (ppm !== null) {
+    return null;
+  }
+  return {
+    gas,
+    calibrationStatus: status,
+    ppm: status === 'READY' ? ppm : null,
+    rsOhm: finite(node.rsOhm),
+    rsOverR0: finite(node.rsOverR0),
+  };
+}
+
+/** Prefer calibrated ppm for display; otherwise keep ADC raw. Never invent ppm. */
+export function displayGasReading(
+  adc: LiveSensorReading,
+  estimate: LiveGasEstimate | null,
+): { value: number | null; unit: string; secondary: string | null; gas: string | null } {
+  if (estimate?.calibrationStatus === 'READY' && estimate.ppm !== null) {
+    return {
+      value: estimate.ppm,
+      unit: 'PPM',
+      secondary: adc.value !== null ? `ADC ${adc.value}` : null,
+      gas: estimate.gas,
+    };
+  }
+  return {
+    value: adc.value,
+    unit: adc.unit,
+    secondary: estimate ? estimate.calibrationStatus : null,
+    gas: estimate?.gas ?? null,
+  };
+}
 
 export const initialLiveEnvironmentView = (): LiveEnvironmentView => ({
   environment: null, phase: 'idle', source: null, connected: false, appliedAt: 0, appliedEventAt: 0,
@@ -123,6 +189,8 @@ export function parseLiveEnvironment(raw: unknown): LiveEnvironment | null {
       temperatureC: parseReading(node.temperatureC, 'temperatureC'),
       humidityPct: parseReading(node.humidityPct, 'humidityPct'),
     },
+    mq2: parseGasEstimate(node.mq2),
+    mq135: parseGasEstimate(node.mq135),
   };
 }
 
@@ -156,7 +224,10 @@ export function recheckFreshness(
     const ageMs = Math.max(base, Math.round(effective));
     return [key, { ...reading, ageMs, status: ageMs > thresholdMs ? 'STALE' as const : 'LIVE' as const }] as const;
   });
-  return { ...environment, readings: Object.fromEntries(entries) as Record<LiveSensorKey, LiveSensorReading> };
+  return {
+    ...environment,
+    readings: Object.fromEntries(entries) as Record<LiveSensorKey, LiveSensorReading>,
+  };
 }
 
 /** True when at least one sensor is still genuinely LIVE after the re-check. */

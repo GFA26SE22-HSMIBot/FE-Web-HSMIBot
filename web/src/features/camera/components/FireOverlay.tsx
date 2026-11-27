@@ -1,20 +1,17 @@
 import React, { useEffect, useRef } from 'react';
 import { LiveFireTrack } from '../hooks/useLiveFire';
 
-const colorFor = (label: string) => (label.toLowerCase() === 'smoke' ? '#f59e0b' : '#ef4444');
+const FIRE_COLOR = '#ef4444';
 
 const textFor = (track: LiveFireTrack, vi?: boolean) => {
   const pct = Number.isFinite(track.confidence) ? ` ${(track.confidence * 100).toFixed(0)}%` : '';
   const life = track.lifecycle && track.lifecycle !== 'NORMAL' && track.lifecycle !== 'RESOLVED'
     ? ` · ${track.lifecycle === 'SUSPECTED' ? (vi ? 'NGHI' : 'SUS') : (vi ? 'XN' : 'OK')}`
     : '';
-  if (track.label.toLowerCase() === 'smoke') {
-    return `${vi ? 'KHÓI' : 'SMOKE'}${pct}${life}`;
-  }
   return `${vi ? 'LỬA' : 'FIRE'}${pct}${life}`;
 };
 
-/** RAM-only fire/smoke canvas. Bounding boxes use normalized 0..1 coordinates on source frame. */
+/** RAM-only fire canvas. Bounding boxes use normalized 0..1 coordinates on source frame. */
 export const FireOverlay: React.FC<{
   tracks: LiveFireTrack[];
   imageRef: React.RefObject<HTMLImageElement | null>;
@@ -52,7 +49,7 @@ export const FireOverlay: React.FC<{
       const contentY = imageRect.top - rect.top + (imageRect.height - contentHeight) / 2;
       if (lifecycle && lifecycle !== 'NORMAL' && tracks.length === 0) {
         const badge = lifecycle === 'SUSPECTED'
-          ? (vi ? 'NGHI NGỜ CHÁY/KHÓI' : 'FIRE/SMOKE SUSPECTED')
+          ? (vi ? 'NGHI NGỜ CHÁY' : 'FIRE SUSPECTED')
           : lifecycle === 'CONFIRMED'
             ? (vi ? 'ĐÃ XÁC NHẬN' : 'CONFIRMED')
             : lifecycle === 'RESOLVED'
@@ -64,12 +61,13 @@ export const FireOverlay: React.FC<{
         ctx.fillText(badge, 16, 22);
       }
       for (const track of tracks) {
+        if (track.label.toLowerCase() !== 'fire') continue;
         const [x1, y1, x2, y2] = track.bbox;
         const x = contentX + x1 * contentWidth;
         const y = contentY + y1 * contentHeight;
         const width = (x2 - x1) * contentWidth;
         const height = (y2 - y1) * contentHeight;
-        const tone = colorFor(track.label);
+        const tone = FIRE_COLOR;
         const label = textFor(track, vi);
         const labelWidth = Math.min(Math.max(width, 88), Math.max(88, ctx.measureText(label).width + 16));
         ctx.strokeStyle = tone;
