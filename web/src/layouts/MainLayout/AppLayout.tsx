@@ -613,21 +613,23 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     /**
      * `alert.created` refreshes the list and the unread badge immediately. Each alert is handled at
      * most once per session, so a reconnect that replays an event, or a Backend dedupe that
-     * re-announces the same alert, cannot double-count or re-notify. There is no toast on this path:
+     * re-announces the same alert, cannot double-count or re-notify. `alert.deleted` (retention)
+     * always refetches so the shell list shrinks after cleanup. There is no toast on this path:
      * environment telemetry updates must never produce notifications, only Backend alerts do.
      */
     const handleAlertEvent = (event: Event) => {
       const detail = (event as CustomEvent<RealtimeEvent>).detail;
       if (detail?.houseId !== houseId) return;
-      if (detail.eventType === 'alert.created') {
-        const alertId = detail.data?.alertId;
-        const key = alertId === undefined || alertId === null ? `event:${detail.eventId}` : `alert:${alertId}`;
-        if (seenAlertKeys.current.has(key)) return;
-        seenAlertKeys.current.add(key);
+      if (detail.eventType === 'alert.deleted' || detail.eventType === 'alert.read' || detail.eventType === 'alert.read_all') {
         void fetchHouseAlerts(houseId);
-      } else if (detail.eventType === 'alert.read' || detail.eventType === 'alert.read_all') {
-        void fetchHouseAlerts(houseId);
+        return;
       }
+      if (detail.eventType !== 'alert.created') return;
+      const alertId = detail.data?.alertId;
+      const key = alertId === undefined || alertId === null ? `event:${detail.eventId}` : `alert:${alertId}`;
+      if (seenAlertKeys.current.has(key)) return;
+      seenAlertKeys.current.add(key);
+      void fetchHouseAlerts(houseId);
     };
     window.addEventListener(REALTIME_EVENT, handleAlertEvent);
     return () => {
