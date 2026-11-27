@@ -34,6 +34,7 @@ import {
   ListNotificationsParams
 } from '../../../services/alertApi';
 import { HouseDetail } from '../../../services/houseApi';
+import { REALTIME_EVENT, RealtimeEvent } from '../../../services/realtimeClient';
 
 interface IncidentsViewProps {
   lang?: string;
@@ -467,6 +468,16 @@ interface IncidentPageCacheEntry<T> {
 const incidentsAlertPageCache = new Map<string, IncidentPageCacheEntry<AlertResponse>>();
 const incidentsNotifPageCache = new Map<string, IncidentPageCacheEntry<NotificationResponse>>();
 
+function clearIncidentsCachesForHouse(houseId: number | undefined) {
+  const prefix = `${houseId || 'default'}_`;
+  for (const key of [...incidentsAlertPageCache.keys()]) {
+    if (key.startsWith(prefix)) incidentsAlertPageCache.delete(key);
+  }
+  for (const key of [...incidentsNotifPageCache.keys()]) {
+    if (key.startsWith(prefix)) incidentsNotifPageCache.delete(key);
+  }
+}
+
 export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) => {
   const { t, isVI } = useAppTranslation();
   const currentHouseId = selectedHouse?.house?.houseId;
@@ -741,6 +752,25 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse }) =
       loadNotifications();
     }
   }, [activeTab, loadAlerts, loadNotifications]);
+
+  // Retention cleanup publishes alert.deleted; drop page caches and refetch so lists shrink.
+  useEffect(() => {
+    const onRealtime = (event: Event) => {
+      const detail = (event as CustomEvent<RealtimeEvent>).detail;
+      if (!detail || detail.eventType !== 'alert.deleted') return;
+      if (currentHouseId != null && detail.houseId !== currentHouseId) return;
+      clearIncidentsCachesForHouse(currentHouseId ?? detail.houseId);
+      const rawIds = detail.data?.alertIds;
+      const deletedIds = Array.isArray(rawIds) ? rawIds.map(Number) : [];
+      if (selectedAlert && deletedIds.includes(Number(selectedAlert.id))) {
+        setSelectedAlert(null);
+      }
+      void loadAlerts(true);
+      void loadNotifications(true);
+    };
+    window.addEventListener(REALTIME_EVENT, onRealtime);
+    return () => window.removeEventListener(REALTIME_EVENT, onRealtime);
+  }, [currentHouseId, loadAlerts, loadNotifications, selectedAlert]);
 
   const enrichMediaPlayableUrls = async (media: MediaResponse[]): Promise<MediaResponse[]> => {
     return Promise.all(
