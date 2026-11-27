@@ -444,6 +444,7 @@ interface IncidentPageCacheEntry<T> {
 }
 const incidentsAlertPageCache = new Map<string, IncidentPageCacheEntry<AlertResponse>>();
 const cardThumbnailCache = new Map<number, string>();
+const mediaPlayableUrlCache = new Map<number, string>();
 
 function clearIncidentsCachesForHouse(houseId: number | undefined) {
   const prefix = `${houseId || 'default'}_`;
@@ -799,9 +800,14 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
         if (m.filePath && /^https?:\/\/|^data:|^blob:/i.test(m.filePath)) {
           return m;
         }
+        const cachedUrl = mediaPlayableUrlCache.get(m.id);
+        if (cachedUrl) {
+          return { ...m, filePath: cachedUrl };
+        }
         if (m.uploadStatus === 'AVAILABLE' || !m.uploadStatus) {
           try {
             const resolvedUrl = await alertApi.resolveMediaPlayableUrl(m);
+            mediaPlayableUrlCache.set(m.id, resolvedUrl);
             return { ...m, filePath: resolvedUrl };
           } catch {
             return m;
@@ -837,8 +843,10 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
   };
 
   // Fetch Media for Selected Alert — prefer alert.evidence (Phase-1), then /api/media/alert/{id}
-  const loadMediaForAlert = async (alert: AlertResponse) => {
-    setLoadingMedia(true);
+  const loadMediaForAlert = async (alert: AlertResponse, silent = false) => {
+    if (!silent) {
+      setLoadingMedia(true);
+    }
     const alertId = alert.id;
     const isDemoSeed = Object.prototype.hasOwnProperty.call(SAMPLE_MEDIA_MAP, alertId);
     try {
@@ -854,9 +862,13 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
       }
       setAlertMediaList(isDemoSeed ? (SAMPLE_MEDIA_MAP[alertId] || []) : []);
     } catch {
-      setAlertMediaList(isDemoSeed ? (SAMPLE_MEDIA_MAP[alertId] || []) : []);
+      if (!silent) {
+        setAlertMediaList(isDemoSeed ? (SAMPLE_MEDIA_MAP[alertId] || []) : []);
+      }
     } finally {
-      setLoadingMedia(false);
+      if (!silent) {
+        setLoadingMedia(false);
+      }
     }
   };
 
@@ -883,24 +895,32 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
     }
   };
 
-  // Alert-first: while evidence is PENDING/UPLOADING, refresh until AVAILABLE or FAILED.
+  const hasPendingMedia = useMemo(
+    () => alertMediaList.some((m) => m.uploadStatus === 'PENDING' || m.uploadStatus === 'UPLOADING'),
+    [alertMediaList]
+  );
+
+  // Alert-first: while evidence is PENDING/UPLOADING, silently refresh up to 15 times (60s) without flashing loader.
   useEffect(() => {
-    if (!selectedAlert) return;
-    const pending = alertMediaList.some(
-      (m) => m.uploadStatus === 'PENDING' || m.uploadStatus === 'UPLOADING'
-    );
-    if (!pending) return;
+    if (!selectedAlert || !hasPendingMedia) return;
+    let attempts = 0;
+    const maxAttempts = 15;
     const timer = window.setInterval(async () => {
+      attempts += 1;
+      if (attempts > maxAttempts) {
+        window.clearInterval(timer);
+        return;
+      }
       try {
         const fresh = await alertApi.getAlert(selectedAlert.id);
         setSelectedAlert((prev) => (prev && prev.id === fresh.id ? { ...prev, ...fresh } : prev));
-        await loadMediaForAlert(fresh);
+        await loadMediaForAlert(fresh, true);
       } catch {
         /* keep showing last known PENDING state */
       }
     }, 4000);
     return () => window.clearInterval(timer);
-  }, [selectedAlert?.id, alertMediaList]);
+  }, [selectedAlert?.id, hasPendingMedia]);
 
   // Mark Alert Read / Unread
   const handleToggleRead = async (alert: AlertResponse, e?: React.MouseEvent) => {
