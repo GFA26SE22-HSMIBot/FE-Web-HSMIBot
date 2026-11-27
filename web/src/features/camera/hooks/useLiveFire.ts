@@ -15,7 +15,7 @@ export interface LiveFireTrack {
 }
 
 /** Overlay-only sticky TTL — must not gate alerts or confirm votes. */
-const TRACK_STALE_MS = 20_000;
+const TRACK_STALE_MS = 1_000;
 
 /** Latest live-fire tracks + confirmed events (STOMP fire.* on recognition channel + REST seed). */
 export const useLiveFire = (houseId: number | null, enabled = true) => {
@@ -56,10 +56,12 @@ export const useLiveFire = (houseId: number | null, enabled = true) => {
         if (batchLifecycle) setLifecycle(batchLifecycle);
         const next = Array.isArray(data.tracks) ? data.tracks.flatMap((raw: any) => {
           const bbox = Array.isArray(raw?.bbox) ? raw.bbox.map(Number) : [];
+          const label = String(raw?.label || 'fire').toLowerCase();
+          if (label !== 'fire') return [];
           if (!raw?.trackId || bbox.length !== 4 || bbox.some((v: number) => !Number.isFinite(v))) return [];
           return [{
             trackId: String(raw.trackId),
-            label: String(raw.label || 'fire'),
+            label: 'fire',
             confidence: Number(raw.confidence || 0),
             bbox: bbox as [number, number, number, number],
             capturedAt,

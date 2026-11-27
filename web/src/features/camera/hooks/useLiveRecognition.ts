@@ -24,7 +24,7 @@ export interface LiveRecognitionTrack {
 }
 
 /** Overlay-only sticky TTL — independent of UNKNOWN confirm_votes / ingest. */
-const TRACK_STALE_MS = 20_000;
+const TRACK_STALE_MS = 1_000;
 
 const labelFor = (event: LiveRecognitionEventView): LiveRecognitionLabel => {
   if (event.status === 'KNOWN') {

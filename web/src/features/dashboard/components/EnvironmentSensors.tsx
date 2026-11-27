@@ -3,8 +3,8 @@ import { Droplets, Flame, Thermometer, Wind } from 'lucide-react';
 import { parseBackendDate } from '../../../utils/dateTime';
 import { EnvironmentMeasurement, MeasurementView, measurementFreshness } from '../environmentMeasurements';
 import {
-  hasLiveReading, LIVE_SENSOR_KEYS, LiveEnvironmentView, LiveSensorKey, SENSOR_DESCRIPTORS,
-  SensorStatus, STALE_THRESHOLD_MS, unitLabel,
+  displayGasReading, hasLiveReading, LIVE_SENSOR_KEYS, LiveEnvironmentView, LiveSensorKey,
+  SENSOR_DESCRIPTORS, SensorStatus, STALE_THRESHOLD_MS, unitLabel,
 } from '../liveEnvironment';
 
 const SENSOR_ICONS: Record<LiveSensorKey, typeof Thermometer> = {
@@ -50,9 +50,18 @@ export function LiveEnvironmentCards({ view, vi, compact = false }: {
     const reading = environment?.readings[key];
     const status: SensorStatus = reading?.status ?? 'UNAVAILABLE';
     const Icon = SENSOR_ICONS[key];
+    const estimate = key === 'mq2RawAdc' ? environment?.mq2 ?? null
+      : key === 'mq135RawAdc' ? environment?.mq135 ?? null : null;
+    const shown = reading && (key === 'mq2RawAdc' || key === 'mq135RawAdc')
+      ? displayGasReading(reading, estimate)
+      : { value: reading?.value ?? null, unit: reading?.unit ?? descriptor.unit, secondary: null, gas: null };
+    const title = shown.gas
+      ? `${vi ? descriptor.vi : descriptor.en} · ${shown.gas}`
+      : (vi ? descriptor.vi : descriptor.en);
     return (
       <div key={key} data-testid={`${compact ? 'live-summary' : 'live-sensor'}-${key}`}
         data-metric={reading?.metric ?? descriptor.metric} data-status={status}
+        data-calibration={estimate?.calibrationStatus ?? ''}
         className={`${compact ? 'p-3 rounded-xl' : 'p-4 rounded-2xl shadow-2xs hover:shadow-md transition-all duration-200'} bg-white border border-slate-200/90 flex flex-col justify-between`}>
         <div className="flex items-center justify-between gap-2">
           <div className={`${compact ? 'w-7 h-7' : 'w-9 h-9'} rounded-xl border flex items-center justify-center shrink-0 ${SENSOR_COLORS[key]}`}>
@@ -64,16 +73,21 @@ export function LiveEnvironmentCards({ view, vi, compact = false }: {
           </span>
         </div>
         <div className="mt-3">
-          <div className="text-xs font-semibold text-slate-500">{vi ? descriptor.vi : descriptor.en}</div>
+          <div className="text-xs font-semibold text-slate-500">{title}</div>
           <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5 font-mono">
             <span className={`${compact ? 'text-base' : 'text-2xl'} font-black tracking-tight ${status === 'UNAVAILABLE' ? 'text-slate-400' : status === 'STALE' ? 'text-amber-700' : 'text-slate-900'}`}
               data-testid={`live-value-${key}`}>
-              {reading && reading.value !== null ? reading.value : '--'}
+              {shown.value !== null ? shown.value : '--'}
             </span>
             <span className="text-xs font-bold text-slate-400" data-testid={`live-unit-${key}`}>
-              {unitLabel(reading?.unit ?? descriptor.unit)}
+              {unitLabel(shown.unit)}
             </span>
           </div>
+          {shown.secondary && (
+            <div className="mt-1 text-[10px] font-medium text-slate-400" data-testid={`live-secondary-${key}`}>
+              {shown.secondary}
+            </div>
+          )}
         </div>
         {!compact && <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
           <span>{vi ? 'Tuổi mẫu' : 'Sample age'}</span>

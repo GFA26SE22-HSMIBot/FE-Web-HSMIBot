@@ -27,9 +27,25 @@ export interface RobotSensorReading {
   status: 'LIVE' | 'STALE' | 'UNAVAILABLE';
   /** Raw value; null exactly when UNAVAILABLE. Never treat null as 0. */
   value: number | null;
-  unit: 'ADC_COUNT' | 'CELSIUS' | 'PERCENT' | string;
-  metric: 'SMOKE' | 'AIR_QUALITY' | 'TEMPERATURE' | 'HUMIDITY' | string;
+  unit: 'ADC_COUNT' | 'CELSIUS' | 'PERCENT' | 'PPM' | string;
+  metric: 'SMOKE' | 'AIR_QUALITY' | 'TEMPERATURE' | 'HUMIDITY' | 'SMOKE_PPM' | 'AIR_QUALITY_PPM' | string;
   ageMs: number | null;
+}
+
+/** Optional Robot-side MQ ppm estimate. ppm is set only when calibrationStatus === 'READY'. */
+export interface RobotGasEstimate {
+  gas: string;
+  calibrationStatus:
+    | 'READY'
+    | 'UNCALIBRATED'
+    | 'WARMING_UP'
+    | 'MISSING_HARDWARE_CONFIG'
+    | 'INVALID_ADC'
+    | 'OUT_OF_RANGE'
+    | string;
+  ppm: number | null;
+  rsOhm?: number | null;
+  rsOverR0?: number | null;
 }
 
 /** Latest environment sample. Backends and robots that predate it simply omit it. */
@@ -40,6 +56,8 @@ export interface RobotEnvironment {
   mq135RawAdc: RobotSensorReading;
   temperatureC: RobotSensorReading;
   humidityPct: RobotSensorReading;
+  mq2?: RobotGasEstimate | null;
+  mq135?: RobotGasEstimate | null;
 }
 
 /** Robot LocalizationGuard view. Display only: it never grants execution authority. */
