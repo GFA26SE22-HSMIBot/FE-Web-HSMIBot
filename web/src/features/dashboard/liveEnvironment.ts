@@ -76,23 +76,60 @@ export const unitLabel = (unit: string): string => UNIT_LABELS[unit] ?? unit;
 
 export type GasCalibrationStatus =
   | 'READY'
+  | 'CALIBRATED'
   | 'UNCALIBRATED'
   | 'WARMING_UP'
+  | 'INVALID'
   | 'MISSING_HARDWARE_CONFIG'
   | 'INVALID_ADC'
-  | 'OUT_OF_RANGE';
+  | 'OUT_OF_RANGE'
+  | 'BELOW_RANGE';
+
+export type GasMeasurementStatus = 'READY' | 'BELOW_RANGE' | 'OUT_OF_RANGE' | 'UNAVAILABLE';
 
 export interface LiveGasEstimate {
   gas: string;
   calibrationStatus: GasCalibrationStatus | string;
+  measurementStatus: GasMeasurementStatus | string | null;
   ppm: number | null;
   rsOhm: number | null;
   rsOverR0: number | null;
 }
 
 const GAS_STATUSES = new Set([
-  'READY', 'UNCALIBRATED', 'WARMING_UP', 'MISSING_HARDWARE_CONFIG', 'INVALID_ADC', 'OUT_OF_RANGE',
+  'READY', 'CALIBRATED', 'UNCALIBRATED', 'WARMING_UP', 'INVALID',
+  'MISSING_HARDWARE_CONFIG', 'INVALID_ADC', 'OUT_OF_RANGE', 'BELOW_RANGE',
 ]);
+const MEASUREMENT_STATUSES = new Set(['READY', 'BELOW_RANGE', 'OUT_OF_RANGE', 'UNAVAILABLE']);
+
+export function gasTargetLabel(gas: string | null | undefined, vi: boolean): string | null {
+  if (!gas) return null;
+  if (gas === 'CO2_EQ') {
+    return vi
+      ? 'CO2_EQ (proxy MQ-135, không phải CO₂ NDIR / AQI)'
+      : 'CO2_EQ (MQ-135 proxy, not NDIR CO₂ / AQI)';
+  }
+  if (gas === 'SMOKE') {
+    return vi ? 'SMOKE (ước tính datasheet MQ-2)' : 'SMOKE (MQ-2 datasheet estimate)';
+  }
+  return gas;
+}
+
+const EXTRAPOLATED = new Set(['BELOW_RANGE', 'OUT_OF_RANGE']);
+
+/** True when FE should show the calculated ppm (in-band or extrapolated). */
+export function hasDisplayablePpm(estimate: LiveGasEstimate | null): boolean {
+  if (!estimate || estimate.ppm === null) return false;
+  if (estimate.calibrationStatus === 'READY') return true;
+  if (estimate.calibrationStatus !== 'CALIBRATED') return false;
+  const m = estimate.measurementStatus;
+  return m === null || m === 'READY' || EXTRAPOLATED.has(m);
+}
+
+/** @deprecated alias — display uses hasDisplayablePpm; alerts stay in-band on Backend. */
+export function hasUsablePpm(estimate: LiveGasEstimate | null): boolean {
+  return hasDisplayablePpm(estimate);
+}
 
 export function parseGasEstimate(raw: unknown): LiveGasEstimate | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -100,8 +137,15 @@ export function parseGasEstimate(raw: unknown): LiveGasEstimate | null {
   const gas = text(node.gas);
   const status = text(node.calibrationStatus);
   if (!gas || !status || !GAS_STATUSES.has(status)) return null;
+  const measurementRaw = text(node.measurementStatus);
+  if (measurementRaw && !MEASUREMENT_STATUSES.has(measurementRaw)) return null;
   const ppm = finite(node.ppm);
-  if (status === 'READY') {
+  const inBand = status === 'READY'
+    || (status === 'CALIBRATED' && (measurementRaw === 'READY' || measurementRaw === null));
+  const extrapolated = status === 'CALIBRATED' && !!measurementRaw && EXTRAPOLATED.has(measurementRaw);
+  if (inBand) {
+    if (ppm === null) return null;
+  } else if (extrapolated) {
     if (ppm === null) return null;
   } else if (ppm !== null) {
     return null;
@@ -109,30 +153,50 @@ export function parseGasEstimate(raw: unknown): LiveGasEstimate | null {
   return {
     gas,
     calibrationStatus: status,
-    ppm: status === 'READY' ? ppm : null,
+    measurementStatus: measurementRaw,
+    ppm: inBand || extrapolated ? ppm : null,
     rsOhm: finite(node.rsOhm),
     rsOverR0: finite(node.rsOverR0),
   };
 }
 
-/** Prefer calibrated ppm for display; otherwise keep ADC raw. Never invent ppm. */
+/**
+ * ppm is the primary display unit continuously when calculable (including extrapolated).
+ * ADC raw stays in secondary for debug only.
+ */
 export function displayGasReading(
   adc: LiveSensorReading,
   estimate: LiveGasEstimate | null,
-): { value: number | null; unit: string; secondary: string | null; gas: string | null } {
-  if (estimate?.calibrationStatus === 'READY' && estimate.ppm !== null) {
+): { value: number | null; unit: string; secondary: string | null; gas: string | null; estimated: boolean } {
+  const adcNote = adc.value !== null ? `ADC ${adc.value}` : null;
+  if (hasDisplayablePpm(estimate)) {
+    const extrapolated = !!estimate!.measurementStatus && EXTRAPOLATED.has(estimate!.measurementStatus);
+    const noteParts = [
+      extrapolated
+        ? (estimate!.measurementStatus === 'BELOW_RANGE'
+          ? 'extrapolated · below datasheet band'
+          : 'extrapolated · above datasheet band')
+        : null,
+      adcNote,
+    ].filter(Boolean);
     return {
-      value: estimate.ppm,
+      value: estimate!.ppm,
       unit: 'PPM',
-      secondary: adc.value !== null ? `ADC ${adc.value}` : null,
-      gas: estimate.gas,
+      secondary: noteParts.length ? noteParts.join(' · ') : null,
+      gas: estimate!.gas,
+      estimated: true,
     };
   }
+  const statusParts = estimate
+    ? [estimate.calibrationStatus, estimate.measurementStatus].filter(Boolean)
+    : ['UNAVAILABLE'];
+  const secondary = [...statusParts, adcNote].filter(Boolean).join(' · ') || null;
   return {
-    value: adc.value,
-    unit: adc.unit,
-    secondary: estimate ? estimate.calibrationStatus : null,
+    value: null,
+    unit: 'PPM',
+    secondary,
     gas: estimate?.gas ?? null,
+    estimated: false,
   };
 }
 
