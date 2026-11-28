@@ -56,18 +56,22 @@ export interface ParsedMissionEmergency {
   firePause: boolean;
 }
 
+/** Wire phases from BE EmergencyContexts (canonical) + FE display aliases. */
 const ACTIVE_PHASES = new Set<string>([
   'TRIGGERED',
   'PAUSING_MISSION',
   'PAUSED_EMERGENCY',
   'PAUSE_FAILED',
   'CHECKPOINT_SAVED',
+  'SELECTING_SAFE',
   'SELECTING_SAFE_POINT',
   'RETREATING',
+  'AT_SAFE_WAITING',
   'AT_SAFE_POINT',
   'NO_ELIGIBLE_SAFE_POINT',
   'RETREAT_FAILED',
   'WAITING_FOR_RESOLUTION',
+  'RESUMING',
   'RESUMING_MISSION',
   'RESUME_BLOCKED',
 ]);
@@ -78,12 +82,15 @@ const PHASE_LABELS: Record<string, { vi: string; en: string }> = {
   PAUSED_EMERGENCY: { vi: 'Đã dừng — đang lưu tiến độ', en: 'Stopped — saving progress' },
   PAUSE_FAILED: { vi: 'Không thể dừng an toàn', en: 'Safe stop failed' },
   CHECKPOINT_SAVED: { vi: 'Đã lưu tiến độ tuần tra', en: 'Patrol progress saved' },
+  SELECTING_SAFE: { vi: 'Đang tìm điểm trú', en: 'Selecting safe point' },
   SELECTING_SAFE_POINT: { vi: 'Đang tìm điểm trú', en: 'Selecting safe point' },
   RETREATING: { vi: 'Đang di chuyển tới điểm trú', en: 'Retreating to safe point' },
+  AT_SAFE_WAITING: { vi: 'Đã tới điểm trú — chờ xử lý sự cố', en: 'At safe point — waiting for resolution' },
   AT_SAFE_POINT: { vi: 'Đã tới điểm trú', en: 'At safe point' },
   NO_ELIGIBLE_SAFE_POINT: { vi: 'Không có điểm trú phù hợp', en: 'No eligible safe point' },
   RETREAT_FAILED: { vi: 'Không thể tới điểm trú', en: 'Retreat failed' },
   WAITING_FOR_RESOLUTION: { vi: 'Chờ xử lý sự cố', en: 'Waiting for incident resolution' },
+  RESUMING: { vi: 'Đang khôi phục nhiệm vụ', en: 'Resuming mission' },
   RESUMING_MISSION: { vi: 'Đang khôi phục nhiệm vụ', en: 'Resuming mission' },
   RESUME_BLOCKED: { vi: 'Chưa thể khôi phục', en: 'Resume blocked' },
   COMPLETED: { vi: 'Kết thúc xử lý khẩn cấp', en: 'Emergency handling complete' },
