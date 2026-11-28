@@ -7,7 +7,7 @@ export interface Point {
 }
 
 export type ZoneType = 'KEEP_OUT' | 'SPEED' | 'NO_STOP';
-export type EndpointType = 'WAYPOINT' | 'CHARGER' | 'PARK';
+export type EndpointType = 'WAYPOINT' | 'CHARGER' | 'PARK' | 'SAFE';
 
 export interface MapView {
   mapId: number;

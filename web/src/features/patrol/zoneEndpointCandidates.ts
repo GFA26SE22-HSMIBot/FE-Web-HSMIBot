@@ -1,7 +1,7 @@
 import type { EndpointView, Point } from '../../services/mappingApi';
 
-/** Dock and stop points stand on their own; they are never patrol stops of a Zone. */
-const STANDALONE_TYPES = new Set(['CHARGER', 'PARK']);
+/** Dock, stop, and emergency SAFE points stand on their own; they are never patrol stops of a Zone. */
+const STANDALONE_TYPES = new Set(['CHARGER', 'PARK', 'SAFE']);
 /** A point drawn on the Zone outline still belongs to it. */
 const EDGE_TOLERANCE_M = 0.05;
 

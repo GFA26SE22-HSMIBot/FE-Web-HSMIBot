@@ -4601,7 +4601,9 @@ function StepEditorDialog({
 
   const speedDefinition = fieldDefinition('maxSpeed');
 
-  const destinationEndpoints = draft.action === 'DOCK' ? endpoints.filter(endpoint => DOCK_ENDPOINT_TYPES.has(endpoint.endpointType)) : endpoints;
+  const destinationEndpoints = draft.action === 'DOCK'
+    ? endpoints.filter(endpoint => DOCK_ENDPOINT_TYPES.has(endpoint.endpointType))
+    : endpoints.filter(endpoint => endpoint.endpointType !== 'SAFE');
 
   const waitTotalSeconds = waitSeconds(Number(draft.waitDurationSeconds), draft.waitUnit);
 
