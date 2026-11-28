@@ -28,6 +28,15 @@ import {
 import { WorkflowDefinition, workflowApi } from '../../../services/workflowApi';
 
 import { REALTIME_EVENT, REALTIME_RESYNC } from '../../../services/realtimeClient';
+import { EmergencyStatusPanel } from '../../emergency/EmergencyStatusPanel';
+import {
+  isFireEmergencyActive,
+  missionPausedByFire,
+  parseMissionEmergencyContext,
+  patrolCheckpointProgress,
+  ParsedMissionEmergency,
+} from '../../emergency/emergencyState';
+import { useHouseEmergency } from '../../emergency/useHouseEmergency';
 
 import { WorkflowSchedulesPanel } from './WorkflowSchedulesPanel';
 
@@ -163,15 +172,30 @@ function formatDate(value: string | null | undefined, vi: boolean) {
 
 }
 
-function StatusBadge({ status, vi }: { status: string; vi: boolean }) {
+function StatusBadge({
+  status,
+  vi,
+  emergencyParsed,
+}: {
+  status: string;
+  vi: boolean;
+  emergencyParsed?: ParsedMissionEmergency | null;
+}) {
+  const firePause = missionPausedByFire(status, emergencyParsed);
+  const tone = firePause
+    ? 'bg-rose-50 text-rose-800 ring-rose-200'
+    : (statusStyle[status] || 'bg-slate-100 text-slate-600 ring-slate-200');
+  const label = firePause
+    ? (vi ? 'Dừng khẩn cấp PCCC' : 'Fire emergency pause')
+    : (statusLabels[status]?.[vi ? 'vi' : 'en'] || status);
 
   return (
 
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${statusStyle[status] || 'bg-slate-100 text-slate-600 ring-slate-200'}`}>
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${tone}`}>
 
       <span className={`h-1.5 w-1.5 rounded-full ${status === 'RUNNING' ? 'animate-pulse bg-sky-500' : 'bg-current'}`} />
 
-      {statusLabels[status]?.[vi ? 'vi' : 'en'] || status}
+      {label}
 
     </span>
 
@@ -256,6 +280,8 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
   const houseId = selectedHouse?.house.houseId;
 
   const isOwner = selectedHouse?.membership.role === 'OWNER';
+
+  const { snapshot: houseEmergency, blocksOperatorMotion: houseEmergencyLock } = useHouseEmergency(houseId ?? null);
 
   const houseMaps = useHouseMaps(houseId ?? null, !!houseId);
 
@@ -928,9 +954,24 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
   };
 
+  const selectedEmergency = useMemo(
+    () => parseMissionEmergencyContext(execution?.context ?? null),
+    [execution?.context],
+  );
+
   const runAction = async (action: 'start' | 'pause' | 'resume' | 'cancel') => {
 
     if (!selectedMissionId) return;
+
+    if (houseEmergencyLock && action !== 'cancel') {
+      setNotice({
+        ok: false,
+        text: vi
+          ? 'Robot đang trong phiên khẩn cấp PCCC. Không gửi bắt đầu/tạm dừng/tiếp tục thủ công; chỉ hủy nhiệm vụ hoặc E-Stop khi được phép.'
+          : 'Robot is in a fire emergency session. Manual start/pause/resume is blocked; use cancel or E-Stop when appropriate.',
+      });
+      return;
+    }
 
     setBusyAction(action);
 
@@ -1092,7 +1133,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
             {activeSection === 'missions' && (
 
-              <button type="button" onClick={() => setShowQuickNav(true)} disabled={!houseId} className="inline-flex h-9.5 items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3.5 text-xs font-semibold text-sky-700 shadow-2xs transition hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50">
+              <button type="button" onClick={() => setShowQuickNav(true)} disabled={!houseId || houseEmergencyLock} className="inline-flex h-9.5 items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3.5 text-xs font-semibold text-sky-700 shadow-2xs transition hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50">
 
                 <Compass className="h-4 w-4" /> {vi ? 'Tạo Mission Navigation nhanh' : 'Quick navigation mission'}
 
@@ -1108,7 +1149,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
                 onClick={openCreate}
 
-                disabled={!houseId}
+                disabled={!houseId || houseEmergencyLock}
 
                 className="inline-flex h-9.5 items-center gap-2 rounded-xl bg-sky-600 px-4 text-xs font-semibold text-white shadow-sm shadow-sky-600/15 transition hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-50"
 
@@ -1122,6 +1163,12 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
           </header>
 
+        )}
+
+        {houseEmergency?.parsed?.active && (
+          <div className="mb-4">
+            <EmergencyStatusPanel vi={vi} parsed={houseEmergency.parsed} missionStatus={houseEmergency.missionStatus} />
+          </div>
         )}
 
         {!houseId ? (
@@ -1609,6 +1656,10 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
                   onClose={() => { setSelectedMissionId(null); setSelectedMission(null); }}
 
                   isHistory={activeSection === 'history'}
+
+                  emergencyParsed={selectedEmergency}
+
+                  operatorMotionLocked={houseEmergencyLock}
 
                 />
 
@@ -2717,7 +2768,10 @@ function StepOutputPreview({ action, outputData, vi }: { action: string; outputD
 
 }
 
-function MissionDetailPanel({ mission, statusHistory, execution, executionHistory, loading, error, vi, copy, busyAction, onAction, onAppendEvent, onClose, isHistory }: {
+function MissionDetailPanel({
+  mission, statusHistory, execution, executionHistory, loading, error, vi, copy, busyAction, onAction, onAppendEvent, onClose, isHistory,
+  emergencyParsed, operatorMotionLocked,
+}: {
 
   mission: MissionView | null;
 
@@ -2745,6 +2799,10 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
   isHistory?: boolean;
 
+  emergencyParsed?: ParsedMissionEmergency | null;
+
+  operatorMotionLocked?: boolean;
+
 }) {
 
   const [activeTab, setActiveTab] = useState<'progress' | 'route' | 'logs' | 'record'>(isHistory ? 'logs' : 'progress');
@@ -2761,13 +2819,15 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
   const [eventDescription, setEventDescription] = useState('');
 
-  const canStart = mission?.status === 'QUEUED';
+  const canStart = mission?.status === 'QUEUED' && !operatorMotionLocked;
 
   const canCancel = !!mission && !terminalStatuses.has(mission.status) && mission.status !== 'CANCEL_REQUESTED';
 
   const missionError = describeError(mission?.errorMessage);
 
   const { done: completedSteps, total: totalSteps, percent: progressPercent } = missionProgress(execution?.steps);
+
+  const showEmergency = isFireEmergencyActive(emergencyParsed);
 
   return (
 
@@ -2845,7 +2905,7 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
           <div className="flex flex-wrap items-center justify-between gap-2">
 
-            <StatusBadge status={mission.status} vi={vi} />
+            <StatusBadge status={mission.status} vi={vi} emergencyParsed={emergencyParsed} />
 
             <div className="flex items-center gap-2">
 
@@ -2871,6 +2931,20 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
             </p>
 
+          )}
+
+          {showEmergency && emergencyParsed && (
+            <div className="mt-3">
+              <EmergencyStatusPanel vi={vi} parsed={emergencyParsed} missionStatus={mission.status} compact />
+            </div>
+          )}
+
+          {mission.status === 'PAUSED' && !showEmergency && (
+            <p className="mt-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-[11px] leading-5 text-slate-600">
+              {vi
+                ? 'Nhiệm vụ đang tạm dừng. Tạm dừng thủ công qua API hiện chưa được hỗ trợ trên Backend.'
+                : 'Mission is paused. Manual pause/resume via API is not supported on the Backend yet.'}
+            </p>
           )}
 
           {/* AUDIT RESULT BANNER DÀNH CHO TAB LỊCH SỬ / KẾT THÚC */}
@@ -3096,6 +3170,13 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
                 <DetailField label={vi ? 'Kết thúc' : 'Finished'} value={formatDate(mission.completedAt || mission.cancelledAt, vi)} />
 
                 <DetailField label={vi ? 'Run ID' : 'Run ID'} value={execution?.runId ? `#${execution.runId}` : '—'} />
+
+                {showEmergency && patrolCheckpointProgress(emergencyParsed?.emergency?.checkpoint) && (
+                  <DetailField
+                    label={vi ? 'Tiến độ giữ (khẩn cấp)' : 'Held progress (emergency)'}
+                    value={patrolCheckpointProgress(emergencyParsed?.emergency?.checkpoint)?.label ?? '—'}
+                  />
+                )}
 
               </dl>
 

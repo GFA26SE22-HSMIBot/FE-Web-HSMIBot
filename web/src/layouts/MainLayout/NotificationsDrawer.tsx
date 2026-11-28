@@ -539,7 +539,9 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                             }}
                             className="py-1.5 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold transition cursor-pointer"
                           >
-                            {isVI ? 'Bỏ qua' : 'Dismiss'}
+                            {(incident.alertType?.toUpperCase().includes('FIRE') || incident.snapshotType === 'fire')
+                              ? (isVI ? 'Đã xử lý sự cố' : 'Mark handled')
+                              : (isVI ? 'Bỏ qua' : 'Dismiss')}
                           </button>
                         </div>
                       ) : (
