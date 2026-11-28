@@ -555,7 +555,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
       onCancelZoneDraft();
     }
     const nextNumber = backendEndpoints.length + 1;
-    const defaultName = endpointType === 'CHARGER' ? `Trạm sạc ${nextNumber}` : endpointType === 'PARK' ? `Điểm đỗ ${nextNumber}` : `Điểm đến ${nextNumber}`;
+    const defaultName = endpointType === 'CHARGER' ? `Trạm sạc ${nextNumber}` : endpointType === 'PARK' ? `Điểm đỗ ${nextNumber}` : endpointType === 'SAFE' ? `Điểm trú ${nextNumber}` : `Điểm đến ${nextNumber}`;
     setFormEpType(endpointType);
     setFormEpName('');
     setFormEpYaw(0.0);
@@ -1154,6 +1154,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                     <option value="WAYPOINT">{isVI ? 'Điểm đến' : 'Waypoint'}</option>
                     <option value="CHARGER">{isVI ? 'Trạm sạc' : 'Charging Station'}</option>
                     <option value="PARK">{isVI ? 'Điểm đỗ / chờ' : 'Parking / Standby'}</option>
+                    <option value="SAFE">{isVI ? 'Điểm trú (SAFE)' : 'Safe Point (SAFE)'}</option>
                   </select>
                 </div>
 
@@ -1274,7 +1275,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                         <span className="font-bold text-slate-900 truncate">{ep.name}</span>
                       </div>
                       <div className="flex items-center gap-2 text-[10px] font-mono text-slate-500">
-                        <span className={`px-1.5 py-0.5 rounded font-bold ${ep.endpointType === 'CHARGER' ? 'bg-emerald-50 text-emerald-700' : ep.endpointType === 'PARK' ? 'bg-amber-50 text-amber-700' : 'bg-sky-50 text-sky-700'}`}>{ep.endpointType === 'CHARGER' ? (isVI ? 'Trạm sạc' : 'Charger') : ep.endpointType === 'PARK' ? (isVI ? 'Điểm đỗ' : 'Park') : (isVI ? 'Điểm đến' : 'Waypoint')}</span>
+                        <span className={`px-1.5 py-0.5 rounded font-bold ${ep.endpointType === 'CHARGER' ? 'bg-emerald-50 text-emerald-700' : ep.endpointType === 'PARK' ? 'bg-amber-50 text-amber-700' : ep.endpointType === 'SAFE' ? 'bg-rose-50 text-rose-700' : 'bg-sky-50 text-sky-700'}`}>{ep.endpointType === 'CHARGER' ? (isVI ? 'Trạm sạc' : 'Charger') : ep.endpointType === 'PARK' ? (isVI ? 'Điểm đỗ' : 'Park') : ep.endpointType === 'SAFE' ? (isVI ? 'Điểm trú' : 'Safe') : (isVI ? 'Điểm đến' : 'Waypoint')}</span>
                         <span className="text-slate-800 font-medium">[{ep.x.toFixed(2)}m, {ep.y.toFixed(2)}m]</span>
                       </div>
                       {isTooClose && (

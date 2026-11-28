@@ -16,6 +16,7 @@ const endpoints = [
   ep(12, 'EP_WAIT_01', 'PARK', -0.985, 2.599),
   ep(13, 'EP_DOCK_01', 'CHARGER', 0.554, 3.5),
   ep(14, 'EDGE', 'WAYPOINT', 0.87, 3.5),
+  ep(15, 'EP_SAFE_01', 'SAFE', 0.2, 3.5),
 ];
 
 test('only waypoints inside the Zone outline, free or already of this Zone, are offered', () => {
@@ -23,10 +24,11 @@ test('only waypoints inside the Zone outline, free or already of this Zone, are 
   assert.deepEqual(names, ['EP_KIT_01', 'EP_KIT_03', 'EP_KIT_02', 'EDGE']);
 });
 
-test('docks and stop points are never offered, even inside the Zone', () => {
+test('docks, stop points and SAFE points are never offered, even inside the Zone', () => {
   const names = zoneEndpointCandidates(endpoints, 21, [], kit).map(e => e.name);
   assert.ok(!names.includes('EP_DOCK_01'));
   assert.ok(!names.includes('EP_WAIT_01'));
+  assert.ok(!names.includes('EP_SAFE_01'));
 });
 
 test('a waypoint of another Zone is hidden, and a listed one is not offered twice', () => {

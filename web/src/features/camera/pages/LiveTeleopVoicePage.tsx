@@ -10,6 +10,9 @@ import { VisitorPanel } from '../components/VisitorPanel';
 import { useLiveRecognition } from '../hooks/useLiveRecognition';
 import { useLiveFire } from '../hooks/useLiveFire';
 import { useLiveRobotStatus } from '../../mapping/hooks/useLiveRobotStatus';
+import { useHouseEmergency } from '../../emergency/useHouseEmergency';
+import { EmergencyStatusPanel } from '../../emergency/EmergencyStatusPanel';
+import { teleopDisabledMessage } from '../../emergency/emergencyState';
 
 interface Props {
   lang: Language;
@@ -43,6 +46,8 @@ const CameraWorkspace: React.FC<{
   // Overlay tracks only; stranger/fire evidence lives in Nhật ký sự cố.
   const { tracks } = useLiveRecognition(houseId, true);
   const { tracks: fireTracks, lifecycle: fireLifecycle } = useLiveFire(houseId, true);
+  const { snapshot: emergencySnap, blocksOperatorMotion } = useHouseEmergency(houseId);
+  const teleopBlock = blocksOperatorMotion ? teleopDisabledMessage(vi, emergencySnap?.parsed) : null;
 
   const fullScreen = async () => {
     try {
@@ -114,6 +119,9 @@ const CameraWorkspace: React.FC<{
 
         {/* Right Column: Teleop Motion Controller — the shared pad, identical to Mapping Studio's. */}
         <section aria-labelledby="teleop-title" className="space-y-5 rounded-3xl border border-slate-200/90 bg-white p-5 shadow-2xs">
+          {emergencySnap?.parsed?.active && (
+            <EmergencyStatusPanel vi={vi} parsed={emergencySnap.parsed} missionStatus={emergencySnap.missionStatus} compact />
+          )}
           <div className="flex min-w-0 items-center gap-3 border-b border-slate-100 pb-4">
             <div className="shrink-0 rounded-2xl bg-blue-50 p-2.5 text-blue-600">
               <SlidersHorizontal className="h-5 w-5" />
@@ -137,6 +145,7 @@ const CameraWorkspace: React.FC<{
             online={!!status?.online}
             limits={status?.teleop ?? null}
             density="comfortable"
+            disabledReason={teleopBlock}
           />
         </section>
 
