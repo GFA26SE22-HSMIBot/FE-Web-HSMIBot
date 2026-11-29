@@ -10,7 +10,6 @@ import { Language, UserProfile } from './types';
 import { LoginHero, LoginForm, RegisterHero, RegisterForm } from './features/auth';
 import { AppLayout } from './layouts/MainLayout';
 import { authApi } from './services/authApi';
-import { houseApi } from './services/houseApi';
 
 export default function App() {
   const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity, i18n } = useAppTranslation();
@@ -69,23 +68,8 @@ export default function App() {
       // Rehydrate the system role from BE before rendering routes: the cached
       // house role is not a system-admin permission and may be stale.
       authApi.getMe()
-        .then(async (account) => {
+        .then((account) => {
           if (!mounted) return;
-          if ((account.systemRole || 'USER') !== 'ADMIN') {
-            try {
-              const housesPage = await houseApi.listMyHouses(0, 50);
-              const items = housesPage?.items || [];
-              const hasOwner = items.some((h) => h.membership?.role === 'OWNER');
-              const hasMember = items.some((h) => h.membership?.role === 'MEMBER');
-              if (hasMember && !hasOwner) {
-                await authApi.logout();
-                if (mounted) setCurrentUser(null);
-                return;
-              }
-            } catch {
-              // Ignore transient network errors during session check
-            }
-          }
           const stored = localStorage.getItem('hsmibot_user');
           const cached = stored ? JSON.parse(stored) as UserProfile : currentUser;
           const verified: UserProfile = {

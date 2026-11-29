@@ -16,7 +16,6 @@ import {
 import { Language, UserProfile } from '../../../types';
 import { ForgotPasswordModal } from './ForgotPasswordModal';
 import { authApi } from '../../../services/authApi';
-import { houseApi } from '../../../services/houseApi';
 
 interface LoginFormProps {
   lang: Language;
@@ -127,20 +126,6 @@ export const LoginForm: React.FC<LoginFormProps> = ({
 
     try {
       const { user } = await authApi.login(cleanEmail, password);
-      if (user.systemRole !== 'ADMIN') {
-        const housesPage = await houseApi.listMyHouses(0, 50).catch(() => null);
-        const items = housesPage?.items || [];
-        const hasOwner = items.some((h) => h.membership?.role === 'OWNER');
-        const hasMember = items.some((h) => h.membership?.role === 'MEMBER');
-        if (hasMember && !hasOwner) {
-          await authApi.logout();
-          throw new Error(
-            lang === 'vi'
-              ? 'Tài khoản thành viên (Member) chỉ được đăng nhập trên ứng dụng Mobile.'
-              : 'Member accounts can only sign in on the Mobile app.'
-          );
-        }
-      }
       onLoginSuccess(user);
     } catch (err: any) {
       setErrorMessage(err.message || 'Đăng nhập không thành công.');
@@ -163,20 +148,6 @@ export const LoginForm: React.FC<LoginFormProps> = ({
 
     try {
       const { user } = await authApi.loginWithGoogle(token);
-      if (user.systemRole !== 'ADMIN') {
-        const housesPage = await houseApi.listMyHouses(0, 50).catch(() => null);
-        const items = housesPage?.items || [];
-        const hasOwner = items.some((h) => h.membership?.role === 'OWNER');
-        const hasMember = items.some((h) => h.membership?.role === 'MEMBER');
-        if (hasMember && !hasOwner) {
-          await authApi.logout();
-          throw new Error(
-            lang === 'vi'
-              ? 'Tài khoản thành viên (Member) chỉ được đăng nhập trên ứng dụng Mobile.'
-              : 'Member accounts can only sign in on the Mobile app.'
-          );
-        }
-      }
       setShowGoogleModal(false);
       onLoginSuccess(user);
     } catch (err: any) {
@@ -185,7 +156,6 @@ export const LoginForm: React.FC<LoginFormProps> = ({
         setGoogleLinkWarning(msg);
       } else {
         setGoogleError(msg);
-        setErrorMessage(msg);
       }
     } finally {
       setGoogleLoading(false);
