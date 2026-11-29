@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import type { Language } from '../../../types';
 import type { HouseDetail } from '../../../services/houseApi';
+import { analyzeVoiceCommand, type VoiceCommandResult } from '../../../services/voiceCommandApi';
 
 interface Props {
   lang: Language;
@@ -20,6 +21,9 @@ export interface ChatMessage {
   timestamp: string;
   inputType: CommandInputType;
   audioFeedback?: string;
+  voiceCommand?: VoiceCommandResult;
+  commandTranscript?: string;
+  commandError?: string;
 }
 
 export interface ConversationSession {
@@ -41,7 +45,11 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
   // Voice recording state
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [recognitionError, setRecognitionError] = useState('');
+  const [recognitionStatus, setRecognitionStatus] = useState('');
+  const [transcriptAlternatives, setTranscriptAlternatives] = useState<string[]>([]);
   const recognitionRef = useRef<any>(null);
+  const permissionRequestRef = useRef(0);
 
   // Chat sessions state
   const [sessions, setSessions] = useState<ConversationSession[]>(() => {
@@ -139,6 +147,14 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
     return () => clearInterval(timer);
   }, [isRecording]);
 
+  useEffect(() => () => {
+    permissionRequestRef.current += 1;
+    if (recognitionRef.current) {
+      try { recognitionRef.current.stop(); } catch { /* recognition already stopped */ }
+      recognitionRef.current = null;
+    }
+  }, []);
+
   // Speech Synthesis helper
   const speakAudio = (text: string) => {
     if (!ttsEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -153,52 +169,264 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
     }
   };
 
-  // Toggle voice recognition
-  const toggleRecording = () => {
+  // Request microphone access explicitly, then start browser speech recognition.
+  // The transcript remains in the composer and is not sent to the assistant or robot.
+  const toggleRecording = async () => {
     if (isRecording) {
-      setIsRecording(false);
+      permissionRequestRef.current += 1;
       if (recognitionRef.current) {
-        try { recognitionRef.current.stop(); } catch {}
+        try { recognitionRef.current.stop(); } catch { /* recognition already stopped */ }
       }
+      setIsRecording(false);
+      setRecognitionStatus('');
       return;
     }
 
+    setRecognitionError('');
+    setTranscriptAlternatives([]);
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRecognition) {
-      setIsRecording(true);
-      setTimeout(() => {
-        setIsRecording(false);
-        const sampleVoiceText = isVI ? 'Robot, hãy đi kiểm tra khu vực bếp.' : 'Robot, check the kitchen area.';
-        setInputText(sampleVoiceText);
-        handleSendMessage(sampleVoiceText, 'VOICE');
-      }, 3000);
+      setRecognitionStatus('');
+      setRecognitionError(isVI
+        ? 'Trình duyệt này chưa hỗ trợ nhận dạng giọng nói. Bạn có thể nhập nội dung bằng bàn phím.'
+        : 'Speech recognition is not supported by this browser. You can type your request instead.');
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setRecognitionStatus('');
+      setRecognitionError(isVI
+        ? 'Không thể mở microphone. Hãy truy cập trang bằng HTTPS và kiểm tra quyền microphone của trình duyệt.'
+        : 'Microphone access is unavailable. Open this page over HTTPS and check your browser microphone permissions.');
       return;
     }
 
+    const requestId = permissionRequestRef.current + 1;
+    permissionRequestRef.current = requestId;
+    setIsRecording(true);
+    setRecognitionStatus(isVI ? 'Đang yêu cầu quyền sử dụng microphone...' : 'Requesting microphone access...');
+
+    let stream: MediaStream | null = null;
     try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach(track => track.stop());
+      stream = null;
+      if (permissionRequestRef.current !== requestId) return;
+
       const recognition = new SpeechRecognition();
       recognition.lang = isVI ? 'vi-VN' : 'en-US';
+      // Keep each browser recognition session one-shot for better compatibility with
+      // Chrome's Vietnamese speech service; onend below restarts it while the user waits.
+      recognition.continuous = false;
       recognition.interimResults = false;
-      recognition.maxAlternatives = 1;
-
-      recognition.onstart = () => setIsRecording(true);
-      recognition.onresult = (event: any) => {
-        const transcript = event.results[0][0].transcript;
-        setInputText(transcript);
-        handleSendMessage(transcript, 'VOICE');
+      recognition.maxAlternatives = 3;
+      const SpeechRecognitionPhrase = (window as any).SpeechRecognitionPhrase;
+      if (isVI && SpeechRecognitionPhrase && 'phrases' in recognition) {
+        try {
+          const commandVerbs = ['tuần tra', 'kiểm tra', 'đi đến', 'đi tới'];
+          const commandTargets = [
+            'phòng ngủ một', 'phòng ngủ số một', 'phòng ngủ 1',
+            'phòng ngủ hai', 'phòng ngủ số hai', 'phòng ngủ 2',
+            'phòng khách', 'phòng bếp',
+          ];
+          const verbNounPhrases = commandVerbs.flatMap(verb => commandTargets.map(target => `${verb} ${target}`));
+          const phrases = Array.from(new Set([
+            'tuần tra', 'hãy tuần tra', 'robot tuần tra', 'robot hãy tuần tra',
+            'bắt đầu tuần tra', 'bắt đầu tuần tra an ninh', 'tuần tra an ninh',
+            'cảnh giới', 'bắt đầu cảnh giới', 'giám sát an ninh', 'theo dõi an ninh',
+            'kiểm tra', 'kiểm tra an ninh', 'kiểm tra khu vực', 'kiểm tra phòng',
+            'kiểm tra cửa', 'kiểm tra cửa chính', 'kiểm tra cảm biến',
+            'phát hiện người lạ', 'có người lạ', 'phát hiện xâm nhập', 'cảnh báo xâm nhập',
+            'báo cháy', 'phát hiện khói', 'có khói', 'nhiệt độ cao',
+            'đi đến', 'đi tới', 'đến', 'tới', 'đưa robot đến', 'đưa robot tới',
+            'về trạm sạc', 'đi về trạm sạc', 'quay về trạm sạc',
+            'phòng ngủ',
+            'phòng ngủ một', 'phòng ngủ số một', 'phòng ngủ 1',
+            'phòng ngủ hai', 'phòng ngủ số hai', 'phòng ngủ thứ hai', 'phòng ngủ 2', 'phòng ngủ số 2',
+            'tuần tra phòng ngủ',
+            'tuần tra phòng ngủ một', 'tuần tra phòng ngủ số một', 'tuần tra phòng ngủ 1',
+            'tuần tra phòng ngủ hai', 'tuần tra phòng ngủ số hai', 'tuần tra phòng ngủ thứ hai', 'tuần tra phòng ngủ 2',
+            'tuần tra phòng khách', 'tuần tra phòng bếp', 'tuần tra khu vực',
+            'kiểm tra phòng ngủ', 'kiểm tra phòng ngủ một', 'kiểm tra phòng ngủ hai', 'kiểm tra phòng ngủ thứ hai',
+            'đến phòng ngủ', 'đi tới phòng ngủ', 'đi tới phòng ngủ một', 'đi tới phòng ngủ hai', 'đi tới phòng ngủ thứ hai',
+            'phòng khách', 'phòng khách một', 'phòng bếp', 'phòng ăn',
+            'kiểm tra phòng khách', 'kiểm tra phòng bếp',
+            ...verbNounPhrases,
+          ]));
+          recognition.phrases = phrases.map((phrase: string) => {
+            const isPatrolPhrase = phrase.includes('tuần tra');
+            const isBedroomTwoPhrase = /phòng ngủ (?:số |thứ )?(?:hai|2)/i.test(phrase);
+            const isCommandTargetPhrase = /^(tuần tra|kiểm tra|đi đến|đi tới) .+/i.test(phrase);
+            const isSecurityPhrase = /an ninh|cảnh giới|kiểm tra|xâm nhập|người lạ|cửa|cảm biến|cháy|khói|giám sát/i.test(phrase);
+            return new SpeechRecognitionPhrase(phrase, isPatrolPhrase || isBedroomTwoPhrase ? 6 : isCommandTargetPhrase || isSecurityPhrase ? 5 : 4);
+          });
+        } catch {
+          // Contextual biasing is experimental; ignore setup failures and keep listening.
+        }
+      }
+      let receivedTranscript = false;
+      let sessionReceivedTranscript = false;
+      let recognitionFailed = false;
+      let emptyRestartCount = 0;
+      recognition.onstart = () => {
+        if (permissionRequestRef.current !== requestId) return;
+        setRecognitionStatus(isVI ? 'Đang nghe...' : 'Listening...');
       };
-      recognition.onerror = () => setIsRecording(false);
-      recognition.onend = () => setIsRecording(false);
+      recognition.onresult = (event: any) => {
+        const normalizeTranscript = (value: string) => {
+          if (!isVI) return value;
+          const patrolMishearing = '(?:tình cha|tình trà|tình chà|tình tra|tuần cha|tuần trà|tuần chà)';
+          const isStandalonePatrol = new RegExp(`^${patrolMishearing}$`, 'iu').test(value.trim());
+          const hasRobotCommandContext = /(robot|hãy|bắt đầu|cho robot|tuần tra|kiểm tra|đi đến|đi tới)/iu.test(value)
+            || new RegExp(`${patrolMishearing}\\s+(?:phòng|khu vực|cửa|an ninh)`, 'iu').test(value);
+          if (!isStandalonePatrol && !hasRobotCommandContext && value.trim().toLocaleLowerCase('vi-VN') !== 'phòng ngủ hay') return value;
+          return value
+            .replace(new RegExp(`(^|[\\s,.;!?])${patrolMishearing}(?=$|[\\s,.;!?])`, 'giu'), '$1tuần tra')
+            .replace(/(phòng ngủ(?:\s+(?:số|thứ))?\s+)hay(?=$|[,.;!?])/giu, '$1hai');
+        };
+        const transcript = Array.from(event.results as ArrayLike<any>)
+          .map(result => normalizeTranscript(String(result?.[0]?.transcript ?? '').trim()))
+          .filter(Boolean)
+          .join(' ')
+          .trim();
+        if (transcript) {
+          receivedTranscript = true;
+          sessionReceivedTranscript = true;
+          setInputText(transcript);
+          const firstResult = event.results?.[0];
+          const alternatives = firstResult
+            ? Array.from(firstResult as ArrayLike<any>)
+                .map(result => normalizeTranscript(String(result?.transcript ?? '').trim()))
+                .filter((text, index, all) => Boolean(text) && all.indexOf(text) === index)
+                .slice(0, 3)
+            : [];
+          setTranscriptAlternatives(alternatives.length > 1 ? alternatives : []);
+          setRecognitionStatus(isVI ? 'Đã nhận dạng, vẫn đang nghe...' : 'Speech recognized; still listening...');
+        }
+      };
+      recognition.onerror = (event: any) => {
+        if (permissionRequestRef.current !== requestId) return;
+        const messages: Record<string, [string, string]> = {
+          'not-allowed': [
+            'Microphone đang bị chặn. Hãy bấm biểu tượng cài đặt bên trái địa chỉ trang, cho phép Microphone rồi tải lại trang.',
+            'Microphone access is blocked. Open the site settings beside the address bar, allow Microphone, then reload the page.',
+          ],
+          'service-not-allowed': [
+            'Dịch vụ nhận dạng giọng nói hiện không khả dụng.',
+            'The speech recognition service is unavailable.',
+          ],
+          'audio-capture': [
+            'Không tìm thấy microphone hoặc microphone đang không hoạt động.',
+            'No microphone was found or the microphone is unavailable.',
+          ],
+          'no-speech': [
+            'Chưa nhận được giọng nói. Hãy thử nói lại gần microphone hơn.',
+            'No speech was detected. Try speaking closer to the microphone.',
+          ],
+          network: [
+            'Không kết nối được dịch vụ nhận dạng giọng nói. Hãy kiểm tra mạng rồi thử lại.',
+            'Could not reach the speech recognition service. Check your connection and try again.',
+          ],
+          'language-not-supported': [
+            'Trình duyệt không hỗ trợ nhận dạng cho ngôn ngữ đang chọn.',
+            'The selected language is not supported by this browser.',
+          ],
+        };
+        const error = String(event.error ?? '');
+        if (error) console.warn('[voice-recognition] SpeechRecognition error:', error, event.message ?? '');
+        if (error === 'phrases-not-supported') {
+          // Some engines expose `phrases` but do not support contextual biasing in their model.
+          // Clear the hints and let the normal one-shot retry continue.
+          try { recognition.phrases = []; } catch { /* property may be read-only */ }
+          setRecognitionStatus(isVI ? 'Đang nghe...' : 'Listening...');
+          return;
+        }
+        if (error === 'no-speech') {
+          setRecognitionStatus(isVI ? 'Chưa nghe thấy tiếng nói; bạn cứ nói khi sẵn sàng...' : 'No speech yet; speak whenever you are ready...');
+          return;
+        }
+        recognitionFailed = true;
+        const message = messages[error];
+        if (error !== 'aborted') {
+          const diagnosticCode = error ? ` (${error})` : '';
+          setRecognitionError(message ? message[isVI ? 0 : 1] : (isVI
+            ? `Không nhận dạng được giọng nói${diagnosticCode}. Hãy thử lại hoặc nhập bằng bàn phím.`
+            : `Speech could not be recognized${diagnosticCode}. Try again or type your request.`));
+        }
+        setRecognitionStatus('');
+        setIsRecording(false);
+      };
+      recognition.onend = () => {
+        if (permissionRequestRef.current !== requestId) {
+          if (recognitionRef.current === recognition) recognitionRef.current = null;
+          return;
+        }
+        if (!recognitionFailed) {
+          if (sessionReceivedTranscript) {
+            emptyRestartCount = 0;
+          } else {
+            emptyRestartCount += 1;
+          }
+          sessionReceivedTranscript = false;
+
+          if (emptyRestartCount > 8) {
+            setRecognitionError(receivedTranscript
+              ? (isVI
+                ? 'Microphone đã tạm dừng sau thời gian dài im lặng. Bấm microphone để nghe tiếp.'
+                : 'Listening paused after a long silence. Click the microphone to continue.')
+              : (isVI
+                ? 'Microphone đã bật nhưng trình duyệt không trả về văn bản. Hãy kiểm tra kết nối mạng, nói rõ hơn và thử lại.'
+                : 'The microphone opened, but the browser returned no transcript. Check your connection, speak clearly, and try again.'));
+            setRecognitionStatus('');
+            setIsRecording(false);
+            if (recognitionRef.current === recognition) recognitionRef.current = null;
+            return;
+          }
+
+          setRecognitionStatus(isVI ? 'Đang nghe... Bạn có thể nói ngay khi sẵn sàng.' : 'Listening... Speak whenever you are ready.');
+          window.setTimeout(() => {
+            if (permissionRequestRef.current !== requestId) return;
+            try {
+              recognition.start();
+            } catch {
+              recognitionFailed = true;
+              setRecognitionStatus('');
+              setIsRecording(false);
+              setRecognitionError(isVI
+                ? 'Không thể tiếp tục nghe. Hãy bấm microphone để thử lại.'
+                : 'Listening stopped unexpectedly. Click the microphone to try again.');
+              if (recognitionRef.current === recognition) recognitionRef.current = null;
+            }
+          }, 300);
+          return;
+        }
+        setRecognitionStatus('');
+        setIsRecording(false);
+        if (recognitionRef.current === recognition) recognitionRef.current = null;
+      };
 
       recognitionRef.current = recognition;
       recognition.start();
-    } catch {
+    } catch (error: any) {
+      stream?.getTracks().forEach(track => track.stop());
+      if (permissionRequestRef.current !== requestId) return;
+      recognitionRef.current = null;
       setIsRecording(false);
+      setRecognitionStatus('');
+      const denied = error?.name === 'NotAllowedError' || error?.name === 'SecurityError';
+      setRecognitionError(denied ? (isVI
+        ? 'Microphone đang bị chặn. Hãy bấm biểu tượng cài đặt bên trái địa chỉ trang, cho phép Microphone rồi tải lại trang.'
+        : 'Microphone access is blocked. Open the site settings beside the address bar, allow Microphone, then reload the page.') : (isVI
+        ? 'Không thể bắt đầu thu giọng nói. Hãy kiểm tra microphone rồi thử lại.'
+        : 'Could not start voice capture. Check your microphone and try again.'));
     }
   };
-
-  // Process message and reply
-  const handleSendMessage = (textToSend?: string, usedInputType?: CommandInputType) => {
+  // Submit the recognized transcript to the Backend voice-command analyzer.
+  // The current API step classifies and resolves a location; it does not dispatch to the Robot.
+  const handleSendMessage = async (
+    textToSend?: string,
+    usedInputType?: CommandInputType,
+    continuation?: { confirmed?: boolean; selectedOptionId?: string; displayText?: string },
+  ) => {
     const text = (textToSend ?? inputText).trim();
     if (!text || !activeSession) return;
 
@@ -208,7 +436,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
     const userMessage: ChatMessage = {
       id: `user-${Date.now()}`,
       sender: 'user',
-      text,
+      text: continuation?.displayText ?? text,
       timestamp: now,
       inputType: actualInputType,
     };
@@ -216,57 +444,43 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
     const updatedMessages = [...activeSession.messages, userMessage];
     setSessions(prev => prev.map(s => s.id === activeSession.id ? { ...s, messages: updatedMessages } : s));
     setInputText('');
+    setTranscriptAlternatives([]);
     setIsProcessing(true);
-
-    setTimeout(() => {
-      let reply = '';
-      let audioFeedback = '';
-
-      const lower = text.toLowerCase();
-
-      if (lower.includes('tuần tra') || lower.includes('patrol')) {
-        reply = isVI
-          ? 'Đã nhận lệnh tuần tra. Robot đang bắt đầu di chuyển theo lộ trình an ninh trong nhà.'
-          : 'Patrol command acknowledged. Robot is beginning security patrol.';
-        audioFeedback = isVI ? 'Đã nhận lệnh, bắt đầu tuần tra.' : 'Command received, initiating patrol.';
-      } else if (lower.includes('bếp') || lower.includes('gas') || lower.includes('kitchen')) {
-        reply = isVI
-          ? 'Đã xác định mục tiêu Nhà Bếp. Robot đang di chuyển đến điểm kiểm tra bếp và theo dõi cảm biến an toàn.'
-          : 'Navigating to Kitchen endpoint and reading environmental safety sensors.';
-        audioFeedback = isVI ? 'Đang di chuyển đến nhà bếp kiểm tra an toàn.' : 'Navigating to kitchen for safety check.';
-      } else if (lower.includes('dock') || lower.includes('sạc') || lower.includes('về')) {
-        reply = isVI
-          ? 'Đã tiếp nhận yêu cầu. Robot đang tự động điều hướng quay về trạm sạc Docking Station.'
-          : 'Returning to Docking Station.';
-        audioFeedback = isVI ? 'Đã nhận lệnh, Robot đang tự động về trạm sạc.' : 'Returning to docking station.';
-      } else if (lower.includes('vị trí') || lower.includes('pin') || lower.includes('pose') || lower.includes('battery')) {
-        reply = isVI
-          ? 'Robot đang hoạt động bình thường. Tọa độ hiện tại: X=2.15m, Y=-1.40m, Mức pin: 94% (25.1V).'
-          : 'Robot is active. Pose: X=2.15m, Y=-1.40m, Battery: 94% (25.1V).';
-        audioFeedback = isVI ? 'Robot đang hoạt động bình thường, pin 94%.' : 'Robot operating normally, battery 94%.';
-      } else {
-        reply = isVI
-          ? `Đã nhận chỉ thị: "${text}". Robot đã ghi nhận yêu cầu và sẵn sàng thực thi.`
-          : `Command received: "${text}". Ready to execute.`;
-        audioFeedback = isVI ? 'Đã tiếp nhận lệnh từ bạn.' : 'Command accepted.';
-      }
-
+    try {
+      const houseId = selectedHouse?.house?.houseId;
+      if (!houseId) throw new Error(isVI ? 'Hãy chọn một nhà trước khi gửi lệnh.' : 'Select a house before sending a command.');
+      const result = await analyzeVoiceCommand(houseId, {
+        transcript: text,
+        confirmed: continuation?.confirmed ?? false,
+        selectedOptionId: continuation?.selectedOptionId,
+      });
       const robotMessage: ChatMessage = {
         id: `robot-${Date.now()}`,
         sender: 'robot',
-        text: reply,
+        text: result.message,
         timestamp: new Date().toLocaleTimeString(isVI ? 'vi-VN' : 'en-GB', { hour: '2-digit', minute: '2-digit' }),
         inputType: actualInputType,
-        audioFeedback,
+        audioFeedback: result.message,
+        voiceCommand: result,
+        commandTranscript: text,
       };
-
       setSessions(prev => prev.map(s => s.id === activeSession.id ? { ...s, messages: [...updatedMessages, robotMessage] } : s));
+      speakAudio(result.message);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : (isVI ? 'Không thể gửi lệnh. Hãy thử lại.' : 'Could not send the command. Please try again.');
+      const robotMessage: ChatMessage = {
+        id: `robot-${Date.now()}`,
+        sender: 'robot',
+        text: message,
+        timestamp: new Date().toLocaleTimeString(isVI ? 'vi-VN' : 'en-GB', { hour: '2-digit', minute: '2-digit' }),
+        inputType: actualInputType,
+        commandTranscript: text,
+        commandError: message,
+      };
+      setSessions(prev => prev.map(s => s.id === activeSession.id ? { ...s, messages: [...updatedMessages, robotMessage] } : s));
+    } finally {
       setIsProcessing(false);
-
-      if (audioFeedback) {
-        speakAudio(audioFeedback);
-      }
-    }, 600);
+    }
   };
 
   // Create new session
@@ -494,6 +708,74 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                     >
                       <p className="whitespace-pre-wrap break-words">{msg.text}</p>
 
+                      {msg.voiceCommand && (
+                        <div className="mt-3 space-y-2 border-t border-slate-100 pt-2 text-[11px]">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className={`rounded-full px-2 py-0.5 font-bold ${
+                              msg.voiceCommand.status === 'ACCEPTED' ? 'bg-emerald-50 text-emerald-700' :
+                              msg.voiceCommand.status === 'REJECTED' ? 'bg-rose-50 text-rose-700' :
+                              'bg-amber-50 text-amber-700'
+                            }`}>
+                              {isVI ? ({
+                                ACCEPTED: 'Đã phân tích', NEEDS_CLARIFICATION: 'Cần chọn vị trí',
+                                NEEDS_CONFIRMATION: 'Cần xác nhận', REJECTED: 'Không hỗ trợ',
+                              } as const)[msg.voiceCommand.status] : msg.voiceCommand.status.replaceAll('_', ' ')}
+                            </span>
+                            {msg.voiceCommand.intent && (
+                              <span className="text-slate-600">
+                                {isVI ? 'Ý định:' : 'Intent:'} <strong>{msg.voiceCommand.intent}</strong>
+                              </span>
+                            )}
+                          </div>
+                          {msg.voiceCommand.resolvedTarget && (
+                            <p className="text-slate-600">
+                              {isVI ? 'Vị trí nhận dạng:' : 'Resolved location:'}{' '}
+                              <strong>{msg.voiceCommand.resolvedTarget.label}</strong>
+                              <span className="ml-1 text-slate-400">({msg.voiceCommand.resolvedTarget.type})</span>
+                            </p>
+                          )}
+                          <p className="text-slate-500">
+                            {isVI ? 'Trạng thái thực thi:' : 'Execution:'} {msg.voiceCommand.executionState}
+                          </p>
+                          {msg.voiceCommand.options.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5" aria-label={isVI ? 'Chọn vị trí' : 'Choose a location'}>
+                              {msg.voiceCommand.options.map(option => (
+                                <button
+                                  key={option.id}
+                                  type="button"
+                                  disabled={isProcessing}
+                                  onClick={() => handleSendMessage(msg.commandTranscript, msg.inputType, {
+                                    selectedOptionId: option.id,
+                                    displayText: `${isVI ? 'Chọn vị trí' : 'Selected location'}: ${option.label}`,
+                                  })}
+                                  className="rounded-lg border border-sky-200 bg-sky-50 px-2 py-1 text-sky-800 hover:bg-sky-100 disabled:opacity-50"
+                                >
+                                  {option.label}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                          {msg.voiceCommand.status === 'NEEDS_CONFIRMATION' && (
+                            <button
+                              type="button"
+                              disabled={isProcessing}
+                              onClick={() => handleSendMessage(msg.commandTranscript, msg.inputType, {
+                                confirmed: true,
+                                displayText: isVI ? 'Xác nhận yêu cầu' : 'Confirm request',
+                              })}
+                              className="rounded-lg bg-amber-500 px-2.5 py-1.5 font-semibold text-white hover:bg-amber-600 disabled:opacity-50"
+                            >
+                              {isVI ? 'Xác nhận' : 'Confirm'}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                      {msg.commandError && (
+                        <p role="alert" className="mt-2 border-t border-rose-100 pt-2 text-[11px] font-medium text-rose-600">
+                          {isVI ? 'Lỗi gửi lệnh: ' : 'Command error: '}{msg.commandError}
+                        </p>
+                      )}
+
                       {/* Subtle Replay Audio button if available */}
                       {!isUser && msg.audioFeedback && (
                         <div className="mt-2 pt-2 border-t border-slate-100 flex justify-end">
@@ -564,7 +846,10 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
               <div className="relative flex-1">
                 <textarea
                   value={inputText}
-                  onChange={e => setInputText(e.target.value)}
+                  onChange={e => {
+                    setInputText(e.target.value);
+                    setTranscriptAlternatives([]);
+                  }}
                   onKeyDown={e => {
                     if (e.key === 'Enter' && !e.shiftKey) {
                       e.preventDefault();
@@ -591,6 +876,29 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                 <Send className="h-4 w-4" />
               </button>
             </form>
+            {transcriptAlternatives.length > 1 && (
+              <div className="mt-2 flex flex-wrap items-center gap-2 px-1" aria-label={isVI ? 'Các kết quả nhận dạng khác' : 'Alternative transcripts'}>
+                <span className="text-xs text-slate-500">{isVI ? 'Có thể bạn muốn nói:' : 'Other matches:'}</span>
+                {transcriptAlternatives.map((alternative, index) => (
+                  <button
+                    key={`${index}-${alternative}`}
+                    type="button"
+                    onClick={() => {
+                      setInputText(alternative);
+                      setTranscriptAlternatives([]);
+                    }}
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700 hover:border-sky-300 hover:bg-sky-50"
+                  >
+                    {alternative}
+                  </button>
+                ))}
+              </div>
+            )}
+            {(recognitionStatus || recognitionError) && (
+              <p role="status" aria-live="polite" className={`mt-2 px-1 text-xs font-medium ${recognitionError ? 'text-rose-600' : 'text-sky-700'}`}>
+                {recognitionError || recognitionStatus}
+              </p>
+            )}
           </div>
 
         </div>
