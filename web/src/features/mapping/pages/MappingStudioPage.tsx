@@ -15,8 +15,6 @@ import {
 import { useLiveRobotStatus } from '../hooks/useLiveRobotStatus';
 import { useHouseMaps } from '../hooks/useHouseMaps';
 import { TeleopPad } from '../../camera/components/TeleopPad';
-import { useHouseEmergency } from '../../emergency/useHouseEmergency';
-import { teleopDisabledMessage } from '../../emergency/emergencyState';
 import {
   ACTIVE_MISSION_STATUSES, actionBlock, defaultMapName, describeRequest, effectiveMode, MODE_LABELS,
   MODE_LABELS_EN, MODE_STATE_LABELS, MODE_STATE_LABELS_EN, OPERATION_LABELS, OPERATION_LABELS_EN,
@@ -75,7 +73,6 @@ const Hint: React.FC<{ reason: string | null }> = ({ reason }) => reason
 export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
   const vi = lang === 'vi';
   const houseId = selectedHouse?.house.houseId ?? null;
-  const { snapshot: emergencySnap, blocksOperatorMotion: emergencyMotionLock } = useHouseEmergency(houseId);
   const isOwner = selectedHouse?.membership?.role === 'OWNER';
   const live = useLiveRobotStatus(houseId, houseId !== null);
   const robot = live.status;
@@ -475,8 +472,7 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
                   : 'Commands are securely transmitted. Anti-collision sensors remain active; releasing controls stops the robot immediately. Always monitor the robot while driving.'}
               </p>
               <TeleopPad vi={vi} houseId={houseId} robotId={robotId} online={online}
-                limits={robot?.teleop ?? null}
-                disabledReason={block('teleop') || (emergencyMotionLock ? teleopDisabledMessage(vi, emergencySnap?.parsed) : null)} />
+                limits={robot?.teleop ?? null} disabledReason={block('teleop')} />
             </Card>
           )}
 

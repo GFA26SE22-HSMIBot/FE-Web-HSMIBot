@@ -100,8 +100,6 @@ export interface MissionExecutionView {
   runId?: string | null;
   status: MissionStatus;
   snapshot?: Record<string, unknown> | null;
-  /** Raw `mission.context_json` string from GET /api/missions/{id}/execution */
-  context?: string | null;
   tasks: Array<{
     id: number;
     name: string;
@@ -351,17 +349,7 @@ export const missionApi = {
     const response = await authApi.authFetch(`/api/missions/${missionId}/execution`, { signal });
     if (!response.ok) throw new MissionReadError(await errorMessage(response, 'Không thể tải tiến trình thực thi.'), response.status);
     const body = await response.json();
-    const data = body.data as MissionExecutionView & { context?: string | null; dispatches?: unknown[] };
-    return {
-      missionId: data.missionId ?? missionId,
-      runId: data.runId ?? null,
-      status: data.status,
-      snapshot: data.snapshot ?? null,
-      context: data.context ?? null,
-      tasks: data.tasks ?? [],
-      steps: data.steps ?? [],
-      dispatches: data.dispatches ?? [],
-    };
+    return body.data as MissionExecutionView;
   },
 
   async executionHistory(missionId: number, page = 0, size = 30): Promise<MissionPage<MissionExecutionHistoryView>> {

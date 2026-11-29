@@ -226,34 +226,6 @@ export const alertApi = {
   },
 
   /**
-   * OWNER xác nhận đã xử lý sự cố PCCC — kích hoạt resume orchestration phía BE (Phase 4+).
-   * Method: PUT /api/alerts/{id}/resolve
-   * Throws with `status` 404/405/501 when BE chưa triển khai; caller may fall back to markAlertRead.
-   */
-  async resolveAlert(id: number, body?: { note?: string | null }): Promise<AlertResponse> {
-    const res = await authApi.authFetch(`/api/alerts/${id}/resolve`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body ?? {}),
-    });
-    const resJson = await res.json().catch(() => null);
-
-    if (res.status === 404 || res.status === 405 || res.status === 501) {
-      const err = new Error(resJson?.message || 'API resolve chưa khả dụng trên Backend.') as Error & { status?: number };
-      err.status = res.status;
-      throw err;
-    }
-
-    if (!res.ok) {
-      const err = new Error(resJson?.message || 'Không thể xác nhận đã xử lý sự cố.') as Error & { status?: number };
-      err.status = res.status;
-      throw err;
-    }
-
-    return resJson?.data !== undefined ? resJson.data : resJson;
-  },
-
-  /**
    * Đánh dấu tất cả cảnh báo đã đọc
    * Method: PUT /api/alerts/read-all
    */
