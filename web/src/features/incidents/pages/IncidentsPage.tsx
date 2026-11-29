@@ -33,10 +33,6 @@ import {
 } from '../../../services/alertApi';
 import { HouseDetail } from '../../../services/houseApi';
 import { REALTIME_EVENT, RealtimeEvent } from '../../../services/realtimeClient';
-import { EmergencyStatusPanel } from '../../emergency/EmergencyStatusPanel';
-import { isFireSafetyAlert } from '../../emergency/emergencyState';
-import { isFireAlertOpen, resolveFireAlertAndAwaitRealtime } from '../../emergency/resolveFireAlert';
-import { useHouseEmergency } from '../../emergency/useHouseEmergency';
 
 interface IncidentsViewProps {
   lang?: string;
@@ -642,18 +638,9 @@ const AlertCardThumbnail: React.FC<{ alert: AlertResponse; isVI: boolean }> = ({
   );
 };
 
-export const IncidentsView: React.FC<IncidentsViewProps> = ({
-  selectedHouse,
-  initialAlertId,
-  onClearInitialAlertId,
-  onResolveIncident,
-}) => {
+export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, initialAlertId, onClearInitialAlertId }) => {
   const { t, isVI } = useAppTranslation();
   const currentHouseId = selectedHouse?.house?.houseId;
-  const isOwner = selectedHouse?.membership?.role === 'OWNER';
-  const { snapshot: houseEmergency, refresh: refreshEmergency } = useHouseEmergency(currentHouseId ?? null);
-  const [resolveBusy, setResolveBusy] = useState(false);
-  const [resolvePendingRealtime, setResolvePendingRealtime] = useState(false);
 
   // Cache-first initial state to eliminate blank screen and loading delay
   const [alerts, setAlerts] = useState<AlertResponse[]>(() => getInitialAlertsCache(currentHouseId).list);
@@ -1089,52 +1076,6 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
       showToast(err?.message || 'Lỗi khi cập nhật trạng thái.', true);
     }
   };
-
-  const handleResolveFire = async () => {
-    if (!selectedAlert || !currentHouseId || !isOwner) return;
-    if (!isFireSafetyAlert(selectedAlert) || !isFireAlertOpen(selectedAlert)) return;
-    const confirmed = window.confirm(
-      isVI
-        ? 'Tôi xác nhận đã xử lý sự cố cháy và kiểm tra khu vực an toàn. Robot chỉ được khôi phục khi hệ thống xác nhận qua realtime.'
-        : 'I confirm the fire is handled and the area is checked. The robot resumes only after realtime confirmation.',
-    );
-    if (!confirmed) return;
-    setResolveBusy(true);
-    setResolvePendingRealtime(false);
-    try {
-      const result = await resolveFireAlertAndAwaitRealtime(selectedAlert.id, currentHouseId, {
-        missionIdHint: houseEmergency?.missionId ?? null,
-      });
-      setSelectedAlert(result.alert);
-      setAlerts((prev) => prev.map((a) => (a.id === result.alert.id ? { ...a, ...result.alert } : a)));
-      if (result.outcome === 'resolve_pending_realtime' || result.outcome === 'timeout') {
-        setResolvePendingRealtime(true);
-        showToast(
-          isVI
-            ? 'Đã gửi xác nhận — đang chờ robot/nhiệm vụ cập nhật qua realtime…'
-            : 'Resolve submitted — waiting for realtime mission/robot update…',
-        );
-      } else {
-        showToast(isVI ? 'Sự cố đã được xác nhận xử lý.' : 'Incident marked resolved.');
-      }
-      onResolveIncident?.(String(selectedAlert.id));
-      refreshEmergency();
-      window.dispatchEvent(new CustomEvent('hsmibot:alerts-updated'));
-      void loadAlerts(true);
-    } catch (err: unknown) {
-      showToast(err instanceof Error ? err.message : 'Không thể xác nhận xử lý sự cố.', true);
-    } finally {
-      setResolveBusy(false);
-    }
-  };
-
-  const linkedEmergency = useMemo(() => {
-    if (!selectedAlert || !houseEmergency?.parsed?.active) return null;
-    const em = houseEmergency.parsed.emergency;
-    if (em?.alertId === selectedAlert.id) return houseEmergency;
-    if (em?.alertIds?.includes(selectedAlert.id)) return houseEmergency;
-    return null;
-  }, [selectedAlert, houseEmergency]);
 
   // Delete Media Metadata
   const handleDeleteMedia = async (mediaId: number) => {
@@ -1863,15 +1804,6 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
                     </div>
                   </div>
 
-                  {linkedEmergency && (
-                    <EmergencyStatusPanel
-                      vi={isVI}
-                      parsed={linkedEmergency.parsed}
-                      missionStatus={linkedEmergency.missionStatus}
-                      resolvePending={resolvePendingRealtime}
-                    />
-                  )}
-
                   {!!selectedAlert.severityHistory?.length && (
                     <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
                       <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
@@ -1893,19 +1825,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
                 </div>
 
                 {/* Footer */}
-                <div className="p-4 border-t border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-end gap-2">
-                  {isOwner && selectedAlert && isFireSafetyAlert(selectedAlert) && isFireAlertOpen(selectedAlert) && (
-                    <button
-                      type="button"
-                      disabled={resolveBusy}
-                      onClick={() => void handleResolveFire()}
-                      className="px-4 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white rounded-xl text-xs font-bold transition cursor-pointer shadow-xs"
-                    >
-                      {resolveBusy
-                        ? (isVI ? 'Đang xác nhận…' : 'Confirming…')
-                        : (isVI ? 'Đã xử lý sự cố & kiểm tra khu vực' : 'Incident handled & area checked')}
-                    </button>
-                  )}
+                <div className="p-4 border-t border-slate-100 bg-slate-50/70 flex items-center justify-end">
                   <button
                     type="button"
                     onClick={() => setSelectedAlert(null)}

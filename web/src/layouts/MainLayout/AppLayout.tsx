@@ -22,7 +22,6 @@ import { houseApi, HouseDetail, alertApi, RobotStatusResponse, RobotView } from 
 import { robotApi } from '../../services/robotApi';
 import { REALTIME_EVENT, REALTIME_RESYNC, RealtimeEvent, TELEMETRY_EVENTS } from '../../services/realtimeClient';
 import { incidentSeverity } from '../../services/alertSeverity';
-import { resolveFireAlertAndAwaitRealtime } from '../../features/emergency/resolveFireAlert';
 import { CreateHouseModal, InvitationsModal, HouseOnboardingView, HouseSettingsModal } from '../../features/house';
 import { AppLayoutSkeleton } from './AppLayoutSkeleton';
 
@@ -584,8 +583,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             zone: alert.source || 'Robot',
             zoneVI: alert.source || 'Robot',
             zoneEN: alert.source || 'Robot',
-            snapshotType: alert.type?.toUpperCase().includes('FIRE') ? 'fire' : 'system',
-            resolved: alert.status === 'RESOLVED',
+            snapshotType: 'system',
+            resolved: alert.status === 'RESOLVED' || alert.readAt !== null,
             // Backend values kept verbatim so views can group alerts without re-deriving them.
             alertType: alert.type,
             alertStatus: alert.status,
@@ -648,35 +647,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const unresolvedCount = hasHouses ? (unreadAlertsCount ?? 0) : 0;
 
   const handleResolveIncident = async (id: string) => {
+    setIncidents(prev => prev.map(item => item.id === id ? { ...item, resolved: true } : item));
     const numId = Number(id);
-    if (!Number.isSafeInteger(numId) || numId <= 0) return;
-    const houseId = selectedHouse?.house.houseId;
-    const incident = incidents.find((item) => item.id === id);
-    const isFire = incident
-      ? (incident.alertType?.toUpperCase().includes('FIRE') ?? incident.snapshotType === 'fire')
-      : false;
-    const vi = lang === 'vi';
-
-    if (isFire) {
-      const confirmed = window.confirm(
-        vi
-          ? 'Tôi xác nhận đã xử lý sự cố cháy và kiểm tra khu vực an toàn. Robot có thể được khôi phục nhiệm vụ sau khi hệ thống xác nhận qua realtime (không chỉ dựa vào phản hồi HTTP).'
-          : 'I confirm the fire incident is handled and the area is safe. The robot may resume only after the system confirms via realtime (not HTTP alone).',
-      );
-      if (!confirmed) return;
-    }
-
-    try {
-      if (isFire && houseId) {
-        await resolveFireAlertAndAwaitRealtime(numId, houseId);
-      } else {
+    if (Number.isSafeInteger(numId) && numId > 0) {
+      try {
         await alertApi.markAlertRead(numId);
-        setUnreadAlertsCount((prev) => (prev && prev > 0 ? prev - 1 : 0));
+        setUnreadAlertsCount(prev => (prev && prev > 0 ? prev - 1 : 0));
+      } catch (err) {
+        console.warn('markRead error', err);
       }
-      if (houseId) void fetchHouseAlerts(houseId);
-      window.dispatchEvent(new CustomEvent('hsmibot:alerts-updated'));
-    } catch (err) {
-      console.warn('resolve incident error', err);
     }
   };
 
