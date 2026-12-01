@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Search,
   ShieldAlert,
@@ -454,11 +454,13 @@ function clearIncidentsCachesForHouse(houseId: number | undefined) {
 }
 
 const AlertCardThumbnail: React.FC<{ alert: AlertResponse; isVI: boolean }> = ({ alert, isVI }) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [nearViewport, setNearViewport] = useState(false);
   const [thumbUrl, setThumbUrl] = useState<string | null>(() => {
     const cached = cardThumbnailCache.get(alert.id);
     if (cached && cached !== 'NONE') return cached;
     const sample = SAMPLE_MEDIA_MAP[alert.id]?.find(m => m.mediaType === 'IMAGE') || SAMPLE_MEDIA_MAP[alert.id]?.[0];
-    if (sample?.thumbnailPath || sample?.filePath) return sample.thumbnailPath || sample.filePath || null;
+    if (sample?.mediaType === 'IMAGE' && sample.thumbnailPath) return sample.thumbnailPath;
     return null;
   });
   const [isVideo, setIsVideo] = useState<boolean>(() => {
@@ -470,6 +472,23 @@ const AlertCardThumbnail: React.FC<{ alert: AlertResponse; isVI: boolean }> = ({
   });
 
   useEffect(() => {
+    const node = containerRef.current;
+    if (!node) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setNearViewport(true);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return;
+      setNearViewport(true);
+      observer.disconnect();
+    }, { rootMargin: '300px 0px', threshold: 0 });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!nearViewport) return;
     let active = true;
     const cached = cardThumbnailCache.get(alert.id);
     // 'NONE' must not permanently block retry — JPEG often becomes AVAILABLE after alert.created.
@@ -482,14 +501,14 @@ const AlertCardThumbnail: React.FC<{ alert: AlertResponse; isVI: boolean }> = ({
       try {
         const items = alert.evidence;
         if (items && items.length > 0) {
-          const imgEv = items.find(ev => ev.mediaType === 'IMAGE') || items[0];
+          const imgEv = items.find(ev => ev.mediaType === 'IMAGE');
+          if (!imgEv) {
+            if (active && items.some(ev => ev.mediaType === 'VIDEO')) setIsVideo(true);
+            cardThumbnailCache.delete(alert.id);
+            return;
+          }
           if (imgEv.mediaType === 'VIDEO' && active) {
             setIsVideo(true);
-          }
-          if (imgEv.thumbnailUrl && /^https?:\/\/|^data:|^blob:/i.test(imgEv.thumbnailUrl)) {
-            cardThumbnailCache.set(alert.id, imgEv.thumbnailUrl);
-            if (active) setThumbUrl(imgEv.thumbnailUrl);
-            return;
           }
           const status = (imgEv.uploadStatus || '').toUpperCase();
           if (status === 'PENDING' || status === 'UPLOADING') {
@@ -498,7 +517,8 @@ const AlertCardThumbnail: React.FC<{ alert: AlertResponse; isVI: boolean }> = ({
             return;
           }
           if (status === 'AVAILABLE' || !status) {
-            const url = await alertApi.resolveMediaPlayableUrl(imgEv.mediaId);
+            const thumbnailPath = imgEv.thumbnailUrl || `/api/media/${imgEv.mediaId}/thumbnail`;
+            const url = await alertApi.fetchMediaThumbnailBlobUrl(thumbnailPath);
             cardThumbnailCache.set(alert.id, url);
             if (active) setThumbUrl(url);
             return;
@@ -509,8 +529,8 @@ const AlertCardThumbnail: React.FC<{ alert: AlertResponse; isVI: boolean }> = ({
         }
 
         if (Object.prototype.hasOwnProperty.call(SAMPLE_MEDIA_MAP, alert.id)) {
-          const sample = SAMPLE_MEDIA_MAP[alert.id]?.[0];
-          const url = sample?.thumbnailPath || sample?.filePath;
+          const sample = SAMPLE_MEDIA_MAP[alert.id]?.find(m => m.mediaType === 'IMAGE');
+          const url = sample?.thumbnailPath;
           if (url) {
             cardThumbnailCache.set(alert.id, url);
             if (active) setThumbUrl(url);
@@ -522,10 +542,9 @@ const AlertCardThumbnail: React.FC<{ alert: AlertResponse; isVI: boolean }> = ({
           const mediaList = await alertApi.listMediaByAlert(alert.id);
           if (mediaList && mediaList.length > 0) {
             const img = mediaList.find(m => m.mediaType === 'IMAGE') || mediaList[0];
-            if (img.mediaType === 'VIDEO' && active) setIsVideo(true);
-            if (img.filePath && /^https?:\/\/|^data:|^blob:/i.test(img.filePath)) {
-              cardThumbnailCache.set(alert.id, img.filePath);
-              if (active) setThumbUrl(img.filePath);
+            if (img.mediaType === 'VIDEO') {
+              if (active) setIsVideo(true);
+              cardThumbnailCache.delete(alert.id);
               return;
             }
             const st = (img.uploadStatus || '').toUpperCase();
@@ -534,7 +553,8 @@ const AlertCardThumbnail: React.FC<{ alert: AlertResponse; isVI: boolean }> = ({
               return;
             }
             if (st === 'AVAILABLE' || !st) {
-              const url = await alertApi.resolveMediaPlayableUrl(img.id);
+              const thumbnailPath = img.thumbnailPath || `/api/media/${img.id}/thumbnail`;
+              const url = await alertApi.fetchMediaThumbnailBlobUrl(thumbnailPath);
               cardThumbnailCache.set(alert.id, url);
               if (active) setThumbUrl(url);
               return;
@@ -549,7 +569,7 @@ const AlertCardThumbnail: React.FC<{ alert: AlertResponse; isVI: boolean }> = ({
 
     resolveThumb();
     return () => { active = false; };
-  }, [alert.id, alert.evidence]);
+  }, [alert.id, alert.evidence, nearViewport]);
 
   // When JPEG upload finishes after alert.created, refresh evidence so the card gets a real thumb.
   useEffect(() => {
@@ -557,7 +577,7 @@ const AlertCardThumbnail: React.FC<{ alert: AlertResponse; isVI: boolean }> = ({
       const s = (ev.uploadStatus || '').toUpperCase();
       return s === 'PENDING' || s === 'UPLOADING';
     });
-    if (!pending || thumbUrl) return;
+    if (!nearViewport || !pending || thumbUrl) return;
     let attempts = 0;
     const timer = window.setInterval(async () => {
       attempts += 1;
@@ -569,9 +589,8 @@ const AlertCardThumbnail: React.FC<{ alert: AlertResponse; isVI: boolean }> = ({
         const mediaList = await alertApi.listMediaByAlert(alert.id);
         const img = mediaList.find(m => m.mediaType === 'IMAGE' && (m.uploadStatus === 'AVAILABLE' || !m.uploadStatus));
         if (!img) return;
-        const url = img.filePath && /^https?:\/\/|^data:|^blob:/i.test(img.filePath)
-          ? img.filePath
-          : await alertApi.resolveMediaPlayableUrl(img.id);
+        const thumbnailPath = img.thumbnailPath || `/api/media/${img.id}/thumbnail`;
+        const url = await alertApi.fetchMediaThumbnailBlobUrl(thumbnailPath);
         cardThumbnailCache.set(alert.id, url);
         setThumbUrl(url);
         window.clearInterval(timer);
@@ -580,28 +599,24 @@ const AlertCardThumbnail: React.FC<{ alert: AlertResponse; isVI: boolean }> = ({
       }
     }, 4000);
     return () => window.clearInterval(timer);
-  }, [alert.id, alert.evidence, thumbUrl]);
+  }, [alert.id, alert.evidence, nearViewport, thumbUrl]);
 
   if (thumbUrl && !isVideo) {
     return (
-      <img
-        src={thumbUrl}
-        alt={alert.title}
-        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-        loading="lazy"
-      />
+      <div ref={containerRef} className="w-full h-full">
+        <img
+          src={thumbUrl}
+          alt={alert.title}
+          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+          loading="lazy"
+        />
+      </div>
     );
   }
 
   if (thumbUrl && isVideo) {
     return (
-      <div className="relative w-full h-full bg-slate-900">
-        <video
-          src={thumbUrl}
-          className="w-full h-full object-cover opacity-85"
-          muted
-          preload="metadata"
-        />
+      <div ref={containerRef} className="relative w-full h-full bg-slate-900">
         <div className="absolute inset-0 flex items-center justify-center bg-black/25">
           <div className="w-10 h-10 rounded-full bg-white/90 text-slate-900 flex items-center justify-center shadow-lg">
             <VideoIcon className="w-5 h-5" />
@@ -616,6 +631,7 @@ const AlertCardThumbnail: React.FC<{ alert: AlertResponse; isVI: boolean }> = ({
   const isWarning = sev === 'WARNING';
   return (
     <div
+      ref={containerRef}
       className={`w-full h-full flex flex-col items-center justify-center p-4 ${
         isCritical
           ? 'bg-linear-to-br from-rose-50 via-red-50 to-orange-50 text-rose-400'
