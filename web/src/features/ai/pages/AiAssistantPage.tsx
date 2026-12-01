@@ -5,6 +5,16 @@ import {
 } from 'lucide-react';
 import type { Language } from '../../../types';
 import type { HouseDetail } from '../../../services/houseApi';
+import {
+  appendAiConversationMessage,
+  createAiConversation,
+  deleteAiConversation,
+  getAiConversation,
+  listAiConversations,
+  type AiConversationDto,
+  type AiConversationMessageDto,
+  type AiConversationSummaryDto,
+} from '../../../services/aiConversationApi';
 import { analyzeVoiceCommand, type VoiceCommandResult } from '../../../services/voiceCommandApi';
 
 interface Props {
@@ -32,18 +42,16 @@ export interface ConversationSession {
   title: string;
   createdAt: string;
   messages: ChatMessage[];
+  lastMessage?: string;
+  loaded?: boolean;
 }
-
-const STORAGE_KEY = 'hsmibot_ai_sessions_v2';
 
 export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
   const isVI = lang === 'vi';
-
   const [inputType] = useState<CommandInputType>('TEXT');
   const [ttsEnabled, setTtsEnabled] = useState(true);
   const [ttsVolume, setTtsVolume] = useState(80);
 
-  // Voice recording state
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [recognitionError, setRecognitionError] = useState('');
@@ -52,67 +60,10 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
   const recognitionRef = useRef<any>(null);
   const permissionRequestRef = useRef(0);
 
-  // Chat sessions state
-  const [sessions, setSessions] = useState<ConversationSession[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) return JSON.parse(saved);
-    } catch {
-      // ignore
-    }
-    return [
-      {
-        id: 'session-default-1',
-        title: isVI ? 'Yêu cầu tuần tra an ninh tầng 1' : 'Patrol security floor 1',
-        createdAt: new Date().toLocaleTimeString(isVI ? 'vi-VN' : 'en-GB', { hour: '2-digit', minute: '2-digit' }),
-        messages: [
-          {
-            id: 'm1',
-            sender: 'user',
-            text: isVI ? 'Robot, hãy đi tuần tra an ninh phòng khách và kiểm tra cửa chính.' : 'Robot, please patrol the living room and check the front door.',
-            timestamp: '09:15',
-            inputType: 'VOICE',
-          },
-          {
-            id: 'm2',
-            sender: 'robot',
-            text: isVI 
-              ? 'Đã nhận lệnh từ bạn. Đang điều phối Robot bắt đầu tuần tra phòng khách và kiểm tra cảm biến cửa.'
-              : 'Command received. Dispatching living room patrol workflow.',
-            timestamp: '09:15',
-            inputType: 'VOICE',
-            audioFeedback: isVI ? 'Đã nhận lệnh, đang di chuyển tuần tra phòng khách.' : 'Command received, navigating to living room.',
-          }
-        ]
-      },
-      {
-        id: 'session-default-2',
-        title: isVI ? 'Hỏi thông số pin & vị trí hiện tại' : 'Check battery and current pose',
-        createdAt: '08:30',
-        messages: [
-          {
-            id: 'm3',
-            sender: 'user',
-            text: isVI ? 'Vị trí hiện tại của Robot ở đâu và còn bao nhiêu phần trăm pin?' : 'Where are you and how much battery is remaining?',
-            timestamp: '08:30',
-            inputType: 'TEXT',
-          },
-          {
-            id: 'm4',
-            sender: 'robot',
-            text: isVI 
-              ? 'Robot đang tại trạm sạc Docking Station (Phòng sinh hoạt chung). Mức pin hiện tại đạt 98%, điện áp 25.4V.'
-              : 'Robot is currently at Docking Station. Battery level is 98%, voltage 25.4V.',
-            timestamp: '08:30',
-            inputType: 'TEXT',
-            audioFeedback: isVI ? 'Robot đang tại trạm sạc, pin 98%.' : 'Robot is docked, battery 98%.',
-          }
-        ]
-      }
-    ];
-  });
-
-  const [activeSessionId, setActiveSessionId] = useState<string>(() => sessions[0]?.id || 'session-1');
+  const [sessions, setSessions] = useState<ConversationSession[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState('');
+  const [loadingSessions, setLoadingSessions] = useState(false);
+  const [sessionError, setSessionError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [inputText, setInputText] = useState('');
   const [speechDrafts, setSpeechDrafts] = useState<Record<string, string>>({});
@@ -122,15 +73,103 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
 
   // Active session
   const activeSession = sessions.find(s => s.id === activeSessionId) || sessions[0];
+  const houseId = selectedHouse?.house?.houseId;
 
-  // Save sessions to localStorage
+  const displayTime = (value: string) => {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime())
+      ? value
+      : date.toLocaleTimeString(isVI ? 'vi-VN' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
+  };
+
+  const mapMessage = (message: AiConversationMessageDto): ChatMessage => {
+    const metadata = message.metadata ?? {};
+    return {
+      id: String(message.id),
+      sender: message.sender === 'USER' ? 'user' : 'robot',
+      text: message.text,
+      timestamp: displayTime(message.createdAt),
+      inputType: message.inputType,
+      audioFeedback: typeof metadata.audioFeedback === 'string' ? metadata.audioFeedback : undefined,
+      voiceCommand: metadata.voiceCommand as VoiceCommandResult | undefined,
+      selectedOptionIds: Array.isArray(metadata.selectedOptionIds)
+        ? metadata.selectedOptionIds.filter((value): value is string => typeof value === 'string')
+        : undefined,
+      commandTranscript: typeof metadata.commandTranscript === 'string' ? metadata.commandTranscript : undefined,
+      commandError: typeof metadata.commandError === 'string' ? metadata.commandError : undefined,
+    };
+  };
+
+  const mapSummary = (conversation: AiConversationSummaryDto): ConversationSession => ({
+    id: String(conversation.id),
+    title: conversation.title,
+    createdAt: displayTime(conversation.createdAt),
+    messages: [],
+    lastMessage: conversation.lastMessage ?? undefined,
+    loaded: false,
+  });
+
+  const mapConversation = (conversation: AiConversationDto): ConversationSession => ({
+    id: String(conversation.id),
+    title: conversation.title,
+    createdAt: displayTime(conversation.createdAt),
+    messages: conversation.messages.map(mapMessage),
+    lastMessage: conversation.messages[conversation.messages.length - 1]?.text,
+    loaded: true,
+  });
+
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
-    } catch {
-      // ignore
+    let cancelled = false;
+    setSessions([]);
+    setActiveSessionId('');
+    setSessionError('');
+    if (!houseId) {
+      setLoadingSessions(false);
+      return;
     }
-  }, [sessions]);
+
+    setLoadingSessions(true);
+    listAiConversations(houseId)
+      .then(rows => {
+        if (cancelled) return;
+        const mapped = rows.map(mapSummary);
+        if (mapped.length > 0) {
+          setSessions(mapped);
+          setActiveSessionId(mapped[0].id);
+        }
+        else {
+          setSessions([]);
+          setActiveSessionId('');
+        }
+      })
+      .catch(error => {
+        if (!cancelled) setSessionError(error instanceof Error ? error.message : 'Không tải được lịch sử hội thoại.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingSessions(false);
+      });
+
+    return () => { cancelled = true; };
+  }, [houseId]);
+
+  useEffect(() => {
+    if (!houseId || !activeSessionId) return;
+    const session = sessions.find(item => item.id === activeSessionId);
+    if (!session || session.loaded) return;
+    let cancelled = false;
+    getAiConversation(houseId, activeSessionId)
+      .then(conversation => {
+        if (!cancelled) {
+          const loaded = mapConversation(conversation);
+          setSessions(previous => previous.map(item => item.id === loaded.id ? loaded : item));
+        }
+      })
+      .catch(error => {
+        if (!cancelled) setSessionError(error instanceof Error ? error.message : 'Không tải được nội dung hội thoại.');
+      });
+    return () => { cancelled = true; };
+  }, [houseId, activeSessionId, sessions]);
+
 
   // Scroll to bottom on new message
   useEffect(() => {
@@ -423,45 +462,91 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         : 'Could not start voice capture. Check your microphone and try again.'));
     }
   };
-  // Submit the recognized transcript to the Backend voice-command analyzer.
-  // The Backend may generate a Workflow and Mission for the Robot Executor.
+  // Store each side of the exchange before/after the voice command request.
   const handleSendMessage = async (
     textToSend?: string,
     usedInputType?: CommandInputType,
     continuation?: { confirmed?: boolean; selectedOptionId?: string; selectedOptionIds?: string[]; robotId?: number; speechText?: string; displayText?: string },
   ) => {
     const text = (textToSend ?? inputText).trim();
-    if (!text || !activeSession) return;
+    if (!text || !activeSession || !houseId) return;
 
     const actualInputType = usedInputType ?? inputType;
-    const now = new Date().toLocaleTimeString(isVI ? 'vi-VN' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
-
     const userMessage: ChatMessage = {
-      id: `user-${Date.now()}`,
+      id: `pending-user-${Date.now()}`,
       sender: 'user',
       text: continuation?.displayText ?? text,
-      timestamp: now,
+      timestamp: new Date().toLocaleTimeString(isVI ? 'vi-VN' : 'en-GB', { hour: '2-digit', minute: '2-digit' }),
       inputType: actualInputType,
     };
 
-    const updatedMessages = [...activeSession.messages, userMessage];
-    setSessions(prev => prev.map(s => s.id === activeSession.id ? { ...s, messages: updatedMessages } : s));
     setInputText('');
     setTranscriptAlternatives([]);
+    setSessionError('');
     setIsProcessing(true);
+    let userSaved = false;
     try {
-      const houseId = selectedHouse?.house?.houseId;
-      if (!houseId) throw new Error(isVI ? 'Hãy chọn một nhà trước khi gửi lệnh.' : 'Select a house before sending a command.');
-      const result = await analyzeVoiceCommand(houseId, {
-        transcript: text,
-        confirmed: continuation?.confirmed ?? false,
-        selectedOptionId: continuation?.selectedOptionId,
-        selectedOptionIds: continuation?.selectedOptionIds,
-        robotId: continuation?.robotId,
-        speechText: continuation?.speechText,
+      const savedUser = await appendAiConversationMessage(houseId, activeSession.id, {
+        sender: 'USER',
+        text: userMessage.text,
+        inputType: actualInputType,
+        metadata: {
+          commandTranscript: text,
+          selectedOptionId: continuation?.selectedOptionId,
+          selectedOptionIds: continuation?.selectedOptionIds ?? [],
+          confirmed: continuation?.confirmed ?? false,
+          robotId: continuation?.robotId,
+          speechText: continuation?.speechText,
+        },
       });
+      userSaved = true;
+      const persistedUser = mapMessage(savedUser.messages[0]);
+      const messagesWithUser = [...activeSession.messages, persistedUser];
+      setSessions(previous => previous.map(session => session.id === activeSession.id
+        ? { ...session, title: savedUser.title, messages: messagesWithUser, lastMessage: persistedUser.text, loaded: true }
+        : session));
+
+      let result: VoiceCommandResult;
+      try {
+        result = await analyzeVoiceCommand(houseId, {
+          transcript: text,
+          confirmed: continuation?.confirmed ?? false,
+          selectedOptionId: continuation?.selectedOptionId,
+          selectedOptionIds: continuation?.selectedOptionIds,
+          robotId: continuation?.robotId,
+          speechText: continuation?.speechText,
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : (isVI ? 'Khong the gui lenh. Hay thu lai.' : 'Could not send the command. Please try again.');
+        const failedMessage: ChatMessage = {
+          id: `pending-assistant-${Date.now()}`,
+          sender: 'robot',
+          text: message,
+          timestamp: new Date().toLocaleTimeString(isVI ? 'vi-VN' : 'en-GB', { hour: '2-digit', minute: '2-digit' }),
+          inputType: actualInputType,
+          commandTranscript: text,
+          commandError: message,
+        };
+        try {
+          const savedFailure = await appendAiConversationMessage(houseId, activeSession.id, {
+            sender: 'ASSISTANT', text: message, inputType: actualInputType,
+            metadata: { commandTranscript: text, commandError: message },
+          });
+          const persistedFailure = mapMessage(savedFailure.messages[0]);
+          setSessions(previous => previous.map(session => session.id === activeSession.id
+            ? { ...session, title: savedFailure.title, messages: [...messagesWithUser, persistedFailure], lastMessage: persistedFailure.text }
+            : session));
+        } catch {
+          setSessions(previous => previous.map(session => session.id === activeSession.id
+            ? { ...session, messages: [...messagesWithUser, failedMessage], lastMessage: failedMessage.text }
+            : session));
+          setSessionError(isVI ? 'Phan hoi chua luu duoc vao co so du lieu.' : 'The response could not be saved to the database.');
+        }
+        return;
+      }
+
       const robotMessage: ChatMessage = {
-        id: `robot-${Date.now()}`,
+        id: `pending-assistant-${Date.now()}`,
         sender: 'robot',
         text: result.message,
         timestamp: new Date().toLocaleTimeString(isVI ? 'vi-VN' : 'en-GB', { hour: '2-digit', minute: '2-digit' }),
@@ -471,54 +556,87 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         selectedOptionIds: continuation?.selectedOptionIds,
         commandTranscript: text,
       };
-      if (result.intent === 'SPEAK_TEXT') {
-        setSpeechDrafts(prev => ({ ...prev, [robotMessage.id]: result.speechText ?? '' }));
+      let finalRobotMessage = robotMessage;
+      let finalTitle = savedUser.title;
+      try {
+        const savedAssistant = await appendAiConversationMessage(houseId, activeSession.id, {
+          sender: 'ASSISTANT',
+          text: result.message,
+          inputType: actualInputType,
+          metadata: {
+            audioFeedback: result.message,
+            voiceCommand: result,
+            selectedOptionIds: continuation?.selectedOptionIds ?? [],
+            commandTranscript: text,
+          },
+        });
+        finalRobotMessage = mapMessage(savedAssistant.messages[0]);
+        finalTitle = savedAssistant.title;
+      } catch {
+        setSessionError(isVI ? 'Lenh da xu ly nhung phan hoi chua luu duoc.' : 'The command was processed, but its response could not be saved.');
       }
-      setSessions(prev => prev.map(s => s.id === activeSession.id ? { ...s, messages: [...updatedMessages, robotMessage] } : s));
+      setSessions(previous => previous.map(session => session.id === activeSession.id
+        ? { ...session, title: finalTitle, messages: [...messagesWithUser, finalRobotMessage], lastMessage: finalRobotMessage.text, loaded: true }
+        : session));
+      if (result.intent === 'SPEAK_TEXT') {
+        setSpeechDrafts(previous => ({ ...previous, [finalRobotMessage.id]: result.speechText ?? '' }));
+      }
       speakAudio(result.message);
     } catch (error) {
-      const message = error instanceof Error ? error.message : (isVI ? 'Không thể gửi lệnh. Hãy thử lại.' : 'Could not send the command. Please try again.');
-      const robotMessage: ChatMessage = {
-        id: `robot-${Date.now()}`,
-        sender: 'robot',
-        text: message,
-        timestamp: new Date().toLocaleTimeString(isVI ? 'vi-VN' : 'en-GB', { hour: '2-digit', minute: '2-digit' }),
-        inputType: actualInputType,
-        commandTranscript: text,
-        commandError: message,
-      };
-      setSessions(prev => prev.map(s => s.id === activeSession.id ? { ...s, messages: [...updatedMessages, robotMessage] } : s));
+      const message = error instanceof Error ? error.message : (isVI ? 'Khong the luu hoi thoai.' : 'Could not save the conversation.');
+      setSessionError(message);
+      if (!userSaved) {
+        setSessions(previous => previous.map(session => session.id === activeSession.id
+          ? { ...session, messages: [...session.messages, { ...userMessage, commandError: message }] }
+          : session));
+      }
     } finally {
       setIsProcessing(false);
     }
   };
 
-  // Create new session
-  const handleNewSession = () => {
-    const newSession: ConversationSession = {
-      id: `session-${Date.now()}`,
-      title: isVI ? `Hội thoại mới #${sessions.length + 1}` : `New Conversation #${sessions.length + 1}`,
-      createdAt: new Date().toLocaleTimeString(isVI ? 'vi-VN' : 'en-GB', { hour: '2-digit', minute: '2-digit' }),
-      messages: []
-    };
-    setSessions([newSession, ...sessions]);
-    setActiveSessionId(newSession.id);
+  // Create new conversation on the server.
+  const handleNewSession = async () => {
+    if (!houseId) return;
+    setSessionError('');
+    try {
+      const created = await createAiConversation(houseId, isVI ? 'Hoi thoai moi' : 'New conversation');
+      const session = mapConversation(created);
+      setSessions(previous => [session, ...previous]);
+      setActiveSessionId(session.id);
+    } catch (error) {
+      setSessionError(error instanceof Error ? error.message : 'Could not create a conversation.');
+    }
   };
 
-  // Delete session
-  const handleDeleteSession = (id: string, e: React.MouseEvent) => {
+  // Delete the conversation and its stored messages.
+  const handleDeleteSession = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    const remain = sessions.filter(s => s.id !== id);
-    setSessions(remain);
-    if (activeSessionId === id && remain.length > 0) {
-      setActiveSessionId(remain[0].id);
+    if (!houseId) return;
+    setSessionError('');
+    try {
+      await deleteAiConversation(houseId, id);
+      const remain = sessions.filter(session => session.id !== id);
+      setSessions(remain);
+      if (activeSessionId === id) {
+        if (remain.length > 0) {
+          setActiveSessionId(remain[0].id);
+        } else {
+          const created = await createAiConversation(houseId);
+          const session = mapConversation(created);
+          setSessions([session]);
+          setActiveSessionId(session.id);
+        }
+      }
+    } catch (error) {
+      setSessionError(error instanceof Error ? error.message : 'Could not delete the conversation.');
     }
   };
 
   // Filter sessions
   const filteredSessions = sessions.filter(s => 
     s.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    s.messages.some(m => m.text.toLowerCase().includes(searchQuery.toLowerCase()))
+    (s.lastMessage?.toLowerCase().includes(searchQuery.toLowerCase()) ?? false) || s.messages.some(m => m.text.toLowerCase().includes(searchQuery.toLowerCase()))
   );
 
   return (
@@ -561,11 +679,16 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                 className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-purple-500 font-medium"
               />
             </div>
+            {sessionError && <p role="alert" className="mt-2 text-[11px] text-rose-600">{sessionError}</p>}
           </div>
 
           {/* Sessions List */}
           <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
-            {filteredSessions.length === 0 ? (
+            {loadingSessions ? (
+              <div className="p-6 text-center text-xs text-slate-400">
+                {isVI ? 'Đang tải hội thoại...' : 'Loading conversations...'}
+              </div>
+            ) : filteredSessions.length === 0 ? (
               <div className="p-6 text-center text-xs text-slate-400">
                 {isVI ? 'Không tìm thấy cuộc hội thoại nào' : 'No conversation sessions found'}
               </div>
@@ -591,7 +714,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                       {session.title}
                     </h3>
                     <p className="text-[11px] text-slate-500 truncate mt-0.5">
-                      {lastMsg ? lastMsg.text : (isVI ? 'Chưa có tin nhắn' : 'No messages yet')}
+                      {lastMsg ? lastMsg.text : (session.lastMessage || (isVI ? 'Chưa có tin nhắn' : 'No messages yet'))}
                     </p>
 
                     {/* Delete button on hover */}
@@ -678,6 +801,19 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                   {isVI 
                     ? 'Nhấn vào micro để nói hoặc nhập nội dung lệnh bên dưới.'
                     : 'Click microphone to speak or type your request below.'}
+                </p>
+              </div>
+            )}
+            {!activeSession && !loadingSessions && houseId && (
+              <div className="py-16 text-center space-y-3">
+                <div className="w-12 h-12 rounded-2xl bg-purple-100 text-purple-600 mx-auto flex items-center justify-center">
+                  <MessageSquare className="w-6 h-6" />
+                </div>
+                <h4 className="text-sm font-bold text-slate-800">
+                  {isVI ? 'Chưa có hội thoại' : 'No conversations yet'}
+                </h4>
+                <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                  {isVI ? 'Chọn Tạo Mới để bắt đầu và lưu cuộc trò chuyện.' : 'Select New to start and save a conversation.'}
                 </p>
               </div>
             )}
@@ -989,6 +1125,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
               <div className="relative flex-1">
                 <textarea
                   value={inputText}
+                  disabled={!activeSession?.loaded || isProcessing}
                   onChange={e => {
                     setInputText(e.target.value);
                     setTranscriptAlternatives([]);
@@ -1012,7 +1149,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
               {/* Send Button */}
               <button
                 type="submit"
-                disabled={!inputText.trim() || isProcessing}
+                disabled={!inputText.trim() || isProcessing || !activeSession?.loaded}
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-purple-600 hover:bg-purple-700 text-white transition shadow-md shadow-purple-600/20 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                 title={isVI ? 'Gửi tin nhắn' : 'Send message'}
               >
