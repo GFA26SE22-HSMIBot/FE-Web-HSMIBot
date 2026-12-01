@@ -114,6 +114,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
   const [activeSessionId, setActiveSessionId] = useState<string>(() => sessions[0]?.id || 'session-1');
   const [searchQuery, setSearchQuery] = useState('');
   const [inputText, setInputText] = useState('');
+  const [speechDrafts, setSpeechDrafts] = useState<Record<string, string>>({});
   const [isProcessing, setIsProcessing] = useState(false);
   const chatScrollRef = useRef<HTMLDivElement>(null);
 
@@ -425,7 +426,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
   const handleSendMessage = async (
     textToSend?: string,
     usedInputType?: CommandInputType,
-    continuation?: { confirmed?: boolean; selectedOptionId?: string; displayText?: string },
+    continuation?: { confirmed?: boolean; selectedOptionId?: string; speechText?: string; displayText?: string },
   ) => {
     const text = (textToSend ?? inputText).trim();
     if (!text || !activeSession) return;
@@ -453,6 +454,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         transcript: text,
         confirmed: continuation?.confirmed ?? false,
         selectedOptionId: continuation?.selectedOptionId,
+        speechText: continuation?.speechText,
       });
       const robotMessage: ChatMessage = {
         id: `robot-${Date.now()}`,
@@ -464,6 +466,9 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         voiceCommand: result,
         commandTranscript: text,
       };
+      if (result.intent === 'SPEAK_TEXT') {
+        setSpeechDrafts(prev => ({ ...prev, [robotMessage.id]: result.speechText ?? '' }));
+      }
       setSessions(prev => prev.map(s => s.id === activeSession.id ? { ...s, messages: [...updatedMessages, robotMessage] } : s));
       speakAudio(result.message);
     } catch (error) {
@@ -717,13 +722,18 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                               'bg-amber-50 text-amber-700'
                             }`}>
                               {isVI ? ({
-                                ACCEPTED: 'Đã phân tích', NEEDS_CLARIFICATION: 'Cần chọn vị trí',
+                                ACCEPTED: msg.voiceCommand.executionState === 'NOT_DISPATCHED' ? 'Đã phân tích' : 'Đã tạo Mission',
+                                NEEDS_CLARIFICATION: msg.voiceCommand.intent === 'SPEAK_TEXT' ? 'Cần nhập nội dung' : 'Cần chọn vị trí',
                                 NEEDS_CONFIRMATION: 'Cần xác nhận', REJECTED: 'Không hỗ trợ',
                               } as const)[msg.voiceCommand.status] : msg.voiceCommand.status.replaceAll('_', ' ')}
                             </span>
                             {msg.voiceCommand.intent && (
                               <span className="text-slate-600">
-                                {isVI ? 'Ý định:' : 'Intent:'} <strong>{msg.voiceCommand.intent}</strong>
+                                {isVI ? 'Lệnh:' : 'Command:'}{' '}
+                                <strong>{isVI ? ({
+                                  PATROL_LOCATION: 'Tuần tra', INSPECT_LOCATION: 'Kiểm tra', GO_TO_LOCATION: 'Đi đến',
+                                  RETURN_TO_DOCK: 'Về trạm sạc', SPEAK_TEXT: 'Phát nội dung qua loa',
+                                } as const)[msg.voiceCommand.intent] : msg.voiceCommand.intent.replaceAll('_', ' ')}</strong>
                               </span>
                             )}
                           </div>
@@ -735,8 +745,46 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                             </p>
                           )}
                           <p className="text-slate-500">
-                            {isVI ? 'Trạng thái thực thi:' : 'Execution:'} {msg.voiceCommand.executionState}
+                            {isVI ? 'Trạng thái:' : 'Status:'}{' '}
+                            {isVI ? ({
+                              NOT_DISPATCHED: 'Chưa gửi xuống Robot', QUEUED: 'Đang chờ', RUNNING: 'Đã bắt đầu',
+                              COMPLETED: 'Hoàn tất', FAILED: 'Thất bại', CANCELLED: 'Đã hủy', RECONCILING: 'Đang xác minh kết quả',
+                            } as const)[msg.voiceCommand.executionState] ?? msg.voiceCommand.executionState
+                              : msg.voiceCommand.executionState.replaceAll('_', ' ')}
                           </p>
+                          {msg.voiceCommand.intent === 'SPEAK_TEXT' && msg.voiceCommand.executionState === 'NOT_DISPATCHED' && (
+                            <div className="space-y-2 rounded-xl border border-violet-100 bg-violet-50/70 p-3">
+                              <label htmlFor={`voice-speech-${msg.id}`} className="block font-semibold text-slate-700">
+                                {isVI ? 'Nội dung Robot sẽ đọc qua loa' : 'What the Robot will say'}
+                              </label>
+                              <textarea
+                                id={`voice-speech-${msg.id}`}
+                                value={speechDrafts[msg.id] ?? msg.voiceCommand.speechText ?? ''}
+                                maxLength={200}
+                                rows={2}
+                                onChange={event => setSpeechDrafts(prev => ({ ...prev, [msg.id]: event.target.value }))}
+                                placeholder={isVI ? 'Nhập câu muốn Robot đọc…' : 'Enter what you want the Robot to say…'}
+                                className="w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
+                              />
+                              <div className="flex items-center justify-between gap-3">
+                                <span className="text-[10px] text-slate-500">
+                                  {isVI ? 'Tối đa 200 ký tự. Robot chỉ phát sau khi bạn xác nhận.' : 'Up to 200 characters. The Robot speaks only after confirmation.'}
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={isProcessing || !(speechDrafts[msg.id] ?? msg.voiceCommand.speechText ?? '').trim()}
+                                  onClick={() => handleSendMessage(msg.commandTranscript, msg.inputType, {
+                                    confirmed: true,
+                                    speechText: speechDrafts[msg.id] ?? msg.voiceCommand?.speechText ?? '',
+                                    displayText: isVI ? 'Xác nhận phát nội dung qua loa' : 'Confirm speaker message',
+                                  })}
+                                  className="shrink-0 rounded-lg bg-violet-600 px-3 py-1.5 font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  {isVI ? 'Xác nhận phát' : 'Confirm and speak'}
+                                </button>
+                              </div>
+                            </div>
+                          )}
                           {msg.voiceCommand.options.length > 0 && (
                             <div className="flex flex-wrap gap-1.5" aria-label={isVI ? 'Chọn vị trí' : 'Choose a location'}>
                               {msg.voiceCommand.options.map(option => (
