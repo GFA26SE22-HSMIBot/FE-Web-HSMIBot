@@ -422,11 +422,11 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
     }
   };
   // Submit the recognized transcript to the Backend voice-command analyzer.
-  // The current API step classifies and resolves a location; it does not dispatch to the Robot.
+  // The Backend may generate a Workflow and Mission for the Robot Executor.
   const handleSendMessage = async (
     textToSend?: string,
     usedInputType?: CommandInputType,
-    continuation?: { confirmed?: boolean; selectedOptionId?: string; speechText?: string; displayText?: string },
+    continuation?: { confirmed?: boolean; selectedOptionId?: string; robotId?: number; speechText?: string; displayText?: string },
   ) => {
     const text = (textToSend ?? inputText).trim();
     if (!text || !activeSession) return;
@@ -454,6 +454,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         transcript: text,
         confirmed: continuation?.confirmed ?? false,
         selectedOptionId: continuation?.selectedOptionId,
+        robotId: continuation?.robotId,
         speechText: continuation?.speechText,
       });
       const robotMessage: ChatMessage = {
@@ -786,15 +787,16 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                             </div>
                           )}
                           {msg.voiceCommand.options.length > 0 && (
-                            <div className="flex flex-wrap gap-1.5" aria-label={isVI ? 'Chọn vị trí' : 'Choose a location'}>
+                              <div className="flex flex-wrap gap-1.5" aria-label={msg.voiceCommand.options[0]?.type === 'ROBOT' ? (isVI ? 'Ch\u1ECDn Robot' : 'Choose a Robot') : (isVI ? 'Ch\u1ECDn v\u1ECB tr\u00ED' : 'Choose a location')}>
                               {msg.voiceCommand.options.map(option => (
                                 <button
                                   key={option.id}
                                   type="button"
                                   disabled={isProcessing}
                                   onClick={() => handleSendMessage(msg.commandTranscript, msg.inputType, {
-                                    selectedOptionId: option.id,
-                                    displayText: `${isVI ? 'Chọn vị trí' : 'Selected location'}: ${option.label}`,
+                                    selectedOptionId: option.type === 'ROBOT' ? msg.voiceCommand?.resolvedTarget?.id ?? undefined : option.id,
+                                    robotId: option.type === 'ROBOT' ? Number(option.id.replace('ROBOT:', '')) : undefined,
+                                    displayText: `${option.type === 'ROBOT' ? (isVI ? 'Robot \u0111\u00E3 ch\u1ECDn' : 'Selected Robot') : (isVI ? 'Ch\u1ECDn v\u1ECB tr\u00ED' : 'Selected location')}: ${option.label}`,
                                   })}
                                   className="rounded-lg border border-sky-200 bg-sky-50 px-2 py-1 text-sky-800 hover:bg-sky-100 disabled:opacity-50"
                                 >

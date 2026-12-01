@@ -7,7 +7,7 @@ export type VoiceCommandIntent = 'PATROL_LOCATION' | 'INSPECT_LOCATION' | 'GO_TO
 export interface VoiceCommandOption {
   id: string;
   label: string;
-  type: 'ENDPOINT' | 'ZONE';
+  type: 'ENDPOINT' | 'ZONE' | 'ROBOT';
 }
 
 export interface VoiceCommandResult {
