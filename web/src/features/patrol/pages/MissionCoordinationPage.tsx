@@ -531,25 +531,6 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
         setMissionPage(result);
         missionPageCache.set(cacheKey, result);
 
-        // Background prefetch adjacent pages for 0ms pagination feel
-        if (result.totalPages > 1) {
-          const toPrefetch: number[] = [];
-          if (page + 1 < result.totalPages) toPrefetch.push(page + 1);
-          if (page - 1 >= 0) toPrefetch.push(page - 1);
-          toPrefetch.forEach((p) => {
-            const pKey = `${houseId}_${activeSection}_${p}_${statusFilter}_${historyClientStatus}_${query}`;
-            if (!missionPageCache.has(pKey)) {
-              missionApi.list(houseId, {
-                page: p,
-                size: PAGE_SIZE,
-                status: effectiveStatus,
-                search: !isNumericIdSearch && trimmedQuery ? trimmedQuery : undefined,
-              }).then((pRes) => {
-                missionPageCache.set(pKey, pRes);
-              }).catch(() => {});
-            }
-          });
-        }
       }
     }).catch((cause: unknown) => {
       if (current) setError(cause instanceof Error ? cause.message : copy.loadError);
@@ -576,21 +557,6 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
           setEventPage(result);
           eventPageCache.set(cacheKey, result);
 
-          // Background prefetch adjacent event pages for 0ms pagination feel
-          if (result.totalPages > 1) {
-            const toPrefetch: number[] = [];
-            if (eventListPage + 1 < result.totalPages) toPrefetch.push(eventListPage + 1);
-            if (eventListPage - 1 >= 0) toPrefetch.push(eventListPage - 1);
-            toPrefetch.forEach((p) => {
-              const pKey = `${houseId}_${p}_${eventTypeFilter.trim()}_${eventSeverityFilter}`;
-              if (!eventPageCache.has(pKey)) {
-                missionApi.listEvents(houseId, p, 30, eventTypeFilter.trim() || undefined, eventSeverityFilter || undefined)
-                  .then((pRes) => {
-                    eventPageCache.set(pKey, pRes);
-                  }).catch(() => {});
-              }
-            });
-          }
         }
       })
       .catch((cause: unknown) => { if (current) setError(cause instanceof Error ? cause.message : copy.loadError); })
@@ -710,27 +676,56 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
     if (!selectedMissionId || !selectedMission || terminalStatuses.has(selectedMission.status)) return;
 
-    const interval = window.setInterval(() => {
-
-      if (document.visibilityState !== 'visible') return;
-
-      Promise.allSettled([
-
-        missionApi.get(selectedMissionId),
-
-        missionApi.execution(selectedMissionId),
-
-      ]).then(([mRes, exRes]) => {
-
-        if (mRes.status === 'fulfilled') setSelectedMission(mRes.value);
-
-        if (exRes.status === 'fulfilled') setExecution(exRes.value);
-
-      });
-
-    }, 2000);
-
-    return () => window.clearInterval(interval);
+    let alive = true;
+    let timer: number | undefined;
+    let stablePolls = 0;
+    let inFlight = false;
+    let previousSnapshot = '';
+    const poll = async () => {
+      if (!alive || document.visibilityState !== 'visible' || inFlight) return;
+      inFlight = true;
+      try {
+        const [missionResult, executionResult] = await Promise.allSettled([
+          missionApi.get(selectedMissionId),
+          missionApi.execution(selectedMissionId),
+        ]);
+        if (!alive) return;
+        const mission = missionResult.status === 'fulfilled' ? missionResult.value : null;
+        const currentExecution = executionResult.status === 'fulfilled' ? executionResult.value : null;
+        const snapshot = JSON.stringify([mission, currentExecution]);
+        if (snapshot !== previousSnapshot) {
+          previousSnapshot = snapshot;
+          stablePolls = 0;
+        } else {
+          stablePolls += 1;
+        }
+        if (mission) setSelectedMission(mission);
+        if (currentExecution) setExecution(currentExecution);
+        if (mission && terminalStatuses.has(mission.status)) return;
+      } finally {
+        inFlight = false;
+        if (alive && document.visibilityState === 'visible') {
+          const delay = stablePolls === 0 ? 2000 : Math.min(15000, 2000 * (2 ** Math.min(stablePolls, 3)));
+          timer = window.setTimeout(poll, delay);
+        }
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        if (timer !== undefined) window.clearTimeout(timer);
+        timer = undefined;
+      } else {
+        if (timer !== undefined) window.clearTimeout(timer);
+        timer = window.setTimeout(poll, 0);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    timer = window.setTimeout(poll, 2000);
+    return () => {
+      alive = false;
+      if (timer !== undefined) window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
 
   }, [selectedMissionId, selectedMission?.status]);
 
