@@ -22,6 +22,7 @@ export interface ChatMessage {
   inputType: CommandInputType;
   audioFeedback?: string;
   voiceCommand?: VoiceCommandResult;
+  selectedOptionIds?: string[];
   commandTranscript?: string;
   commandError?: string;
 }
@@ -115,6 +116,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [inputText, setInputText] = useState('');
   const [speechDrafts, setSpeechDrafts] = useState<Record<string, string>>({});
+  const [locationSelections, setLocationSelections] = useState<Record<string, string[]>>({});
   const [isProcessing, setIsProcessing] = useState(false);
   const chatScrollRef = useRef<HTMLDivElement>(null);
 
@@ -426,7 +428,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
   const handleSendMessage = async (
     textToSend?: string,
     usedInputType?: CommandInputType,
-    continuation?: { confirmed?: boolean; selectedOptionId?: string; robotId?: number; speechText?: string; displayText?: string },
+    continuation?: { confirmed?: boolean; selectedOptionId?: string; selectedOptionIds?: string[]; robotId?: number; speechText?: string; displayText?: string },
   ) => {
     const text = (textToSend ?? inputText).trim();
     if (!text || !activeSession) return;
@@ -454,6 +456,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         transcript: text,
         confirmed: continuation?.confirmed ?? false,
         selectedOptionId: continuation?.selectedOptionId,
+        selectedOptionIds: continuation?.selectedOptionIds,
         robotId: continuation?.robotId,
         speechText: continuation?.speechText,
       });
@@ -465,6 +468,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         inputType: actualInputType,
         audioFeedback: result.message,
         voiceCommand: result,
+        selectedOptionIds: continuation?.selectedOptionIds,
         commandTranscript: text,
       };
       if (result.intent === 'SPEAK_TEXT') {
@@ -681,6 +685,25 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
             {/* Message List */}
             {activeSession?.messages.map(msg => {
               const isUser = msg.sender === 'user';
+              const voiceOptions = msg.voiceCommand?.options ?? [];
+              const robotOptions = voiceOptions.filter(option => option.type === 'ROBOT');
+              const zoneOptions = voiceOptions.filter(option => option.type === 'ZONE');
+              const endpointOptions = voiceOptions.filter(option => option.type === 'ENDPOINT');
+              const selectedLocations = locationSelections[msg.id] ?? msg.selectedOptionIds ?? [];
+              const toggleLocation = (optionId: string, optionType: 'ZONE' | 'ENDPOINT') => {
+                setLocationSelections(previous => {
+                  const current = previous[msg.id] ?? [];
+                  const selected = current.includes(optionId);
+                  if (optionType === 'ZONE') {
+                    const childIds = new Set(endpointOptions.filter(option => option.parentZoneId === optionId).map(option => option.id));
+                    const withoutChildren = current.filter(id => !childIds.has(id));
+                    return { ...previous, [msg.id]: selected ? withoutChildren.filter(id => id !== optionId) : [...withoutChildren, optionId] };
+                  }
+                  const parentZoneSelected = zoneOptions.some(zone => zone.id === endpointOptions.find(option => option.id === optionId)?.parentZoneId && current.includes(zone.id));
+                  if (parentZoneSelected) return previous;
+                  return { ...previous, [msg.id]: selected ? current.filter(id => id !== optionId) : [...current, optionId] };
+                });
+              };
               return (
                 <div
                   key={msg.id}
@@ -787,23 +810,93 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                             </div>
                           )}
                           {msg.voiceCommand.options.length > 0 && (
-                              <div className="flex flex-wrap gap-1.5" aria-label={msg.voiceCommand.options[0]?.type === 'ROBOT' ? (isVI ? 'Ch\u1ECDn Robot' : 'Choose a Robot') : (isVI ? 'Ch\u1ECDn v\u1ECB tr\u00ED' : 'Choose a location')}>
-                              {msg.voiceCommand.options.map(option => (
-                                <button
-                                  key={option.id}
-                                  type="button"
-                                  disabled={isProcessing}
-                                  onClick={() => handleSendMessage(msg.commandTranscript, msg.inputType, {
-                                    selectedOptionId: option.type === 'ROBOT' ? msg.voiceCommand?.resolvedTarget?.id ?? undefined : option.id,
-                                    robotId: option.type === 'ROBOT' ? Number(option.id.replace('ROBOT:', '')) : undefined,
-                                    displayText: `${option.type === 'ROBOT' ? (isVI ? 'Robot \u0111\u00E3 ch\u1ECDn' : 'Selected Robot') : (isVI ? 'Ch\u1ECDn v\u1ECB tr\u00ED' : 'Selected location')}: ${option.label}`,
-                                  })}
-                                  className="rounded-lg border border-sky-200 bg-sky-50 px-2 py-1 text-sky-800 hover:bg-sky-100 disabled:opacity-50"
-                                >
-                                  {option.label}
-                                </button>
-                              ))}
-                            </div>
+                            robotOptions.length > 0 ? (
+                              <div className="flex flex-wrap gap-1.5" aria-label={isVI ? 'Chọn Robot' : 'Choose a Robot'}>
+                                {robotOptions.map(option => (
+                                  <button
+                                    key={option.id}
+                                    type="button"
+                                    disabled={isProcessing}
+                                    onClick={() => handleSendMessage(msg.commandTranscript, msg.inputType, {
+                                      selectedOptionIds: selectedLocations.length ? selectedLocations : undefined,
+                                      selectedOptionId: msg.voiceCommand?.resolvedTarget?.id ?? undefined,
+                                      robotId: Number(option.id.replace('ROBOT:', '')),
+                                      displayText: `${isVI ? 'Đã chọn Robot' : 'Selected Robot'}: ${option.label}`,
+                                    })}
+                                    className="rounded-lg border border-sky-200 bg-sky-50 px-2 py-1 text-sky-800 hover:bg-sky-100 disabled:opacity-50"
+                                  >
+                                    {option.label}
+                                  </button>
+                                ))}
+                              </div>
+                            ) : (
+                              <div className="space-y-3" aria-label={isVI ? 'Chọn nhiều điểm hoặc khu vực' : 'Choose locations or zones'}>
+                                {zoneOptions.map(zone => {
+                                  const children = endpointOptions.filter(option => option.parentZoneId === zone.id);
+                                  const zoneSelected = selectedLocations.includes(zone.id);
+                                  return (
+                                    <div key={zone.id} className="space-y-1.5">
+                                      <button
+                                        type="button"
+                                        aria-pressed={zoneSelected}
+                                        disabled={isProcessing}
+                                        onClick={() => toggleLocation(zone.id, 'ZONE')}
+                                        className={`rounded-lg border px-2.5 py-1.5 font-semibold disabled:opacity-50 ${zoneSelected ? 'border-violet-500 bg-violet-100 text-violet-900' : 'border-violet-200 bg-violet-50 text-violet-800 hover:bg-violet-100'}`}
+                                      >
+                                        {isVI ? 'Khu vực' : 'Zone'}: {zone.label}
+                                      </button>
+                                      {children.length > 0 && (
+                                        <div className="ml-3 flex flex-wrap gap-1.5 border-l-2 border-slate-200 pl-3">
+                                          {children.map(option => {
+                                            const selected = selectedLocations.includes(option.id);
+                                            return (
+                                              <button
+                                                key={option.id}
+                                                type="button"
+                                                aria-pressed={selected}
+                                                disabled={isProcessing || zoneSelected}
+                                                onClick={() => toggleLocation(option.id, 'ENDPOINT')}
+                                                className={`rounded-lg border px-2 py-1 disabled:cursor-not-allowed disabled:opacity-40 ${selected ? 'border-sky-500 bg-sky-100 text-sky-900' : 'border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100'}`}
+                                              >
+                                                {option.label}
+                                              </button>
+                                            );
+                                          })}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                                {endpointOptions.filter(option => !option.parentZoneId || !zoneOptions.some(zone => zone.id === option.parentZoneId)).map(option => {
+                                  const selected = selectedLocations.includes(option.id);
+                                  return (
+                                    <button
+                                      key={option.id}
+                                      type="button"
+                                      aria-pressed={selected}
+                                      disabled={isProcessing}
+                                      onClick={() => toggleLocation(option.id, 'ENDPOINT')}
+                                      className={`rounded-lg border px-2 py-1 disabled:opacity-50 ${selected ? 'border-sky-500 bg-sky-100 text-sky-900' : 'border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100'}`}
+                                    >
+                                      {option.parentZoneLabel ? `${option.parentZoneLabel} · ` : ''}{option.label}
+                                    </button>
+                                  );
+                                })}
+                                <div className="pt-1">
+                                  <button
+                                    type="button"
+                                    disabled={isProcessing || selectedLocations.length === 0}
+                                    onClick={() => handleSendMessage(msg.commandTranscript, msg.inputType, {
+                                      selectedOptionIds: selectedLocations,
+                                      displayText: `${isVI ? 'Đã chọn vị trí' : 'Selected locations'}: ${[...zoneOptions, ...endpointOptions].filter(option => selectedLocations.includes(option.id)).map(option => option.label).join(', ')}`,
+                                    })}
+                                    className="rounded-lg bg-sky-600 px-3 py-1.5 font-semibold text-white hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    {isVI ? `Tiếp tục với ${selectedLocations.length} lựa chọn` : `Continue with ${selectedLocations.length} selections`}
+                                  </button>
+                                </div>
+                              </div>
+                            )
                           )}
                           {msg.voiceCommand.status === 'NEEDS_CONFIRMATION' && (
                             <button

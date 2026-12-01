@@ -8,6 +8,8 @@ export interface VoiceCommandOption {
   id: string;
   label: string;
   type: 'ENDPOINT' | 'ZONE' | 'ROBOT';
+  parentZoneId?: string | null;
+  parentZoneLabel?: string | null;
 }
 
 export interface VoiceCommandResult {
@@ -26,6 +28,7 @@ export interface AnalyzeVoiceCommandRequest {
   transcript: string;
   confirmed?: boolean;
   selectedOptionId?: string | null;
+  selectedOptionIds?: string[] | null;
   robotId?: number | null;
   workflowId?: number | null;
   speechText?: string | null;
@@ -41,6 +44,7 @@ export async function analyzeVoiceCommand(
       transcript: request.transcript,
       confirmed: request.confirmed ?? false,
       selectedOptionId: request.selectedOptionId ?? null,
+      selectedOptionIds: request.selectedOptionIds ?? null,
       robotId: request.robotId ?? null,
       workflowId: request.workflowId ?? null,
       speechText: request.speechText ?? null,
