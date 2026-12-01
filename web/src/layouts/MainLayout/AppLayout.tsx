@@ -302,7 +302,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
     // Auto-polling kiểm tra nhà & lời mời mới mỗi 4 giây
     const pollInterval = setInterval(() => {
-      loadHouses(true);
+      if (document.visibilityState === 'visible') loadHouses(true);
     }, 4000);
 
     const handleFocus = () => {

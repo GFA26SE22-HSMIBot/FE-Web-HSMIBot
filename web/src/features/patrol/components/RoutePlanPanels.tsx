@@ -16,20 +16,53 @@ export const MissionRoutePanel: React.FC<{ missionId: number; missionStatus?: st
   useEffect(() => {
     let alive = true;
     const controller = new AbortController();
+    let timer: number | undefined;
+    let stablePolls = 0;
+    let previousSnapshot = '';
+    let inFlight = false;
+    let hasLoaded = false;
     const load = async () => {
+      if (!alive || document.visibilityState !== 'visible' || inFlight) return;
+      inFlight = true;
       try {
         const next = await routePlanApi.missionRoute(missionId, controller.signal);
-        if (alive) { setView(next); setError(null); }
+        if (alive) {
+          hasLoaded = true;
+          const snapshot = JSON.stringify(next);
+          stablePolls = snapshot === previousSnapshot ? stablePolls + 1 : 0;
+          previousSnapshot = snapshot;
+          setView(next);
+          setError(null);
+        }
       } catch (cause) {
         if (alive && !controller.signal.aborted) setError(cause instanceof Error ? cause.message : String(cause));
       } finally {
+        inFlight = false;
         if (alive) setLoading(false);
+        if (alive && !terminal && document.visibilityState === 'visible') {
+          const delay = stablePolls === 0 ? POLL_MS : Math.min(15000, POLL_MS * (2 ** Math.min(stablePolls, 3)));
+          timer = window.setTimeout(load, delay);
+        }
       }
     };
     setLoading(true);
-    void load();
-    const timer = terminal ? null : window.setInterval(load, POLL_MS);
-    return () => { alive = false; controller.abort(); if (timer) window.clearInterval(timer); };
+    timer = window.setTimeout(load, 0);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        if (timer !== undefined) window.clearTimeout(timer);
+        timer = undefined;
+      } else if (!terminal || !hasLoaded) {
+        if (timer !== undefined) window.clearTimeout(timer);
+        timer = window.setTimeout(load, 0);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      alive = false;
+      controller.abort();
+      if (timer !== undefined) window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, [missionId, terminal]);
 
   if (loading && !view) return <p className="text-xs text-slate-500"><LoaderCircle className="mr-1 inline h-3.5 w-3.5 animate-spin" />{vi ? 'Đang tải lộ trình…' : 'Loading route…'}</p>;

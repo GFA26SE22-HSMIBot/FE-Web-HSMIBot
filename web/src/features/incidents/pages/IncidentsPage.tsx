@@ -443,6 +443,7 @@ interface IncidentPageCacheEntry<T> {
   totalPages: number;
 }
 const incidentsAlertPageCache = new Map<string, IncidentPageCacheEntry<AlertResponse>>();
+const incidentsAlertPagePrefetches = new Set<string>();
 const cardThumbnailCache = new Map<number, string>();
 const mediaPlayableUrlCache = new Map<number, string>();
 
@@ -771,26 +772,6 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
           totalPages: totalP,
         });
 
-        // Background prefetch adjacent pages (Page N+1 and Page N-1) for 0ms pagination
-        if (totalP > 1) {
-          const toPrefetch: number[] = [];
-          if (alertCurrentPage < totalP) toPrefetch.push(alertCurrentPage + 1);
-          if (alertCurrentPage > 1) toPrefetch.push(alertCurrentPage - 1);
-          toPrefetch.forEach((p) => {
-            const pKey = `${currentHouseId || 'default'}_p${p}_${filterSeverity}_${filterStatus}_${filterRead}_${filterDateRange}`;
-            if (!incidentsAlertPageCache.has(pKey)) {
-              alertApi.listAlerts({ ...params, page: p - 1 }).then((nextRes) => {
-                if (nextRes && Array.isArray(nextRes.content)) {
-                  incidentsAlertPageCache.set(pKey, {
-                    content: nextRes.content,
-                    totalElements: nextRes.totalElements ?? nextRes.content.length,
-                    totalPages: Math.max(1, nextRes.totalPages || 1),
-                  });
-                }
-              }).catch(() => {});
-            }
-          });
-        }
         try {
           const key = `hsmibot_alerts_cache_${currentHouseId || 'default'}`;
           sessionStorage.setItem(key, JSON.stringify(res));
@@ -830,6 +811,31 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
       setLoadingAlerts(false);
     }
   }, [currentHouseId, alertCurrentPage, filterSeverity, filterStatus, filterRead, filterDateRange, getTimeframeDates, isVI, pageSize, alerts.length]);
+
+  const prefetchAlertPage = useCallback((page: number) => {
+    if (page <= alertCurrentPage || page > alertTotalPages) return;
+    const cacheKey = `${currentHouseId || 'default'}_p${page}_${filterSeverity}_${filterStatus}_${filterRead}_${filterDateRange}`;
+    if (incidentsAlertPageCache.has(cacheKey) || incidentsAlertPagePrefetches.has(cacheKey)) return;
+    const dates = getTimeframeDates(filterDateRange);
+    incidentsAlertPagePrefetches.add(cacheKey);
+    void alertApi.listAlerts({
+      houseId: currentHouseId,
+      page: page - 1,
+      size: pageSize,
+      sort: 'createdAt,desc',
+      severity: filterSeverity !== 'all' ? filterSeverity : undefined,
+      status: filterStatus !== 'all' ? filterStatus : undefined,
+      from: dates.from,
+      to: dates.to,
+      unread: filterRead === 'unread' ? true : filterRead === 'read' ? false : undefined,
+    }).then((nextRes) => {
+      if (nextRes && Array.isArray(nextRes.content)) incidentsAlertPageCache.set(cacheKey, {
+        content: nextRes.content,
+        totalElements: nextRes.totalElements ?? nextRes.content.length,
+        totalPages: Math.max(1, nextRes.totalPages || 1),
+      });
+    }).catch(() => {}).finally(() => incidentsAlertPagePrefetches.delete(cacheKey));
+  }, [alertCurrentPage, alertTotalPages, currentHouseId, filterSeverity, filterStatus, filterRead, filterDateRange, getTimeframeDates, pageSize]);
 
   // Load initial data
   useEffect(() => {
@@ -1600,6 +1606,8 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
                 type="button"
                 disabled={alertCurrentPage >= effectiveAlertTotalPages}
                 onClick={() => setAlertCurrentPage(p => Math.min(effectiveAlertTotalPages, p + 1))}
+                onMouseEnter={() => prefetchAlertPage(alertCurrentPage + 1)}
+                onFocus={() => prefetchAlertPage(alertCurrentPage + 1)}
                 className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
               >
                 <ChevronRight className="w-4 h-4" />
