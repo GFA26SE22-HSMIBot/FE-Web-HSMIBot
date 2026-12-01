@@ -1,5 +1,99 @@
 import { authApi } from './authApi';
 
+const MAX_CONCURRENT_THUMBNAIL_REQUESTS = 4;
+const MAX_CACHED_THUMBNAIL_URLS = 96;
+let activeThumbnailRequests = 0;
+const thumbnailRequestQueue: Array<() => void> = [];
+const thumbnailUrlCache = new Map<string, string>();
+const thumbnailInflightRequests = new Map<string, Promise<string>>();
+
+function runThumbnailRequest<T>(request: () => Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const start = () => {
+      activeThumbnailRequests += 1;
+      const releaseSlot = () => {
+        activeThumbnailRequests -= 1;
+        thumbnailRequestQueue.shift()?.();
+      };
+      request().then(
+        value => { resolve(value); releaseSlot(); },
+        error => { reject(error); releaseSlot(); },
+      );
+    };
+
+    if (activeThumbnailRequests < MAX_CONCURRENT_THUMBNAIL_REQUESTS) start();
+    else thumbnailRequestQueue.push(start);
+  });
+}
+
+function cacheThumbnailUrl(key: string, objectUrl: string): string {
+  thumbnailUrlCache.set(key, objectUrl);
+  while (thumbnailUrlCache.size > MAX_CACHED_THUMBNAIL_URLS) {
+    const oldestKey = thumbnailUrlCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    const oldestUrl = thumbnailUrlCache.get(oldestKey);
+    thumbnailUrlCache.delete(oldestKey);
+    if (oldestUrl?.startsWith('blob:')) URL.revokeObjectURL(oldestUrl);
+  }
+  return objectUrl;
+}
+
+function resolveThumbnailPath(path: string): string {
+  const normalized = path.trim();
+  if (!normalized) throw new Error('Thiếu đường dẫn ảnh thu nhỏ.');
+
+  const resolved = new URL(
+    normalized.startsWith('/') ? normalized : `/${normalized}`,
+    typeof window !== 'undefined' ? window.location.origin : 'http://localhost',
+  );
+  if (!resolved.pathname.startsWith('/api/media/') || !resolved.pathname.endsWith('/thumbnail')) {
+    throw new Error('Đường dẫn thumbnail không hợp lệ.');
+  }
+  return `${resolved.pathname}${resolved.search}`;
+}
+
+async function fetchThumbnailBlobUrl(path: string): Promise<string> {
+  const requestPath = resolveThumbnailPath(path);
+  const cached = thumbnailUrlCache.get(requestPath);
+  if (cached) {
+    // Refresh LRU position without creating a second object URL.
+    thumbnailUrlCache.delete(requestPath);
+    thumbnailUrlCache.set(requestPath, cached);
+    return cached;
+  }
+
+  const inFlight = thumbnailInflightRequests.get(requestPath);
+  if (inFlight) return inFlight;
+
+  const request = runThumbnailRequest(async () => {
+    const racedCache = thumbnailUrlCache.get(requestPath);
+    if (racedCache) return racedCache;
+
+    const response = await authApi.authFetch(requestPath, {
+      method: 'GET',
+      headers: { Accept: 'image/*' },
+    });
+    if (!response.ok) {
+      throw new Error(`Không thể tải ảnh thu nhỏ (${response.status}).`);
+    }
+
+    const blob = await response.blob();
+    const contentType = (response.headers.get('content-type') || blob.type || '').split(';')[0].trim();
+    if (!contentType.startsWith('image/')) {
+      throw new Error('API không trả về ảnh thu nhỏ hợp lệ.');
+    }
+    return cacheThumbnailUrl(requestPath, URL.createObjectURL(blob));
+  });
+  thumbnailInflightRequests.set(requestPath, request);
+  try {
+    return await request;
+  } finally {
+    if (thumbnailInflightRequests.get(requestPath) === request) {
+      thumbnailInflightRequests.delete(requestPath);
+    }
+  }
+}
+
 export interface AlertEvidenceItem {
   mediaId: number;
   mediaType: 'IMAGE' | 'VIDEO' | string;
@@ -364,6 +458,11 @@ export const alertApi = {
     const type = mimeHint || headerType || raw.type || 'application/octet-stream';
     const blob = type && type !== raw.type ? new Blob([raw], { type }) : raw;
     return URL.createObjectURL(blob);
+  },
+
+  /** Tải thumbnail qua endpoint thumbnail riêng, có Bearer auth và giới hạn concurrency. */
+  async fetchMediaThumbnailBlobUrl(path: string): Promise<string> {
+    return fetchThumbnailBlobUrl(path);
   },
 
   /**
