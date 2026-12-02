@@ -8,7 +8,7 @@ import {
 import { Language } from '../../../types';
 import { parseBackendDate } from '../../../utils/dateTime';
 import {
-  scheduleApi, ScheduleView, ScheduleWrite, ScheduleExecution,
+  scheduleApi, ScheduleApiError, ScheduleView, ScheduleWrite, ScheduleExecution, ScheduleDurationEstimate,
   workflowApi, WorkflowDefinition,
   missionApi, HouseRobotSummary
 } from '../../../services';
@@ -29,13 +29,13 @@ const CRON_PRESETS = [
   { labelVI: 'Mỗi 4 giờ một lần', labelEN: 'Every 4 hours', expr: '0 0 */4 * * *' },
 ];
 
-function formatDateTime(value: string | null | undefined, vi: boolean) {
+function formatDateTime(value: string | null | undefined, vi: boolean, timeZone?: string) {
   if (!value) return '—';
   const date = parseBackendDate(value);
   if (!date || Number.isNaN(date.getTime())) return value ?? '—';
   return new Intl.DateTimeFormat(vi ? 'vi-VN' : 'en-US', {
     day: '2-digit', month: '2-digit', year: 'numeric',
-    hour: '2-digit', minute: '2-digit'
+    hour: '2-digit', minute: '2-digit', second: timeZone ? '2-digit' : undefined, timeZone,
   }).format(date);
 }
 
@@ -78,24 +78,57 @@ function buildPatrolCron(mode: 'DAILY' | 'WEEKLY', times: string[], days: string
   return `0 ${minute} ${hours.join(',')} * * ${dow}`;
 }
 
-function wallDate(value?: string | null): string {
-  if (!value) return '';
+function toScheduleLocal(value: string | null | undefined, timeZone: string): string | undefined {
   const date = parseBackendDate(value);
-  if (Number.isNaN(date.getTime())) return value.slice(0, 10);
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+  if (!date) return undefined;
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+    second: '2-digit', hourCycle: 'h23',
+  }).formatToParts(date);
+  const { year, month, day, hour, minute, second } = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return `${year}-${month}-${day}T${hour}:${minute}:${second}`;
 }
 
-function skipReasonVi(reason: string): string {
-  const labels: Record<string, string> = {
-    ROBOT_OFFLINE: 'Robot offline',
-    ROBOT_BUSY: 'Robot đang bận',
-    ROBOT_ERROR: 'Robot lỗi',
-    ROBOT_STATUS_UNKNOWN: 'Không rõ trạng thái robot',
-    MISFIRE_WINDOW_EXPIRED: 'Quá 5 phút, bỏ mốc',
+function skipReason(reason: string, vi: boolean): string {
+  const labels: Record<string, [string, string]> = {
+    ROBOT_OFFLINE: ['Robot mất kết nối', 'Robot offline'],
+    ROBOT_BUSY: ['Robot đang bận', 'Robot busy'],
+    ROBOT_ERROR: ['Robot gặp lỗi', 'Robot error'],
+    ROBOT_STATUS_UNKNOWN: ['Chưa rõ trạng thái Robot', 'Robot status unknown'],
+    ROBOT_MODE_MAPPING: ['Robot đang lập bản đồ hoặc chuyển chế độ', 'Robot is mapping or changing modes'],
+    MISFIRE_WINDOW_EXPIRED: ['Đã quá giờ chạy', 'Run window expired'],
+    ROBOT_BUSY_DELAY_EXPIRED: ['Robot vẫn bận khi hết thời gian chờ', 'Robot was still busy when the wait ended'],
+    SCHEDULE_PAUSED: ['Lịch đã tạm dừng trong lúc chờ', 'Schedule was paused while waiting'],
+    SCHEDULE_UPDATED: ['Lịch đã được đổi trong lúc chờ', 'Schedule changed while waiting'],
   };
-  return labels[reason] || reason;
+  return labels[reason]?.[vi ? 0 : 1] ?? reason;
 }
 
+function durationLabel(seconds: number, vi: boolean): string {
+  const minutes = Math.floor(seconds / 60);
+  const remainder = seconds % 60;
+  return [minutes ? `${minutes} ${vi ? 'phút' : 'min'}` : '',
+    remainder || !minutes ? `${remainder} ${vi ? 'giây' : 'sec'}` : ''].filter(Boolean).join(' ');
+}
+
+function scheduleError(error: unknown, vi: boolean, timeZone: string, fallback: string): string {
+  if (!(error instanceof ScheduleApiError) || error.code !== 'SCHEDULE_CONFLICT') {
+    return error instanceof Error ? error.message : fallback;
+  }
+  const { sameSchedule, minimumGapSeconds, conflictingScheduleName, conflictingAt, suggestedStartAt } = error.details;
+  if (sameSchedule === 'true') {
+    const gap = durationLabel(Number(minimumGapSeconds), vi);
+    return vi ? `Hai lượt của lịch này quá gần. Hãy đặt cách nhau ít nhất ${gap}.`
+      : `Two runs of this schedule are too close. Set them at least ${gap} apart.`;
+  }
+  if (!suggestedStartAt) return error.message;
+  const filledAt = formatDateTime(conflictingAt, vi, timeZone);
+  const availableAt = formatDateTime(suggestedStartAt, vi, timeZone);
+  return vi
+    ? `Trùng với “${conflictingScheduleName}” lúc ${filledAt}. Có thể đặt lượt này từ ${availableAt}.`
+    : `Overlaps “${conflictingScheduleName}” at ${filledAt}. Try scheduling this run from ${availableAt}.`;
+}
+
 function humanizeCron(expr: string | null | undefined, vi: boolean): string {
   if (!expr) return '—';
   const parsed = parsePatrolCron(expr);
@@ -140,6 +173,8 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
   // Create / Edit modal state
   const [modalMode, setModalMode] = useState<'create' | 'edit' | null>(null);
   const [editingSchedule, setEditingSchedule] = useState<ScheduleView | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [estimate, setEstimate] = useState<{ key: string; value: ScheduleDurationEstimate | null } | null>(null);
   const [repeatMode, setRepeatMode] = useState<RepeatMode>('DAILY');
   const [times, setTimes] = useState<string[]>(['08:00']);
   const [weekdays, setWeekdays] = useState<string[]>(['MON', 'WED', 'FRI']);
@@ -158,9 +193,26 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
     timezone: 'Asia/Ho_Chi_Minh',
     misfirePolicy: 'SKIP',
     maxRetries: 3,
+    busyDelaySeconds: 0,
     enabled: true,
   });
 
+  const selectedRobotId = formData.robotId ?? (robots.length === 1 ? robots[0].robotId : undefined);
+  const estimateKey = modalMode && houseId && formData.workflowId && selectedRobotId
+    ? `${houseId}:${formData.workflowId}:${selectedRobotId}` : null;
+  useEffect(() => {
+    if (!estimateKey || !houseId || !selectedRobotId) return;
+    const controller = new AbortController();
+    scheduleApi.estimate(houseId, formData.workflowId, selectedRobotId, controller.signal)
+      .then(value => {
+        if (!controller.signal.aborted) setEstimate({ key: estimateKey, value });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setEstimate({ key: estimateKey, value: null });
+      });
+    return () => controller.abort();
+  }, [estimateKey, houseId, formData.workflowId, selectedRobotId]);
+
   // History modal state
   const [historySchedule, setHistorySchedule] = useState<ScheduleView | null>(null);
   const [historyItems, setHistoryItems] = useState<ScheduleExecution[]>([]);
@@ -250,6 +302,8 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
   // Open Create Modal
   const handleOpenCreate = () => {
     setEditingSchedule(null);
+    setFormError(null);
+    setEstimate(null);
     setRepeatMode('DAILY');
     setTimes(['08:00', '12:00', '22:00']);
     setWeekdays(['MON', 'WED', 'FRI']);
@@ -268,6 +322,7 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
       timezone: 'Asia/Ho_Chi_Minh',
       misfirePolicy: 'SKIP',
       maxRetries: 3,
+      busyDelaySeconds: 0,
       enabled: true,
     });
     setModalMode('create');
@@ -277,8 +332,13 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
   const handleOpenEdit = async (schedule: ScheduleView) => {
     if (!houseId) return;
     setEditingSchedule(schedule);
-    setStartDate(wallDate(schedule.startAt));
-    setEndDate(wallDate(schedule.endAt));
+    setFormError(null);
+    setEstimate(null);
+    const timezone = schedule.timezone || 'Asia/Ho_Chi_Minh';
+    const localStart = toScheduleLocal(schedule.startAt, timezone);
+    const localEnd = toScheduleLocal(schedule.endAt, timezone);
+    setStartDate(localStart?.slice(0, 10) ?? '');
+    setEndDate(localEnd?.slice(0, 10) ?? '');
     if (schedule.scheduleType === 'INTERVAL') setRepeatMode('INTERVAL');
     else {
       const parsed = parsePatrolCron(schedule.cronExpression);
@@ -298,9 +358,12 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
       scheduleType: schedule.scheduleType,
       cronExpression: schedule.cronExpression || '0 0 7 * * *',
       repeatInterval: schedule.repeatInterval || 3600,
-      timezone: schedule.timezone || 'Asia/Ho_Chi_Minh',
+      timezone,
+      startAt: localStart,
+      endAt: localEnd,
       misfirePolicy: (schedule.misfirePolicy as 'SKIP' | 'FIRE_NOW') || 'SKIP',
       maxRetries: schedule.maxRetries ?? 3,
+      busyDelaySeconds: schedule.busyDelaySeconds ?? 0,
       enabled: schedule.enabled,
     });
     setModalMode('edit');
@@ -310,6 +373,7 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
   const handleSubmitForm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!houseId) return;
+    setFormError(null);
     if (!formData.name.trim()) {
       showToast(false, vi ? 'Vui lòng nhập tên lịch trình.' : 'Please enter schedule name.');
       return;
@@ -318,12 +382,13 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
       showToast(false, vi ? 'Vui lòng chọn quy trình cần chạy.' : 'Please select a workflow.');
       return;
     }
-        let payload: ScheduleWrite = {
+    let payload: ScheduleWrite = {
       ...formData,
       robotSelection: 'FIXED',
-      robotId: robots[0]?.robotId || formData.robotId || null,
+      robotId: selectedRobotId ?? null,
       timezone: formData.timezone || 'Asia/Ho_Chi_Minh',
-      misfirePolicy: 'FIRE_NOW',
+      misfirePolicy: modalMode === 'create' ? 'FIRE_NOW' : formData.misfirePolicy,
+      busyDelaySeconds: formData.busyDelaySeconds ?? 0,
     };
     if (repeatMode === 'DAILY' || repeatMode === 'WEEKLY') {
       const cron = buildPatrolCron(repeatMode, times, weekdays);
@@ -335,8 +400,8 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
         ...payload,
         scheduleType: 'CRON',
         cronExpression: cron,
-        startAt: startDate ? `${startDate}T00:00:00` : undefined,
-        endAt: endDate ? `${endDate}T23:59:59` : undefined,
+        startAt: startDate === formData.startAt?.slice(0, 10) ? formData.startAt : startDate ? `${startDate}T00:00:00` : undefined,
+        endAt: endDate === formData.endAt?.slice(0, 10) ? formData.endAt : endDate ? `${endDate}T23:59:59` : undefined,
       };
     }
 
@@ -346,21 +411,15 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
         await scheduleApi.create(houseId, payload);
         showToast(true, vi ? 'Đã tạo lịch trình tự động thành công.' : 'Schedule created successfully.');
       } else if (modalMode === 'edit' && editingSchedule) {
-        // If schedule is currently ACTIVE, BE requires it to be PAUSED before update
-        if (editingSchedule.status === 'ACTIVE') {
-          await scheduleApi.disable(houseId, editingSchedule.scheduleId);
-        }
+        // The server checks conflicts and saves the edit in one transaction.
         await scheduleApi.update(houseId, editingSchedule.scheduleId, payload);
-        // If it was originally enabled, re-enable it
-        if (formData.enabled) {
-          await scheduleApi.enable(houseId, editingSchedule.scheduleId);
-        }
         showToast(true, vi ? 'Đã cập nhật lịch trình thành công.' : 'Schedule updated successfully.');
       }
       setModalMode(null);
       await loadData();
     } catch (err: unknown) {
-      showToast(false, err instanceof Error ? err.message : (vi ? 'Thao tác thất bại.' : 'Operation failed.'));
+      setFormError(scheduleError(err, vi, payload.timezone ?? 'Asia/Ho_Chi_Minh',
+        vi ? 'Thao tác thất bại.' : 'Operation failed.'));
     } finally {
       setBusyAction(null);
     }
@@ -381,7 +440,8 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
       }
       await loadData();
     } catch (err: unknown) {
-      showToast(false, err instanceof Error ? err.message : (vi ? 'Không thể đổi trạng thái.' : 'Could not change status.'));
+      showToast(false, scheduleError(err, vi, schedule.timezone,
+        vi ? 'Không thể đổi trạng thái.' : 'Could not change status.'));
     } finally {
       setBusyAction(null);
     }
@@ -591,7 +651,10 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                             schedule.status === 'ACTIVE' ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'
                           }`}
                         />
-                        {schedule.status === 'ACTIVE' ? (vi ? 'Hoạt động' : 'Active') : (vi ? 'Tạm dừng' : 'Paused')}
+                        {schedule.status === 'ACTIVE' ? (vi ? 'Hoạt động' : 'Active')
+                          : schedule.status === 'EXPIRED' ? (vi ? 'Hết hạn' : 'Expired')
+                          : schedule.status === 'FAILED' ? (vi ? 'Lỗi' : 'Failed')
+                          : (vi ? 'Tạm dừng' : 'Paused')}
                       </span>
                     </div>
 
@@ -634,6 +697,11 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                           </span>
                         </div>
                       )}
+                      {schedule.lastError === 'ROBOT_BUSY_DEFERRED' && (
+                        <p className="text-xs font-semibold text-amber-700">
+                          {vi ? 'Đang chờ Robot rảnh để chạy bù' : 'Waiting for the robot to become free'}
+                        </p>
+                      )}
                     </div>
                   </div>
 
@@ -747,6 +815,7 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
             {/* Form */}
             <form onSubmit={handleSubmitForm} className="flex flex-col flex-1 overflow-hidden">
               <div className="flex-1 overflow-y-auto px-6 py-5">
+                {formError && <p role="alert" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{formError}</p>}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   {/* Left Column: General & Workflow & Robot info */}
                   <div className="space-y-4">
@@ -796,7 +865,37 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                         </p>
                       )}
                     </div>
-{/* Description */}
+                    {robots.length > 1 && (
+                      <label className="block text-xs font-bold text-slate-700">
+                        {vi ? 'Robot thực hiện' : 'Assigned robot'}
+                        <select required value={selectedRobotId ?? ''} onChange={e => setFormData({ ...formData, robotId: Number(e.target.value) })}
+                          className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-normal">
+                          <option value="" disabled>{vi ? 'Chọn Robot' : 'Select a robot'}</option>
+                          {robots.map(robot => <option key={robot.robotId} value={robot.robotId}>{robot.robotName || (vi ? 'Robot chưa đặt tên' : 'Unnamed robot')}</option>)}
+                        </select>
+                      </label>
+                    )}
+                    {estimateKey && (estimate?.key !== estimateKey ? (
+                      <div className="h-10 animate-pulse rounded-xl bg-slate-100" role="status"
+                        aria-label={vi ? 'Đang ước lượng thời gian chạy' : 'Estimating run time'} />
+                    ) : estimate.value ? (
+                      <div className="space-y-0.5 rounded-xl bg-blue-50 px-3 py-2 text-xs text-blue-950">
+                        <p className="font-semibold">
+                          {vi ? 'Cách lượt kế tiếp ít nhất' : 'Leave at least'} {durationLabel(estimate.value.reservationSeconds, vi)}{vi ? '' : ' before the next run'}
+                        </p>
+                        <p>
+                          {estimate.value.averageSeconds != null && (vi
+                            ? `Trung bình ${durationLabel(estimate.value.averageSeconds, vi)}. `
+                            : `Average ${durationLabel(estimate.value.averageSeconds, vi)}. `)}
+                          {estimate.value.source === 'FALLBACK'
+                            ? (vi ? 'Đang dùng khoảng dự phòng vì còn ít lượt hoàn tất.' : 'Using a fallback until more runs finish.')
+                            : (vi ? `Dựa trên ${estimate.value.sampleCount} lượt hoàn tất gần nhất.` : `Based on the last ${estimate.value.sampleCount} completed runs.`)}
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-slate-500">{vi ? 'Chưa tải được ước lượng thời lượng.' : 'Could not load the run time estimate.'}</p>
+                    ))}
+                    {/* Description */}
                     <div>
                       <label className="text-xs font-bold text-slate-700 block mb-1">
                         {vi ? 'Mô tả (tùy chọn)' : 'Description (optional)'}
@@ -835,6 +934,19 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                     <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
                       {vi ? '2. Thời gian biểu & Kích hoạt' : '2. Timing & Trigger'}
                     </div>
+                    <label className="block text-xs font-bold text-slate-700">
+                      {vi ? 'Khi đến giờ mà Robot đang bận' : 'When the robot is busy'}
+                      <select value={formData.busyDelaySeconds ?? 0}
+                        onChange={e => setFormData({ ...formData, busyDelaySeconds: Number(e.target.value) })}
+                        className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-normal">
+                        <option value={0}>{vi ? 'Bỏ qua lượt này' : 'Skip this run'}</option>
+                        {[...new Set([60, 120, 180, 300, formData.busyDelaySeconds ?? 0])].filter(Boolean).sort((a, b) => a - b)
+                          .map(seconds => <option key={seconds} value={seconds}>{vi ? 'Chờ tối đa' : 'Wait up to'} {durationLabel(seconds, vi)}</option>)}
+                      </select>
+                      {!!formData.busyDelaySeconds && <span className="mt-1 block font-normal text-slate-500">
+                        {vi ? 'Chạy bù nếu Robot rảnh trước lượt kế tiếp và trong thời gian chờ.' : 'Run later if the robot is free within the wait and before the next run.'}
+                      </span>}
+                    </label>
 
                     <div>
                       <label className="text-xs font-bold text-slate-700 block mb-1.5">
@@ -1048,7 +1160,7 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                         )}
                         {item.errorMessage && (
                           <div className={`text-[11px] ${item.status === 'SKIPPED' ? 'text-amber-700' : 'text-rose-600'}`}>
-                            {item.status === 'SKIPPED' ? (vi ? skipReasonVi(item.errorMessage) : item.errorMessage) : item.errorMessage}
+                            {item.status === 'SKIPPED' ? skipReason(item.errorMessage, vi) : item.errorMessage}
                           </div>
                         )}
                       </div>

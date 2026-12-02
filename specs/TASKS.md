@@ -9,6 +9,7 @@
 
 ## Danh mục Công việc Theo Từng Giai đoạn (Task Breakdown)
 
+- [x] **Lịch trình Robot (2026-12-02):** Hiển thị khoảng cách giữa các lượt, giải thích xung đột khi lưu và cấu hình chạy bù có giới hạn cho từng lịch.
 - [x] **Ngưỡng cảm biến (2026-11-22):** Trang Web phân biệt cấu hình Backend và giá trị chưa lưu, không gán ngưỡng ADC chưa hiệu chuẩn, xử lý lỗi tải và đổi nhà; gợi ý nhiệt độ/độ ẩm cần OWNER xác nhận.
 
 ### Phase 1: Xác thực, Bảo mật & Vòng đời Tài khoản (Authentication & Security)
