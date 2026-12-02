@@ -6,7 +6,6 @@ import type { Language } from '../../../types';
 import type { HouseDetail } from '../../../services/houseApi';
 import { RobotCameraFeed } from '../components/RobotCameraFeed';
 import { TeleopPad } from '../components/TeleopPad';
-import { VisitorPanel } from '../components/VisitorPanel';
 import { useLiveRecognition } from '../hooks/useLiveRecognition';
 import { useLiveFire } from '../hooks/useLiveFire';
 import { useLiveRobotStatus } from '../../mapping/hooks/useLiveRobotStatus';
@@ -141,12 +140,6 @@ const CameraWorkspace: React.FC<{
         </section>
 
       </div>
-
-      <VisitorPanel
-        houseId={houseId}
-        isOwner={selectedHouse?.membership?.role === 'OWNER'}
-        vi={vi}
-      />
     </div>
   );
 };

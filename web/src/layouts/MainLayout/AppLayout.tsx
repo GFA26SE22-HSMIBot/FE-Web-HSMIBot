@@ -910,7 +910,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         )}
 
         {/* 3. View Viewport Body */}
-        <main className={`flex-1 ${(currentTab === 'navigation' || currentTab === 'slam_studio') ? 'overflow-hidden bg-[#F8FAFC]' : 'overflow-y-auto bg-[#F8FAFC]'}`}>
+        <main className={`flex-1 ${(currentTab === 'navigation' || currentTab === 'slam_studio' || currentTab === 'ai_chat') ? 'overflow-hidden bg-[#F8FAFC]' : 'overflow-y-auto bg-[#F8FAFC]'}`}>
           {renderActiveView()}
         </main>
       </div>

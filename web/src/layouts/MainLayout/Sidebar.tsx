@@ -18,7 +18,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Bot,
-  Sparkles,
+  Mic,
   Lock,
   Navigation,
   ChevronDown,
@@ -120,8 +120,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const aiChatItem = {
     id: 'ai_chat' as NavTabId,
-    label: isVI ? 'Hội Thoại AI' : 'AI Assistant',
-    icon: Sparkles,
+    label: isVI ? 'Ra Lệnh Robot' : 'Robot Commands',
+    icon: Mic,
     badge: 'VOICE',
     badgeColor: 'bg-purple-100 text-purple-800'
   };

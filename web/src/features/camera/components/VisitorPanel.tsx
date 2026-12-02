@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Loader2, UserPlus, Ban } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Loader2, UserPlus, Ban, ScanFace, Upload, X, CheckCircle2, UserCheck } from 'lucide-react';
 import { FaceVisitorView, liveRecognitionApi } from '../../../services/liveRecognitionApi';
 import { REALTIME_EVENT, RealtimeEvent } from '../../../services/realtimeClient';
 import {
@@ -18,9 +18,23 @@ export const VisitorPanel: React.FC<{
   const [name, setName] = useState('');
   const [photos, setPhotos] = useState<(File | null)[]>(() => Array(VISITOR_PHOTO_COUNT).fill(null));
   const [photoInputKey, setPhotoInputKey] = useState(0);
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'REVOKED'>('ALL');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const hints = visitorSlotHints(Boolean(vi));
+
+  const previews = useMemo(
+    () => photos.map(file => (file ? URL.createObjectURL(file) : null)),
+    [photos],
+  );
+
+  useEffect(() => {
+    return () => {
+      previews.forEach(url => {
+        if (url) URL.revokeObjectURL(url);
+      });
+    };
+  }, [previews]);
 
   const reload = () => {
     if (!houseId) return;
@@ -43,6 +57,18 @@ export const VisitorPanel: React.FC<{
     window.addEventListener(REALTIME_EVENT, onEvent);
     return () => window.removeEventListener(REALTIME_EVENT, onEvent);
   }, [houseId]);
+
+  const activeCount = visitors.filter(v => v.status === 'ACTIVE').length;
+  const revokedCount = visitors.filter(v => v.status !== 'ACTIVE').length;
+  const filteredVisitors = useMemo(() => {
+    const sorted = [...visitors].sort((a, b) => {
+      if (a.status === b.status) return b.faceVisitorId - a.faceVisitorId;
+      return a.status === 'ACTIVE' ? -1 : 1;
+    });
+    if (statusFilter === 'ACTIVE') return sorted.filter(v => v.status === 'ACTIVE');
+    if (statusFilter === 'REVOKED') return sorted.filter(v => v.status !== 'ACTIVE');
+    return sorted;
+  }, [visitors, statusFilter]);
 
   if (!houseId) return null;
 
@@ -81,85 +107,224 @@ export const VisitorPanel: React.FC<{
   };
 
   return (
-    <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
-      <h2 className="text-sm font-black text-slate-800">
-        {vi ? 'Visitor (nhận diện live)' : 'Visitors (live recognition)'}
-      </h2>
-      <p className="text-xs text-slate-500">
-        {vi
-          ? 'Visitor đã đăng ký sẽ hiện nhãn VISITOR trên camera. Hủy đăng ký thì lần sau không còn là Visitor.'
-          : 'Registered visitors show as VISITOR on the live camera. After revoke, the next match will not be Visitor.'}
-      </p>
-      {error && <p className="text-xs font-semibold text-rose-600">{error}</p>}
+    <div className="space-y-5">
       {isOwner && (
-        <div className="space-y-3">
-          <label className="block text-xs font-semibold text-slate-600">
-            {vi ? 'Tên' : 'Name'}
-            <input
-              className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-              value={name}
-              onChange={e => setName(e.target.value)}
-              maxLength={120}
-            />
-          </label>
-          <div className="grid gap-2 sm:grid-cols-3">
-            {hints.map((hint, index) => (
-              <label key={index} className="text-xs font-semibold text-slate-600">
-                {vi ? `Ảnh ${index + 1}` : `Photo ${index + 1}`}
-                <span className="mt-0.5 block text-[11px] font-normal text-slate-500">{hint}</span>
-                <input
-                  key={`${photoInputKey}-${index}`}
-                  type="file"
-                  accept="image/jpeg,image/png"
-                  aria-label={vi ? `Ảnh khách ${index + 1}` : `Guest photo ${index + 1}`}
-                  className="mt-1 block w-full text-xs font-normal"
-                  onChange={e => {
-                    const file = e.target.files?.[0] ?? null;
-                    setPhotos(prev => {
-                      const next = [...prev];
-                      next[index] = file;
-                      return next;
-                    });
-                  }}
-                />
-              </label>
-            ))}
-          </div>
-          <button
-            type="button"
-            disabled={busy || !ready}
-            onClick={() => void register()}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
-          >
-            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserPlus className="h-3.5 w-3.5" />}
-            {vi ? 'Đăng ký' : 'Register'}
-          </button>
-        </div>
-      )}
-      <ul className="divide-y divide-slate-100">
-        {visitors.length === 0 && (
-          <li className="py-3 text-xs text-slate-400">{vi ? 'Chưa có visitor.' : 'No visitors yet.'}</li>
-        )}
-        {visitors.map(v => (
-          <li key={v.faceVisitorId} className="flex items-center justify-between gap-3 py-2.5">
-            <div>
-              <div className="text-sm font-bold text-slate-800">{v.displayName}</div>
-              <div className="text-[11px] font-mono text-slate-500">{v.status}</div>
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
+              <ScanFace className="h-5 w-5" />
             </div>
-            {isOwner && v.status === 'ACTIVE' && (
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                {vi ? 'Đăng ký khuôn mặt khách thăm (Visitor)' : 'Register guest face (Visitor)'}
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {vi
+                  ? 'Khách đã đăng ký sẽ hiện nhãn VISITOR trên camera. Khi hủy đăng ký, lần nhận diện sau không còn là Visitor.'
+                  : 'Registered visitors show as VISITOR on the live camera. After revoke, subsequent matches will no longer be marked Visitor.'}
+              </p>
+            </div>
+          </div>
+
+          {error && (
+            <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
+              {error}
+            </div>
+          )}
+
+          <div className="space-y-4">
+            <label className="block text-xs font-bold text-slate-700">
+              {vi ? 'Tên khách hiển thị' : 'Guest display name'}
+              <input
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-medium text-slate-900 outline-none focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100 transition"
+                placeholder={vi ? 'Ví dụ: Anh Minh (bạn gia đình)...' : 'e.g., Alex (family friend)...'}
+                value={name}
+                onChange={e => setName(e.target.value)}
+                maxLength={120}
+              />
+            </label>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              {hints.map((hint, index) => {
+                const file = photos[index];
+                const previewUrl = previews[index];
+                return (
+                  <div
+                    key={index}
+                    className={`relative rounded-2xl border p-3 transition flex flex-col justify-between gap-2 ${
+                      file
+                        ? 'border-sky-300 bg-sky-50/40'
+                        : 'border-dashed border-slate-200 bg-slate-50/70 hover:border-blue-300 hover:bg-blue-50/30'
+                    }`}
+                  >
+                    <label className="cursor-pointer block space-y-2">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-xs font-bold text-slate-800">
+                          {vi ? `Ảnh ${index + 1}` : `Photo ${index + 1}`}
+                        </span>
+                        {file && <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />}
+                      </div>
+                      <span className="block text-[11px] leading-4 text-slate-500 min-h-[32px]">
+                        {hint}
+                      </span>
+
+                      {previewUrl ? (
+                        <div className="relative h-32 w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+                          <img src={previewUrl} alt={vi ? `Xem trước ảnh ${index + 1}` : `Preview ${index + 1}`} className="h-full w-full object-contain" />
+                        </div>
+                      ) : (
+                        <div className="flex flex-col items-center justify-center rounded-xl border border-slate-200/80 bg-white py-4 px-2 text-center text-[11px] font-semibold text-slate-600">
+                          <Upload className="h-4 w-4 text-blue-500 mb-1" />
+                          <span>{vi ? 'Chọn ảnh JPG/PNG' : 'Select JPG/PNG'}</span>
+                        </div>
+                      )}
+
+                      <input
+                        key={`${photoInputKey}-${index}`}
+                        type="file"
+                        accept="image/jpeg,image/png"
+                        aria-label={vi ? `Ảnh khách ${index + 1}` : `Guest photo ${index + 1}`}
+                        className="sr-only"
+                        onChange={e => {
+                          const selected = e.target.files?.[0] ?? null;
+                          setPhotos(prev => {
+                            const next = [...prev];
+                            next[index] = selected;
+                            return next;
+                          });
+                        }}
+                      />
+                    </label>
+
+                    {file && (
+                      <div className="flex items-center justify-between gap-2 pt-1 border-t border-sky-200/70">
+                        <span className="truncate text-[10px] font-medium text-slate-600">{file.name}</span>
+                        <button
+                          type="button"
+                          onClick={() => setPhotos(prev => {
+                            const next = [...prev];
+                            next[index] = null;
+                            return next;
+                          })}
+                          className="rounded-md p-0.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer shrink-0"
+                          title={vi ? 'Bỏ ảnh này' : 'Remove photo'}
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <span className="text-[11px] text-slate-500">
+                {vi
+                  ? `Đã chọn ${photos.filter(Boolean).length}/${VISITOR_PHOTO_COUNT} ảnh khuôn mặt.`
+                  : `Selected ${photos.filter(Boolean).length}/${VISITOR_PHOTO_COUNT} face photos.`}
+              </span>
               <button
                 type="button"
-                disabled={busy}
-                onClick={() => void revoke(v.faceVisitorId)}
-                className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1 text-[11px] font-bold text-rose-600 hover:bg-rose-50 cursor-pointer"
+                disabled={busy || !ready}
+                onClick={() => void register()}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2 text-xs font-bold text-white shadow-sm transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
-                <Ban className="h-3 w-3" />
-                {vi ? 'Hủy' : 'Revoke'}
+                {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserPlus className="h-3.5 w-3.5" />}
+                {vi ? 'Đăng ký khách' : 'Register visitor'}
               </button>
-            )}
-          </li>
-        ))}
-      </ul>
-    </section>
+            </div>
+          </div>
+        </section>
+      )}
+
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-5">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+              <UserCheck className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                {vi ? 'Danh sách khách đã đăng ký' : 'Registered visitors'}
+              </h2>
+              <p className="text-xs text-slate-500">
+                {vi
+                  ? `${activeCount} đang hoạt động · ${revokedCount} đã hủy`
+                  : `${activeCount} active · ${revokedCount} revoked`}
+              </p>
+            </div>
+          </div>
+
+          <div className="inline-flex rounded-xl bg-slate-100 p-1 text-[11px] font-bold">
+            {([
+              { id: 'ALL', label: vi ? `Tất cả (${visitors.length})` : `All (${visitors.length})` },
+              { id: 'ACTIVE', label: vi ? `Đang hoạt động (${activeCount})` : `Active (${activeCount})` },
+              { id: 'REVOKED', label: vi ? `Đã hủy (${revokedCount})` : `Revoked (${revokedCount})` },
+            ] as const).map(tab => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusFilter(tab.id)}
+                className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                  statusFilter === tab.id ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {!isOwner && error && (
+          <div role="alert" className="mx-5 mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
+            {error}
+          </div>
+        )}
+
+        <ul className="divide-y divide-slate-100 px-5 py-2">
+          {filteredVisitors.length === 0 && (
+            <li className="py-10 text-center text-xs text-slate-400">
+              {vi ? 'Chưa có khách nào trong danh sách này.' : 'No visitors in this list.'}
+            </li>
+          )}
+          {filteredVisitors.map(v => {
+            const isActive = v.status === 'ACTIVE';
+            return (
+              <li key={v.faceVisitorId} className="flex items-center justify-between gap-3 py-3.5">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-extrabold ${
+                    isActive ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-400 border border-slate-200'
+                  }`}>
+                    {v.displayName.slice(0, 2).toUpperCase()}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-slate-900 truncate">{v.displayName}</div>
+                    <div className="mt-0.5 flex items-center gap-1.5">
+                      <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${
+                        isActive ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500 border border-slate-200'
+                      }`}>
+                        {isActive ? (vi ? 'Đang hoạt động' : 'ACTIVE') : (vi ? 'Đã hủy' : 'REVOKED')}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                {isOwner && isActive && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void revoke(v.faceVisitorId)}
+                    className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-50 transition cursor-pointer shrink-0"
+                  >
+                    <Ban className="h-3.5 w-3.5" />
+                    {vi ? 'Hủy đăng ký' : 'Revoke'}
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    </div>
   );
 };

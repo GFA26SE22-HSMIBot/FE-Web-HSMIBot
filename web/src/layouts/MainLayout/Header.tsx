@@ -8,7 +8,7 @@ import {
   LayoutDashboard,
   Video,
   Images,
-  Sparkles,
+  Mic,
   Navigation,
   Layers,
   Map as MapIcon,
@@ -102,11 +102,11 @@ function getTabHeaderMeta(
       };
     case 'ai_chat':
       return {
-        title: vi ? 'Trung tâm Hội thoại AI' : 'AI Conversation Center',
+        title: vi ? 'Trung tâm Ra lệnh Robot' : 'Robot Command Center',
         subtitle: vi
-          ? 'Giao tiếp tương tác hai chiều bằng giọng nói và văn bản với Robot.'
-          : 'Bidirectional voice and text communication with the robot.',
-        icon: <Sparkles className="w-5 h-5" />,
+          ? 'Gửi lệnh tuần tra, kiểm tra, di chuyển hoặc phát loa cho Robot bằng giọng nói và văn bản.'
+          : 'Send patrol, inspection, navigation, or speaker commands to the robot via voice and text.',
+        icon: <Mic className="w-5 h-5" />,
         badgeClass: 'bg-purple-50 border-purple-200/80 text-purple-600',
       };
     case 'navigation':
