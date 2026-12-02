@@ -95,6 +95,35 @@
   animation: scan-line 3s ease-in-out infinite;
 }
 
+/* YouTube/Facebook-style Skeleton Shimmer */
+@keyframes shimmer-sweep {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.animate-shimmer {
+  background: linear-gradient(90deg, #e2e8f0 0%, #f1f5f9 40%, #f8fafc 50%, #f1f5f9 60%, #e2e8f0 100%);
+  background-size: 200% 100%;
+  animation: shimmer-sweep 1.5s ease-in-out infinite;
+}
+
+.animate-shimmer-dark {
+  background: linear-gradient(90deg, #0f172a 0%, #1e293b 45%, #334155 50%, #1e293b 55%, #0f172a 100%);
+  background-size: 200% 100%;
+  animation: shimmer-sweep 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-shimmer,
+  .animate-shimmer-dark {
+    animation: none;
+  }
+}
+
 .bg-dot-pattern {
   background-image: radial-gradient(#CBD5E1 1.2px, transparent 1.2px);
   background-size: 20px 20px;

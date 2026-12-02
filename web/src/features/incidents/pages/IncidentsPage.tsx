@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+﻿import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Search,
   ShieldAlert,
@@ -11,20 +11,18 @@ import {
   Eye,
   Check,
   RotateCcw,
-  Plus,
-  Trash2,
+  Calendar,
   Image as ImageIcon,
   Video as VideoIcon,
   Bell,
   Clock,
   Radio,
-  ExternalLink,
   ChevronLeft,
   ChevronRight,
-  Filter
+  Loader2
 } from 'lucide-react';
 import { useAppTranslation } from '../../../i18n';
-import { formatDateTime } from '../../../utils/dateTime';
+import { formatDateTime, parseBackendDate } from '../../../utils/dateTime';
 import {
   alertApi,
   AlertResponse,
@@ -32,7 +30,7 @@ import {
   ListAlertsParams
 } from '../../../services/alertApi';
 import { HouseDetail } from '../../../services/houseApi';
-import { REALTIME_EVENT, RealtimeEvent } from '../../../services/realtimeClient';
+import { REALTIME_EVENT, REALTIME_RESYNC, RealtimeEvent } from '../../../services/realtimeClient';
 
 interface IncidentsViewProps {
   lang?: string;
@@ -44,345 +42,6 @@ interface IncidentsViewProps {
   onClearInitialAlertId?: () => void;
 }
 
-// =========================================================================
-// REALISTIC SEED / TEST DATA FOR FULL DEMO & TESTING OF ALL ALERT FEATURES
-// =========================================================================
-const nowMs = Date.now();
-
-// --- HOUSE A: 12 ALERTS ---
-const DEFAULT_TEST_ALERTS_HOUSE_1: AlertResponse[] = [
-  {
-    id: 1,
-    type: 'FIRE',
-    severity: 'CRITICAL',
-    title: 'Phát hiện nguy cơ hỏa hoạn tại Phòng bếp (House A)',
-    message: 'Cảm biến quang học và nhiệt độ ghi nhận khói đậm đặc (72 ppm, 58°C) tại khu vực bếp nấu tầng 1 House A.',
-    source: 'ROBOT',
-    status: 'ACTIVE',
-    createdAt: new Date(nowMs - 15 * 60 * 1000).toISOString(),
-    readAt: null
-  },
-  {
-    id: 2,
-    type: 'GAS',
-    severity: 'CRITICAL',
-    title: 'Rò rỉ khí gas vượt ngưỡng an toàn (House A)',
-    message: 'Cảm biến khí MQ-4 phát hiện nồng độ khí gas tự nhiên đạt 1.250 ppm tại van gas trung tâm House A.',
-    source: 'SENSOR',
-    status: 'ACTIVE',
-    createdAt: new Date(nowMs - 2 * 3600 * 1000).toISOString(),
-    readAt: null
-  },
-  {
-    id: 3,
-    type: 'INTRUSION',
-    severity: 'CRITICAL',
-    title: 'Phát hiện xâm nhập Cửa sau khi bật Away Mode (House A)',
-    message: 'Camera AI nhận diện người lạ di chuyển qua Cửa sau khuôn viên lúc 02:15 sáng khi Away Mode House A đang bật.',
-    source: 'ROBOT',
-    status: 'ACKNOWLEDGED',
-    createdAt: new Date(nowMs - 24 * 3600 * 1000).toISOString(),
-    readAt: new Date(nowMs - 20 * 3600 * 1000).toISOString()
-  },
-  {
-    id: 4,
-    type: 'OBSTACLE',
-    severity: 'WARNING',
-    title: 'Vật cản bất thường chắn lối đi Hành lang (House A)',
-    message: 'Lidar phát hiện kiện hàng carton lớn chắn ngang lối đi chính giữa phòng khách và bếp House A.',
-    source: 'ROBOT',
-    status: 'ACTIVE',
-    createdAt: new Date(nowMs - 2 * 24 * 3600 * 1000).toISOString(),
-    readAt: null
-  },
-  {
-    id: 5,
-    type: 'SENSOR_ANOMALY',
-    severity: 'WARNING',
-    title: 'Nhiệt độ phòng ngủ tầng 2 tăng cao bất thường (House A)',
-    message: 'Cảm biến nhiệt độ DHT22 ghi nhận 38.8°C liên tục trong 45 phút tại phòng ngủ tầng 2 House A.',
-    source: 'SENSOR',
-    status: 'RESOLVED',
-    createdAt: new Date(nowMs - 3 * 24 * 3600 * 1000).toISOString(),
-    readAt: new Date(nowMs - 2 * 24 * 3600 * 1000).toISOString()
-  },
-  {
-    id: 6,
-    type: 'ROBOT_STATUS',
-    severity: 'INFO',
-    title: 'Robot pin yếu quay về Dock sạc an toàn (House A)',
-    message: 'Mức dung lượng pin còn 14%, robot tự động quay về trạm sạc Docking Station House A.',
-    source: 'ROBOT',
-    status: 'RESOLVED',
-    createdAt: new Date(nowMs - 4 * 24 * 3600 * 1000).toISOString(),
-    readAt: new Date(nowMs - 4 * 24 * 3600 * 1000).toISOString()
-  },
-  {
-    id: 7,
-    type: 'SYSTEM',
-    severity: 'INFO',
-    title: 'Hoàn tất kiểm tra bảo dưỡng hệ thống cảm biến (House A)',
-    message: 'Tất cả 12 cảm biến an toàn và trạm robot House A đều đạt tiêu chuẩn vận hành bình thường.',
-    source: 'SYSTEM',
-    status: 'RESOLVED',
-    createdAt: new Date(nowMs - 5 * 24 * 3600 * 1000).toISOString(),
-    readAt: new Date(nowMs - 5 * 24 * 3600 * 1000).toISOString()
-  },
-  {
-    id: 8,
-    type: 'SENSOR_ANOMALY',
-    severity: 'WARNING',
-    title: 'Cửa sổ ban công tầng 2 mở khi trời mưa giông (House A)',
-    message: 'Cảm biến tiếp xúc phát hiện cửa sổ ban công tầng 2 mở trong khi cảm biến mưa báo động.',
-    source: 'SENSOR',
-    status: 'ACTIVE',
-    createdAt: new Date(nowMs - 6 * 24 * 3600 * 1000).toISOString(),
-    readAt: null
-  },
-  {
-    id: 9,
-    type: 'INTRUSION',
-    severity: 'CRITICAL',
-    title: 'Chuyển động bất thường phòng khách lúc 03:15 (House A)',
-    message: 'Cảm biến PIR ghi nhận chuyển động không xác định tại phòng khách House A.',
-    source: 'ROBOT',
-    status: 'ACTIVE',
-    createdAt: new Date(nowMs - 7 * 24 * 3600 * 1000).toISOString(),
-    readAt: null
-  },
-  {
-    id: 10,
-    type: 'SENSOR_ANOMALY',
-    severity: 'WARNING',
-    title: 'Nồng độ CO2 phòng làm việc vượt ngưỡng 1.200 ppm (House A)',
-    message: 'Hệ thống đo chất lượng không khí ghi nhận nồng độ CO2 cao, đã kích hoạt quạt thông gió.',
-    source: 'SENSOR',
-    status: 'ACKNOWLEDGED',
-    createdAt: new Date(nowMs - 8 * 24 * 3600 * 1000).toISOString(),
-    readAt: new Date(nowMs - 7 * 24 * 3600 * 1000).toISOString()
-  },
-  {
-    id: 11,
-    type: 'ROBOT_STATUS',
-    severity: 'INFO',
-    title: 'Robot hoàn thành vòng tuần tra phòng khách tầng 1 (House A)',
-    message: 'Nhiệm vụ tuần tra định kỳ hoàn tất trong 18 phút, không phát hiện sự cố bất thường.',
-    source: 'ROBOT',
-    status: 'RESOLVED',
-    createdAt: new Date(nowMs - 9 * 24 * 3600 * 1000).toISOString(),
-    readAt: new Date(nowMs - 9 * 24 * 3600 * 1000).toISOString()
-  },
-  {
-    id: 12,
-    type: 'SYSTEM',
-    severity: 'INFO',
-    title: 'Cập nhật bản đồ Map tầng 1 House A thành công (House A)',
-    message: 'Thuật toán SLAM đã tối ưu hóa các điểm nút điều hướng (waypoints) và vùng cấm (keep-out zones).',
-    source: 'SYSTEM',
-    status: 'RESOLVED',
-    createdAt: new Date(nowMs - 10 * 24 * 3600 * 1000).toISOString(),
-    readAt: new Date(nowMs - 10 * 24 * 3600 * 1000).toISOString()
-  }
-];
-
-// --- HOUSE B: 12 ALERTS ---
-const DEFAULT_TEST_ALERTS_HOUSE_2: AlertResponse[] = [
-  {
-    id: 13,
-    type: 'FIRE',
-    severity: 'CRITICAL',
-    title: 'Báo khói khẩn cấp tại Nhà kho (House B)',
-    message: 'Cảm biến quang học nhà kho House B ghi nhận khói đậm đặc (85 ppm). Đã bật còi báo động.',
-    source: 'SENSOR',
-    status: 'ACTIVE',
-    createdAt: new Date(nowMs - 20 * 60 * 1000).toISOString(),
-    readAt: null
-  },
-  {
-    id: 14,
-    type: 'GAS',
-    severity: 'CRITICAL',
-    title: 'Cảnh báo rò rỉ khí Gas bếp ngoài trời (House B)',
-    message: 'Cảm biến khí gas phát hiện nồng độ vượt ngưỡng 1.400 ppm tại khu vực bếp nướng sân vườn House B.',
-    source: 'SENSOR',
-    status: 'ACTIVE',
-    createdAt: new Date(nowMs - 3 * 3600 * 1000).toISOString(),
-    readAt: null
-  },
-  {
-    id: 15,
-    type: 'INTRUSION',
-    severity: 'CRITICAL',
-    title: 'Phát hiện người lạ tiếp cận Cổng phụ (House B)',
-    message: 'Camera AI House B phát hiện đối tượng lạ đứng trước cổng phụ hơn 5 phút lúc nửa đêm.',
-    source: 'ROBOT',
-    status: 'ACTIVE',
-    createdAt: new Date(nowMs - 12 * 3600 * 1000).toISOString(),
-    readAt: null
-  },
-  {
-    id: 16,
-    type: 'OBSTACLE',
-    severity: 'WARNING',
-    title: 'Kiện hàng chắn lối vào Garage xe (House B)',
-    message: 'Robot tuần tra phát hiện vật thể kích thước 80x60cm chắn lối vào chính của garage House B.',
-    source: 'ROBOT',
-    status: 'ACTIVE',
-    createdAt: new Date(nowMs - 24 * 3600 * 1000).toISOString(),
-    readAt: null
-  },
-  {
-    id: 17,
-    type: 'SENSOR_ANOMALY',
-    severity: 'CRITICAL',
-    title: 'Nhiệt độ phòng máy chủ tăng vọt 45°C (House B)',
-    message: 'Hệ thống làm mát phòng kỹ thuật House B gặp sự cố, nhiệt độ tăng nhanh vượt ngưỡng an toàn.',
-    source: 'SENSOR',
-    status: 'ACKNOWLEDGED',
-    createdAt: new Date(nowMs - 2 * 24 * 3600 * 1000).toISOString(),
-    readAt: new Date(nowMs - 2 * 24 * 3600 * 1000).toISOString()
-  },
-  {
-    id: 18,
-    type: 'ROBOT_STATUS',
-    severity: 'INFO',
-    title: 'Robot hoàn tất lịch trình tuần tra ban đêm (House B)',
-    message: 'Robot đã kiểm tra 8 phòng và 3 lối thoát hiểm House B, tất cả cửa đã khóa an toàn.',
-    source: 'ROBOT',
-    status: 'RESOLVED',
-    createdAt: new Date(nowMs - 3 * 24 * 3600 * 1000).toISOString(),
-    readAt: new Date(nowMs - 3 * 24 * 3600 * 1000).toISOString()
-  },
-  {
-    id: 19,
-    type: 'SYSTEM',
-    severity: 'INFO',
-    title: 'Kiểm tra hệ thống báo động định kỳ đạt chuẩn (House B)',
-    message: 'Kiểm tra toàn diện 16 thiết bị an ninh House B hoàn tất, tín hiệu mạng ổn định 100%.',
-    source: 'SYSTEM',
-    status: 'RESOLVED',
-    createdAt: new Date(nowMs - 4 * 24 * 3600 * 1000).toISOString(),
-    readAt: new Date(nowMs - 4 * 24 * 3600 * 1000).toISOString()
-  },
-  {
-    id: 20,
-    type: 'SENSOR_ANOMALY',
-    severity: 'WARNING',
-    title: 'Cửa garage chính mở quá 45 phút vào ban đêm (House B)',
-    message: 'Cảm biến cửa từ ghi nhận cửa garage chưa được đóng sau 23:00 tối tại House B.',
-    source: 'SENSOR',
-    status: 'ACTIVE',
-    createdAt: new Date(nowMs - 5 * 24 * 3600 * 1000).toISOString(),
-    readAt: null
-  },
-  {
-    id: 21,
-    type: 'INTRUSION',
-    severity: 'CRITICAL',
-    title: 'Phát hiện xâm nhập hàng rào Sân sau (House B)',
-    message: 'Cảm biến hồng ngoại chùm tia phát hiện xâm nhập đường ranh sân sau House B.',
-    source: 'SENSOR',
-    status: 'ACKNOWLEDGED',
-    createdAt: new Date(nowMs - 6 * 24 * 3600 * 1000).toISOString(),
-    readAt: new Date(nowMs - 5 * 24 * 3600 * 1000).toISOString()
-  },
-  {
-    id: 22,
-    type: 'SENSOR_ANOMALY',
-    severity: 'WARNING',
-    title: 'Nồng độ bụi mịn PM2.5 tăng cao khu sinh hoạt (House B)',
-    message: 'Chỉ số PM2.5 đạt 115 µg/m³. Đã tự động kích hoạt máy lọc không khí công suất cao.',
-    source: 'SENSOR',
-    status: 'RESOLVED',
-    createdAt: new Date(nowMs - 7 * 24 * 3600 * 1000).toISOString(),
-    readAt: new Date(nowMs - 7 * 24 * 3600 * 1000).toISOString()
-  },
-  {
-    id: 23,
-    type: 'ROBOT_STATUS',
-    severity: 'WARNING',
-    title: 'Robot gặp sự cố kẹt bánh tại khu vực thảm (House B)',
-    message: 'Robot gặp lực cản bất thường ở cụm bánh lái, đã tạm dừng động cơ và gửi thông báo hỗ trợ.',
-    source: 'ROBOT',
-    status: 'RESOLVED',
-    createdAt: new Date(nowMs - 8 * 24 * 3600 * 1000).toISOString(),
-    readAt: new Date(nowMs - 8 * 24 * 3600 * 1000).toISOString()
-  },
-  {
-    id: 24,
-    type: 'SYSTEM',
-    severity: 'INFO',
-    title: 'Đồng bộ dữ liệu cảm biến House B lên Cloud thành công (House B)',
-    message: 'Đã sao lưu 15.000 bản ghi telemetry và sự kiện môi trường House B lên Cloud an toàn.',
-    source: 'SYSTEM',
-    status: 'RESOLVED',
-    createdAt: new Date(nowMs - 9 * 24 * 3600 * 1000).toISOString(),
-    readAt: new Date(nowMs - 9 * 24 * 3600 * 1000).toISOString()
-  }
-];
-
-const getTestAlertsForHouse = (houseId?: number): AlertResponse[] => {
-  return houseId === 2 ? DEFAULT_TEST_ALERTS_HOUSE_2 : DEFAULT_TEST_ALERTS_HOUSE_1;
-};
-
-const SAMPLE_MEDIA_MAP: Record<number, MediaResponse[]> = {
-  1: [
-    {
-      id: 1,
-      alertId: 1,
-      mediaType: 'IMAGE',
-      fileName: 'kitchen_fire_infrared_evidence.jpg',
-      mimeType: 'image/jpeg',
-      fileSize: 248500,
-      filePath: 'https://images.unsplash.com/photo-1583863788434-e58a36330cf0?auto=format&fit=crop&w=800&q=80',
-      thumbnailPath: 'https://images.unsplash.com/photo-1583863788434-e58a36330cf0?auto=format&fit=crop&w=200&q=80',
-      capturedAt: new Date(nowMs - 15 * 60 * 1000).toISOString(),
-      createdAt: new Date(nowMs - 15 * 60 * 1000).toISOString()
-    }
-  ],
-  2: [
-    {
-      id: 2,
-      alertId: 2,
-      mediaType: 'VIDEO',
-      fileName: 'gas_leak_sensor_event.mp4',
-      mimeType: 'video/mp4',
-      fileSize: 2450000,
-      filePath: 'https://assets.mixkit.co/videos/preview/mixkit-fire-in-a-fireplace-close-up-42861-large.mp4',
-      duration: 12,
-      capturedAt: new Date(nowMs - 2 * 3600 * 1000).toISOString(),
-      createdAt: new Date(nowMs - 2 * 3600 * 1000).toISOString()
-    }
-  ],
-  13: [
-    {
-      id: 3,
-      alertId: 13,
-      mediaType: 'IMAGE',
-      fileName: 'warehouse_smoke_infrared_house_b.jpg',
-      mimeType: 'image/jpeg',
-      fileSize: 312000,
-      filePath: 'https://images.unsplash.com/photo-1542385151-efd9000785a0?auto=format&fit=crop&w=800&q=80',
-      thumbnailPath: 'https://images.unsplash.com/photo-1542385151-efd9000785a0?auto=format&fit=crop&w=200&q=80',
-      capturedAt: new Date(nowMs - 20 * 60 * 1000).toISOString(),
-      createdAt: new Date(nowMs - 20 * 60 * 1000).toISOString()
-    }
-  ],
-  14: [
-    {
-      id: 4,
-      alertId: 14,
-      mediaType: 'VIDEO',
-      fileName: 'outdoor_gas_leak_event_house_b.mp4',
-      mimeType: 'video/mp4',
-      fileSize: 2800000,
-      filePath: 'https://assets.mixkit.co/videos/preview/mixkit-fire-in-a-fireplace-close-up-42861-large.mp4',
-      duration: 15,
-      capturedAt: new Date(nowMs - 3 * 3600 * 1000).toISOString(),
-      createdAt: new Date(nowMs - 3 * 3600 * 1000).toISOString()
-    }
-  ]
-};
 
 const getInitialAlertsCache = (houseId?: number): { list: AlertResponse[]; total: number; pages: number } => {
   try {
@@ -399,8 +58,7 @@ const getInitialAlertsCache = (houseId?: number): { list: AlertResponse[]; total
       }
     }
   } catch {}
-  const fallback = getTestAlertsForHouse(houseId);
-  return { list: fallback, total: fallback.length, pages: Math.max(1, Math.ceil(fallback.length / 24)) };
+  return { list: [], total: 0, pages: 1 };
 };
 
 /** Human-readable alert type for Nhật ký sự cố badges. */
@@ -441,38 +99,136 @@ interface IncidentPageCacheEntry<T> {
   content: T[];
   totalElements: number;
   totalPages: number;
+  fetchedAt: number;
 }
+const ALERT_PAGE_CACHE_TTL_MS = 30_000;
 const incidentsAlertPageCache = new Map<string, IncidentPageCacheEntry<AlertResponse>>();
-const incidentsAlertPagePrefetches = new Set<string>();
+const incidentsAlertPagePrefetches = new Map<string, Promise<IncidentPageCacheEntry<AlertResponse> | null>>();
+const incidentsHouseCacheGeneration = new Map<string, number>();
 const cardThumbnailCache = new Map<number, string>();
 const mediaPlayableUrlCache = new Map<number, string>();
 
 function clearIncidentsCachesForHouse(houseId: number | undefined) {
   const prefix = `${houseId || 'default'}_`;
+  const houseKey = String(houseId || 'default');
+  incidentsHouseCacheGeneration.set(houseKey, (incidentsHouseCacheGeneration.get(houseKey) ?? 0) + 1);
   for (const key of [...incidentsAlertPageCache.keys()]) {
     if (key.startsWith(prefix)) incidentsAlertPageCache.delete(key);
   }
+  for (const key of [...incidentsAlertPagePrefetches.keys()]) {
+    if (key.startsWith(prefix)) incidentsAlertPagePrefetches.delete(key);
+  }
 }
 
-const AlertCardThumbnail: React.FC<{ alert: AlertResponse; isVI: boolean }> = ({ alert, isVI }) => {
+const RECENT_PENDING_WINDOW_MS = 2 * 60 * 1000;
+
+function isRecentAlert(createdAt?: string | null): boolean {
+  if (!createdAt) return false;
+  const parsed = Date.parse(createdAt);
+  return Number.isFinite(parsed) && Date.now() - parsed < RECENT_PENDING_WINDOW_MS;
+}
+
+type AlertMediaExpectation = 'IMAGE' | 'PENDING_IMAGE' | 'VIDEO' | 'NONE' | 'UNKNOWN';
+
+function getPrimaryImageThumbnailPath(alert: AlertResponse): string | null {
+  const imgEv = alert.evidence?.find(ev => ev.mediaType === 'IMAGE');
+  if (!imgEv) return null;
+  const status = (imgEv.uploadStatus || '').toUpperCase();
+  if (status !== 'AVAILABLE' && status) return null;
+  return imgEv.thumbnailUrl || `/api/media/${imgEv.mediaId}/thumbnail`;
+}
+
+function classifyAlertMedia(alert: AlertResponse): AlertMediaExpectation {
+  const items = alert.evidence;
+  if (items === undefined) return 'UNKNOWN';
+  if (!Array.isArray(items) || items.length === 0) return 'NONE';
+
+  const imgEv = items.find(ev => ev.mediaType === 'IMAGE');
+  if (imgEv) {
+    const status = (imgEv.uploadStatus || '').toUpperCase();
+    if (status === 'AVAILABLE' || !status) return 'IMAGE';
+    if ((status === 'PENDING' || status === 'UPLOADING') && isRecentAlert(alert.createdAt)) {
+      return 'PENDING_IMAGE';
+    }
+    return 'NONE';
+  }
+
+  const videoEv = items.find(ev => ev.mediaType === 'VIDEO');
+  if (videoEv) {
+    const status = (videoEv.uploadStatus || '').toUpperCase();
+    if (status === 'AVAILABLE' || !status) return 'VIDEO';
+  }
+  return 'NONE';
+}
+
+interface AlertCardHeaderProps {
+  alert: AlertResponse;
+  eager?: boolean;
+  isUnread: boolean;
+  severityBadge: React.ReactNode;
+  typeLabel: string;
+  readLabel: string;
+  readTitle: string;
+  onToggleRead: (e: React.MouseEvent) => void;
+}
+
+const AlertCardHeader: React.FC<AlertCardHeaderProps> = ({
+  alert,
+  eager = false,
+  isUnread,
+  severityBadge,
+  typeLabel,
+  readLabel,
+  readTitle,
+  onToggleRead,
+}) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const [nearViewport, setNearViewport] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const mediaExpectation = classifyAlertMedia(alert);
+
+  const [nearViewport, setNearViewport] = useState(Boolean(eager));
   const [thumbUrl, setThumbUrl] = useState<string | null>(() => {
     const cached = cardThumbnailCache.get(alert.id);
     if (cached && cached !== 'NONE') return cached;
-    const sample = SAMPLE_MEDIA_MAP[alert.id]?.find(m => m.mediaType === 'IMAGE') || SAMPLE_MEDIA_MAP[alert.id]?.[0];
-    if (sample?.mediaType === 'IMAGE' && sample.thumbnailPath) return sample.thumbnailPath;
+    const primaryPath = getPrimaryImageThumbnailPath(alert);
+    if (primaryPath) {
+      const apiCached = alertApi.getCachedThumbnailBlobUrl(primaryPath);
+      if (apiCached) {
+        cardThumbnailCache.set(alert.id, apiCached);
+        return apiCached;
+      }
+    }
     return null;
   });
-  const [isVideo, setIsVideo] = useState<boolean>(() => {
-    const items = alert.evidence;
-    if (items && items.length > 0) {
-      return items.every(ev => ev.mediaType === 'VIDEO');
-    }
-    return false;
-  });
+  const [imgLoaded, setImgLoaded] = useState<boolean>(() => Boolean(thumbUrl));
+  const [thumbUnavailable, setThumbUnavailable] = useState<boolean>(
+    () => cardThumbnailCache.get(alert.id) === 'NONE' && mediaExpectation !== 'IMAGE'
+  );
+  const [retryToken, setRetryToken] = useState(0);
+  const [isVideo, setIsVideo] = useState<boolean>(() => mediaExpectation === 'VIDEO');
+
+  const evidenceSig = (alert.evidence || [])
+    .map(ev => `${ev.mediaId}:${(ev.uploadStatus || '').toUpperCase()}`)
+    .join(',');
 
   useEffect(() => {
+    setIsVideo(mediaExpectation === 'VIDEO');
+  }, [mediaExpectation]);
+
+  useEffect(() => {
+    if (eager) setNearViewport(true);
+  }, [eager]);
+
+  useEffect(() => {
+    if (thumbUrl && imgRef.current?.complete && imgRef.current.naturalWidth > 0) {
+      setImgLoaded(true);
+    } else if (!thumbUrl) {
+      setImgLoaded(false);
+    }
+  }, [thumbUrl]);
+
+  useEffect(() => {
+    if (nearViewport) return;
     const node = containerRef.current;
     if (!node) return;
     if (typeof IntersectionObserver === 'undefined') {
@@ -483,18 +239,25 @@ const AlertCardThumbnail: React.FC<{ alert: AlertResponse; isVI: boolean }> = ({
       if (!entry?.isIntersecting) return;
       setNearViewport(true);
       observer.disconnect();
-    }, { rootMargin: '300px 0px', threshold: 0 });
+    }, { rootMargin: '900px 0px', threshold: 0 });
     observer.observe(node);
     return () => observer.disconnect();
-  }, []);
+  }, [nearViewport]);
 
   useEffect(() => {
     if (!nearViewport) return;
     let active = true;
     const cached = cardThumbnailCache.get(alert.id);
-    // 'NONE' must not permanently block retry — JPEG often becomes AVAILABLE after alert.created.
-    if (cached && cached !== 'NONE') {
+    if (cached === 'NONE') {
+      const hasReady = (alert.evidence || []).some(ev => (ev.uploadStatus || '').toUpperCase() === 'AVAILABLE');
+      if (!hasReady) {
+        setThumbUnavailable(true);
+        return;
+      }
+      cardThumbnailCache.delete(alert.id);
+    } else if (cached) {
       setThumbUrl(cached);
+      setThumbUnavailable(false);
       return;
     }
 
@@ -504,85 +267,107 @@ const AlertCardThumbnail: React.FC<{ alert: AlertResponse; isVI: boolean }> = ({
         if (items && items.length > 0) {
           const imgEv = items.find(ev => ev.mediaType === 'IMAGE');
           if (!imgEv) {
-            if (active && items.some(ev => ev.mediaType === 'VIDEO')) setIsVideo(true);
-            cardThumbnailCache.delete(alert.id);
+            if (items.some(ev => ev.mediaType === 'VIDEO' && ((ev.uploadStatus || '').toUpperCase() === 'AVAILABLE' || !ev.uploadStatus))) {
+              if (active) setIsVideo(true);
+              cardThumbnailCache.set(alert.id, 'NONE');
+              return;
+            }
+            if (active) setThumbUnavailable(true);
+            cardThumbnailCache.set(alert.id, 'NONE');
             return;
           }
-          if (imgEv.mediaType === 'VIDEO' && active) {
-            setIsVideo(true);
-          }
           const status = (imgEv.uploadStatus || '').toUpperCase();
+          if (status === 'FAILED' || status === 'MISSING' || status === 'DELETED') {
+            if (active) setThumbUnavailable(true);
+            cardThumbnailCache.set(alert.id, 'NONE');
+            return;
+          }
           if (status === 'PENDING' || status === 'UPLOADING') {
-            // Do not cache failure — silent refresh / evidence update will retry.
-            cardThumbnailCache.delete(alert.id);
+            if (!isRecentAlert(alert.createdAt)) {
+              if (active) setThumbUnavailable(true);
+              cardThumbnailCache.set(alert.id, 'NONE');
+            }
             return;
           }
           if (status === 'AVAILABLE' || !status) {
             const thumbnailPath = imgEv.thumbnailUrl || `/api/media/${imgEv.mediaId}/thumbnail`;
             const url = await alertApi.fetchMediaThumbnailBlobUrl(thumbnailPath);
             cardThumbnailCache.set(alert.id, url);
-            if (active) setThumbUrl(url);
+            if (active) {
+              setThumbUnavailable(false);
+              setThumbUrl(url);
+            }
             return;
           }
-          // FAILED / UNAVAILABLE: show placeholder but allow later evidence attach to retry.
-          cardThumbnailCache.delete(alert.id);
+          if (active) setThumbUnavailable(true);
+          cardThumbnailCache.set(alert.id, 'NONE');
           return;
         }
 
-        if (Object.prototype.hasOwnProperty.call(SAMPLE_MEDIA_MAP, alert.id)) {
-          const sample = SAMPLE_MEDIA_MAP[alert.id]?.find(m => m.mediaType === 'IMAGE');
-          const url = sample?.thumbnailPath;
-          if (url) {
-            cardThumbnailCache.set(alert.id, url);
-            if (active) setThumbUrl(url);
-            return;
-          }
-        }
-
-        if (alert.evidence === undefined || alert.evidence.length === 0) {
+        if (alert.evidence === undefined) {
           const mediaList = await alertApi.listMediaByAlert(alert.id);
           if (mediaList && mediaList.length > 0) {
             const img = mediaList.find(m => m.mediaType === 'IMAGE') || mediaList[0];
             if (img.mediaType === 'VIDEO') {
-              if (active) setIsVideo(true);
-              cardThumbnailCache.delete(alert.id);
+              const vst = (img.uploadStatus || '').toUpperCase();
+              if (active) {
+                setIsVideo(vst === 'AVAILABLE' || !vst);
+                if (vst !== 'AVAILABLE' && vst) setThumbUnavailable(true);
+              }
+              cardThumbnailCache.set(alert.id, 'NONE');
               return;
             }
             const st = (img.uploadStatus || '').toUpperCase();
+            if (st === 'FAILED' || st === 'MISSING' || st === 'DELETED') {
+              if (active) setThumbUnavailable(true);
+              cardThumbnailCache.set(alert.id, 'NONE');
+              return;
+            }
             if (st === 'PENDING' || st === 'UPLOADING') {
-              cardThumbnailCache.delete(alert.id);
+              if (!isRecentAlert(alert.createdAt)) {
+                if (active) setThumbUnavailable(true);
+                cardThumbnailCache.set(alert.id, 'NONE');
+              }
               return;
             }
             if (st === 'AVAILABLE' || !st) {
               const thumbnailPath = img.thumbnailPath || `/api/media/${img.id}/thumbnail`;
               const url = await alertApi.fetchMediaThumbnailBlobUrl(thumbnailPath);
               cardThumbnailCache.set(alert.id, url);
-              if (active) setThumbUrl(url);
+              if (active) {
+                setThumbUnavailable(false);
+                setThumbUrl(url);
+              }
               return;
             }
           }
         }
-        cardThumbnailCache.delete(alert.id);
+        if (active) setThumbUnavailable(true);
+        cardThumbnailCache.set(alert.id, 'NONE');
       } catch {
-        cardThumbnailCache.delete(alert.id);
+        if (active) setThumbUnavailable(true);
+        cardThumbnailCache.set(alert.id, 'NONE');
       }
     };
 
     resolveThumb();
     return () => { active = false; };
-  }, [alert.id, alert.evidence, nearViewport]);
+  }, [alert.id, alert.createdAt, evidenceSig, nearViewport, retryToken]);
 
-  // When JPEG upload finishes after alert.created, refresh evidence so the card gets a real thumb.
+  // Only poll PENDING/UPLOADING thumbnails for newly created alerts (within 2 minutes).
   useEffect(() => {
+    if (!nearViewport || thumbUrl || !isRecentAlert(alert.createdAt)) return;
     const pending = (alert.evidence || []).some(ev => {
       const s = (ev.uploadStatus || '').toUpperCase();
       return s === 'PENDING' || s === 'UPLOADING';
     });
-    if (!nearViewport || !pending || thumbUrl) return;
+    if (!pending) return;
     let attempts = 0;
     const timer = window.setInterval(async () => {
       attempts += 1;
-      if (attempts > 12) {
+      if (attempts > 10) {
+        setThumbUnavailable(true);
+        cardThumbnailCache.set(alert.id, 'NONE');
         window.clearInterval(timer);
         return;
       }
@@ -593,64 +378,113 @@ const AlertCardThumbnail: React.FC<{ alert: AlertResponse; isVI: boolean }> = ({
         const thumbnailPath = img.thumbnailPath || `/api/media/${img.id}/thumbnail`;
         const url = await alertApi.fetchMediaThumbnailBlobUrl(thumbnailPath);
         cardThumbnailCache.set(alert.id, url);
+        setThumbUnavailable(false);
         setThumbUrl(url);
         window.clearInterval(timer);
       } catch {
-        /* keep placeholder until next attempt */
+        /* keep waiting until next attempt */
       }
-    }, 4000);
+    }, 5000);
     return () => window.clearInterval(timer);
-  }, [alert.id, alert.evidence, nearViewport, thumbUrl]);
+  }, [alert.id, alert.createdAt, evidenceSig, nearViewport, thumbUrl]);
 
-  if (thumbUrl && !isVideo) {
+  const readButton = (
+    <div onClick={e => e.stopPropagation()}>
+      <button
+        type="button"
+        onClick={onToggleRead}
+        title={readTitle}
+        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shadow-xs transition cursor-pointer flex items-center space-x-1 ${
+          isUnread
+            ? 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700'
+            : 'bg-white/90 backdrop-blur-xs text-slate-600 border-slate-200 hover:bg-white'
+        }`}
+      >
+        {isUnread && <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
+        <span>{readLabel}</span>
+      </button>
+    </div>
+  );
+
+  const showShimmerSkeleton = !thumbUrl && !thumbUnavailable && (mediaExpectation === 'IMAGE' || mediaExpectation === 'PENDING_IMAGE');
+  const showVideoFrame = !thumbUrl && !thumbUnavailable && isVideo && mediaExpectation === 'VIDEO';
+
+  // Hide empty media frame completely when no AVAILABLE/pending image or video exists
+  if (!thumbUrl && !showShimmerSkeleton && !showVideoFrame) {
     return (
-      <div ref={containerRef} className="w-full h-full">
-        <img
-          src={thumbUrl}
-          alt={alert.title}
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-          loading="lazy"
-        />
+      <div ref={containerRef} className="px-3.5 pt-3.5 pb-1 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+          {severityBadge}
+          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 truncate">
+            {typeLabel}
+          </span>
+        </div>
+        {readButton}
       </div>
     );
   }
 
-  if (thumbUrl && isVideo) {
-    return (
-      <div ref={containerRef} className="relative w-full h-full bg-slate-900">
-        <div className="absolute inset-0 flex items-center justify-center bg-black/25">
-          <div className="w-10 h-10 rounded-full bg-white/90 text-slate-900 flex items-center justify-center shadow-lg">
-            <VideoIcon className="w-5 h-5" />
+  return (
+    <div ref={containerRef} className="relative aspect-video w-full overflow-hidden bg-slate-100 border-b border-slate-100">
+      {thumbUrl && !showVideoFrame ? (
+        <>
+          {!imgLoaded && (
+            <div className="absolute inset-0 animate-shimmer flex items-center justify-center">
+              <ImageIcon className="w-6 h-6 text-slate-300/80" />
+            </div>
+          )}
+          <img
+            ref={imgRef}
+            src={thumbUrl}
+            alt={alert.title}
+            decoding="async"
+            onLoad={() => setImgLoaded(true)}
+            onError={() => {
+              const primaryPath = getPrimaryImageThumbnailPath(alert);
+              if (primaryPath) alertApi.invalidateCachedThumbnailUrl(primaryPath);
+              cardThumbnailCache.delete(alert.id);
+              setThumbUrl(null);
+              if (retryToken < 1) {
+                setRetryToken(prev => prev + 1);
+              } else {
+                cardThumbnailCache.set(alert.id, 'NONE');
+                setThumbUnavailable(true);
+              }
+            }}
+            className={`w-full h-full object-cover group-hover:scale-105 transition-all duration-500 ease-out ${
+              imgLoaded ? 'opacity-100 blur-0 scale-100' : 'opacity-0 blur-md scale-105'
+            }`}
+          />
+        </>
+      ) : showShimmerSkeleton ? (
+        <div className="relative w-full h-full animate-shimmer flex items-center justify-center">
+          <div className="w-10 h-10 rounded-2xl bg-white/50 backdrop-blur-md flex items-center justify-center text-slate-400/70 shadow-2xs">
+            <ImageIcon className="w-5 h-5" />
           </div>
         </div>
-      </div>
-    );
-  }
-
-  const sev = (alert.severity || '').toUpperCase();
-  const isCritical = sev === 'CRITICAL' || sev === 'DANGER';
-  const isWarning = sev === 'WARNING';
-  return (
-    <div
-      ref={containerRef}
-      className={`w-full h-full flex flex-col items-center justify-center p-4 ${
-        isCritical
-          ? 'bg-linear-to-br from-rose-50 via-red-50 to-orange-50 text-rose-400'
-          : isWarning
-          ? 'bg-linear-to-br from-amber-50 via-yellow-50 to-orange-50 text-amber-400'
-          : 'bg-linear-to-br from-slate-50 via-sky-50 to-blue-50 text-sky-400'
-      }`}
-    >
-      {isCritical ? (
-        <ShieldAlert className="w-9 h-9 mb-1.5 opacity-80" />
-      ) : isWarning ? (
-        <AlertTriangle className="w-9 h-9 mb-1.5 opacity-80" />
       ) : (
-        <Info className="w-9 h-9 mb-1.5 opacity-80" />
+        <div className="relative w-full h-full bg-slate-900">
+          <div className="absolute inset-0 flex items-center justify-center bg-black/25">
+            <div className="w-10 h-10 rounded-full bg-white/90 text-slate-900 flex items-center justify-center shadow-lg">
+              <VideoIcon className="w-5 h-5" />
+            </div>
+          </div>
+        </div>
       )}
-      <span className="text-[10px] font-semibold text-slate-400">
-        {isVI ? 'Cảnh báo từ hệ thống' : 'System alert'}
-      </span>
+
+      <div className="absolute top-2.5 left-2.5 z-10 shadow-xs">
+        {severityBadge}
+      </div>
+
+      <div className="absolute top-2.5 right-2.5 z-10">
+        {readButton}
+      </div>
+
+      <div className="absolute bottom-2 left-2.5 z-10">
+        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-900/75 backdrop-blur-xs text-white shadow-xs">
+          {typeLabel}
+        </span>
+      </div>
     </div>
   );
 };
@@ -665,6 +499,14 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
   const [totalAlerts, setTotalAlerts] = useState(() => getInitialAlertsCache(currentHouseId).total);
   const [alertTotalPages, setAlertTotalPages] = useState(() => getInitialAlertsCache(currentHouseId).pages);
   const [alertCurrentPage, setAlertCurrentPage] = useState(1); // 1-indexed for UI
+  const [loadedAlertCacheKey, setLoadedAlertCacheKey] = useState<string>(() => (
+    getInitialAlertsCache(currentHouseId).list.length > 0 ? `${currentHouseId || 'default'}_p1_all_all_all_all` : ''
+  ));
+  const loadAlertsSeqRef = useRef(0);
+  const alertsGridRef = useRef<HTMLDivElement | null>(null);
+  const prevAlertPageRef = useRef(1);
+  const alertTotalPagesRef = useRef(alertTotalPages);
+  alertTotalPagesRef.current = alertTotalPages;
   const pageSize = 24;
 
   // Alerts Filters
@@ -673,6 +515,29 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [filterRead, setFilterRead] = useState<string>('all');
   const [filterDateRange, setFilterDateRange] = useState<string>('all');
+  const [customFromDate, setCustomFromDate] = useState<string>('');
+  const [customToDate, setCustomToDate] = useState<string>('');
+
+  const hasActiveFilters = Boolean(
+    searchQuery.trim() ||
+    filterSeverity !== 'all' ||
+    filterStatus !== 'all' ||
+    filterRead !== 'all' ||
+    filterDateRange !== 'all' ||
+    customFromDate ||
+    customToDate
+  );
+
+  const handleClearFilters = useCallback(() => {
+    setSearchQuery('');
+    setFilterSeverity('all');
+    setFilterStatus('all');
+    setFilterRead('all');
+    setFilterDateRange('all');
+    setCustomFromDate('');
+    setCustomToDate('');
+    setAlertCurrentPage(1);
+  }, []);
 
   // Modal / Detail States
   const [selectedAlert, setSelectedAlert] = useState<AlertResponse | null>(null);
@@ -680,6 +545,52 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
   const [loadingMedia, setLoadingMedia] = useState(false);
   const [activeMediaIndex, setActiveMediaIndex] = useState(0);
   const [lightboxImage, setLightboxImage] = useState<{ url: string; title: string } | null>(null);
+  const hoverPrefetchTimerRef = useRef<number | null>(null);
+
+  const prefetchAlertFullMedia = useCallback((alert: AlertResponse) => {
+    if (hoverPrefetchTimerRef.current !== null) {
+      window.clearTimeout(hoverPrefetchTimerRef.current);
+    }
+    const imgEv = alert.evidence?.find(ev => {
+      if (ev.mediaType !== 'IMAGE') return false;
+      const st = (ev.uploadStatus || '').toUpperCase();
+      return st === 'AVAILABLE' || !st;
+    });
+    if (!imgEv || mediaPlayableUrlCache.has(imgEv.mediaId)) return;
+    hoverPrefetchTimerRef.current = window.setTimeout(() => {
+      hoverPrefetchTimerRef.current = null;
+      void alertApi.resolveMediaPlayableUrl({
+        id: imgEv.mediaId,
+        mediaType: 'IMAGE',
+        fileName: `evidence-${imgEv.mediaId}.jpg`,
+        mimeType: imgEv.contentType || 'image/jpeg',
+        fileSize: imgEv.fileSizeBytes || 0,
+        createdAt: imgEv.capturedAt || alert.createdAt,
+        uploadStatus: 'AVAILABLE',
+      }).then((url) => {
+        mediaPlayableUrlCache.set(imgEv.mediaId, url);
+      }).catch(() => undefined);
+    }, 90);
+  }, []);
+
+  const cancelPrefetchAlertFullMedia = useCallback(() => {
+    if (hoverPrefetchTimerRef.current !== null) {
+      window.clearTimeout(hoverPrefetchTimerRef.current);
+      hoverPrefetchTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => cancelPrefetchAlertFullMedia(), [cancelPrefetchAlertFullMedia]);
+
+  // Seamlessly upgrade an already-open lightbox from card thumbnail to full-res /content once ready.
+  useEffect(() => {
+    if (!lightboxImage || !selectedAlert) return;
+    const safeIdx = Math.min(activeMediaIndex, Math.max(0, alertMediaList.length - 1));
+    const current = alertMediaList[safeIdx];
+    if (current?.mediaType === 'IMAGE' && current.filePath && current.filePath !== lightboxImage.url) {
+      setLightboxImage(prev => (prev ? { ...prev, url: current.filePath! } : prev));
+    }
+  }, [alertMediaList, activeMediaIndex, lightboxImage, selectedAlert]);
 
   useEffect(() => {
     if (initialAlertId) {
@@ -708,117 +619,65 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  // Compute ISO dates for timeframe filter
-  const getTimeframeDates = useCallback((range: string): { from?: string; to?: string } => {
+  // Compute ISO dates for timeframe filter (UTC strings matching Backend LocalDateTime storage)
+  const getTimeframeDates = useCallback((
+    range: string,
+    customFrom = customFromDate,
+    customTo = customToDate,
+  ): { from?: string; to?: string } => {
     if (range === 'all') return {};
+    if (range === 'custom') {
+      const normalize = (dateStr: string) => (/^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? dateStr : '');
+      let fromStr = normalize(customFrom);
+      let toStr = normalize(customTo);
+      if (fromStr && toStr && fromStr > toStr) {
+        [fromStr, toStr] = [toStr, fromStr];
+      }
+      const result: { from?: string; to?: string } = {};
+      if (fromStr) {
+        const [y, m, d] = fromStr.split('-').map(Number);
+        result.from = new Date(y, m - 1, d, 0, 0, 0, 0).toISOString().slice(0, 19);
+      }
+      if (toStr) {
+        const [y, m, d] = toStr.split('-').map(Number);
+        // Backend filters with `a.createdAt < :to`, so use start of the next local day to include toStr fully.
+        result.to = new Date(y, m - 1, d + 1, 0, 0, 0, 0).toISOString().slice(0, 19);
+      }
+      return result;
+    }
     const now = new Date();
-    const to = now.toISOString().slice(0, 19);
-    let fromDate = new Date();
-    if (range === 'today') {
-      fromDate.setHours(0, 0, 0, 0);
-    } else if (range === '7days') {
-      fromDate.setDate(now.getDate() - 7);
+    const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
+    const to = endOfToday.toISOString().slice(0, 19);
+    const fromDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+    if (range === '7days') {
+      fromDate.setDate(fromDate.getDate() - 7);
     } else if (range === '30days') {
-      fromDate.setDate(now.getDate() - 30);
+      fromDate.setDate(fromDate.getDate() - 30);
     }
     return { from: fromDate.toISOString().slice(0, 19), to };
-  }, []);
+  }, [customFromDate, customToDate]);
 
   // Reset page and reload when house changes
   useEffect(() => {
     setAlertCurrentPage(1);
+    prevAlertPageRef.current = 1;
     const initialA = getInitialAlertsCache(currentHouseId);
     setAlerts(initialA.list);
     setTotalAlerts(initialA.total);
     setAlertTotalPages(initialA.pages);
+    setLoadedAlertCacheKey(initialA.list.length > 0 ? `${currentHouseId || 'default'}_p1_all_all_all_all` : '');
   }, [currentHouseId]);
 
-  // Fetch Alerts from Backend
-  const loadAlerts = useCallback(async (isManual = false) => {
+  const buildAlertCacheKey = useCallback((page: number) => {
+    const dateCachePart = filterDateRange === 'custom'
+      ? `custom_${customFromDate || 'any'}_${customToDate || 'any'}`
+      : filterDateRange;
+    return `${currentHouseId || 'default'}_p${page}_${filterSeverity}_${filterStatus}_${filterRead}_${dateCachePart}`;
+  }, [currentHouseId, filterSeverity, filterStatus, filterRead, filterDateRange, customFromDate, customToDate]);
+
+  const buildAlertListParams = useCallback((page: number): ListAlertsParams => {
     const dates = getTimeframeDates(filterDateRange);
-    const params: ListAlertsParams = {
-      houseId: currentHouseId,
-      page: alertCurrentPage - 1,
-      size: pageSize,
-      sort: 'createdAt,desc',
-      severity: filterSeverity !== 'all' ? filterSeverity : undefined,
-      status: filterStatus !== 'all' ? filterStatus : undefined,
-      from: dates.from,
-      to: dates.to,
-      unread: filterRead === 'unread' ? true : filterRead === 'read' ? false : undefined
-    };
-
-    const cacheKey = `${currentHouseId || 'default'}_p${alertCurrentPage}_${filterSeverity}_${filterStatus}_${filterRead}_${filterDateRange}`;
-    const cached = incidentsAlertPageCache.get(cacheKey);
-    if (cached) {
-      setAlerts(cached.content);
-      setTotalAlerts(cached.totalElements);
-      setAlertTotalPages(cached.totalPages);
-      setLoadingAlerts(false);
-    } else {
-      setLoadingAlerts(true);
-    }
-
-    try {
-      const res = await alertApi.listAlerts(params);
-      if (res && Array.isArray(res.content) && res.content.length > 0) {
-        setAlerts(res.content);
-        setTotalAlerts(res.totalElements ?? res.content.length);
-        const totalP = Math.max(1, res.totalPages || 1);
-        setAlertTotalPages(totalP);
-        incidentsAlertPageCache.set(cacheKey, {
-          content: res.content,
-          totalElements: res.totalElements ?? res.content.length,
-          totalPages: totalP,
-        });
-
-        try {
-          const key = `hsmibot_alerts_cache_${currentHouseId || 'default'}`;
-          sessionStorage.setItem(key, JSON.stringify(res));
-          localStorage.setItem(key, JSON.stringify(res));
-        } catch {}
-      } else if (res && Array.isArray(res.content) && res.content.length === 0) {
-        if (filterSeverity !== 'all' || filterStatus !== 'all' || filterRead !== 'all' || filterDateRange !== 'all') {
-          setAlerts([]);
-          setTotalAlerts(0);
-          setAlertTotalPages(1);
-        } else {
-          const fallback = getTestAlertsForHouse(currentHouseId);
-          setAlerts(fallback);
-          setTotalAlerts(fallback.length);
-          setAlertTotalPages(Math.max(1, Math.ceil(fallback.length / pageSize)));
-        }
-      } else {
-        const fallback = getTestAlertsForHouse(currentHouseId);
-        setAlerts(fallback);
-        setTotalAlerts(fallback.length);
-        setAlertTotalPages(Math.max(1, Math.ceil(fallback.length / pageSize)));
-      }
-      if (isManual) {
-        showToast(isVI ? 'Đã làm mới danh sách cảnh báo.' : 'Alerts list refreshed.');
-      }
-    } catch {
-      if (alerts.length === 0) {
-        const fallback = getTestAlertsForHouse(currentHouseId);
-        setAlerts(fallback);
-        setTotalAlerts(fallback.length);
-        setAlertTotalPages(Math.max(1, Math.ceil(fallback.length / pageSize)));
-      }
-      if (isManual) {
-        showToast(isVI ? 'Lỗi tải danh sách cảnh báo.' : 'Failed to load alerts.', true);
-      }
-    } finally {
-      setLoadingAlerts(false);
-    }
-  }, [currentHouseId, alertCurrentPage, filterSeverity, filterStatus, filterRead, filterDateRange, getTimeframeDates, isVI, pageSize, alerts.length]);
-
-  const prefetchAlertPage = useCallback((page: number) => {
-    if (page <= alertCurrentPage || page > alertTotalPages) return;
-    const cacheKey = `${currentHouseId || 'default'}_p${page}_${filterSeverity}_${filterStatus}_${filterRead}_${filterDateRange}`;
-    if (incidentsAlertPageCache.has(cacheKey) || incidentsAlertPagePrefetches.has(cacheKey)) return;
-    const dates = getTimeframeDates(filterDateRange);
-    incidentsAlertPagePrefetches.add(cacheKey);
-    void alertApi.listAlerts({
+    return {
       houseId: currentHouseId,
       page: page - 1,
       size: pageSize,
@@ -828,19 +687,165 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
       from: dates.from,
       to: dates.to,
       unread: filterRead === 'unread' ? true : filterRead === 'read' ? false : undefined,
-    }).then((nextRes) => {
-      if (nextRes && Array.isArray(nextRes.content)) incidentsAlertPageCache.set(cacheKey, {
-        content: nextRes.content,
-        totalElements: nextRes.totalElements ?? nextRes.content.length,
-        totalPages: Math.max(1, nextRes.totalPages || 1),
+    };
+  }, [currentHouseId, pageSize, filterSeverity, filterStatus, filterRead, filterDateRange, getTimeframeDates]);
+
+  const currentAlertsCacheKey = useMemo(
+    () => buildAlertCacheKey(alertCurrentPage),
+    [buildAlertCacheKey, alertCurrentPage],
+  );
+
+  const isWaitingForPageData = loadedAlertCacheKey !== currentAlertsCacheKey;
+
+  const fetchAndCacheAlertPage = useCallback((
+    page: number,
+    forceFresh = false,
+  ): Promise<IncidentPageCacheEntry<AlertResponse> | null> => {
+    const cacheKey = buildAlertCacheKey(page);
+    if (!forceFresh) {
+      const inflight = incidentsAlertPagePrefetches.get(cacheKey);
+      if (inflight) return inflight;
+    }
+
+    const houseKey = String(currentHouseId || 'default');
+    const cacheGen = incidentsHouseCacheGeneration.get(houseKey) ?? 0;
+    const params = buildAlertListParams(page);
+
+    const request = alertApi.listAlerts(params)
+      .then((res) => {
+        if (!res || !Array.isArray(res.content)) return null;
+        const entry: IncidentPageCacheEntry<AlertResponse> = {
+          content: res.content,
+          totalElements: res.totalElements ?? res.content.length,
+          totalPages: Math.max(1, res.totalPages || 1),
+          fetchedAt: Date.now(),
+        };
+        if ((incidentsHouseCacheGeneration.get(houseKey) ?? 0) === cacheGen) {
+          incidentsAlertPageCache.set(cacheKey, entry);
+        }
+        return entry;
+      })
+      .finally(() => {
+        if (incidentsAlertPagePrefetches.get(cacheKey) === request) {
+          incidentsAlertPagePrefetches.delete(cacheKey);
+        }
       });
-    }).catch(() => {}).finally(() => incidentsAlertPagePrefetches.delete(cacheKey));
-  }, [alertCurrentPage, alertTotalPages, currentHouseId, filterSeverity, filterStatus, filterRead, filterDateRange, getTimeframeDates, pageSize]);
+
+    incidentsAlertPagePrefetches.set(cacheKey, request);
+    return request;
+  }, [buildAlertCacheKey, buildAlertListParams, currentHouseId]);
+
+  const prefetchAlertPage = useCallback((page: number, knownTotalPages?: number) => {
+    const maxPages = knownTotalPages ?? alertTotalPagesRef.current;
+    if (page < 1 || (maxPages > 0 && page > maxPages)) return;
+    const cacheKey = buildAlertCacheKey(page);
+    const cached = incidentsAlertPageCache.get(cacheKey);
+    if ((cached && Date.now() - cached.fetchedAt < ALERT_PAGE_CACHE_TTL_MS) || incidentsAlertPagePrefetches.has(cacheKey)) {
+      return;
+    }
+    void fetchAndCacheAlertPage(page).catch(() => null);
+  }, [buildAlertCacheKey, fetchAndCacheAlertPage]);
+
+  // Fetch Alerts from Backend
+  const loadAlerts = useCallback(async (isManual = false) => {
+    const reqSeq = ++loadAlertsSeqRef.current;
+    const requestedPage = alertCurrentPage;
+    const cacheKey = buildAlertCacheKey(requestedPage);
+    const cached = isManual ? undefined : incidentsAlertPageCache.get(cacheKey);
+    const isFreshCache = Boolean(cached && Date.now() - cached.fetchedAt < ALERT_PAGE_CACHE_TTL_MS);
+
+    if (cached) {
+      setAlerts(cached.content);
+      setTotalAlerts(cached.totalElements);
+      setAlertTotalPages(cached.totalPages);
+      setLoadedAlertCacheKey(cacheKey);
+      setLoadingAlerts(false);
+      if (requestedPage < cached.totalPages) {
+        prefetchAlertPage(requestedPage + 1, cached.totalPages);
+      }
+      if (isFreshCache) {
+        return;
+      }
+    } else {
+      setLoadingAlerts(true);
+    }
+
+    try {
+      const entry = await fetchAndCacheAlertPage(requestedPage, isManual);
+      if (reqSeq !== loadAlertsSeqRef.current) {
+        return;
+      }
+
+      if (entry && entry.content.length > 0) {
+        setAlerts(entry.content);
+        setTotalAlerts(entry.totalElements);
+        setAlertTotalPages(entry.totalPages);
+        setLoadedAlertCacheKey(cacheKey);
+
+        if (
+          requestedPage === 1 &&
+          filterSeverity === 'all' &&
+          filterStatus === 'all' &&
+          filterRead === 'all' &&
+          filterDateRange === 'all'
+        ) {
+          try {
+            const key = `hsmibot_alerts_cache_${currentHouseId || 'default'}`;
+            const payload = JSON.stringify({
+              content: entry.content,
+              totalElements: entry.totalElements,
+              totalPages: entry.totalPages,
+            });
+            sessionStorage.setItem(key, payload);
+            localStorage.setItem(key, payload);
+          } catch {}
+        }
+
+        if (requestedPage < entry.totalPages) {
+          prefetchAlertPage(requestedPage + 1, entry.totalPages);
+        }
+      } else {
+        setAlerts([]);
+        setTotalAlerts(entry?.totalElements ?? 0);
+        setAlertTotalPages(entry?.totalPages ?? 1);
+        setLoadedAlertCacheKey(cacheKey);
+      }
+      if (isManual) {
+        showToast(isVI ? 'Đã làm mới danh sách cảnh báo.' : 'Alerts list refreshed.');
+      }
+    } catch {
+      if (reqSeq === loadAlertsSeqRef.current && isManual) {
+        showToast(isVI ? 'Lỗi tải danh sách cảnh báo.' : 'Failed to load alerts.', true);
+      }
+    } finally {
+      if (reqSeq === loadAlertsSeqRef.current) {
+        setLoadingAlerts(false);
+      }
+    }
+  }, [
+    alertCurrentPage,
+    buildAlertCacheKey,
+    currentHouseId,
+    fetchAndCacheAlertPage,
+    filterDateRange,
+    filterRead,
+    filterSeverity,
+    filterStatus,
+    isVI,
+    prefetchAlertPage,
+  ]);
 
   // Load initial data
   useEffect(() => {
     loadAlerts();
   }, [loadAlerts]);
+
+  useEffect(() => {
+    if (prevAlertPageRef.current !== alertCurrentPage) {
+      prevAlertPageRef.current = alertCurrentPage;
+      alertsGridRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [alertCurrentPage]);
 
   // Realtime alerts sync: created, read, read_all, deleted
   useEffect(() => {
@@ -899,12 +904,19 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
           }
           return prev.map(a => (a.id === alertId ? patch(a) : a));
         });
-        setSelectedAlert(prev => {
-          if (!prev || prev.id !== alertId) return prev;
-          // Refresh detail so severity history stays in sync with REST.
-          void alertApi.getAlert(alertId).then(fresh => setSelectedAlert(fresh)).catch(() => undefined);
-          return patch(prev);
-        });
+        if (detail.data?.reason === 'EVIDENCE') {
+          void alertApi.getAlert(alertId).then((fresh) => {
+            setAlerts(prev => prev.map(a => (a.id === alertId ? fresh : a)));
+            setSelectedAlert(prev => (prev && prev.id === alertId ? fresh : prev));
+            void loadMediaForAlert(fresh, true);
+          }).catch(() => undefined);
+        } else {
+          setSelectedAlert(prev => {
+            if (!prev || prev.id !== alertId) return prev;
+            void alertApi.getAlert(alertId).then(fresh => setSelectedAlert(fresh)).catch(() => undefined);
+            return patch(prev);
+          });
+        }
         clearIncidentsCachesForHouse(currentHouseId ?? detail.houseId);
         return;
       }
@@ -928,8 +940,18 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
         clearIncidentsCachesForHouse(currentHouseId ?? detail.houseId);
       }
     };
+    const onResync = (event: Event) => {
+      const detail = (event as CustomEvent<{ houseId?: number }>).detail;
+      if (currentHouseId != null && detail?.houseId != null && detail.houseId !== currentHouseId) return;
+      clearIncidentsCachesForHouse(currentHouseId ?? detail?.houseId);
+      void loadAlerts(false);
+    };
     window.addEventListener(REALTIME_EVENT, onRealtime);
-    return () => window.removeEventListener(REALTIME_EVENT, onRealtime);
+    window.addEventListener(REALTIME_RESYNC, onResync);
+    return () => {
+      window.removeEventListener(REALTIME_EVENT, onRealtime);
+      window.removeEventListener(REALTIME_RESYNC, onResync);
+    };
   }, [currentHouseId, loadAlerts, selectedAlert]);
 
   const enrichMediaPlayableUrls = async (media: MediaResponse[]): Promise<MediaResponse[]> => {
@@ -981,30 +1003,63 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
   };
 
   // Fetch Media for Selected Alert — prefer alert.evidence (Phase-1), then /api/media/alert/{id}
-  const loadMediaForAlert = async (alert: AlertResponse, silent = false) => {
+  const applyMediaIfChanged = (nextList: MediaResponse[], silent: boolean) => {
     if (!silent) {
-      setLoadingMedia(true);
+      setAlertMediaList(nextList);
+      return;
     }
+    setAlertMediaList(prev => {
+      const sig = (xs: MediaResponse[]) => xs.map(m => `${m.id}:${m.uploadStatus || ''}:${m.filePath || ''}`).join('|');
+      return sig(prev) === sig(nextList) ? prev : nextList;
+    });
+  };
+
+  const activeDetailAlertIdRef = useRef<number | null>(null);
+
+  const loadMediaForAlert = async (alert: AlertResponse, silent = false) => {
     const alertId = alert.id;
-    const isDemoSeed = Object.prototype.hasOwnProperty.call(SAMPLE_MEDIA_MAP, alertId);
+    activeDetailAlertIdRef.current = alertId;
+    const fromEvidence = evidenceToMediaResponses(alert);
+    const hasExpectableEvidence =
+      alert.evidence === undefined ||
+      fromEvidence.some(m => {
+        const st = (m.uploadStatus || '').toUpperCase();
+        return st === 'AVAILABLE' || !st || ((st === 'PENDING' || st === 'UPLOADING') && isRecentAlert(alert.createdAt));
+      });
+    if (!silent) {
+      if (hasExpectableEvidence) {
+        setLoadingMedia(true);
+      } else {
+        setLoadingMedia(false);
+        setAlertMediaList([]);
+      }
+    }
     try {
-      const fromEvidence = evidenceToMediaResponses(alert);
       if (fromEvidence.length > 0) {
-        setAlertMediaList(await enrichMediaPlayableUrls(fromEvidence));
+        const enriched = await enrichMediaPlayableUrls(fromEvidence);
+        if (activeDetailAlertIdRef.current !== alertId) return;
+        applyMediaIfChanged(enriched, silent);
+        return;
+      }
+      if (alert.evidence !== undefined) {
+        applyMediaIfChanged([], silent);
         return;
       }
       const media = await alertApi.listMediaByAlert(alertId);
+      if (activeDetailAlertIdRef.current !== alertId) return;
       if (media && Array.isArray(media) && media.length > 0) {
-        setAlertMediaList(await enrichMediaPlayableUrls(media));
+        const enriched = await enrichMediaPlayableUrls(media);
+        if (activeDetailAlertIdRef.current !== alertId) return;
+        applyMediaIfChanged(enriched, silent);
         return;
       }
-      setAlertMediaList(isDemoSeed ? (SAMPLE_MEDIA_MAP[alertId] || []) : []);
+      applyMediaIfChanged([], silent);
     } catch {
-      if (!silent) {
-        setAlertMediaList(isDemoSeed ? (SAMPLE_MEDIA_MAP[alertId] || []) : []);
+      if (!silent && activeDetailAlertIdRef.current === alertId) {
+        setAlertMediaList([]);
       }
     } finally {
-      if (!silent) {
+      if (!silent && activeDetailAlertIdRef.current === alertId) {
         setLoadingMedia(false);
       }
     }
@@ -1016,6 +1071,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
     const wasUnread = !alert.readAt;
     const optimisticAlert = wasUnread ? { ...alert, readAt: nowIso } : alert;
     setActiveMediaIndex(0);
+    setAlertMediaList([]);
     setSelectedAlert(optimisticAlert);
     loadMediaForAlert(optimisticAlert);
 
@@ -1038,11 +1094,11 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
     [alertMediaList]
   );
 
-  // Alert-first: while evidence is PENDING/UPLOADING, silently refresh up to 15 times (60s) without flashing loader.
+  // Alert-first: while evidence is PENDING/UPLOADING on a fresh alert (< 2m), silently refresh up to 10 times.
   useEffect(() => {
-    if (!selectedAlert || !hasPendingMedia) return;
+    if (!selectedAlert || !hasPendingMedia || !isRecentAlert(selectedAlert.createdAt)) return;
     let attempts = 0;
-    const maxAttempts = 15;
+    const maxAttempts = 10;
     const timer = window.setInterval(async () => {
       attempts += 1;
       if (attempts > maxAttempts) {
@@ -1056,9 +1112,9 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
       } catch {
         /* keep showing last known PENDING state */
       }
-    }, 4000);
+    }, 5000);
     return () => window.clearInterval(timer);
-  }, [selectedAlert?.id, hasPendingMedia]);
+  }, [selectedAlert?.id, selectedAlert?.createdAt, hasPendingMedia]);
 
   // Mark Alert Read / Unread
   const handleToggleRead = async (alert: AlertResponse, e?: React.MouseEvent) => {
@@ -1096,18 +1152,6 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
       loadAlerts();
     } catch (err: any) {
       showToast(err?.message || 'Lỗi khi cập nhật trạng thái.', true);
-    }
-  };
-
-  // Delete Media Metadata
-  const handleDeleteMedia = async (mediaId: number) => {
-    if (!selectedAlert) return;
-    try {
-      await alertApi.deleteMediaMetadata(mediaId);
-      showToast(t('incidents:toastMediaDeleted'));
-      setAlertMediaList(prev => prev.filter(m => m.id !== mediaId));
-    } catch (err: any) {
-      showToast(err?.message || 'Lỗi khi xóa media.', true);
     }
   };
 
@@ -1159,12 +1203,22 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
     if (filterDateRange !== 'all') {
       const dates = getTimeframeDates(filterDateRange);
       if (dates.from) {
-        const fromTime = new Date(dates.from).getTime();
-        list = list.filter(a => a.createdAt && new Date(a.createdAt).getTime() >= fromTime);
+        const fromTime = parseBackendDate(dates.from)?.getTime();
+        if (fromTime != null) {
+          list = list.filter(a => {
+            const createdMs = parseBackendDate(a.createdAt)?.getTime();
+            return createdMs != null && createdMs >= fromTime;
+          });
+        }
       }
       if (dates.to) {
-        const toTime = new Date(dates.to).getTime();
-        list = list.filter(a => a.createdAt && new Date(a.createdAt).getTime() <= toTime);
+        const toTime = parseBackendDate(dates.to)?.getTime();
+        if (toTime != null) {
+          list = list.filter(a => {
+            const createdMs = parseBackendDate(a.createdAt)?.getTime();
+            return createdMs != null && createdMs < toTime;
+          });
+        }
       }
     }
 
@@ -1183,6 +1237,23 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
 
   // Effective pages
   const effectiveAlertTotalPages = totalAlerts > alerts.length ? alertTotalPages : Math.max(1, Math.ceil(displayAlerts.length / pageSize));
+
+  const goToAlertPage = useCallback((nextPage: number) => {
+    const clamped = Math.max(1, Math.min(effectiveAlertTotalPages, nextPage));
+    if (clamped === alertCurrentPage) return;
+    const nextKey = buildAlertCacheKey(clamped);
+    const cached = incidentsAlertPageCache.get(nextKey);
+    if (cached) {
+      setAlerts(cached.content);
+      setTotalAlerts(cached.totalElements);
+      setAlertTotalPages(cached.totalPages);
+      setLoadedAlertCacheKey(nextKey);
+      setLoadingAlerts(false);
+    } else {
+      setLoadingAlerts(true);
+    }
+    setAlertCurrentPage(clamped);
+  }, [alertCurrentPage, buildAlertCacheKey, effectiveAlertTotalPages]);
 
   // Paginated display list for alerts (24 cards per page: 4x6 grid)
   const paginatedAlerts = useMemo(() => {
@@ -1208,7 +1279,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
       return (
         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-500/10 text-rose-700 border border-rose-300">
           <ShieldAlert className="w-3 h-3 mr-1 text-rose-600" />
-          CRITICAL
+          {t('incidents:sevCritical')}
         </span>
       );
     }
@@ -1216,7 +1287,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
       return (
         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-orange-500/10 text-orange-800 border border-orange-300">
           <AlertTriangle className="w-3 h-3 mr-1 text-orange-600" />
-          HIGH
+          {t('incidents:sevHigh')}
         </span>
       );
     }
@@ -1224,7 +1295,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
       return (
         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-500/10 text-amber-800 border border-amber-300">
           <AlertTriangle className="w-3 h-3 mr-1 text-amber-600" />
-          WARNING
+          {t('incidents:sevWarning')}
         </span>
       );
     }
@@ -1351,7 +1422,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
       {/* =========================================================================
           ALERTS CARD GRID (24 cards / page: 4x6)
          ========================================================================= */}
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-2xs overflow-hidden space-y-4">
+      <div ref={alertsGridRef} className="bg-white rounded-3xl border border-slate-200 shadow-2xs overflow-hidden space-y-4 scroll-mt-4">
           {/* Header Controls Bar */}
           <div className="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-4">
             <div>
@@ -1361,16 +1432,17 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
               </p>
             </div>
 
-            <div className="flex items-center space-x-2">
-              <button
-                type="button"
-                onClick={() => loadAlerts(true)}
-                disabled={loadingAlerts}
-                className="px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${loadingAlerts ? 'animate-spin text-blue-600' : ''}`} />
-                <span>{t('incidents:btnRefresh')}</span>
-              </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={handleClearFilters}
+                  className="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-rose-600" />
+                  <span>{t('incidents:btnClearFilters')}</span>
+                </button>
+              )}
 
               {unreadCount > 0 && (
                 <button
@@ -1395,151 +1467,209 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
           </div>
 
           {/* Filters Bar */}
-          <div className="px-5 pb-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-center">
-            {/* Search input */}
-            <div className="lg:col-span-4 relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                placeholder={t('incidents:searchPlaceholder')}
-                className="w-full pl-9 pr-3.5 py-2 bg-slate-50/80 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 transition"
-              />
+          <div className="px-5 pb-2 space-y-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-center">
+              {/* Search input */}
+              <div className="lg:col-span-4 relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  placeholder={t('incidents:searchPlaceholder')}
+                  className="w-full pl-9 pr-3.5 py-2 bg-slate-50/80 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 transition"
+                />
+              </div>
+
+              {/* Severity Filter */}
+              <div className="lg:col-span-2">
+                <select
+                  value={filterSeverity}
+                  onChange={e => {
+                    setFilterSeverity(e.target.value);
+                    setAlertCurrentPage(1);
+                  }}
+                  className="w-full px-3 py-2 bg-slate-50/80 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:bg-white focus:outline-hidden cursor-pointer"
+                >
+                  <option value="all">{t('incidents:filterAllSeverities')}</option>
+                  <option value="CRITICAL">{t('incidents:sevCritical')}</option>
+                  <option value="HIGH">{t('incidents:sevHigh')}</option>
+                  <option value="WARNING">{t('incidents:sevWarning')}</option>
+                  <option value="INFO">{t('incidents:sevInfo')}</option>
+                </select>
+              </div>
+
+              {/* Status Filter */}
+              <div className="lg:col-span-2">
+                <select
+                  value={filterStatus}
+                  onChange={e => {
+                    setFilterStatus(e.target.value);
+                    setAlertCurrentPage(1);
+                  }}
+                  className="w-full px-3 py-2 bg-slate-50/80 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:bg-white focus:outline-hidden cursor-pointer"
+                >
+                  <option value="all">{t('incidents:filterAllStatuses')}</option>
+                  <option value="ACTIVE">{t('incidents:statusActive')}</option>
+                  <option value="RESOLVED">{t('incidents:statusResolved')}</option>
+                  <option value="ACKNOWLEDGED">{t('incidents:statusAcknowledged')}</option>
+                </select>
+              </div>
+
+              {/* Read / Unread Filter */}
+              <div className="lg:col-span-2">
+                <select
+                  value={filterRead}
+                  onChange={e => {
+                    setFilterRead(e.target.value);
+                    setAlertCurrentPage(1);
+                  }}
+                  className="w-full px-3 py-2 bg-slate-50/80 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:bg-white focus:outline-hidden cursor-pointer"
+                >
+                  <option value="all">{t('incidents:filterAllRead')}</option>
+                  <option value="unread">{t('incidents:filterUnreadOnly')}</option>
+                  <option value="read">{t('incidents:filterReadOnly')}</option>
+                </select>
+              </div>
+
+              {/* Date Range Filter */}
+              <div className="lg:col-span-2">
+                <select
+                  value={filterDateRange}
+                  onChange={e => {
+                    const nextRange = e.target.value;
+                    setFilterDateRange(nextRange);
+                    if (nextRange !== 'custom') {
+                      setCustomFromDate('');
+                      setCustomToDate('');
+                    }
+                    setAlertCurrentPage(1);
+                  }}
+                  className="w-full px-3 py-2 bg-slate-50/80 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:bg-white focus:outline-hidden cursor-pointer"
+                >
+                  <option value="all">{t('incidents:filterAllDates')}</option>
+                  <option value="today">{t('incidents:filterToday')}</option>
+                  <option value="7days">{t('incidents:filter7Days')}</option>
+                  <option value="30days">{t('incidents:filter30Days')}</option>
+                  <option value="custom">{t('incidents:filterCustomDate')}</option>
+                </select>
+              </div>
             </div>
 
-            {/* Severity Filter */}
-            <div className="lg:col-span-2">
-              <select
-                value={filterSeverity}
-                onChange={e => {
-                  setFilterSeverity(e.target.value);
-                  setAlertCurrentPage(1);
-                }}
-                className="w-full px-3 py-2 bg-slate-50/80 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:bg-white focus:outline-hidden cursor-pointer"
-              >
-                <option value="all">{t('incidents:filterAllSeverities')}</option>
-                <option value="CRITICAL">{t('incidents:sevCritical')}</option>
-                <option value="HIGH">HIGH</option>
-                <option value="WARNING">{t('incidents:sevWarning')}</option>
-                <option value="INFO">{t('incidents:sevInfo')}</option>
-              </select>
-            </div>
-
-            {/* Status Filter */}
-            <div className="lg:col-span-2">
-              <select
-                value={filterStatus}
-                onChange={e => {
-                  setFilterStatus(e.target.value);
-                  setAlertCurrentPage(1);
-                }}
-                className="w-full px-3 py-2 bg-slate-50/80 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:bg-white focus:outline-hidden cursor-pointer"
-              >
-                <option value="all">{t('incidents:filterAllStatuses')}</option>
-                <option value="ACTIVE">{t('incidents:statusActive')}</option>
-                <option value="RESOLVED">{t('incidents:statusResolved')}</option>
-                <option value="ACKNOWLEDGED">{t('incidents:statusAcknowledged')}</option>
-              </select>
-            </div>
-
-            {/* Read / Unread Filter */}
-            <div className="lg:col-span-2">
-              <select
-                value={filterRead}
-                onChange={e => {
-                  setFilterRead(e.target.value);
-                  setAlertCurrentPage(1);
-                }}
-                className="w-full px-3 py-2 bg-slate-50/80 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:bg-white focus:outline-hidden cursor-pointer"
-              >
-                <option value="all">{t('incidents:filterAllRead')}</option>
-                <option value="unread">{t('incidents:filterUnreadOnly')}</option>
-                <option value="read">{t('incidents:filterReadOnly')}</option>
-              </select>
-            </div>
-
-            {/* Date Range Filter */}
-            <div className="lg:col-span-2">
-              <select
-                value={filterDateRange}
-                onChange={e => {
-                  setFilterDateRange(e.target.value);
-                  setAlertCurrentPage(1);
-                }}
-                className="w-full px-3 py-2 bg-slate-50/80 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:bg-white focus:outline-hidden cursor-pointer"
-              >
-                <option value="all">{t('incidents:filterAllDates')}</option>
-                <option value="today">{t('incidents:filterToday')}</option>
-                <option value="7days">{t('incidents:filter7Days')}</option>
-                <option value="30days">{t('incidents:filter30Days')}</option>
-              </select>
-            </div>
+            {filterDateRange === 'custom' && (
+              <div className="flex flex-wrap items-center gap-3 px-3.5 py-2.5 rounded-2xl bg-slate-50/80 border border-slate-200">
+                <div className="flex items-center space-x-1.5 text-xs font-bold text-slate-600">
+                  <Calendar className="w-3.5 h-3.5 text-blue-600" />
+                  <span>{t('incidents:dateFrom')}</span>
+                </div>
+                <input
+                  type="date"
+                  aria-label={t('incidents:dateFrom')}
+                  value={customFromDate}
+                  max={customToDate || undefined}
+                  onChange={e => {
+                    const val = e.target.value;
+                    setCustomFromDate(val);
+                    if (val && customToDate && val > customToDate) {
+                      setCustomToDate(val);
+                    }
+                    setAlertCurrentPage(1);
+                  }}
+                  className="px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-blue-500 cursor-pointer"
+                />
+                <span className="text-xs font-bold text-slate-400">→</span>
+                <span className="text-xs font-bold text-slate-600">{t('incidents:dateTo')}</span>
+                <input
+                  type="date"
+                  aria-label={t('incidents:dateTo')}
+                  value={customToDate}
+                  min={customFromDate || undefined}
+                  onChange={e => {
+                    const val = e.target.value;
+                    setCustomToDate(val);
+                    if (val && customFromDate && val < customFromDate) {
+                      setCustomFromDate(val);
+                    }
+                    setAlertCurrentPage(1);
+                  }}
+                  className="px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-blue-500 cursor-pointer"
+                />
+              </div>
+            )}
           </div>
 
           {/* 4x6 Card Grid (24 cards / page) */}
-          <div className="px-5 pb-2">
-            {loadingAlerts && alerts.length === 0 ? (
-              <div className="py-16 text-center text-slate-400 font-medium">
-                <div className="flex items-center justify-center space-x-2">
-                  <RefreshCw className="w-5 h-5 animate-spin text-blue-600" />
-                  <span>{t('incidents:loading')}</span>
-                </div>
+          <div className="px-5 pb-2 relative">
+            {loadingAlerts && alerts.length > 0 && !isWaitingForPageData && (
+              <div className="mb-3 h-1 w-full rounded-full overflow-hidden bg-slate-100">
+                <div className="h-full w-full animate-shimmer bg-linear-to-r from-blue-400 via-sky-500 to-blue-400 opacity-80" />
+              </div>
+            )}
+            {loadingAlerts && (alerts.length === 0 || isWaitingForPageData) ? (
+              <div
+                aria-busy="true"
+                aria-label={t('incidents:loading')}
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
+              >
+                {Array.from({ length: 8 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-2xl border border-slate-200 bg-white overflow-hidden flex flex-col justify-between shadow-2xs"
+                  >
+                    <div className="relative aspect-video w-full animate-shimmer border-b border-slate-100">
+                      <div className="absolute top-2.5 left-2.5 h-5 w-14 rounded-full bg-white/60" />
+                      <div className="absolute top-2.5 right-2.5 h-5 w-14 rounded-full bg-white/60" />
+                      <div className="absolute bottom-2 left-2.5 h-4 w-16 rounded-md bg-slate-300/60" />
+                    </div>
+                    <div className="p-3.5 space-y-2.5">
+                      <div className="space-y-1.5">
+                        <div className="h-3.5 w-3/4 rounded-md animate-shimmer" />
+                        <div className="h-3 w-full rounded-md animate-shimmer" />
+                        <div className="h-3 w-2/3 rounded-md animate-shimmer" />
+                      </div>
+                      <div className="space-y-2 pt-2 border-t border-slate-100">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="h-4 w-20 rounded animate-shimmer" />
+                          <div className="h-3 w-24 rounded animate-shimmer" />
+                        </div>
+                        <div className="h-3 w-1/2 rounded animate-shimmer" />
+                        <div className="h-5 w-20 rounded-md animate-shimmer" />
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </div>
             ) : paginatedAlerts.length === 0 ? (
               <div className="py-16 text-center text-slate-400 font-medium bg-slate-50/70 rounded-2xl border border-dashed border-slate-200">
                 {t('incidents:noAlertsFound')}
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                {paginatedAlerts.map(alert => {
+              <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 transition-opacity duration-200 ${loadingAlerts ? 'opacity-75' : 'opacity-100'}`}>
+                {paginatedAlerts.map((alert, idx) => {
                   const isUnread = !alert.readAt;
                   return (
                     <div
                       key={alert.id}
                       onClick={() => handleOpenDetail(alert)}
+                      onMouseEnter={() => prefetchAlertFullMedia(alert)}
+                      onMouseLeave={cancelPrefetchAlertFullMedia}
+                      onFocus={() => prefetchAlertFullMedia(alert)}
                       className={`group rounded-2xl border overflow-hidden flex flex-col justify-between transition-all duration-200 cursor-pointer hover:shadow-lg hover:-translate-y-0.5 ${
                         isUnread
                           ? 'bg-sky-50/30 border-blue-300 ring-1 ring-blue-500/20 shadow-xs'
                           : 'bg-white border-slate-200 hover:border-slate-300 shadow-2xs'
                       }`}
                     >
-                      {/* Top Image Preview */}
-                      <div className="relative aspect-video w-full overflow-hidden bg-slate-100 border-b border-slate-100">
-                        <AlertCardThumbnail alert={alert} isVI={isVI} />
-
-                        {/* Top-Left: Severity */}
-                        <div className="absolute top-2.5 left-2.5 z-10 shadow-xs">
-                          {renderSeverityBadge(alert.severity)}
-                        </div>
-
-                        {/* Top-Right: Unread / Read pill */}
-                        <div
-                          className="absolute top-2.5 right-2.5 z-10"
-                          onClick={e => e.stopPropagation()}
-                        >
-                          <button
-                            type="button"
-                            onClick={e => handleToggleRead(alert, e)}
-                            title={isUnread ? t('incidents:btnMarkRead') : t('incidents:btnMarkUnread')}
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shadow-xs transition cursor-pointer flex items-center space-x-1 ${
-                              isUnread
-                                ? 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700'
-                                : 'bg-white/90 backdrop-blur-xs text-slate-600 border-slate-200 hover:bg-white'
-                            }`}
-                          >
-                            {isUnread && <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
-                            <span>{isUnread ? t('incidents:badgeUnread') : t('incidents:badgeRead')}</span>
-                          </button>
-                        </div>
-
-                        {/* Bottom-Left: Alert Type */}
-                        <div className="absolute bottom-2 left-2.5 z-10">
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-900/75 backdrop-blur-xs text-white shadow-xs">
-                            {formatAlertTypeLabel(alert.type, isVI)}
-                          </span>
-                        </div>
-                      </div>
+                      <AlertCardHeader
+                        alert={alert}
+                        eager={idx < 12}
+                        isUnread={isUnread}
+                        severityBadge={renderSeverityBadge(alert.severity)}
+                        typeLabel={formatAlertTypeLabel(alert.type, isVI)}
+                        readLabel={isUnread ? t('incidents:badgeUnread') : t('incidents:badgeRead')}
+                        readTitle={isUnread ? t('incidents:btnMarkRead') : t('incidents:btnMarkUnread')}
+                        onToggleRead={e => handleToggleRead(alert, e)}
+                      />
 
                       {/* Card Body */}
                       <div className="p-3.5 flex-1 flex flex-col justify-between space-y-2.5">
@@ -1586,7 +1716,11 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
           {/* Pagination */}
           <div className="p-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
             <div>
-              {t('incidents:paginationShowing')} <strong className="text-slate-900">{paginatedAlerts.length}</strong> / {t('incidents:paginationTotal')}{' '}
+              {t('incidents:paginationShowing')}{' '}
+              <strong className="text-slate-900">
+                {loadingAlerts && isWaitingForPageData ? 0 : paginatedAlerts.length}
+              </strong>{' '}
+              / {t('incidents:paginationTotal')}{' '}
               <strong className="text-slate-900">{totalAlerts}</strong> {t('incidents:paginationAlerts')}
             </div>
 
@@ -1594,20 +1728,25 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
               <button
                 type="button"
                 disabled={alertCurrentPage <= 1}
-                onClick={() => setAlertCurrentPage(p => Math.max(1, p - 1))}
+                onClick={() => goToAlertPage(alertCurrentPage - 1)}
+                onMouseEnter={() => prefetchAlertPage(alertCurrentPage - 1, effectiveAlertTotalPages)}
+                onFocus={() => prefetchAlertPage(alertCurrentPage - 1, effectiveAlertTotalPages)}
                 className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <span className="px-3 py-1 bg-blue-50 text-blue-700 font-bold rounded-lg border border-blue-200 font-mono">
-                {alertCurrentPage} / {effectiveAlertTotalPages}
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-blue-50 text-blue-700 font-bold rounded-lg border border-blue-200 font-mono">
+                {loadingAlerts && isWaitingForPageData && (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
+                )}
+                <span>{alertCurrentPage} / {effectiveAlertTotalPages}</span>
               </span>
               <button
                 type="button"
-                disabled={alertCurrentPage >= effectiveAlertTotalPages}
-                onClick={() => setAlertCurrentPage(p => Math.min(effectiveAlertTotalPages, p + 1))}
-                onMouseEnter={() => prefetchAlertPage(alertCurrentPage + 1)}
-                onFocus={() => prefetchAlertPage(alertCurrentPage + 1)}
+                disabled={alertCurrentPage >= effectiveAlertTotalPages || (loadingAlerts && isWaitingForPageData)}
+                onClick={() => goToAlertPage(alertCurrentPage + 1)}
+                onMouseEnter={() => prefetchAlertPage(alertCurrentPage + 1, effectiveAlertTotalPages)}
+                onFocus={() => prefetchAlertPage(alertCurrentPage + 1, effectiveAlertTotalPages)}
                 className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
               >
                 <ChevronRight className="w-4 h-4" />
@@ -1622,63 +1761,53 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
       {selectedAlert && (() => {
         const safeIndex = Math.min(activeMediaIndex, Math.max(0, alertMediaList.length - 1));
         const activeMedia = alertMediaList[safeIndex];
+        const cachedCardThumbRaw = cardThumbnailCache.get(selectedAlert.id);
+        const cachedCardThumb = cachedCardThumbRaw && cachedCardThumbRaw !== 'NONE' ? cachedCardThumbRaw : null;
+        const expectsVideo = classifyAlertMedia(selectedAlert) === 'VIDEO';
+        const hasInstantThumbPreview = Boolean(loadingMedia && cachedCardThumb && !expectsVideo);
+        const hasPlayableMedia = Boolean(activeMedia?.filePath) || hasInstantThumbPreview;
+        const showMediaPane = loadingMedia || hasPlayableMedia;
+        const zoomableImageUrl = activeMedia?.mediaType === 'IMAGE' && activeMedia.filePath
+          ? activeMedia.filePath
+          : (hasInstantThumbPreview ? cachedCardThumb : null);
         return (
           <div
             className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 overflow-y-auto animate-in fade-in"
             onClick={() => setSelectedAlert(null)}
           >
             <div
-              className="bg-white rounded-3xl border border-slate-200/80 shadow-2xl max-w-4xl w-full overflow-hidden my-4 grid grid-cols-1 md:grid-cols-12"
+              className={`bg-white rounded-3xl border border-slate-200/80 shadow-2xl w-full overflow-hidden my-4 grid grid-cols-1 md:grid-cols-12 ${
+                showMediaPane ? 'max-w-4xl' : 'max-w-xl'
+              }`}
               onClick={e => e.stopPropagation()}
             >
-              {/* LEFT COLUMN: Visual Evidence Showcase */}
+              {/* LEFT COLUMN: Visual Evidence Showcase (hidden cleanly when no AVAILABLE media exists) */}
+              {showMediaPane && (
               <div className="md:col-span-7 bg-slate-950 flex flex-col justify-between relative min-h-[280px] md:min-h-[460px]">
                 {/* Top Overlay Bar */}
                 <div className="absolute top-3.5 left-3.5 right-3.5 z-10 flex items-center justify-between pointer-events-none">
                   <div className="flex items-center space-x-2 pointer-events-auto">
-                    {activeMedia && (
+                    {(activeMedia || hasInstantThumbPreview) && (
                       <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-900/75 backdrop-blur-md text-white border border-white/15 flex items-center space-x-1.5">
-                        {activeMedia.mediaType === 'VIDEO' ? (
+                        {activeMedia?.mediaType === 'VIDEO' ? (
                           <VideoIcon className="w-3.5 h-3.5 text-sky-400" />
                         ) : (
                           <ImageIcon className="w-3.5 h-3.5 text-emerald-400" />
                         )}
-                        <span>{activeMedia.mediaType === 'VIDEO' ? 'Video' : (isVI ? 'Hình ảnh bằng chứng' : 'Photo evidence')}</span>
-                      </span>
-                    )}
-                    {activeMedia?.uploadStatus && activeMedia.uploadStatus !== 'AVAILABLE' && (
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border backdrop-blur-md ${
-                        activeMedia.uploadStatus === 'FAILED'
-                          ? 'bg-rose-500/80 text-white border-rose-400'
-                          : 'bg-amber-500/80 text-white border-amber-400'
-                      }`}>
-                        {formatUploadStatusLabel(activeMedia.uploadStatus, isVI)}
+                        <span>{activeMedia?.mediaType === 'VIDEO' ? 'Video' : (isVI ? 'Hình ảnh bằng chứng' : 'Photo evidence')}</span>
                       </span>
                     )}
                   </div>
 
-                  {activeMedia && (
+                  {zoomableImageUrl && (
                     <div className="flex items-center space-x-1.5 pointer-events-auto">
-                      {activeMedia.mediaType === 'IMAGE' && activeMedia.filePath && (
-                        <button
-                          type="button"
-                          onClick={() => setLightboxImage({ url: activeMedia.filePath!, title: selectedAlert.title })}
-                          className="px-2.5 py-1 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white text-[11px] font-bold border border-white/15 flex items-center space-x-1 transition cursor-pointer"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                          <span>{isVI ? 'Phóng to' : 'Zoom'}</span>
-                        </button>
-                      )}
                       <button
                         type="button"
-                        onClick={() => {
-                          handleDeleteMedia(activeMedia.id);
-                          setActiveMediaIndex(0);
-                        }}
-                        title={t('incidents:btnDeleteMedia')}
-                        className="p-1.5 rounded-full bg-slate-900/75 hover:bg-rose-600 text-slate-300 hover:text-white border border-white/15 transition cursor-pointer"
+                        onClick={() => setLightboxImage({ url: zoomableImageUrl, title: selectedAlert.title })}
+                        className="px-2.5 py-1 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white text-[11px] font-bold border border-white/15 flex items-center space-x-1 transition cursor-pointer"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>{isVI ? 'Phóng to' : 'Zoom'}</span>
                       </button>
                     </div>
                   )}
@@ -1687,10 +1816,24 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
                 {/* Main Media Display */}
                 <div className="flex-1 flex items-center justify-center p-3">
                   {loadingMedia ? (
-                    <div className="flex flex-col items-center space-y-2 text-slate-400 text-xs">
-                      <RefreshCw className="w-6 h-6 animate-spin text-blue-400" />
-                      <span>{t('incidents:loading')}</span>
-                    </div>
+                    hasInstantThumbPreview && cachedCardThumb ? (
+                      <div
+                        onClick={() => setLightboxImage({ url: cachedCardThumb, title: selectedAlert.title })}
+                        className="w-full h-full flex items-center justify-center cursor-zoom-in group/hero"
+                        title={isVI ? 'Nhấn để phóng to ảnh' : 'Click to enlarge'}
+                      >
+                        <img
+                          src={cachedCardThumb}
+                          alt={selectedAlert.title}
+                          className="w-full max-h-[400px] object-contain rounded-2xl group-hover/hero:scale-[1.02] transition-transform duration-300"
+                        />
+                      </div>
+                    ) : (
+                      <div className="w-full aspect-video max-h-[380px] rounded-2xl animate-shimmer-dark border border-white/10 flex flex-col items-center justify-center space-y-2.5 text-slate-300 text-xs">
+                        <RefreshCw className="w-6 h-6 animate-spin text-sky-400" />
+                        <span>{t('incidents:loading')}</span>
+                      </div>
+                    )
                   ) : !activeMedia || !activeMedia.filePath ? (
                     <div className="flex flex-col items-center justify-center text-center p-8 space-y-3">
                       <div className="w-16 h-16 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-slate-400">
@@ -1746,9 +1889,10 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
                   </div>
                 )}
               </div>
+              )}
 
               {/* RIGHT COLUMN: Clean Alert Details */}
-              <div className="md:col-span-5 flex flex-col justify-between bg-white">
+              <div className={`${showMediaPane ? 'md:col-span-5' : 'md:col-span-12'} flex flex-col justify-between bg-white`}>
                 <div className="p-5 sm:p-6 space-y-5 overflow-y-auto max-h-[75vh]">
                   {/* Header */}
                   <div className="flex items-start justify-between gap-3">
@@ -1827,25 +1971,6 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
                       </div>
                     </div>
                   </div>
-
-                  {!!selectedAlert.severityHistory?.length && (
-                    <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
-                      <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                        {isVI ? 'Lịch sử mức độ' : 'Severity history'}
-                      </div>
-                      <ul className="space-y-2">
-                        {selectedAlert.severityHistory.map((h, i) => (
-                          <li key={`${h.changedAt}-${i}`} className="text-xs text-slate-700">
-                            <span className="font-mono text-[10px] text-slate-500 mr-2">
-                              {formatDate(h.changedAt)}
-                            </span>
-                            <span className="font-bold">{h.previousSeverity ? `${h.previousSeverity} → ` : ''}{h.newSeverity}</span>
-                            <span className="text-slate-500"> — {h.reason}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
                 </div>
 
                 {/* Footer */}

@@ -1,7 +1,7 @@
 import { authApi } from './authApi';
 
-const MAX_CONCURRENT_THUMBNAIL_REQUESTS = 4;
-const MAX_CACHED_THUMBNAIL_URLS = 96;
+const MAX_CONCURRENT_THUMBNAIL_REQUESTS = 8;
+const MAX_CACHED_THUMBNAIL_URLS = 240;
 let activeThumbnailRequests = 0;
 const thumbnailRequestQueue: Array<() => void> = [];
 const thumbnailUrlCache = new Map<string, string>();
@@ -460,6 +460,27 @@ export const alertApi = {
     return URL.createObjectURL(blob);
   },
 
+  /** Kiểm tra blob URL thumbnail đã có sẵn trong cache (không gọi network). */
+  getCachedThumbnailBlobUrl(path: string): string | undefined {
+    try {
+      return thumbnailUrlCache.get(resolveThumbnailPath(path));
+    } catch {
+      return undefined;
+    }
+  },
+
+  /** Xóa entry thumbnail khỏi cache nếu blob không còn hợp lệ. */
+  invalidateCachedThumbnailUrl(path: string): void {
+    try {
+      const requestPath = resolveThumbnailPath(path);
+      const existing = thumbnailUrlCache.get(requestPath);
+      thumbnailUrlCache.delete(requestPath);
+      if (existing?.startsWith('blob:')) URL.revokeObjectURL(existing);
+    } catch {
+      /* ignore invalid path */
+    }
+  },
+
   /** Tải thumbnail qua endpoint thumbnail riêng, có Bearer auth và giới hạn concurrency. */
   async fetchMediaThumbnailBlobUrl(path: string): Promise<string> {
     return fetchThumbnailBlobUrl(path);
@@ -467,7 +488,7 @@ export const alertApi = {
 
   /**
    * Giải quyết URL xem/tải cho MediaResponse hoặc mediaId:
-   * Ưu tiên Signed URL -> fallback Blob URL -> fallback filePath công khai
+   * Tải trực tiếp /api/media/{id}/content (có Bearer JWT) -> fallback filePath công khai nếu có.
    */
   async resolveMediaPlayableUrl(mediaOrId: MediaResponse | number): Promise<string> {
     const id = typeof mediaOrId === 'number' ? mediaOrId : mediaOrId.id;
@@ -476,12 +497,6 @@ export const alertApi = {
         ? (mediaOrId.mimeType
           || (mediaOrId.mediaType === 'VIDEO' ? 'video/mp4' : mediaOrId.mediaType === 'IMAGE' ? 'image/jpeg' : undefined))
         : undefined;
-    try {
-      const signed = await this.getMediaDownloadUrl(id, 900);
-      if (signed?.url) return signed.url;
-    } catch {
-      // Fallback sang /api/media/{id}/content hoặc filePath
-    }
     try {
       return await this.fetchMediaContentBlobUrl(id, mimeHint);
     } catch (err) {
