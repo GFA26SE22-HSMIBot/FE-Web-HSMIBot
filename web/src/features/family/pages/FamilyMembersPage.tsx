@@ -9,8 +9,8 @@ import { REALTIME_EVENT, RealtimeEvent } from '../../../services/realtimeClient'
 import { Language } from '../../../types';
 import { formatDateOnly } from '../../../utils/dateTime';
 import { FaceProfileModal, prefetchFaceProfile } from '../components/FaceProfileModal';
-import { FaceGallerySyncPanel } from '../components/FaceGallerySyncPanel';
 import { FamilyPermissionsTab } from '../components/FamilyPermissionsTab';
+import { VisitorPanel } from '../../camera/components/VisitorPanel';
 
 interface FamilyMembersPageProps {
   lang: Language;
@@ -60,7 +60,7 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
   const [selectedFaceMember, setSelectedFaceMember] = useState<MemberView | null>(null);
   const [showAllMyInvitations, setShowAllMyInvitations] = useState(false);
   const [inviteFilterQuery, setInviteFilterQuery] = useState('');
-  const [activeTab, setActiveTab] = useState<'members' | 'permissions'>('members');
+  const [activeTab, setActiveTab] = useState<'members' | 'visitors' | 'permissions'>('members');
 
   const copy = {
     eyebrow: vi ? 'KHÔNG GIAN GIA ĐÌNH' : 'FAMILY SPACE',
@@ -397,36 +397,19 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
   }
 
   return (
-    <div className="min-h-full bg-[#f6f8fc] px-4 py-6 md:px-8 md:py-9">
+    <div className="min-h-full bg-[#f6f8fc] px-4 py-6 md:px-8 md:py-7">
       <div className="mx-auto max-w-6xl">
-        {/* Header & Sub-Tabs Navigation (Segmented Control) */}
-        <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/80 pb-5">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-blue-600">
-                {copy.eyebrow}
-              </span>
-              <span className="text-slate-300">•</span>
-              <span className="text-xs text-slate-500 font-medium">
-                {selectedHouse.house.houseName}
-              </span>
-            </div>
-            <h1 className="text-xl font-extrabold text-slate-900 mt-1">
-              {activeTab === 'members'
-                ? (vi ? 'Thành viên & Hồ sơ gia đình' : 'Family Members & Profiles')
-                : (vi ? 'Phân quyền & Vai trò truy cập' : 'Access Policy & Member Roles')}
-            </h1>
-            <p className="text-xs text-slate-500 mt-0.5">
-              {activeTab === 'members'
-                ? copy.subtitle
-                : (vi
-                    ? 'Quản lý chính sách cho phép thành viên xem camera, lịch sử sự kiện và kho ảnh media.'
-                    : 'Manage access policies for camera live view, event logs, and media archives.')}
-            </p>
-          </div>
+        <h1 className="sr-only">
+          {activeTab === 'members'
+            ? (vi ? 'Thành viên & Hồ sơ gia đình' : 'Family Members & Profiles')
+            : activeTab === 'visitors'
+              ? (vi ? 'Khách thăm & Nhận diện trực tiếp' : 'Visitors & Live Recognition')
+              : (vi ? 'Phân quyền & Vai trò truy cập' : 'Access Policy & Member Roles')}
+        </h1>
 
-          {/* Segmented Control Buttons */}
-          <div className="inline-flex rounded-2xl bg-slate-200/80 p-1 shadow-inner self-start sm:self-auto shrink-0">
+        {/* Sub-Tabs Navigation (Segmented Control) */}
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex flex-wrap rounded-2xl bg-slate-200/80 p-1 shadow-inner self-start shrink-0 gap-1">
             <button
               type="button"
               onClick={() => setActiveTab('members')}
@@ -443,6 +426,19 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
               }`}>
                 {members.length}
               </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('visitors')}
+              className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition cursor-pointer ${
+                activeTab === 'visitors'
+                  ? 'bg-white text-sky-700 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <ScanFace className="h-4 w-4" />
+              <span>{vi ? 'Khách thăm (Visitor)' : 'Visitors'}</span>
             </button>
 
             <button
@@ -613,6 +609,14 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
               isOwner={isOwner}
               members={members}
               lang={lang}
+            />
+          ) : null
+        ) : activeTab === 'visitors' ? (
+          houseId ? (
+            <VisitorPanel
+              houseId={houseId}
+              isOwner={isOwner}
+              vi={vi}
             />
           ) : null
         ) : (
@@ -848,7 +852,6 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
           </section>
 
           <aside className="space-y-5">
-            <FaceGallerySyncPanel houseId={houseId} vi={vi} />
             {isOwner && (
               <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                 <div className="flex items-center justify-between border-b border-slate-100 p-5">

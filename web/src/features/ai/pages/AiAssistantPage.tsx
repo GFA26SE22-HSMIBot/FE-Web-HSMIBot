@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  Bot, Mic, MicOff, Send, Sparkles, User, Volume2, VolumeX,
-  Plus, Trash2, Search, MessageSquare, History
+  Bot, Mic, MicOff, Send, User, Volume2,
+  Plus, Trash2, Search, MessageSquare, History, X
 } from 'lucide-react';
 import type { Language } from '../../../types';
 import type { HouseDetail } from '../../../services/houseApi';
+import { parseBackendDate } from '../../../utils/dateTime';
 import {
   appendAiConversationMessage,
   createAiConversation,
@@ -46,11 +47,63 @@ export interface ConversationSession {
   loaded?: boolean;
 }
 
+const isSameLocalDay = (a: Date, b: Date) =>
+  a.getFullYear() === b.getFullYear() &&
+  a.getMonth() === b.getMonth() &&
+  a.getDate() === b.getDate();
+
+const getLocalDayKey = (value?: string | null): string => {
+  const date = parseBackendDate(value);
+  if (!date) return '';
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+const formatSmartTimestamp = (value: string | undefined, isVI: boolean): string => {
+  if (!value) return '';
+  const date = parseBackendDate(value);
+  if (!date) return value;
+  const now = new Date();
+  const timeStr = date.toLocaleTimeString(isVI ? 'vi-VN' : 'en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  if (isSameLocalDay(date, now)) {
+    return timeStr;
+  }
+  const dateStr = date.toLocaleDateString(isVI ? 'vi-VN' : 'en-GB', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+  return `${timeStr} · ${dateStr}`;
+};
+
+const formatDayDividerLabel = (value: string | undefined, isVI: boolean): string => {
+  if (!value) return '';
+  const date = parseBackendDate(value);
+  if (!date) return '';
+  const now = new Date();
+  const dateStr = date.toLocaleDateString(isVI ? 'vi-VN' : 'en-GB', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+  if (isSameLocalDay(date, now)) {
+    return isVI ? 'Hôm nay' : 'Today';
+  }
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (isSameLocalDay(date, yesterday)) {
+    return isVI ? `Hôm qua · ${dateStr}` : `Yesterday · ${dateStr}`;
+  }
+  return dateStr;
+};
+
 export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
   const isVI = lang === 'vi';
   const [inputType] = useState<CommandInputType>('TEXT');
-  const [ttsEnabled, setTtsEnabled] = useState(true);
-  const [ttsVolume, setTtsVolume] = useState(80);
 
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
@@ -70,17 +123,11 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
   const [locationSelections, setLocationSelections] = useState<Record<string, string[]>>({});
   const [isProcessing, setIsProcessing] = useState(false);
   const chatScrollRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
 
   // Active session
   const activeSession = sessions.find(s => s.id === activeSessionId) || sessions[0];
   const houseId = selectedHouse?.house?.houseId;
-
-  const displayTime = (value: string) => {
-    const date = new Date(value);
-    return Number.isNaN(date.getTime())
-      ? value
-      : date.toLocaleTimeString(isVI ? 'vi-VN' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
-  };
 
   const mapMessage = (message: AiConversationMessageDto): ChatMessage => {
     const metadata = message.metadata ?? {};
@@ -88,7 +135,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
       id: String(message.id),
       sender: message.sender === 'USER' ? 'user' : 'robot',
       text: message.text,
-      timestamp: displayTime(message.createdAt),
+      timestamp: message.createdAt,
       inputType: message.inputType,
       audioFeedback: typeof metadata.audioFeedback === 'string' ? metadata.audioFeedback : undefined,
       voiceCommand: metadata.voiceCommand as VoiceCommandResult | undefined,
@@ -103,7 +150,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
   const mapSummary = (conversation: AiConversationSummaryDto): ConversationSession => ({
     id: String(conversation.id),
     title: conversation.title,
-    createdAt: displayTime(conversation.createdAt),
+    createdAt: conversation.updatedAt || conversation.createdAt,
     messages: [],
     lastMessage: conversation.lastMessage ?? undefined,
     loaded: false,
@@ -112,7 +159,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
   const mapConversation = (conversation: AiConversationDto): ConversationSession => ({
     id: String(conversation.id),
     title: conversation.title,
-    createdAt: displayTime(conversation.createdAt),
+    createdAt: conversation.updatedAt || conversation.createdAt,
     messages: conversation.messages.map(mapMessage),
     lastMessage: conversation.messages[conversation.messages.length - 1]?.text,
     loaded: true,
@@ -178,6 +225,14 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
     }
   }, [activeSession?.messages, isProcessing]);
 
+  // Auto-resize composer textarea cleanly
+  useEffect(() => {
+    const el = composerRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, 44), 120)}px`;
+  }, [inputText]);
+
   // Timer for voice recording
   useEffect(() => {
     let timer: any;
@@ -199,11 +254,11 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
 
   // Speech Synthesis helper
   const speakAudio = (text: string) => {
-    if (!ttsEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
-      utterance.volume = ttsVolume / 100;
+      utterance.volume = 0.8;
       utterance.lang = isVI ? 'vi-VN' : 'en-US';
       window.speechSynthesis.speak(utterance);
     } catch {
@@ -476,7 +531,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
       id: `pending-user-${Date.now()}`,
       sender: 'user',
       text: continuation?.displayText ?? text,
-      timestamp: new Date().toLocaleTimeString(isVI ? 'vi-VN' : 'en-GB', { hour: '2-digit', minute: '2-digit' }),
+      timestamp: new Date().toISOString(),
       inputType: actualInputType,
     };
 
@@ -503,7 +558,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
       const persistedUser = mapMessage(savedUser.messages[0]);
       const messagesWithUser = [...activeSession.messages, persistedUser];
       setSessions(previous => previous.map(session => session.id === activeSession.id
-        ? { ...session, title: savedUser.title, messages: messagesWithUser, lastMessage: persistedUser.text, loaded: true }
+        ? { ...session, title: savedUser.title, createdAt: savedUser.updatedAt || savedUser.createdAt, messages: messagesWithUser, lastMessage: persistedUser.text, loaded: true }
         : session));
 
       let result: VoiceCommandResult;
@@ -522,7 +577,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
           id: `pending-assistant-${Date.now()}`,
           sender: 'robot',
           text: message,
-          timestamp: new Date().toLocaleTimeString(isVI ? 'vi-VN' : 'en-GB', { hour: '2-digit', minute: '2-digit' }),
+          timestamp: new Date().toISOString(),
           inputType: actualInputType,
           commandTranscript: text,
           commandError: message,
@@ -534,7 +589,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
           });
           const persistedFailure = mapMessage(savedFailure.messages[0]);
           setSessions(previous => previous.map(session => session.id === activeSession.id
-            ? { ...session, title: savedFailure.title, messages: [...messagesWithUser, persistedFailure], lastMessage: persistedFailure.text }
+            ? { ...session, title: savedFailure.title, createdAt: savedFailure.updatedAt || savedFailure.createdAt, messages: [...messagesWithUser, persistedFailure], lastMessage: persistedFailure.text }
             : session));
         } catch {
           setSessions(previous => previous.map(session => session.id === activeSession.id
@@ -549,7 +604,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         id: `pending-assistant-${Date.now()}`,
         sender: 'robot',
         text: result.message,
-        timestamp: new Date().toLocaleTimeString(isVI ? 'vi-VN' : 'en-GB', { hour: '2-digit', minute: '2-digit' }),
+        timestamp: new Date().toISOString(),
         inputType: actualInputType,
         audioFeedback: result.message,
         voiceCommand: result,
@@ -558,6 +613,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
       };
       let finalRobotMessage = robotMessage;
       let finalTitle = savedUser.title;
+      let finalUpdatedAt = savedUser.updatedAt || savedUser.createdAt;
       try {
         const savedAssistant = await appendAiConversationMessage(houseId, activeSession.id, {
           sender: 'ASSISTANT',
@@ -572,16 +628,16 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         });
         finalRobotMessage = mapMessage(savedAssistant.messages[0]);
         finalTitle = savedAssistant.title;
+        finalUpdatedAt = savedAssistant.updatedAt || savedAssistant.createdAt;
       } catch {
         setSessionError(isVI ? 'Lenh da xu ly nhung phan hoi chua luu duoc.' : 'The command was processed, but its response could not be saved.');
       }
       setSessions(previous => previous.map(session => session.id === activeSession.id
-        ? { ...session, title: finalTitle, messages: [...messagesWithUser, finalRobotMessage], lastMessage: finalRobotMessage.text, loaded: true }
+        ? { ...session, title: finalTitle, createdAt: finalUpdatedAt, messages: [...messagesWithUser, finalRobotMessage], lastMessage: finalRobotMessage.text, loaded: true }
         : session));
       if (result.intent === 'SPEAK_TEXT') {
         setSpeechDrafts(previous => ({ ...previous, [finalRobotMessage.id]: result.speechText ?? '' }));
       }
-      speakAudio(result.message);
     } catch (error) {
       const message = error instanceof Error ? error.message : (isVI ? 'Khong the luu hoi thoai.' : 'Could not save the conversation.');
       setSessionError(message);
@@ -595,12 +651,12 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
     }
   };
 
-  // Create new conversation on the server.
+  // Create new command session on the server.
   const handleNewSession = async () => {
     if (!houseId) return;
     setSessionError('');
     try {
-      const created = await createAiConversation(houseId, isVI ? 'Hoi thoai moi' : 'New conversation');
+      const created = await createAiConversation(houseId, isVI ? 'Phiên lệnh mới' : 'New command session');
       const session = mapConversation(created);
       setSessions(previous => [session, ...previous]);
       setActiveSessionId(session.id);
@@ -639,28 +695,49 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
     (s.lastMessage?.toLowerCase().includes(searchQuery.toLowerCase()) ?? false) || s.messages.some(m => m.text.toLowerCase().includes(searchQuery.toLowerCase()))
   );
 
-  return (
-    <div className="mx-auto max-w-[1700px] p-4 lg:p-6 space-y-6" data-testid="ai-assistant-page">
-<h1 className="sr-only">{isVI ? 'Trung Tâm Lệnh & Hội Thoại AI' : 'AI Command & Conversation Center'}</h1>
+  const quickCommandTemplates = isVI
+    ? [
+        { label: 'Tuần tra...', text: 'tuần tra ' },
+        { label: 'Kiểm tra...', text: 'kiểm tra ' },
+        { label: 'Đi đến...', text: 'đi đến ' },
+        { label: 'Về trạm sạc', text: 'về trạm sạc' },
+        { label: 'Nói qua loa', text: 'nói qua loa' },
+      ]
+    : [
+        { label: 'Patrol...', text: 'patrol ' },
+        { label: 'Inspect...', text: 'inspect ' },
+        { label: 'Go to...', text: 'go to ' },
+        { label: 'Return to dock', text: 'return to dock' },
+        { label: 'Speak on speaker', text: 'speak ' },
+      ];
 
-      {/* Main Workspace Layout (Sidebar + Chat Area) */}
-      <div className="grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] gap-6 items-start">
+  return (
+    <div className="h-full min-h-0 flex flex-col mx-auto max-w-[1700px] p-3 lg:p-5 overflow-hidden" data-testid="ai-assistant-page">
+      <h1 className="sr-only">{isVI ? 'Trung Tâm Ra Lệnh Robot' : 'Robot Command Center'}</h1>
+
+      {/* Main Workspace Layout (Sidebar + Command Area) */}
+      <div className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-[320px_minmax(0,1fr)] gap-4 lg:gap-5 items-stretch">
         
-        {/* Left Column: Lịch Sử Hội Thoại (Conversation History) */}
-        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-2xs overflow-hidden flex flex-col h-[760px]">
+        {/* Left Column: Lịch Sử Lệnh (Command History) */}
+        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-2xs overflow-hidden flex flex-col shrink-0 max-h-[200px] lg:max-h-none lg:h-full">
           {/* Header */}
-          <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+          <div className="p-4 border-b border-slate-100 flex items-center justify-between shrink-0">
             <div className="flex items-center space-x-2">
               <History className="w-4 h-4 text-purple-600" />
               <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
-                {isVI ? 'Lịch Sử Hội Thoại' : 'Chat History'}
+                {isVI ? 'Lịch Sử Lệnh' : 'Command History'}
               </h2>
+              {sessions.length > 0 && (
+                <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold tabular-nums">
+                  {sessions.length}
+                </span>
+              )}
             </div>
             <button
               type="button"
               onClick={handleNewSession}
               className="px-2.5 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 text-xs font-bold flex items-center space-x-1 transition cursor-pointer border border-purple-200"
-              title={isVI ? 'Tạo phiên hội thoại mới' : 'New session'}
+              title={isVI ? 'Tạo phiên lệnh mới' : 'New session'}
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{isVI ? 'Tạo Mới' : 'New'}</span>
@@ -668,34 +745,45 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
           </div>
 
           {/* Search Bar */}
-          <div className="p-3 border-b border-slate-100">
+          <div className="p-3 border-b border-slate-100 shrink-0">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                placeholder={isVI ? 'Tìm đoạn chat...' : 'Search chat...'}
-                className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-purple-500 font-medium"
+                placeholder={isVI ? 'Tìm phiên lệnh...' : 'Search commands...'}
+                className="w-full pl-8 pr-8 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-purple-500 font-medium"
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2.5 top-2 p-0.5 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-200/70 transition cursor-pointer"
+                  aria-label={isVI ? 'Xóa tìm kiếm' : 'Clear search'}
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
             </div>
             {sessionError && <p role="alert" className="mt-2 text-[11px] text-rose-600">{sessionError}</p>}
           </div>
 
           {/* Sessions List */}
-          <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
+          <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1.5">
             {loadingSessions ? (
               <div className="p-6 text-center text-xs text-slate-400">
-                {isVI ? 'Đang tải hội thoại...' : 'Loading conversations...'}
+                {isVI ? 'Đang tải lịch sử lệnh...' : 'Loading command history...'}
               </div>
             ) : filteredSessions.length === 0 ? (
               <div className="p-6 text-center text-xs text-slate-400">
-                {isVI ? 'Không tìm thấy cuộc hội thoại nào' : 'No conversation sessions found'}
+                {isVI ? 'Không tìm thấy phiên lệnh nào' : 'No command sessions found'}
               </div>
             ) : (
               filteredSessions.map(session => {
                 const isActive = session.id === activeSession?.id;
                 const lastMsg = session.messages[session.messages.length - 1];
+                const sessionTimeLabel = formatSmartTimestamp(session.createdAt, isVI);
                 return (
                   <div
                     key={session.id}
@@ -706,26 +794,26 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                         : 'bg-white hover:bg-slate-50 border-slate-100 text-slate-700'
                     }`}
                   >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-[10px] text-slate-400 font-mono">{session.createdAt}</span>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="text-[10px] text-slate-400 font-mono tabular-nums truncate">
+                        {sessionTimeLabel}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => handleDeleteSession(session.id, e)}
+                        className="p-1 -m-1 rounded-lg text-slate-300 hover:text-rose-600 hover:bg-rose-50 transition opacity-0 group-hover:opacity-100 focus:opacity-100 cursor-pointer shrink-0"
+                        title={isVI ? 'Xóa phiên lệnh' : 'Delete session'}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
 
-                    <h3 className="text-xs font-bold text-slate-900 truncate pr-6">
+                    <h3 className="text-xs font-bold text-slate-900 truncate">
                       {session.title}
                     </h3>
                     <p className="text-[11px] text-slate-500 truncate mt-0.5">
                       {lastMsg ? lastMsg.text : (session.lastMessage || (isVI ? 'Chưa có tin nhắn' : 'No messages yet'))}
                     </p>
-
-                    {/* Delete button on hover */}
-                    <button
-                      type="button"
-                      onClick={(e) => handleDeleteSession(session.id, e)}
-                      className="absolute right-2.5 top-7 p-1 rounded-lg text-slate-300 hover:text-rose-600 hover:bg-rose-50 transition opacity-0 group-hover:opacity-100 cursor-pointer"
-                      title={isVI ? 'Xóa đoạn hội thoại' : 'Delete chat'}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
                   </div>
                 );
               })
@@ -733,94 +821,88 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
           </div>
         </div>
 
-        {/* Right Column: Khung Hội Thoại Trực Tiếp (Active Chat Area) */}
-        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-2xs overflow-hidden flex flex-col h-[760px]">
+        {/* Right Column: Khung Điều Lệnh Trực Tiếp (Active Command Panel) */}
+        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-2xs overflow-hidden flex flex-col flex-1 min-h-0 h-full">
           
           {/* Chat Top Bar */}
-          <div className="p-4 border-b border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center space-x-3">
-              <div className="relative">
-                <div className="w-9 h-9 rounded-xl bg-purple-600 text-white flex items-center justify-center font-bold">
+          <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center space-x-3 min-w-0">
+              <div className="relative shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-purple-600 text-white flex items-center justify-center font-bold shadow-xs">
                   <Bot className="w-5 h-5" />
                 </div>
                 <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white" />
               </div>
-              <div>
-                <h3 className="text-xs font-extrabold text-slate-900 flex items-center space-x-1.5">
-                  <span>{activeSession?.title || (isVI ? 'Hội thoại AI' : 'AI Conversation')}</span>
+              <div className="min-w-0">
+                <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                  {activeSession?.title || (isVI ? 'Phiên lệnh mới' : 'Command Session')}
                 </h3>
-                <p className="text-[11px] text-slate-500">
-                  {isVI ? 'Trợ lý Robot Quản Gia HSMIBot · Luôn lắng nghe' : 'HSMIBot Assistant · Online'}
+                <p className="text-[11px] text-slate-500 truncate">
+                  {isVI ? 'Bộ tiếp nhận & điều phối lệnh HSMIBot' : 'HSMIBot Command & Dispatch'}
                 </p>
               </div>
             </div>
 
-            {/* Global Controls: TTS Audio Synthesis */}
-            <div className="flex items-center space-x-2.5 bg-white border border-slate-200/80 p-1.5 rounded-2xl shadow-2xs">
-              <button
-                type="button"
-                onClick={() => setTtsEnabled(!ttsEnabled)}
-                className={`px-2.5 py-1 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer ${
-                  ttsEnabled ? 'bg-indigo-600 text-white shadow-xs' : 'bg-slate-200 text-slate-600'
-                }`}
-                title={isVI ? 'Bật/tắt đọc bằng giọng nói' : 'Toggle speech audio'}
-              >
-                {ttsEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-                <span>{isVI ? (ttsEnabled ? 'Giọng Nói: BẬT' : 'Giọng Nói: TẮT') : (ttsEnabled ? 'TTS: ON' : 'TTS: OFF')}</span>
-              </button>
-
-              {ttsEnabled && (
-                <div className="hidden sm:flex items-center space-x-2 text-xs font-semibold text-slate-600 pr-2">
-                  <span className="text-[11px] font-mono">{ttsVolume}%</span>
-                  <input
-                    type="range"
-                    min="10"
-                    max="100"
-                    value={ttsVolume}
-                    onChange={e => setTtsVolume(Number(e.target.value))}
-                    className="w-16 h-1.5 accent-indigo-600 bg-slate-200 rounded-lg cursor-pointer"
-                    title={isVI ? 'Âm lượng giọng nói' : 'TTS Volume'}
-                  />
-                </div>
-              )}
-            </div>
+            {activeSession && (
+              <div className="flex items-center gap-2 shrink-0">
+                <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold ${
+                  isProcessing
+                    ? 'bg-purple-50 border-purple-200 text-purple-700'
+                    : 'bg-white border-slate-200 text-slate-600'
+                }`}>
+                  <span className={`w-2 h-2 rounded-full ${isProcessing ? 'bg-purple-500 animate-pulse' : 'bg-emerald-500'}`} />
+                  <span>
+                    {isProcessing
+                      ? (isVI ? 'Đang gửi lệnh...' : 'Dispatching...')
+                      : (isVI ? 'Sẵn sàng' : 'Ready')}
+                  </span>
+                </span>
+                <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full bg-white border border-slate-200 text-[11px] font-medium text-slate-500 tabular-nums">
+                  {activeSession.messages.length} {isVI ? 'lượt' : 'msgs'}
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Messages Scroll Area */}
-          <div ref={chatScrollRef} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 bg-slate-50/30">
+          <div ref={chatScrollRef} className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4 bg-slate-50/30">
             {/* Empty Session Placeholder */}
             {activeSession && activeSession.messages.length === 0 && (
-              <div className="py-16 text-center space-y-3">
+              <div className="py-12 text-center space-y-3">
                 <div className="w-12 h-12 rounded-2xl bg-purple-100 text-purple-600 mx-auto flex items-center justify-center">
                   <MessageSquare className="w-6 h-6" />
                 </div>
                 <h4 className="text-sm font-bold text-slate-800">
-                  {isVI ? 'Bắt đầu cuộc trò chuyện' : 'Start conversation'}
+                  {isVI ? 'Sẵn sàng nhận lệnh điều khiển' : 'Ready for robot commands'}
                 </h4>
                 <p className="text-xs text-slate-500 max-w-sm mx-auto">
                   {isVI 
-                    ? 'Nhấn vào micro để nói hoặc nhập nội dung lệnh bên dưới.'
-                    : 'Click microphone to speak or type your request below.'}
+                    ? 'Nhấn vào micro để nói hoặc nhập lệnh điều khiển bên dưới (tuần tra, kiểm tra, đi đến, phát loa).'
+                    : 'Click microphone to speak or type a command below (patrol, inspect, go to, speak).'}
                 </p>
               </div>
             )}
             {!activeSession && !loadingSessions && houseId && (
-              <div className="py-16 text-center space-y-3">
+              <div className="py-12 text-center space-y-3">
                 <div className="w-12 h-12 rounded-2xl bg-purple-100 text-purple-600 mx-auto flex items-center justify-center">
                   <MessageSquare className="w-6 h-6" />
                 </div>
                 <h4 className="text-sm font-bold text-slate-800">
-                  {isVI ? 'Chưa có hội thoại' : 'No conversations yet'}
+                  {isVI ? 'Chưa có phiên lệnh nào' : 'No command sessions yet'}
                 </h4>
                 <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                  {isVI ? 'Chọn Tạo Mới để bắt đầu và lưu cuộc trò chuyện.' : 'Select New to start and save a conversation.'}
+                  {isVI ? 'Chọn Tạo Mới để bắt đầu gửi lệnh và lưu lịch sử thực thi.' : 'Select New to start sending commands and saving history.'}
                 </p>
               </div>
             )}
 
             {/* Message List */}
-            {activeSession?.messages.map(msg => {
+            {activeSession?.messages.map((msg, msgIndex) => {
               const isUser = msg.sender === 'user';
+              const dayKey = getLocalDayKey(msg.timestamp);
+              const prevDayKey = msgIndex > 0 ? getLocalDayKey(activeSession.messages[msgIndex - 1].timestamp) : '';
+              const dayDivider = dayKey && dayKey !== prevDayKey ? formatDayDividerLabel(msg.timestamp, isVI) : '';
+              const formattedTime = formatSmartTimestamp(msg.timestamp, isVI);
               const voiceOptions = msg.voiceCommand?.options ?? [];
               const robotOptions = voiceOptions.filter(option => option.type === 'ROBOT');
               const zoneOptions = voiceOptions.filter(option => option.type === 'ZONE');
@@ -841,36 +923,43 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                 });
               };
               return (
-                <div
-                  key={msg.id}
-                  className={`flex items-start gap-3 ${isUser ? 'justify-end' : 'justify-start'}`}
-                >
-                  {!isUser && (
-                    <div className="w-8 h-8 rounded-xl bg-purple-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-                      <Bot className="w-4 h-4" />
+                <React.Fragment key={msg.id}>
+                  {dayDivider && (
+                    <div className="flex items-center justify-center py-1">
+                      <span className="px-3 py-0.5 rounded-full bg-slate-100/90 border border-slate-200/80 text-[10px] font-bold text-slate-500 shadow-2xs">
+                        {dayDivider}
+                      </span>
                     </div>
                   )}
+                  <div
+                    className={`flex items-start gap-2.5 ${isUser ? 'justify-end' : 'justify-start'}`}
+                  >
+                    {!isUser && (
+                      <div className="w-8 h-8 rounded-xl bg-purple-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                        <Bot className="w-4 h-4" />
+                      </div>
+                    )}
 
-                  <div className={`max-w-[85%] space-y-1 ${isUser ? 'items-end' : 'items-start'}`}>
-                    <div className="flex items-center space-x-2 text-[10px] text-slate-400 font-medium px-1">
-                      <span>{isUser ? (isVI ? 'Bạn' : 'You') : (isVI ? 'Robot Quản Gia' : 'HSMIBot Assistant')}</span>
-                      <span>·</span>
-                      <span>{msg.timestamp}</span>
-                      {msg.inputType === 'VOICE' && (
-                        <span className="text-[10px] text-sky-600 font-semibold flex items-center gap-1">
-                          <Mic className="w-2.5 h-2.5" />
-                          <span>Voice</span>
-                        </span>
-                      )}
-                    </div>
+                    <div className={`max-w-[85%] space-y-1 flex flex-col ${isUser ? 'items-end' : 'items-start'}`}>
+                      <div className={`flex items-center space-x-2 text-[10px] text-slate-400 font-medium px-1 tabular-nums ${isUser ? 'justify-end' : ''}`}>
+                        <span>{isUser ? (isVI ? 'Bạn' : 'You') : (isVI ? 'Hệ thống Robot' : 'Robot System')}</span>
+                        <span>·</span>
+                        <span>{formattedTime}</span>
+                        {msg.inputType === 'VOICE' && (
+                          <span className="text-[10px] text-sky-600 font-semibold flex items-center gap-1">
+                            <Mic className="w-2.5 h-2.5" />
+                            <span>Voice</span>
+                          </span>
+                        )}
+                      </div>
 
-                    <div
-                      className={`p-4 rounded-3xl text-xs sm:text-sm leading-relaxed shadow-2xs ${
-                        isUser
-                          ? 'bg-blue-600 text-white rounded-tr-none'
-                          : 'bg-white text-slate-800 border border-slate-200/90 rounded-tl-none'
-                      }`}
-                    >
+                      <div
+                        className={`text-xs sm:text-sm leading-relaxed shadow-2xs ${
+                          isUser
+                            ? 'px-4 py-2.5 rounded-2xl rounded-tr-sm bg-blue-600 text-white'
+                            : 'px-4 py-3 rounded-2xl rounded-tl-sm bg-white text-slate-800 border border-slate-200/90'
+                        }`}
+                      >
                       <p className="whitespace-pre-wrap break-words">{msg.text}</p>
 
                       {msg.voiceCommand && (
@@ -1078,6 +1167,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                     </div>
                   )}
                 </div>
+                </React.Fragment>
               );
             })}
 
@@ -1089,14 +1179,34 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                 </div>
                 <div className="bg-white p-3 rounded-2xl border border-slate-200 flex items-center space-x-2">
                   <span className="w-2 h-2 rounded-full bg-purple-600 animate-ping" />
-                  <span>{isVI ? 'Robot đang xử lý phản hồi...' : 'Robot is processing response...'}</span>
+                  <span>{isVI ? 'Đang phân tích và gửi lệnh...' : 'Parsing and dispatching command...'}</span>
                 </div>
               </div>
             )}
           </div>
 
-          {/* Input Composer (Voice Recording + Textarea + Send) */}
-          <div className="p-4 border-t border-slate-200 bg-white">
+          {/* Input Composer (Quick Suggestions + Voice Recording + Textarea + Send) */}
+          <div className="shrink-0 px-3 py-2.5 sm:px-4 sm:py-3 border-t border-slate-200 bg-white">
+            <div className="flex items-center gap-1.5 flex-wrap mb-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-0.5">
+                {isVI ? 'Mẫu nhanh:' : 'Quick:'}
+              </span>
+              {quickCommandTemplates.map((item) => (
+                <button
+                  key={item.text}
+                  type="button"
+                  disabled={!activeSession?.loaded || isProcessing}
+                  onClick={() => {
+                    setInputText(item.text);
+                    setTranscriptAlternatives([]);
+                    window.requestAnimationFrame(() => composerRef.current?.focus());
+                  }}
+                  className="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-purple-50 hover:text-purple-700 hover:border-purple-200 border border-slate-200/80 text-[11px] font-semibold text-slate-600 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1122,8 +1232,9 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
               </button>
 
               {/* Textarea Input */}
-              <div className="relative flex-1">
+              <div className="relative flex-1 min-w-0">
                 <textarea
+                  ref={composerRef}
                   value={inputText}
                   disabled={!activeSession?.loaded || isProcessing}
                   onChange={e => {
@@ -1136,13 +1247,13 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                       handleSendMessage();
                     }
                   }}
-                  rows={2}
+                  rows={1}
                   placeholder={
                     isRecording
                       ? (isVI ? `Đang lắng nghe... (${recordingSeconds}s)` : `Listening... (${recordingSeconds}s)`)
-                      : (isVI ? 'Nhập tin nhắn hoặc nói chuyện với Robot (Nhấn Enter để gửi)...' : 'Type a message or speak with Robot (Press Enter)...')
+                      : (isVI ? 'Nhập lệnh cho Robot (tuần tra, kiểm tra, về trạm sạc, phát loa...) hoặc bấm Enter...' : 'Type a robot command (patrol, inspect, return to dock, speak...) and press Enter...')
                   }
-                  className="w-full resize-none rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs sm:text-sm font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:border-purple-400 focus:bg-white focus:ring-2 focus:ring-purple-100 transition shadow-inner"
+                  className="w-full min-h-[44px] max-h-[120px] resize-none overflow-y-auto rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs sm:text-sm font-medium leading-relaxed text-slate-800 placeholder-slate-400 focus:outline-none focus:border-purple-400 focus:bg-white focus:ring-2 focus:ring-purple-100 transition shadow-inner"
                 />
               </div>
 
