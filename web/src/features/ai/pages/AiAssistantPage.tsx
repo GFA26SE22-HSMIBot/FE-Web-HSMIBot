@@ -10,6 +10,7 @@ import {
   appendAiConversationMessage,
   createAiConversation,
   deleteAiConversation,
+  getAiConversationBootstrap,
   getAiConversation,
   listAiConversations,
   type AiConversationDto,
@@ -116,6 +117,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
   const [sessions, setSessions] = useState<ConversationSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState('');
   const [loadingSessions, setLoadingSessions] = useState(false);
+  const [creatingSession, setCreatingSession] = useState(false);
   const [sessionError, setSessionError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [inputText, setInputText] = useState('');
@@ -127,6 +129,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
 
   // Active session
   const activeSession = sessions.find(s => s.id === activeSessionId) || sessions[0];
+  const activeSessionLoaded = activeSession?.loaded;
   const houseId = selectedHouse?.house?.houseId;
 
   const mapMessage = (message: AiConversationMessageDto): ChatMessage => {
@@ -176,10 +179,18 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
     }
 
     setLoadingSessions(true);
-    listAiConversations(houseId)
-      .then(rows => {
+    getAiConversationBootstrap(houseId)
+      .catch(() => listAiConversations(houseId).then(rows => ({ conversations: rows, activeConversation: null })))
+      .then(bootstrap => {
         if (cancelled) return;
+        const rows = bootstrap.conversations;
         const mapped = rows.map(mapSummary);
+        if (bootstrap.activeConversation) {
+          const active = mapConversation(bootstrap.activeConversation);
+          setSessions(mapped.map(session => session.id === active.id ? active : session));
+          setActiveSessionId(active.id);
+          return;
+        }
         if (mapped.length > 0) {
           setSessions(mapped);
           setActiveSessionId(mapped[0].id);
@@ -199,8 +210,10 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
     return () => { cancelled = true; };
   }, [houseId]);
 
+  // Only fetch history for the selected conversation; mutations elsewhere in
+  // the list should not cancel and restart this request.
   useEffect(() => {
-    if (!houseId || !activeSessionId) return;
+    if (!houseId || !activeSessionId || activeSessionId.startsWith('pending-')) return;
     const session = sessions.find(item => item.id === activeSessionId);
     if (!session || session.loaded) return;
     let cancelled = false;
@@ -215,7 +228,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         if (!cancelled) setSessionError(error instanceof Error ? error.message : 'Không tải được nội dung hội thoại.');
       });
     return () => { cancelled = true; };
-  }, [houseId, activeSessionId, sessions]);
+  }, [houseId, activeSessionId, activeSessionLoaded]);
 
 
   // Scroll to bottom on new message
@@ -527,6 +540,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
     if (!text || !activeSession || !houseId) return;
 
     const actualInputType = usedInputType ?? inputType;
+    const conversationId = activeSession.id;
     const userMessage: ChatMessage = {
       id: `pending-user-${Date.now()}`,
       sender: 'user',
@@ -539,28 +553,35 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
     setTranscriptAlternatives([]);
     setSessionError('');
     setIsProcessing(true);
-    let userSaved = false;
-    try {
-      const savedUser = await appendAiConversationMessage(houseId, activeSession.id, {
-        sender: 'USER',
-        text: userMessage.text,
-        inputType: actualInputType,
-        metadata: {
-          commandTranscript: text,
-          selectedOptionId: continuation?.selectedOptionId,
-          selectedOptionIds: continuation?.selectedOptionIds ?? [],
-          confirmed: continuation?.confirmed ?? false,
-          robotId: continuation?.robotId,
-          speechText: continuation?.speechText,
-        },
+    setSessions(previous => previous.map(session => session.id === conversationId
+      ? { ...session, messages: [...session.messages, userMessage], lastMessage: userMessage.text, loaded: true }
+      : session));
+    const userPersistence = appendAiConversationMessage(houseId, conversationId, {
+      sender: 'USER',
+      text: userMessage.text,
+      inputType: actualInputType,
+      metadata: {
+        commandTranscript: text,
+        selectedOptionId: continuation?.selectedOptionId,
+        selectedOptionIds: continuation?.selectedOptionIds ?? [],
+        confirmed: continuation?.confirmed ?? false,
+        robotId: continuation?.robotId,
+        speechText: continuation?.speechText,
+      },
+    }).then(savedUser => {
+        const persistedUser = mapMessage(savedUser.messages[0]);
+        setSessions(previous => previous.map(session => {
+          if (session.id !== conversationId) return session;
+          const messages = session.messages.map(message => message.id === userMessage.id ? persistedUser : message);
+          return { ...session, title: savedUser.title, createdAt: savedUser.updatedAt || savedUser.createdAt, messages, lastMessage: messages[messages.length - 1]?.text };
+        }));
+        return persistedUser;
+      }).catch(error => {
+        setSessionError(error instanceof Error ? error.message : (isVI ? 'Khong the luu hoi thoai.' : 'Could not save the conversation.'));
+        return null;
       });
-      userSaved = true;
-      const persistedUser = mapMessage(savedUser.messages[0]);
-      const messagesWithUser = [...activeSession.messages, persistedUser];
-      setSessions(previous => previous.map(session => session.id === activeSession.id
-        ? { ...session, title: savedUser.title, createdAt: savedUser.updatedAt || savedUser.createdAt, messages: messagesWithUser, lastMessage: persistedUser.text, loaded: true }
-        : session));
 
+    try {
       let result: VoiceCommandResult;
       try {
         result = await analyzeVoiceCommand(houseId, {
@@ -572,6 +593,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
           speechText: continuation?.speechText,
         });
       } catch (error) {
+        await userPersistence;
         const message = error instanceof Error ? error.message : (isVI ? 'Khong the gui lenh. Hay thu lai.' : 'Could not send the command. Please try again.');
         const failedMessage: ChatMessage = {
           id: `pending-assistant-${Date.now()}`,
@@ -583,17 +605,17 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
           commandError: message,
         };
         try {
-          const savedFailure = await appendAiConversationMessage(houseId, activeSession.id, {
+          const savedFailure = await appendAiConversationMessage(houseId, conversationId, {
             sender: 'ASSISTANT', text: message, inputType: actualInputType,
             metadata: { commandTranscript: text, commandError: message },
           });
           const persistedFailure = mapMessage(savedFailure.messages[0]);
-          setSessions(previous => previous.map(session => session.id === activeSession.id
-            ? { ...session, title: savedFailure.title, createdAt: savedFailure.updatedAt || savedFailure.createdAt, messages: [...messagesWithUser, persistedFailure], lastMessage: persistedFailure.text }
+          setSessions(previous => previous.map(session => session.id === conversationId
+            ? { ...session, title: savedFailure.title, createdAt: savedFailure.updatedAt || savedFailure.createdAt, messages: [...session.messages, persistedFailure], lastMessage: persistedFailure.text }
             : session));
         } catch {
-          setSessions(previous => previous.map(session => session.id === activeSession.id
-            ? { ...session, messages: [...messagesWithUser, failedMessage], lastMessage: failedMessage.text }
+          setSessions(previous => previous.map(session => session.id === conversationId
+            ? { ...session, messages: [...session.messages, failedMessage], lastMessage: failedMessage.text }
             : session));
           setSessionError(isVI ? 'Phan hoi chua luu duoc vao co so du lieu.' : 'The response could not be saved to the database.');
         }
@@ -611,11 +633,12 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         selectedOptionIds: continuation?.selectedOptionIds,
         commandTranscript: text,
       };
-      let finalRobotMessage = robotMessage;
-      let finalTitle = savedUser.title;
-      let finalUpdatedAt = savedUser.updatedAt || savedUser.createdAt;
+      setSessions(previous => previous.map(session => session.id === conversationId
+        ? { ...session, messages: [...session.messages, robotMessage], lastMessage: robotMessage.text }
+        : session));
+      await userPersistence;
       try {
-        const savedAssistant = await appendAiConversationMessage(houseId, activeSession.id, {
+        const savedAssistant = await appendAiConversationMessage(houseId, conversationId, {
           sender: 'ASSISTANT',
           text: result.message,
           inputType: actualInputType,
@@ -626,26 +649,21 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
             commandTranscript: text,
           },
         });
-        finalRobotMessage = mapMessage(savedAssistant.messages[0]);
-        finalTitle = savedAssistant.title;
-        finalUpdatedAt = savedAssistant.updatedAt || savedAssistant.createdAt;
+        const persistedAssistant = mapMessage(savedAssistant.messages[0]);
+        setSessions(previous => previous.map(session => {
+          if (session.id !== conversationId) return session;
+          const messages = session.messages.map(message => message.id === robotMessage.id ? persistedAssistant : message);
+          return { ...session, title: savedAssistant.title, createdAt: savedAssistant.updatedAt || savedAssistant.createdAt, messages, lastMessage: messages[messages.length - 1]?.text };
+        }));
+        if (result.intent === 'SPEAK_TEXT') {
+          setSpeechDrafts(previous => ({ ...previous, [persistedAssistant.id]: result.speechText ?? '' }));
+        }
       } catch {
         setSessionError(isVI ? 'Lenh da xu ly nhung phan hoi chua luu duoc.' : 'The command was processed, but its response could not be saved.');
-      }
-      setSessions(previous => previous.map(session => session.id === activeSession.id
-        ? { ...session, title: finalTitle, createdAt: finalUpdatedAt, messages: [...messagesWithUser, finalRobotMessage], lastMessage: finalRobotMessage.text, loaded: true }
-        : session));
-      if (result.intent === 'SPEAK_TEXT') {
-        setSpeechDrafts(previous => ({ ...previous, [finalRobotMessage.id]: result.speechText ?? '' }));
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : (isVI ? 'Khong the luu hoi thoai.' : 'Could not save the conversation.');
       setSessionError(message);
-      if (!userSaved) {
-        setSessions(previous => previous.map(session => session.id === activeSession.id
-          ? { ...session, messages: [...session.messages, { ...userMessage, commandError: message }] }
-          : session));
-      }
     } finally {
       setIsProcessing(false);
     }
@@ -653,15 +671,31 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
 
   // Create new command session on the server.
   const handleNewSession = async () => {
-    if (!houseId) return;
+    if (!houseId || creatingSession) return;
     setSessionError('');
+    const previousActiveId = activeSessionId;
+    const pendingId = `pending-${Date.now()}`;
+    const pendingSession: ConversationSession = {
+      id: pendingId,
+      title: isVI ? 'Phiên lệnh mới' : 'New command session',
+      createdAt: new Date().toISOString(),
+      messages: [],
+      loaded: false,
+    };
+    setCreatingSession(true);
+    setSessions(previous => [pendingSession, ...previous]);
+    setActiveSessionId(pendingId);
     try {
       const created = await createAiConversation(houseId, isVI ? 'Phiên lệnh mới' : 'New command session');
       const session = mapConversation(created);
-      setSessions(previous => [session, ...previous]);
+      setSessions(previous => previous.map(item => item.id === pendingId ? session : item));
       setActiveSessionId(session.id);
     } catch (error) {
+      setSessions(previous => previous.filter(item => item.id !== pendingId));
+      setActiveSessionId(previousActiveId);
       setSessionError(error instanceof Error ? error.message : 'Could not create a conversation.');
+    } finally {
+      setCreatingSession(false);
     }
   };
 
@@ -670,21 +704,18 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
     e.stopPropagation();
     if (!houseId) return;
     setSessionError('');
+    const deleted = sessions.find(session => session.id === id);
+    const previousActiveId = activeSessionId;
+    const remain = sessions.filter(session => session.id !== id);
+    setSessions(remain);
+    if (activeSessionId === id) setActiveSessionId(remain[0]?.id ?? '');
     try {
       await deleteAiConversation(houseId, id);
-      const remain = sessions.filter(session => session.id !== id);
-      setSessions(remain);
-      if (activeSessionId === id) {
-        if (remain.length > 0) {
-          setActiveSessionId(remain[0].id);
-        } else {
-          const created = await createAiConversation(houseId);
-          const session = mapConversation(created);
-          setSessions([session]);
-          setActiveSessionId(session.id);
-        }
-      }
     } catch (error) {
+      if (deleted) {
+        setSessions(previous => previous.some(session => session.id === id) ? previous : [deleted, ...previous]);
+        if (previousActiveId === id) setActiveSessionId(id);
+      }
       setSessionError(error instanceof Error ? error.message : 'Could not delete the conversation.');
     }
   };
@@ -736,6 +767,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
             <button
               type="button"
               onClick={handleNewSession}
+              disabled={creatingSession}
               className="px-2.5 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 text-xs font-bold flex items-center space-x-1 transition cursor-pointer border border-purple-200"
               title={isVI ? 'Tạo phiên lệnh mới' : 'New session'}
             >

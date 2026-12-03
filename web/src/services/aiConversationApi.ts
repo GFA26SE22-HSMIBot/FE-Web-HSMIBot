@@ -25,6 +25,11 @@ export interface AiConversationSummaryDto {
   lastMessage?: string | null;
 }
 
+export interface AiConversationBootstrapDto {
+  conversations: AiConversationSummaryDto[];
+  activeConversation: AiConversationDto | null;
+}
+
 export interface AppendAiConversationMessageRequest {
   sender: 'USER' | 'ASSISTANT';
   text: string;
@@ -46,6 +51,10 @@ const pathForHouse = (houseId: number) => `/api/houses/${houseId}/ai-conversatio
 
 export function listAiConversations(houseId: number): Promise<AiConversationSummaryDto[]> {
   return requestData(pathForHouse(houseId), { method: 'GET' });
+}
+
+export function getAiConversationBootstrap(houseId: number): Promise<AiConversationBootstrapDto> {
+  return requestData(`${pathForHouse(houseId)}/bootstrap`, { method: 'GET' });
 }
 
 export function createAiConversation(houseId: number, title?: string): Promise<AiConversationDto> {
