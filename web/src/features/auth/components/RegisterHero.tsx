@@ -3,46 +3,40 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { 
   ShieldCheck, 
-  Eye, 
-  Cpu, 
-  Sparkles, 
   Lock, 
-  Radio, 
   CheckCircle2, 
   Radar, 
   Flame, 
   Fingerprint, 
-  MapPin,
   Bot
 } from 'lucide-react';
 import { Language } from '../../../types';
-import { translations } from '../../../i18n/translations';
 
 interface RegisterHeroProps {
   lang: Language;
 }
 
-export const RegisterHero: React.FC<RegisterHeroProps> = ({ lang }) => {
-  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
+export const RegisterHero: React.FC<RegisterHeroProps> = () => {
+  const { t, isVI } = useAppTranslation();
 
   const featureBadges = [
     {
       title: t.featLidarPatrol,
       desc: t.featLidarPatrolDesc,
       icon: <Radar className="w-5 h-5 text-blue-600" />,
-      tag: 'Nav2 • 360°'
+      tag: 'LiDAR • Nav2'
     },
     {
       title: t.featFacePrivacy,
       desc: t.featFacePrivacyDesc,
       icon: <Fingerprint className="w-5 h-5 text-emerald-600" />,
-      tag: 'Zero-PII • NPU'
+      tag: 'Face AI'
     },
     {
       title: t.featThermalAlert,
       desc: t.featThermalAlertDesc,
       icon: <Flame className="w-5 h-5 text-amber-500" />,
-      tag: '< 3s Alert'
+      tag: isVI ? 'Cảm biến' : 'Sensors'
     }
   ];
 
@@ -72,9 +66,6 @@ export const RegisterHero: React.FC<RegisterHeroProps> = ({ lang }) => {
               <span className="text-2xl font-black tracking-tight text-slate-900 font-sans">
                 {t.brandName}
               </span>
-              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 border border-blue-200">
-                PRO 4.2
-              </span>
             </div>
             <p className="text-xs text-slate-600 font-medium max-w-sm mt-0.5">
               {t.brandTagline}
@@ -87,7 +78,7 @@ export const RegisterHero: React.FC<RegisterHeroProps> = ({ lang }) => {
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
             <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
           </span>
-          <span className="text-xs font-semibold text-slate-700">ROS2 Galactic</span>
+          <span className="text-xs font-semibold text-slate-700">ROS2 Robot System</span>
         </div>
       </motion.div>
 
@@ -101,8 +92,8 @@ export const RegisterHero: React.FC<RegisterHeroProps> = ({ lang }) => {
           className="space-y-2"
         >
           <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-blue-100/80 border border-blue-200 text-blue-700 text-xs font-bold shadow-2xs">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Autonomous Home Defense</span>
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>Smart Home Security Robot</span>
           </div>
 
           <h1 className="text-2xl xl:text-3xl font-extrabold text-slate-900 tracking-tight leading-tight">
@@ -147,7 +138,7 @@ export const RegisterHero: React.FC<RegisterHeroProps> = ({ lang }) => {
           ))}
         </div>
 
-        {/* Live Robot Pairing Telemetry Radar Micro-Widget */}
+        {/* Architecture Sync Micro-Widget */}
         <motion.div 
           initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
@@ -159,10 +150,12 @@ export const RegisterHero: React.FC<RegisterHeroProps> = ({ lang }) => {
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
               <span className="relative inline-flex rounded-full h-3 w-3 bg-blue-600"></span>
             </div>
-            <span className="font-semibold">IoT Discovery Beacon: 12 Nodes Detected</span>
+            <span className="font-semibold">
+              {isVI ? 'Kết nối đồng bộ Web · Cloud · Robot' : 'Synced Web · Cloud · Robot Platform'}
+            </span>
           </div>
           <span className="text-[10px] font-mono font-bold bg-blue-50 text-blue-700 px-2 py-0.5 rounded border border-blue-200">
-            DDS 2.4 GHz
+            MQTT · WS
           </span>
         </motion.div>
       </div>
@@ -179,11 +172,6 @@ export const RegisterHero: React.FC<RegisterHeroProps> = ({ lang }) => {
           <p className="text-xs leading-relaxed max-w-md font-medium text-slate-600">
             {t.trustNotice}
           </p>
-        </div>
-
-        <div className="flex items-center space-x-1.5 bg-blue-100/80 px-2.5 py-1 rounded-lg border border-blue-200 text-blue-700 text-[11px] font-semibold">
-          <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-          <span>v4.2.0-ROS2</span>
         </div>
       </motion.div>
     </div>

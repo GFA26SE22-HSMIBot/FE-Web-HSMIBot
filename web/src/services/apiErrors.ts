@@ -39,6 +39,18 @@ export const MISSION_ERROR_MESSAGES: Record<string, string> = {
   GATEWAY_RESTART_EXECUTION_UNCERTAIN: 'Robot Gateway khởi động lại trong khi thực thi. Kết quả thực tế chưa rõ.',
   PREVIOUS_STEP_FAILED: 'Bước trước thất bại nên bước này không được thực hiện.',
   EXECUTION_TIMEOUT: 'Bước vượt quá thời gian thực thi cho phép.',
+  PATH_BLOCKED: 'Đường đi của Robot bị vật cản chặn nên không thể tới điểm đích.',
+  PATROL_ALL_BLOCKED: 'Tất cả các điểm tuần tra trong khu vực đều đang bị chặn lối đi.',
+  STUCK_NO_ESCAPE: 'Robot bị kẹt tại chỗ và không tự tìm được lối thoát an toàn.',
+  PATROL_NAVIGATION_NOT_READY: 'Hệ thống dẫn đường tuần tra trên Robot chưa sẵn sàng. Hãy kiểm tra định vị và bản đồ.',
+  ROS_GRAPH_ISOLATION_LOST: 'Mất kết nối nội bộ với bộ điều khiển ROS trên Robot. Vui lòng kiểm tra hoặc khởi động lại dịch vụ Robot.',
+  EXPIRED_ROS_RESULT: 'Phản hồi kết quả từ Robot bị trễ quá thời hạn cho phép.',
+  INVALID_ROS_RESULT: 'Kết quả phản hồi từ Robot không hợp lệ.',
+  INVALID_ROS_SUCCESS: 'Dữ liệu hoàn thành từ Robot không đúng định dạng yêu cầu.',
+  STALE_MQTT_CONNECTION: 'Kết nối điều khiển của Robot bị gián đoạn tạm thời.',
+  GATEWAY_CLOSED: 'Dịch vụ cầu nối điều khiển trên Robot đã đóng trong lúc thực thi.',
+  EXECUTION_AUTHORITY_OR_CLOCK_LOST: 'Phiên điều khiển hoặc đồng bộ thời gian trên Robot bị gián đoạn.',
+  EXPIRED_COMMAND_OR_CLOCK_JUMP: 'Lệnh đã hết hạn hoặc đồng hồ trên Robot bị lệch khi xử lý.',
 
   // Robot OPERATION_ACK status codes (rejections).
   REQUEST_EXPIRED: 'Yêu cầu đã hết hạn trước khi Robot nhận được.',
@@ -118,23 +130,141 @@ export const MODE_RESULT_MESSAGES: Record<string, string> = {
 
 const CODE_PATTERN = /^[A-Z][A-Z0-9_]{1,79}$/;
 
+const MISSION_ERROR_MESSAGES_EN: Record<string, string> = {
+  ROBOT_MAP_UNAVAILABLE: 'The robot map is not loaded or not ready yet.',
+  ROBOT_CONFIGURATION_NOT_APPLIED: 'The robot has not applied the updated house configuration yet.',
+  WORKFLOW_ACTION_NOT_EXECUTABLE: 'This workflow contains an action that the robot cannot execute.',
+  WORKFLOW_ACTION_RETIRED: 'In-workflow media capture has been replaced by standalone camera capture.',
+  WORKFLOW_NOT_ACTIVE: 'Please activate this workflow before starting a mission.',
+  WORKFLOW_STATIC_CONFIG_INVALID: 'One or more step settings in this workflow are invalid.',
+  CONFIG_SYNC_IN_PROGRESS: 'The robot is syncing configuration. Please wait a moment and try again.',
+  NAVIGATION_DISABLED: 'Robot navigation is currently disabled.',
+  ROBOT_EXECUTION_UNAVAILABLE: 'Could not reach the robot over the control channel. Please check its connection.',
+  ROBOT_OPERATION_UNAVAILABLE: 'The robot control channel is currently unavailable. Please try again later.',
+  GOAL_OUT_OF_MAP: 'The selected destination is outside the map boundary.',
+  COORDINATE_OUT_OF_BOUNDS: 'The selected destination is outside the map boundary.',
+  GOAL_IN_KEEP_OUT_ZONE: 'The selected destination is inside a restricted (KEEP_OUT) zone.',
+  TELEOP_ACTIVE: 'Manual remote control is currently active. Stop manual control before running a mission.',
+  MISSION_PAUSE_UNSUPPORTED: 'Pausing and resuming missions is not supported on this robot runtime.',
+  MISSION_QUEUE_BLOCKED: 'Another mission is currently ahead in the queue. Please wait until it finishes.',
+  ROBOT_BUSY: 'The robot is busy with another task right now. Please try again once it finishes.',
+  NAVIGATION_EXECUTION_TIMEOUT: 'The robot took too long to reach the destination and stopped automatically.',
+  NAV2_EXECUTION_FAILED: 'The robot could not reach the destination (path blocked or obstructed).',
+  CANCELED_BY_BACKEND: 'The mission was stopped upon cancel request.',
+  FULL_EXECUTION_BUSY_OR_FAULTED: 'The robot is busy or reporting a hardware fault.',
+  FULL_ADMISSION_FAILED: 'Safety checks prevented the robot from starting this step (check localization and map).',
+  COMMAND_ACK_DELIVERY_UNCERTAIN: 'Could not confirm whether the robot received the command.',
+  GATEWAY_RESTART_EXECUTION_UNCERTAIN: 'The robot restarted while running this step, so the final outcome is uncertain.',
+  PREVIOUS_STEP_FAILED: 'This step was skipped because a previous step failed.',
+  EXECUTION_TIMEOUT: 'This step exceeded its time limit and stopped automatically.',
+  PATH_BLOCKED: 'The robot path was blocked by an obstacle and could not reach the destination.',
+  PATROL_ALL_BLOCKED: 'All patrol points in this zone were blocked.',
+  STUCK_NO_ESCAPE: 'The robot got stuck and could not find a safe way around.',
+  PATROL_NAVIGATION_NOT_READY: 'Robot patrol navigation is not ready yet. Check localization and map state.',
+  ROS_GRAPH_ISOLATION_LOST: 'Lost internal ROS control connection on the robot. Please check or restart the robot service.',
+  EXPIRED_ROS_RESULT: 'The result reported by the robot expired before processing.',
+  INVALID_ROS_RESULT: 'The result reported by the robot was invalid.',
+  INVALID_ROS_SUCCESS: 'The completion payload reported by the robot was invalid.',
+  STALE_MQTT_CONNECTION: 'The robot control connection was interrupted.',
+  GATEWAY_CLOSED: 'The robot gateway stopped while executing this task.',
+  EXECUTION_AUTHORITY_OR_CLOCK_LOST: 'The robot control session or clock was interrupted during execution.',
+  EXPIRED_COMMAND_OR_CLOCK_JUMP: 'The command expired or the robot clock shifted during execution.',
+  ROBOT_MODE_MAPPING: 'The robot is currently scanning a map. Finish mapping before starting a mission.',
+  ACTIVE_MAP_NOT_SET: 'No active home map is selected yet. Please activate a map first.',
+  ROBOT_MAP_MISMATCH: 'The robot map does not match the active home map. Please re-activate the home map.',
+  WORKFLOW_MAP_NOT_ACTIVE: 'This workflow uses a map that is not currently active.',
+  LOCALIZATION_EVIDENCE_MISSING: 'The robot has not confirmed its location on the map yet.',
+  LOCALIZATION_UNCERTAIN: 'The robot is still calibrating its position on the map. Please wait or reset its position.',
+};
+
+interface RawLogRule {
+  pattern: RegExp;
+  vi: string;
+  en: string;
+}
+
+const RAW_LOG_RULES: RawLogRule[] = [
+  {
+    pattern: /alsa|parse_card|cannot find card|snd_func|audio playback failed|aplay|pulseaudio|tts failed|speaker/i,
+    vi: 'Không phát được âm thanh trên Robot (loa chưa được kết nối hoặc thiết bị âm thanh chưa sẵn sàng).',
+    en: 'Could not play audio on the robot (the speaker is disconnected or the audio device is not ready).',
+  },
+  {
+    pattern: /nav2|costmap|path[_\s-]?blocked|stuck|no[_\s-]?escape|obstacle|goal aborted|failed to plan/i,
+    vi: 'Robot không thể di chuyển tới điểm đích (lối đi bị vật cản chặn hoặc không tìm được đường an toàn).',
+    en: 'The robot could not reach the destination (the path is blocked or no safe route was found).',
+  },
+  {
+    pattern: /timed?\s*out|deadline|expired|hết hạn/i,
+    vi: 'Nhiệm vụ mất quá nhiều thời gian để hoàn tất nên hệ thống đã tự dừng.',
+    en: 'The mission exceeded its time limit and was stopped automatically.',
+  },
+  {
+    pattern: /mqtt|connection refused|broken pipe|disconnected|unreachable|broker|offline|mất kết nối/i,
+    vi: 'Mất kết nối tạm thời với Robot. Vui lòng kiểm tra nguồn điện và Wi-Fi của Robot rồi thử lại.',
+    en: 'Lost connection to the robot. Please check the robot power and Wi-Fi connection and try again.',
+  },
+  {
+    pattern: /camera|mjpeg|rtsp|videocapture|video device|no frames?/i,
+    vi: 'Camera trên Robot tạm thời không phản hồi hoặc chưa sẵn sàng ghi hình.',
+    en: 'The robot camera is temporarily unavailable or not ready.',
+  },
+  {
+    pattern: /amcl|localiz|odom|tf error|lidar|scan unavailable|pose not free/i,
+    vi: 'Robot chưa xác định được chính xác vị trí trên bản đồ. Vui lòng đặt lại vị trí ban đầu cho Robot.',
+    en: 'The robot could not confirm its position on the map. Please reset its starting location.',
+  },
+  {
+    pattern: /mq-?2|mq-?135|dht|i2c|adc|gpio|serial|sensor/i,
+    vi: 'Không đọc được dữ liệu từ cảm biến trên Robot. Vui lòng kiểm tra kết nối cảm biến.',
+    en: 'Could not read data from the robot sensor. Please check the sensor connection.',
+  },
+];
+
+const TECHNICAL_NOISE_PATTERN = /\.[ch](?:pp)?:|\.(?:py|java):|lib\s|\berrno\b|traceback|exception|stack\s*trace|_[a-z]+_|\(\)/i;
+
 /** Human message for a known code, otherwise null. */
-export function codeMessage(code: string | null | undefined): string | null {
+export function codeMessage(code: string | null | undefined, vi = true): string | null {
   if (!code) return null;
+  if (!vi && MISSION_ERROR_MESSAGES_EN[code]) return MISSION_ERROR_MESSAGES_EN[code];
   return MISSION_ERROR_MESSAGES[code] ?? OPERATION_ACK_MESSAGES[code] ?? MODE_RESULT_MESSAGES[code] ?? null;
 }
 
 /**
- * Splits a step/mission errorMessage into a raw code and a human message. The Backend stores the
- * Robot error code verbatim (e.g. NAVIGATION_EXECUTION_TIMEOUT) or a free-text reason.
+ * Translates raw Backend codes or low-level Robot logs (ALSA, Nav2, Python/C tracebacks)
+ * into plain customer-friendly wording, while preserving the raw string in `technicalDetail` when simplified.
  */
-export function describeError(raw: string | null | undefined): { code: string | null; message: string } | null {
+export function describeError(
+  raw: string | null | undefined,
+  vi = true,
+): { code: string | null; message: string; technicalDetail?: string | null } | null {
   const text = raw?.trim();
   if (!text) return null;
+
   const prefixed = /^([A-Z][A-Z0-9_]{1,79})(?::\s*(.*))?$/s.exec(text);
   const code = CODE_PATTERN.test(text) ? text : prefixed?.[1] ?? null;
-  if (!code) return { code: null, message: text };
-  return { code, message: codeMessage(code) ?? (prefixed?.[2]?.trim() || text) };
+  if (code) {
+    const mapped = codeMessage(code, vi);
+    if (mapped) return { code, message: mapped, technicalDetail: prefixed?.[2]?.trim() || text };
+  }
+
+  for (const rule of RAW_LOG_RULES) {
+    if (rule.pattern.test(text)) {
+      return { code, message: vi ? rule.vi : rule.en, technicalDetail: text };
+    }
+  }
+
+  if (TECHNICAL_NOISE_PATTERN.test(text) || text.length > 150) {
+    return {
+      code,
+      message: vi
+        ? 'Robot gặp sự cố trong quá trình thực hiện thao tác này. Vui lòng kiểm tra thiết bị và thử chạy lại.'
+        : 'The robot encountered a technical issue while running this step. Please check the device and try again.',
+      technicalDetail: text,
+    };
+  }
+
+  return { code, message: prefixed?.[2]?.trim() || text, technicalDetail: null };
 }
 
 /** Error carrying the Backend code and HTTP status so callers can react to ROBOT_BUSY etc. */

@@ -23,6 +23,8 @@ import {
 
   MissionPage, MissionStatusHistoryView, MissionView, missionApi,
 
+  buildMissionStatusHistory, buildMissionExecutionHistory,
+
 } from '../../../services/missionApi';
 
 import { WorkflowDefinition, workflowApi } from '../../../services/workflowApi';
@@ -54,6 +56,21 @@ interface MissionCoordinationViewProps {
   selectedHouse: HouseDetail | null;
   activeSection: MissionSection;
   onSectionChange?: (section: MissionSection) => void;
+  subNav?: React.ReactNode;
+}
+
+function toUtcStartIso(dateStr: string): string | undefined {
+  if (!dateStr) return undefined;
+  const d = new Date(`${dateStr}T00:00:00`);
+  return Number.isNaN(d.getTime()) ? undefined : d.toISOString().slice(0, 19);
+}
+
+function toUtcExclusiveEndIso(dateStr: string): string | undefined {
+  if (!dateStr) return undefined;
+  const d = new Date(`${dateStr}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return undefined;
+  d.setDate(d.getDate() + 1);
+  return d.toISOString().slice(0, 19);
 }
 
 const PAGE_SIZE = 20;
@@ -246,10 +263,27 @@ function parseDetails(details?: string | null) {
 
 }
 
-const missionPageCache = new Map<string, MissionPage<MissionView>>();
+const LIST_CACHE_TTL_MS = 10_000;
+const DETAIL_CACHE_TTL_MS = 5_000;
+
+interface MissionListCacheEntry {
+  data: MissionPage<MissionView>;
+  fetchedAt: number;
+}
+
+interface MissionDetailCacheEntry {
+  mission: MissionView;
+  execution: MissionExecutionView | null;
+  statusHistory: MissionStatusHistoryView[];
+  executionHistory: MissionExecutionHistoryView[];
+  fetchedAt: number;
+}
+
+const missionPageCache = new Map<string, MissionListCacheEntry>();
+const missionDetailCache = new Map<number, MissionDetailCacheEntry>();
 const eventPageCache = new Map<string, MissionPage<MissionEventView>>();
 
-const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, selectedHouse, activeSection, onSectionChange }) => {
+const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, selectedHouse, activeSection, onSectionChange, subNav }) => {
 
   const vi = lang === 'vi';
 
@@ -257,12 +291,14 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
   const isOwner = selectedHouse?.membership.role === 'OWNER';
 
-  const houseMaps = useHouseMaps(houseId ?? null, !!houseId);
+  const [showCreate, setShowCreate] = useState(false);
+
+  const houseMaps = useHouseMaps(houseId ?? null, !!houseId && showCreate);
 
   const { toasts, dismiss, setNotice } = useNotice();
 
-  const initialCacheKey = houseId ? `${houseId}_${activeSection}_0___` : '';
-  const cachedPage = initialCacheKey ? missionPageCache.get(initialCacheKey) : undefined;
+  const initialCacheKey = houseId ? `${houseId}_${activeSection}_0_____` : '';
+  const cachedPage = initialCacheKey ? missionPageCache.get(initialCacheKey)?.data : undefined;
   const initialEventKey = houseId ? `${houseId}_0__` : '';
   const cachedEventPage = initialEventKey ? eventPageCache.get(initialEventKey) : undefined;
 
@@ -412,6 +448,10 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
   const [query, setQuery] = useState('');
 
+  const [fromDate, setFromDate] = useState('');
+
+  const [toDate, setToDate] = useState('');
+
   const [loading, setLoading] = useState(() => (activeSection === 'events' ? !cachedEventPage : !cachedPage));
 
   const [error, setError] = useState('');
@@ -430,11 +470,11 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
   const [detailLoading, setDetailLoading] = useState(false);
 
+  const [executionLoading, setExecutionLoading] = useState(false);
+
   const [detailError, setDetailError] = useState('');
 
   const [busyAction, setBusyAction] = useState<'start' | 'pause' | 'resume' | 'cancel' | 'event' | null>(null);
-
-  const [showCreate, setShowCreate] = useState(false);
 
   const [showQuickNav, setShowQuickNav] = useState(false);
 
@@ -451,67 +491,78 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
   const [form, setForm] = useState({ name: '', robotId: '1', type: 'PATROL', priority: '50', workflowId: '' });
 
   const refreshTimerRef = useRef<any>(null);
+  const missionPageRef = useRef<MissionPage<MissionView> | null>(missionPage);
+  missionPageRef.current = missionPage;
+  const handledListReloadRef = useRef<number>(reloadToken);
+  const handledDetailReloadRef = useRef<number>(reloadToken);
 
-  const refresh = useCallback(() => {
-
-    if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
-
-    refreshTimerRef.current = setTimeout(() => {
-
-      setReloadToken((token) => token + 1);
-
-    }, 400);
-
+  const invalidateHouseCache = useCallback((targetHouseId?: number, targetMissionId?: number | null) => {
+    if (targetHouseId) {
+      const prefix = `${targetHouseId}_`;
+      for (const key of missionPageCache.keys()) {
+        if (key.startsWith(prefix)) missionPageCache.delete(key);
+      }
+    }
+    if (targetMissionId) missionDetailCache.delete(targetMissionId);
   }, []);
 
+  const refresh = useCallback(() => {
+    if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
+    invalidateHouseCache(houseId, selectedMissionId);
+    refreshTimerRef.current = setTimeout(() => {
+      setReloadToken((token) => token + 1);
+    }, 250);
+  }, [houseId, selectedMissionId, invalidateHouseCache]);
+
   useEffect(() => {
-
     const onRealtime = (event: Event) => {
-
-      const type = (event as CustomEvent< { eventType?: string } >).detail?.eventType;
-
-      if (type?.startsWith('mission.') || type === 'alert.created') refresh();
-
+      const detail = (event as CustomEvent<{ eventType?: string; missionId?: number }>).detail;
+      const type = detail?.eventType;
+      if (type?.startsWith('mission.') || type === 'alert.created') {
+        if (detail?.missionId) missionDetailCache.delete(detail.missionId);
+        refresh();
+      }
     };
-
     window.addEventListener(REALTIME_EVENT, onRealtime as EventListener);
-
     window.addEventListener(REALTIME_RESYNC, refresh);
-
     return () => {
-
       window.removeEventListener(REALTIME_EVENT, onRealtime as EventListener);
-
       window.removeEventListener(REALTIME_RESYNC, refresh);
-
     };
-
   }, [refresh]);
 
   useEffect(() => {
-
     setPage(0);
-
     setEventListPage(0);
-
     setHistoryClientStatus('');
-
+    setFromDate('');
+    setToDate('');
     setSelectedMissionId(null);
-
     setSelectedMission(null);
-
+    setExecution(null);
+    setStatusHistory([]);
+    setExecutionHistory([]);
   }, [houseId, activeSection]);
 
   useEffect(() => {
-
     if (!houseId || activeSection === 'events' || activeSection === 'test') return;
-
     let current = true;
-
-    const cacheKey = `${houseId}_${activeSection}_${page}_${statusFilter}_${historyClientStatus}_${query}`;
-    if (missionPageCache.has(cacheKey)) {
-      setMissionPage(missionPageCache.get(cacheKey)!);
+    const controller = new AbortController();
+    if (fromDate && toDate && fromDate > toDate) {
       setLoading(false);
+      setError(vi ? 'Khoảng thời gian chưa hợp lệ: Từ ngày phải trước hoặc bằng Đến ngày.' : 'Invalid date range: From date must be on or before To date.');
+      return () => { current = false; controller.abort(); };
+    }
+    const cacheKey = `${houseId}_${activeSection}_${page}_${statusFilter}_${historyClientStatus}_${query}_${fromDate}_${toDate}`;
+    const isForced = handledListReloadRef.current !== reloadToken;
+    handledListReloadRef.current = reloadToken;
+    const cached = missionPageCache.get(cacheKey);
+    if (cached) {
+      setMissionPage(cached.data);
+      setLoading(false);
+      if (!isForced && Date.now() - cached.fetchedAt < LIST_CACHE_TTL_MS) {
+        return () => { current = false; controller.abort(); };
+      }
     } else {
       setLoading(true);
     }
@@ -526,23 +577,29 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
       size: PAGE_SIZE,
       status: effectiveStatus,
       search: !isNumericIdSearch && trimmedQuery ? trimmedQuery : undefined,
+      from: toUtcStartIso(fromDate),
+      to: toUtcExclusiveEndIso(toDate),
+      signal: controller.signal,
     }).then((result) => {
-      if (current) {
-        setMissionPage(result);
-        missionPageCache.set(cacheKey, result);
-
+      if (!current) return;
+      setMissionPage(result);
+      missionPageCache.set(cacheKey, { data: result, fetchedAt: Date.now() });
+      for (const m of result.content || []) {
+        const prev = missionDetailCache.get(m.id);
+        if (prev && prev.mission.status !== m.status) missionDetailCache.delete(m.id);
       }
     }).catch((cause: unknown) => {
-      if (current) setError(cause instanceof Error ? cause.message : copy.loadError);
+      if (current && !controller.signal.aborted) setError(cause instanceof Error ? cause.message : copy.loadError);
     }).finally(() => {
       if (current) setLoading(false);
     });
-    return () => { current = false; };
-  }, [houseId, activeSection, page, statusFilter, historyClientStatus, query, reloadToken, copy.loadError]);
+    return () => { current = false; controller.abort(); };
+  }, [houseId, activeSection, page, statusFilter, historyClientStatus, query, fromDate, toDate, vi, reloadToken, copy.loadError]);
 
   useEffect(() => {
     if (!houseId || activeSection !== 'events') return;
     let current = true;
+    const controller = new AbortController();
     const cacheKey = `${houseId}_${eventListPage}_${eventTypeFilter.trim()}_${eventSeverityFilter}`;
     if (eventPageCache.has(cacheKey)) {
       setEventPage(eventPageCache.get(cacheKey)!);
@@ -551,131 +608,126 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
       setLoading(true);
     }
     setError('');
-    missionApi.listEvents(houseId, eventListPage, 30, eventTypeFilter.trim() || undefined, eventSeverityFilter || undefined)
+    missionApi.listEvents(houseId, eventListPage, 30, eventTypeFilter.trim() || undefined, eventSeverityFilter || undefined, undefined, controller.signal)
       .then((result) => {
         if (current) {
           setEventPage(result);
           eventPageCache.set(cacheKey, result);
-
         }
       })
-      .catch((cause: unknown) => { if (current) setError(cause instanceof Error ? cause.message : copy.loadError); })
+      .catch((cause: unknown) => { if (current && !controller.signal.aborted) setError(cause instanceof Error ? cause.message : copy.loadError); })
       .finally(() => { if (current) setLoading(false); });
-    return () => { current = false; };
+    return () => { current = false; controller.abort(); };
   }, [houseId, activeSection, eventListPage, eventTypeFilter, eventSeverityFilter, reloadToken, copy.loadError]);
 
   useEffect(() => {
-
     if (!showCreate || !houseId) return;
-
     let current = true;
-
     setBindingsLoading(true);
-
     Promise.all([
-
       workflowApi.list(houseId, 0, 100, 'ACTIVE').catch(() => null),
-
       missionApi.listRobots(houseId).catch(() => [] as HouseRobotSummary[]),
-
     ])
-
       .then(([wfPage, robotsList]) => {
-
         if (!current) return;
-
         const active = wfPage?.items || wfPage?.content || [];
-
         setWorkflows(active);
-
         setHouseRobots(robotsList);
-
         const preferredRobot = robotsList.find((r) => (r.status || '').toUpperCase() === 'IDLE') || robotsList[0];
-
         setForm((previous) => ({
-
           ...previous,
-
           robotId: preferredRobot ? String(preferredRobot.robotId) : (previous.robotId || '1'),
-
           workflowId: previous.workflowId || String(active[0]?.workflowId || ''),
-
           type: previous.workflowId ? previous.type : (active[0]?.workflowType || previous.type),
-
         }));
-
       })
-
       .catch((cause: unknown) => { if (current) setCreateError(cause instanceof Error ? cause.message : copy.loadError); })
-
       .finally(() => { if (current) setBindingsLoading(false); });
-
     return () => { current = false; };
-
   }, [showCreate, houseId, copy.loadError]);
 
   const lastFetchedIdRef = useRef<number | null>(null);
 
   useEffect(() => {
-
     if (!selectedMissionId) {
-
       lastFetchedIdRef.current = null;
-
+      setDetailLoading(false);
+      setExecutionLoading(false);
       return;
-
     }
-
     let current = true;
-
-    const isNewMission = lastFetchedIdRef.current !== selectedMissionId;
-
-    if (isNewMission) {
-
-      setDetailLoading(true);
-
-      setSelectedMission(null);
-
-      lastFetchedIdRef.current = selectedMissionId;
-
-    }
-
+    const controller = new AbortController();
+    const isForced = handledDetailReloadRef.current !== reloadToken;
+    handledDetailReloadRef.current = reloadToken;
+    lastFetchedIdRef.current = selectedMissionId;
+    const cached = missionDetailCache.get(selectedMissionId);
+    const rowMission = missionPageRef.current?.content?.find((m) => m.id === selectedMissionId) || null;
     setDetailError('');
 
+    if (cached) {
+      setSelectedMission(cached.mission);
+      setStatusHistory(cached.statusHistory);
+      setExecution(cached.execution);
+      setExecutionHistory(cached.executionHistory);
+      setDetailLoading(false);
+      setExecutionLoading(false);
+      const isTerminal = terminalStatuses.has(cached.mission.status);
+      if (!isForced && cached.execution !== null && (isTerminal || Date.now() - cached.fetchedAt < DETAIL_CACHE_TTL_MS)) {
+        return () => { current = false; controller.abort(); };
+      }
+    } else if (rowMission) {
+      setSelectedMission(rowMission);
+      setStatusHistory(buildMissionStatusHistory(rowMission));
+      setExecution(null);
+      setExecutionHistory([]);
+      setDetailLoading(false);
+      setExecutionLoading(true);
+    } else {
+      setSelectedMission(null);
+      setStatusHistory([]);
+      setExecution(null);
+      setExecutionHistory([]);
+      setDetailLoading(true);
+      setExecutionLoading(true);
+    }
+
+    const needGet = !rowMission || !terminalStatuses.has(rowMission.status) || isForced;
     Promise.allSettled([
-
-      missionApi.get(selectedMissionId),
-
-      missionApi.history(selectedMissionId, 0, 30),
-
-      missionApi.execution(selectedMissionId),
-
-      missionApi.executionHistory(selectedMissionId, 0, 50),
-
-    ]).then(([missionResult, historyResult, executionResult, journalResult]) => {
-
-      if (!current) return;
-
-      if (missionResult.status === 'fulfilled') setSelectedMission(missionResult.value);
-
-      else if (isNewMission) setDetailError(missionResult.reason instanceof Error ? missionResult.reason.message : copy.loadError);
-
-      if (historyResult.status === 'fulfilled') setStatusHistory(historyResult.value.content);
-
-      if (executionResult.status === 'fulfilled') setExecution(executionResult.value);
-
-      if (journalResult.status === 'fulfilled') setExecutionHistory(journalResult.value.content);
-
-    }).finally(() => { if (current) setDetailLoading(false); });
-
-    return () => { current = false; };
-
+      needGet ? missionApi.get(selectedMissionId, controller.signal) : Promise.resolve(rowMission!),
+      missionApi.execution(selectedMissionId, controller.signal),
+    ]).then(([missionResult, executionResult]) => {
+      if (!current || controller.signal.aborted) return;
+      const resolvedMission = missionResult.status === 'fulfilled' ? missionResult.value : (cached?.mission ?? rowMission);
+      const resolvedExec = executionResult.status === 'fulfilled' ? executionResult.value : (cached?.execution ?? null);
+      if (missionResult.status === 'rejected' && !cached && !rowMission) {
+        setDetailError(missionResult.reason instanceof Error ? missionResult.reason.message : copy.loadError);
+      }
+      if (resolvedMission) {
+        const nextStatusHistory = buildMissionStatusHistory(resolvedMission);
+        const nextExecHistory = resolvedExec ? buildMissionExecutionHistory(resolvedMission.id, resolvedExec) : [];
+        setSelectedMission(resolvedMission);
+        setStatusHistory(nextStatusHistory);
+        setExecution(resolvedExec);
+        setExecutionHistory(nextExecHistory);
+        missionDetailCache.set(resolvedMission.id, {
+          mission: resolvedMission,
+          execution: resolvedExec,
+          statusHistory: nextStatusHistory,
+          executionHistory: nextExecHistory,
+          fetchedAt: Date.now(),
+        });
+      }
+    }).finally(() => {
+      if (current) {
+        setDetailLoading(false);
+        setExecutionLoading(false);
+      }
+    });
+    return () => { current = false; controller.abort(); };
   }, [selectedMissionId, reloadToken, copy.loadError]);
 
   useEffect(() => {
-
     if (!selectedMissionId || !selectedMission || terminalStatuses.has(selectedMission.status)) return;
-
     let alive = true;
     let timer: number | undefined;
     let stablePolls = 0;
@@ -701,6 +753,19 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
         }
         if (mission) setSelectedMission(mission);
         if (currentExecution) setExecution(currentExecution);
+        if (mission) {
+          const nextStatusHistory = buildMissionStatusHistory(mission);
+          const nextExecHistory = currentExecution ? buildMissionExecutionHistory(mission.id, currentExecution) : [];
+          setStatusHistory(nextStatusHistory);
+          if (currentExecution) setExecutionHistory(nextExecHistory);
+          missionDetailCache.set(mission.id, {
+            mission,
+            execution: currentExecution,
+            statusHistory: nextStatusHistory,
+            executionHistory: nextExecHistory,
+            fetchedAt: Date.now(),
+          });
+        }
         if (mission && terminalStatuses.has(mission.status)) return;
       } finally {
         inFlight = false;
@@ -726,7 +791,6 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
       if (timer !== undefined) window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-
   }, [selectedMissionId, selectedMission?.status]);
 
   const filteredMissions = useMemo(() => {
@@ -1065,59 +1129,24 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
         <span className="sr-only">{sectionTitle}</span>
 
-        {activeSection !== 'test' && (
-
-          <header className="mb-4 flex flex-wrap items-center justify-end gap-2">
-
-            <button
-
-              type="button"
-
-              onClick={refresh}
-
-              disabled={loading}
-
-              className="inline-flex h-9.5 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-60"
-
-            >
-
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> {copy.refresh}
-
-            </button>
-
-            {activeSection === 'missions' && (
-
+        <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div>{subNav}</div>
+          {activeSection === 'missions' && (
+            <div className="flex flex-wrap items-center gap-2">
               <button type="button" onClick={() => setShowQuickNav(true)} disabled={!houseId} className="inline-flex h-9.5 items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3.5 text-xs font-semibold text-sky-700 shadow-2xs transition hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50">
-
                 <Compass className="h-4 w-4" /> {vi ? 'Tạo Mission Navigation nhanh' : 'Quick navigation mission'}
-
               </button>
-
-            )}
-
-            {activeSection === 'missions' && (
-
               <button
-
                 type="button"
-
                 onClick={openCreate}
-
                 disabled={!houseId}
-
                 className="inline-flex h-9.5 items-center gap-2 rounded-xl bg-sky-600 px-4 text-xs font-semibold text-white shadow-sm shadow-sky-600/15 transition hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-50"
-
               >
-
                 <Plus className="h-4 w-4" /> {copy.create}
-
               </button>
-
-            )}
-
-          </header>
-
-        )}
+            </div>
+          )}
+        </header>
 
         {!houseId ? (
 
@@ -1339,6 +1368,42 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
                       </label>
 
+                      <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 py-1">
+                        <label className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+                          <span>{vi ? 'Từ' : 'From'}</span>
+                          <input
+                            type="date"
+                            aria-label={vi ? 'Từ ngày' : 'From date'}
+                            value={fromDate}
+                            max={toDate || undefined}
+                            onChange={(e) => { setFromDate(e.target.value); setPage(0); setSelectedMissionId(null); }}
+                            className="h-7 rounded-lg border border-slate-200/80 bg-white px-2 text-xs text-slate-700 outline-none focus:border-sky-500"
+                          />
+                        </label>
+                        <span className="text-xs text-slate-400">→</span>
+                        <label className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+                          <span>{vi ? 'Đến' : 'To'}</span>
+                          <input
+                            type="date"
+                            aria-label={vi ? 'Đến ngày' : 'To date'}
+                            value={toDate}
+                            min={fromDate || undefined}
+                            onChange={(e) => { setToDate(e.target.value); setPage(0); setSelectedMissionId(null); }}
+                            className="h-7 rounded-lg border border-slate-200/80 bg-white px-2 text-xs text-slate-700 outline-none focus:border-sky-500"
+                          />
+                        </label>
+                        {(fromDate || toDate) && (
+                          <button
+                            type="button"
+                            onClick={() => { setFromDate(''); setToDate(''); setPage(0); setSelectedMissionId(null); }}
+                            title={vi ? 'Xóa lọc ngày' : 'Clear date filter'}
+                            className="ml-0.5 rounded-lg p-1 text-slate-400 transition hover:bg-slate-200/60 hover:text-slate-700"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+
                     </div>
 
                   </div>
@@ -1419,7 +1484,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
                     icon={activeSection === 'history' ? History : ClipboardList}
 
-                    title={query || activeFilterValue ? (vi ? 'Không tìm thấy nhiệm vụ phù hợp bộ lọc.' : 'No matching missions found.') : activeSection === 'history' ? copy.noHistory : copy.noMissions}
+                    title={query || activeFilterValue || fromDate || toDate ? (vi ? 'Không tìm thấy nhiệm vụ phù hợp bộ lọc.' : 'No matching missions found.') : activeSection === 'history' ? copy.noHistory : copy.noMissions}
 
                   />
 
@@ -1427,15 +1492,13 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
                   <div className="overflow-x-auto">
 
-                    <table className="w-full min-w-[740px] border-collapse text-left">
+                    <table className="w-full min-w-[600px] border-collapse text-left">
 
                       <thead>
 
                         <tr className="bg-slate-50/80 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
 
                           <th className="px-5 py-3">{copy.mission}</th>
-
-                          <th className="px-4 py-3">{copy.robot}</th>
 
                           <th className="px-4 py-3">{copy.status}</th>
 
@@ -1529,18 +1592,6 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
                               <td className="px-4 py-3.5">
 
-                                <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100/80 px-2.5 py-1 text-xs font-semibold text-slate-700">
-
-                                  <Bot className="h-3.5 w-3.5 text-slate-500" />
-
-                                  Robot #{mission.robotId}
-
-                                </span>
-
-                              </td>
-
-                              <td className="px-4 py-3.5">
-
                                 <StatusBadge status={mission.status} vi={vi} />
 
                               </td>
@@ -1588,6 +1639,8 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
                   executionHistory={executionHistory}
 
                   loading={detailLoading}
+
+                  executionLoading={executionLoading}
 
                   error={detailError}
 
@@ -1678,68 +1731,75 @@ export const MissionCoordinationView: React.FC<MissionCoordinationViewProps> = (
   const activeSection = props.activeSection;
   const onSectionChange = props.onSectionChange;
 
+  const subNavTabs = (
+    <div className="flex flex-wrap items-center bg-slate-100 p-1.5 rounded-2xl border border-slate-200 shadow-inner">
+      <button
+        type="button"
+        onClick={() => onSectionChange?.('missions')}
+        className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+          activeSection === 'missions' || activeSection === 'history'
+            ? 'bg-white text-blue-700 shadow-sm border border-slate-200'
+            : 'text-slate-600 hover:text-slate-900'
+        }`}
+      >
+        <ClipboardList className="w-3.5 h-3.5" />
+        <span>{vi ? 'Nhiệm Vụ Đang Chạy' : 'Missions'}</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => onSectionChange?.('workflows')}
+        className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+          activeSection === 'workflows'
+            ? 'bg-white text-blue-700 shadow-sm border border-slate-200'
+            : 'text-slate-600 hover:text-slate-900'
+        }`}
+      >
+        <Workflow className="w-3.5 h-3.5" />
+        <span>{vi ? 'Quy Trình' : 'Workflows'}</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => onSectionChange?.('schedules')}
+        className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+          activeSection === 'schedules'
+            ? 'bg-white text-blue-700 shadow-sm border border-slate-200'
+            : 'text-slate-600 hover:text-slate-900'
+        }`}
+      >
+        <CalendarClock className="w-3.5 h-3.5" />
+        <span>{vi ? 'Lịch Trình' : 'Schedules'}</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => onSectionChange?.('test')}
+        className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+          activeSection === 'test'
+            ? 'bg-white text-blue-700 shadow-sm border border-slate-200'
+            : 'text-slate-600 hover:text-slate-900'
+        }`}
+      >
+        <FlaskConical className="w-3.5 h-3.5" />
+        <span>{vi ? 'Không Gian Mô Phỏng' : 'Simulation'}</span>
+      </button>
+    </div>
+  );
+
+  const usesStandaloneHeader = activeSection === 'workflows' || activeSection === 'schedules';
+
   return (
     <div className="flex flex-col min-h-full">
-      {/* Thanh Sub-navigation Tabs đồng bộ chuẩn phong cách #incidents */}
-      <div className="bg-[#f5f8fc] px-4 pt-5 sm:px-6 lg:px-8">
-        <div className="mx-auto max-w-[1440px]">
-          <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
-            <div className="flex flex-wrap items-center bg-slate-100 p-1.5 rounded-2xl border border-slate-200 shadow-inner">
-              <button
-                type="button"
-                onClick={() => onSectionChange?.('missions')}
-                className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                  activeSection === 'missions' || activeSection === 'history'
-                    ? 'bg-white text-blue-700 shadow-sm border border-slate-200'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <ClipboardList className="w-3.5 h-3.5" />
-                <span>{vi ? 'Nhiệm Vụ Đang Chạy' : 'Missions'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onSectionChange?.('workflows')}
-                className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                  activeSection === 'workflows'
-                    ? 'bg-white text-blue-700 shadow-sm border border-slate-200'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Workflow className="w-3.5 h-3.5" />
-                <span>{vi ? 'Quy Trình' : 'Workflows'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onSectionChange?.('schedules')}
-                className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                  activeSection === 'schedules'
-                    ? 'bg-white text-blue-700 shadow-sm border border-slate-200'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <CalendarClock className="w-3.5 h-3.5" />
-                <span>{vi ? 'Lịch Trình' : 'Schedules'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onSectionChange?.('test')}
-                className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                  activeSection === 'test'
-                    ? 'bg-white text-blue-700 shadow-sm border border-slate-200'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <FlaskConical className="w-3.5 h-3.5" />
-                <span>{vi ? 'Không Gian Mô Phỏng' : 'Simulation'}</span>
-              </button>
+      {usesStandaloneHeader && (
+        <div className="bg-[#f5f8fc] px-4 pt-5 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-[1440px]">
+            <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
+              {subNavTabs}
             </div>
           </div>
         </div>
-      </div>
+      )}
 
       <div className="flex-1">
         {props.activeSection === 'workflows' && (
@@ -1756,8 +1816,8 @@ export const MissionCoordinationView: React.FC<MissionCoordinationViewProps> = (
             isOwner={props.selectedHouse?.membership.role === 'OWNER'}
           />
         )}
-        {props.activeSection !== 'workflows' && props.activeSection !== 'schedules' && (
-          <MissionMissionsView {...props} />
+        {!usesStandaloneHeader && (
+          <MissionMissionsView {...props} subNav={subNavTabs} />
         )}
       </div>
     </div>
@@ -2712,7 +2772,7 @@ function StepOutputPreview({ action, outputData, vi }: { action: string; outputD
 
 }
 
-function MissionDetailPanel({ mission, statusHistory, execution, executionHistory, loading, error, vi, copy, busyAction, onAction, onAppendEvent, onClose, isHistory }: {
+function MissionDetailPanel({ mission, statusHistory, execution, executionHistory, loading, executionLoading, error, vi, copy, busyAction, onAction, onAppendEvent, onClose, isHistory }: {
 
   mission: MissionView | null;
 
@@ -2723,6 +2783,8 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
   executionHistory: MissionExecutionHistoryView[];
 
   loading: boolean;
+
+  executionLoading?: boolean;
 
   error: string;
 
@@ -2760,7 +2822,7 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
   const canCancel = !!mission && !terminalStatuses.has(mission.status) && mission.status !== 'CANCEL_REQUESTED';
 
-  const missionError = describeError(mission?.errorMessage);
+  const missionError = describeError(mission?.errorMessage, vi);
 
   const { done: completedSteps, total: totalSteps, percent: progressPercent } = missionProgress(execution?.steps);
 
@@ -2858,7 +2920,7 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
           </div>
 
-          {mission.errorMessage && (
+          {mission.errorMessage && mission.status !== 'FAILED' && mission.status !== 'CANCELLED' && (
 
             <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs leading-5 text-rose-700">
 
@@ -2904,17 +2966,22 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
               </div>
 
-              <p className="mt-1 text-[11px] font-medium text-rose-700">
+              <p className="mt-1 text-[11px] font-medium leading-relaxed text-rose-700">
 
-                {missionError?.message || (vi ? 'Robot gặp sự cố điều hướng, mất kết nối hoặc lệch tọa độ tuần tra.' : 'Robot navigation error, lost telemetry connection, or off inspection course.')}
-
-              </p>
-
-              <p className="mt-1 text-[10px] text-rose-500">
-
-                {vi ? 'Vui lòng kiểm tra tab Lịch sử & Log bên dưới để tra cứu chi tiết từng bước.' : 'Inspect the Audit & Logs tab below for diagnostic execution records.'}
+                {missionError?.message || (vi ? 'Robot gặp sự cố trong quá trình thực hiện nhiệm vụ. Vui lòng kiểm tra thiết bị và thử lại.' : 'The robot encountered an issue while running this mission. Please check the device and try again.')}
 
               </p>
+
+              {missionError?.technicalDetail && (
+                <details className="mt-1.5 text-[10px] text-rose-600/90">
+                  <summary className="cursor-pointer font-semibold hover:text-rose-800">
+                    {vi ? 'Xem chi tiết kỹ thuật' : 'Show technical details'}
+                  </summary>
+                  <pre className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-white/70 p-2 font-mono text-[10px] text-rose-700 ring-1 ring-rose-200/70">
+                    {missionError.technicalDetail}
+                  </pre>
+                </details>
+              )}
 
             </div>
 
@@ -3128,7 +3195,17 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
                 )}
 
-                {!execution || execution.steps.length === 0 ? (
+                {executionLoading && !execution ? (
+
+                  <div className="space-y-2">
+
+                    <div className="h-12 animate-pulse rounded-xl bg-slate-100" />
+
+                    <div className="h-12 animate-pulse rounded-xl bg-slate-100" />
+
+                  </div>
+
+                ) : !execution || execution.steps.length === 0 ? (
 
                   <p className="rounded-xl border border-dashed border-slate-200 px-3 py-6 text-center text-xs leading-5 text-slate-500">
 
@@ -3216,7 +3293,24 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
                             <StepOutputPreview action={step.action} outputData={step.outputData} vi={vi} />
 
-                            {(() => { const stepError = describeError(step.errorMessage); return stepError && <p className="mt-1 text-[10px] text-rose-600">{stepError.message}{stepError.code && <span className="ml-1 font-mono text-rose-400">({stepError.code})</span>}</p>; })()}
+                            {(() => {
+                              const stepError = describeError(step.errorMessage, vi);
+                              if (!stepError) return null;
+                              return (
+                                <div className="mt-1 text-[11px] text-rose-600">
+                                  <p>
+                                    {stepError.message}
+                                    {stepError.code && <span className="ml-1 font-mono text-[10px] text-rose-400">({stepError.code})</span>}
+                                  </p>
+                                  {stepError.technicalDetail && (
+                                    <details className="mt-0.5 text-[10px] text-rose-500">
+                                      <summary className="cursor-pointer hover:text-rose-700">{vi ? 'Chi tiết kỹ thuật' : 'Technical log'}</summary>
+                                      <pre className="mt-0.5 whitespace-pre-wrap break-words rounded bg-white/80 p-1.5 font-mono text-[10px] text-rose-700">{stepError.technicalDetail}</pre>
+                                    </details>
+                                  )}
+                                </div>
+                              );
+                            })()}
 
                           </div>
 

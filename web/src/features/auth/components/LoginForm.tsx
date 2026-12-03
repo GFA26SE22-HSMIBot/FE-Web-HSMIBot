@@ -37,7 +37,6 @@ export const LoginForm: React.FC<LoginFormProps> = ({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
 
   // UI States
   const [loading, setLoading] = useState(false);
@@ -45,10 +44,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({
   const [showForgotModal, setShowForgotModal] = useState(false);
 
   // Google Sign-In States
-  const [showGoogleModal, setShowGoogleModal] = useState(false);
-  const [googleToken, setGoogleToken] = useState('');
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [googleError, setGoogleError] = useState<string | null>(null);
   const [googleLinkWarning, setGoogleLinkWarning] = useState<string | null>(null);
   const [gisLoaded, setGisLoaded] = useState(false);
   const googleBtnRef = useRef<HTMLDivElement>(null);
@@ -72,8 +68,8 @@ export const LoginForm: React.FC<LoginFormProps> = ({
         });
 
         googleBtnRef.current.innerHTML = '';
-        const containerWidth = googleBtnRef.current.clientWidth || 360;
-        const btnWidth = Math.min(Math.max(containerWidth, 200), 400);
+        const containerWidth = googleBtnRef.current.clientWidth || googleBtnRef.current.parentElement?.clientWidth || 400;
+        const btnWidth = Math.min(Math.max(containerWidth, 240), 400);
 
         window.google.accounts.id.renderButton(googleBtnRef.current, {
           type: 'standard',
@@ -150,15 +146,12 @@ export const LoginForm: React.FC<LoginFormProps> = ({
   };
 
   // Submit Login with Google ID Token
-  const handleGoogleLogin = async (tokenToUse?: string) => {
-    const token = (tokenToUse || googleToken).trim();
-    if (!token) {
-      setGoogleError(t('auth:googleIdTokenPlaceholder', 'Vui lòng nhập Google ID Token.'));
-      return;
-    }
+  const handleGoogleLogin = async (tokenToUse: string) => {
+    const token = tokenToUse.trim();
+    if (!token) return;
 
     setGoogleLoading(true);
-    setGoogleError(null);
+    setErrorMessage(null);
     setGoogleLinkWarning(null);
 
     try {
@@ -177,14 +170,12 @@ export const LoginForm: React.FC<LoginFormProps> = ({
           );
         }
       }
-      setShowGoogleModal(false);
       onLoginSuccess(user);
     } catch (err: any) {
       const msg = err.message || 'Đăng nhập bằng Google không thành công.';
       if (msg.includes('liên kết') || msg.includes('GOOGLE_LINK_REQUIRED')) {
         setGoogleLinkWarning(msg);
       } else {
-        setGoogleError(msg);
         setErrorMessage(msg);
       }
     } finally {
@@ -254,7 +245,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({
         initial={{ opacity: 0, y: 15 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5 }}
-        className="my-auto py-8 max-w-lg w-full mx-auto"
+        className="my-auto py-8 max-w-[400px] w-full mx-auto"
       >
         {/* Welcome Greeting */}
         <div className="mb-6">
@@ -390,19 +381,6 @@ export const LoginForm: React.FC<LoginFormProps> = ({
               </div>
             </div>
 
-            {/* Checkbox Row: Remember Me */}
-            <div className="flex items-center justify-between pt-1">
-              <label className="flex items-center space-x-2 text-xs font-medium text-slate-600 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="w-4 h-4 rounded-md border-slate-300 text-blue-600 focus:ring-blue-500"
-                />
-                <span>{t.rememberMe}</span>
-              </label>
-            </div>
-
             {/* Primary Sign In Button with Framer Motion Spring */}
             <motion.button
               type="submit"
@@ -456,10 +434,14 @@ export const LoginForm: React.FC<LoginFormProps> = ({
                     if (window.google?.accounts?.id) {
                       window.google.accounts.id.prompt();
                     } else {
-                      setShowGoogleModal(true);
+                      setErrorMessage(
+                        lang === 'vi'
+                          ? 'Không thể tải dịch vụ Google Sign-In. Vui lòng thử lại hoặc đăng nhập bằng email.'
+                          : 'Could not load Google Sign-In. Please try again or sign in with email.'
+                      );
                     }
                   }}
-                  className="w-full flex items-center justify-center space-x-3 py-3 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs shadow-2xs transition hover:border-slate-400 cursor-pointer"
+                  className="w-full h-[44px] flex items-center justify-center space-x-3 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs shadow-2xs transition hover:border-slate-400 cursor-pointer"
                 >
                   <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
                     <path
@@ -482,21 +464,6 @@ export const LoginForm: React.FC<LoginFormProps> = ({
                   <span>{t('auth:signInWithGoogle', 'Đăng nhập bằng tài khoản Google')}</span>
                 </button>
               )}
-
-              {/* Developer / Manual token fallback */}
-              <div className="text-center pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setGoogleError(null);
-                    setGoogleLinkWarning(null);
-                    setShowGoogleModal(true);
-                  }}
-                  className="text-[11px] text-slate-400 hover:text-slate-600 hover:underline transition"
-                >
-                  {t('auth:manualTokenLogin', 'Đăng nhập bằng Token thủ công / Nhà phát triển')}
-                </button>
-              </div>
             </div>
           </form>
       </motion.div>
@@ -521,162 +488,6 @@ export const LoginForm: React.FC<LoginFormProps> = ({
         onClose={() => setShowForgotModal(false)}
         lang={lang}
       />
-
-      {/* Google Sign-In Modal */}
-      <AnimatePresence>
-        {showGoogleModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            {/* Backdrop */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => {
-                if (!googleLoading) setShowGoogleModal(false);
-              }}
-              className="absolute inset-0 bg-slate-900/60 backdrop-blur-xs"
-            />
-
-            {/* Modal Box */}
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 15 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 15 }}
-              className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden z-10"
-            >
-              {/* Header */}
-              <div className="flex items-center justify-between p-5 border-b border-slate-100 bg-slate-50/50">
-                <div className="flex items-center space-x-3">
-                  <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 shadow-2xs flex items-center justify-center">
-                    <svg className="w-5 h-5" viewBox="0 0 24 24">
-                      <path
-                        fill="#4285F4"
-                        d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-                      />
-                      <path
-                        fill="#34A853"
-                        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24Z"
-                      />
-                      <path
-                        fill="#FBBC05"
-                        d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.98 0 12s.45 3.82 1.25 5.42l4.03-3.15Z"
-                      />
-                      <path
-                        fill="#EA4335"
-                        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98Z"
-                      />
-                    </svg>
-                  </div>
-                  <div>
-                    <h3 className="font-extrabold text-base text-slate-900">
-                      {t('auth:googleSignInModalTitle', 'Đăng nhập với Google')}
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      HSMIBot RS256 Identity Authentication
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowGoogleModal(false)}
-                  disabled={googleLoading}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              {/* Body */}
-              <div className="p-6 space-y-4">
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  {t('auth:googleSignInModalDesc', 'Đăng nhập nhanh và an toàn qua Google OAuth 2.0. Hệ thống xác thực bằng Google ID Token (RS256) chuẩn hóa theo chính sách HSMIBot.')}
-                </p>
-
-                {/* Conflict / Link required Alert (409) */}
-                {googleLinkWarning && (
-                  <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl flex items-start space-x-2.5 text-amber-800 text-xs">
-                    <AlertCircle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
-                    <div className="space-y-1">
-                      <p className="font-bold">{t('auth:googleLinkRequiredTitle', 'Tài khoản cần liên kết mật khẩu')}</p>
-                      <p className="leading-relaxed">{googleLinkWarning}</p>
-                    </div>
-                  </div>
-                )}
-
-                {/* Standard Error Alert */}
-                {googleError && (
-                  <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl flex items-start space-x-2.5 text-red-700 text-xs">
-                    <AlertCircle className="w-4 h-4 shrink-0 text-red-600 mt-0.5" />
-                    <span>{googleError}</span>
-                  </div>
-                )}
-
-                {/* Input Google ID Token */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                      {t('auth:googleIdTokenLabel', 'Google ID Token (JWT)')} <span className="text-red-500">*</span>
-                    </label>
-                  </div>
-                  <textarea
-                    rows={4}
-                    value={googleToken}
-                    onChange={(e) => {
-                      setGoogleToken(e.target.value);
-                      setGoogleError(null);
-                      setGoogleLinkWarning(null);
-                    }}
-                    placeholder={t('auth:googleIdTokenPlaceholder', 'Dán chuỗi Google ID Token (eyJhbGciOiJSUzI1NiIsImtpZCI6...)')}
-                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition resize-none"
-                  />
-                  <p className="text-[11px] text-slate-400">
-                    {t('auth:googleIdTokenHelp', 'Nhập Google ID Token hợp lệ từ Google Sign-In SDK hoặc môi trường phát triển.')}
-                  </p>
-                  {import.meta.env.VITE_GOOGLE_CLIENT_ID && (
-                    <p className="text-[10px] text-slate-400 font-mono truncate" title={import.meta.env.VITE_GOOGLE_CLIENT_ID}>
-                      Client ID: {import.meta.env.VITE_GOOGLE_CLIENT_ID}
-                    </p>
-                  )}
-                </div>
-
-                <div className="p-3 bg-blue-50/70 border border-blue-100 rounded-xl text-[11px] text-blue-700 leading-relaxed">
-                  💡 {t('auth:googleLinkRequiredTip', 'Lưu ý: Nếu email Google của bạn đã được đăng ký bằng mật khẩu trước đây, vui lòng đăng nhập bằng mật khẩu và liên kết Google trong mục Hồ sơ cá nhân (Profile).')}
-                </div>
-              </div>
-
-              {/* Footer */}
-              <div className="flex items-center justify-end space-x-2.5 px-6 py-4 bg-slate-50 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setShowGoogleModal(false)}
-                  disabled={googleLoading}
-                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200/60 transition cursor-pointer"
-                >
-                  {t('common:cancel', 'Hủy')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleGoogleLogin()}
-                  disabled={googleLoading || !googleToken.trim()}
-                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-500/20 flex items-center space-x-1.5 transition cursor-pointer disabled:opacity-50"
-                >
-                  {googleLoading ? (
-                    <>
-                      <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      <span>{t('auth:verifyingGoogle', 'Đang xác thực Google...')}</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>{t('auth:btnGoogleLogin', 'Xác thực & Đăng nhập')}</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </>
-                  )}
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
     </div>
   );
 };

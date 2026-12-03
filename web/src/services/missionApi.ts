@@ -187,13 +187,15 @@ export class MissionReadError extends Error {
 }
 
 export const missionApi = {
-  async list(houseId: number, options: { page?: number; size?: number; status?: string; search?: string; robotId?: number; signal?: AbortSignal } = {}): Promise<MissionPage<MissionView>> {
+  async list(houseId: number, options: { page?: number; size?: number; status?: string; search?: string; robotId?: number; from?: string; to?: string; signal?: AbortSignal } = {}): Promise<MissionPage<MissionView>> {
     const page = options.page ?? 0;
     const size = options.size ?? 20;
     const query = new URLSearchParams(pageQuery(page, size));
     if (options.status) query.set('status', options.status);
     if (options.search?.trim()) query.set('search', options.search.trim());
     if (options.robotId !== undefined) query.set('robotId', String(options.robotId));
+    if (options.from) query.set('from', options.from);
+    if (options.to) query.set('to', options.to);
     const response = await authApi.authFetch(`/api/houses/${houseId}/missions?${query.toString()}`, { signal: options.signal });
     if (!response.ok) throw new MissionReadError(await errorMessage(response, 'Không thể tải danh sách nhiệm vụ.'), response.status);
     return response.json() as Promise<MissionPage<MissionView>>;
@@ -214,8 +216,8 @@ export const missionApi = {
     return shared;
   },
 
-  async get(missionId: number): Promise<MissionView> {
-    const response = await authApi.authFetch(`/api/missions/${missionId}`);
+  async get(missionId: number, signal?: AbortSignal): Promise<MissionView> {
+    const response = await authApi.authFetch(`/api/missions/${missionId}`, { signal });
     if (!response.ok) throw new Error(await errorMessage(response, 'Không thể tải nhiệm vụ.'));
     const body = await response.json();
     return body.data as MissionView;
@@ -285,60 +287,10 @@ export const missionApi = {
     return response.json() as Promise<MissionPage<MissionEventView>>;
   },
 
-  async history(missionId: number, page = 0, size = 30): Promise<MissionPage<MissionStatusHistoryView>> {
+  async history(missionId: number, page = 0, size = 30, existingMission?: MissionView): Promise<MissionPage<MissionStatusHistoryView>> {
     try {
-      const m = await this.get(missionId);
-      const items: MissionStatusHistoryView[] = [];
-      let seq = 1;
-      if (m.createdAt) {
-        items.push({
-          id: seq++,
-          missionId,
-          fromStatus: null,
-          toStatus: 'QUEUED',
-          reason: `Khởi tạo nhiệm vụ (${m.triggerType || 'MANUAL'})`,
-          source: 'SYSTEM',
-          occurredAt: m.createdAt,
-          createdAt: m.createdAt,
-        });
-      }
-      if (m.startedAt) {
-        items.push({
-          id: seq++,
-          missionId,
-          fromStatus: 'QUEUED',
-          toStatus: 'RUNNING',
-          reason: 'Bắt đầu điều phối thực thi tuần tự',
-          source: 'EXECUTOR',
-          occurredAt: m.startedAt,
-          createdAt: m.startedAt,
-        });
-      }
-      if (m.completedAt && (m.status === 'COMPLETED' || m.status === 'FAILED')) {
-        items.push({
-          id: seq++,
-          missionId,
-          fromStatus: 'RUNNING',
-          toStatus: m.status,
-          reason: m.errorMessage || (m.status === 'COMPLETED' ? 'Hoàn thành toàn bộ bước' : 'Thực thi thất bại'),
-          source: 'EXECUTOR',
-          occurredAt: m.completedAt,
-          createdAt: m.completedAt,
-        });
-      }
-      if (m.cancelledAt || m.status === 'CANCELLED' || m.status === 'CANCEL_REQUESTED') {
-        items.push({
-          id: seq++,
-          missionId,
-          fromStatus: m.startedAt ? 'RUNNING' : 'QUEUED',
-          toStatus: m.status,
-          reason: m.errorMessage || 'Yêu cầu hủy nhiệm vụ',
-          source: 'USER',
-          occurredAt: m.cancelledAt || m.completedAt || m.createdAt,
-          createdAt: m.cancelledAt || m.completedAt || m.createdAt,
-        });
-      }
-      items.reverse();
+      const m = existingMission ?? await this.get(missionId);
+      const items = buildMissionStatusHistory(m);
       return { content: items, totalElements: items.length, totalPages: 1, size, number: page, empty: items.length === 0 };
     } catch {
       return { content: [], totalElements: 0, totalPages: 0, size, number: page, empty: true };
@@ -346,39 +298,16 @@ export const missionApi = {
   },
 
   async execution(missionId: number, signal?: AbortSignal): Promise<MissionExecutionView> {
-    const response = await authApi.authFetch(`/api/missions/${missionId}/execution`, { signal });
+    const response = await authApi.authFetch(`/api/missions/${missionId}/execution?includeSnapshot=false`, { signal });
     if (!response.ok) throw new MissionReadError(await errorMessage(response, 'Không thể tải tiến trình thực thi.'), response.status);
     const body = await response.json();
     return body.data as MissionExecutionView;
   },
 
-  async executionHistory(missionId: number, page = 0, size = 30): Promise<MissionPage<MissionExecutionHistoryView>> {
+  async executionHistory(missionId: number, page = 0, size = 30, existingExecution?: MissionExecutionView | null): Promise<MissionPage<MissionExecutionHistoryView>> {
     try {
-      const exec = await this.execution(missionId);
-      const items: MissionExecutionHistoryView[] = [];
-      let seq = 1;
-      for (const step of exec.steps || []) {
-        if (step.startedAt) {
-          items.push({
-            id: seq++,
-            missionId,
-            missionStepId: step.id,
-            kind: `STEP_${step.status}`,
-            details: `${step.type}/${step.action}${step.errorMessage ? ` — ${step.errorMessage}` : step.outputData ? ` — ${step.outputData}` : ''}`,
-            occurredAt: step.completedAt || step.startedAt,
-          });
-        }
-      }
-      for (const d of exec.dispatches || []) {
-        items.push({
-          id: seq++,
-          missionId,
-          missionStepId: d.stepId,
-          kind: `MQTT_DISPATCH_${d.status}`,
-          details: `commandId=${d.dispatchId}`,
-          occurredAt: d.completedAt || d.deadline || new Date().toISOString(),
-        });
-      }
+      const exec = existingExecution ?? await this.execution(missionId);
+      const items = buildMissionExecutionHistory(missionId, exec);
       return { content: items, totalElements: items.length, totalPages: 1, size, number: page, empty: items.length === 0 };
     } catch {
       return { content: [], totalElements: 0, totalPages: 0, size, number: page, empty: true };
@@ -418,6 +347,90 @@ export const missionApi = {
 };
 
 const robotsInFlight = new Map<number, Promise<HouseRobotSummary[]>>();
+
+export function buildMissionStatusHistory(m: MissionView): MissionStatusHistoryView[] {
+  const missionId = m.id;
+  const items: MissionStatusHistoryView[] = [];
+  let seq = 1;
+  if (m.createdAt) {
+    items.push({
+      id: seq++,
+      missionId,
+      fromStatus: null,
+      toStatus: 'QUEUED',
+      reason: `Khởi tạo nhiệm vụ (${m.triggerType || 'MANUAL'})`,
+      source: 'SYSTEM',
+      occurredAt: m.createdAt,
+      createdAt: m.createdAt,
+    });
+  }
+  if (m.startedAt) {
+    items.push({
+      id: seq++,
+      missionId,
+      fromStatus: 'QUEUED',
+      toStatus: 'RUNNING',
+      reason: 'Bắt đầu điều phối thực thi tuần tự',
+      source: 'EXECUTOR',
+      occurredAt: m.startedAt,
+      createdAt: m.startedAt,
+    });
+  }
+  if (m.completedAt && (m.status === 'COMPLETED' || m.status === 'FAILED')) {
+    items.push({
+      id: seq++,
+      missionId,
+      fromStatus: 'RUNNING',
+      toStatus: m.status,
+      reason: m.errorMessage || (m.status === 'COMPLETED' ? 'Hoàn thành toàn bộ bước' : 'Thực thi thất bại'),
+      source: 'EXECUTOR',
+      occurredAt: m.completedAt,
+      createdAt: m.completedAt,
+    });
+  }
+  if (m.cancelledAt || m.status === 'CANCELLED' || m.status === 'CANCEL_REQUESTED') {
+    items.push({
+      id: seq++,
+      missionId,
+      fromStatus: m.startedAt ? 'RUNNING' : 'QUEUED',
+      toStatus: m.status,
+      reason: m.errorMessage || 'Yêu cầu hủy nhiệm vụ',
+      source: 'USER',
+      occurredAt: m.cancelledAt || m.completedAt || m.createdAt,
+      createdAt: m.cancelledAt || m.completedAt || m.createdAt,
+    });
+  }
+  items.reverse();
+  return items;
+}
+
+export function buildMissionExecutionHistory(missionId: number, exec: MissionExecutionView): MissionExecutionHistoryView[] {
+  const items: MissionExecutionHistoryView[] = [];
+  let seq = 1;
+  for (const step of exec.steps || []) {
+    if (step.startedAt) {
+      items.push({
+        id: seq++,
+        missionId,
+        missionStepId: step.id,
+        kind: `STEP_${step.status}`,
+        details: `${step.type}/${step.action}${step.errorMessage ? ` — ${step.errorMessage}` : step.outputData ? ` — ${step.outputData}` : ''}`,
+        occurredAt: step.completedAt || step.startedAt,
+      });
+    }
+  }
+  for (const d of exec.dispatches || []) {
+    items.push({
+      id: seq++,
+      missionId,
+      missionStepId: d.stepId,
+      kind: `MQTT_DISPATCH_${d.status}`,
+      details: `commandId=${d.dispatchId}`,
+      occurredAt: d.completedAt || d.deadline || new Date().toISOString(),
+    });
+  }
+  return items;
+}
 
 async function fetchHouseRobots(houseId: number): Promise<HouseRobotSummary[]> {
   const response = await authApi.authFetch(`/api/houses/${houseId}/robots`);

@@ -5,22 +5,35 @@ import { TERMINAL_MISSIONS } from '../workflowContract';
 import { MissionRouteMap } from './MissionRouteMap';
 
 const POLL_MS = 2000;
+const missionRouteCache = new Map<number, MissionRouteView>();
 
 /** Route plan, per-target progress and live robot position of one Mission; polls while the Mission runs. */
 export const MissionRoutePanel: React.FC<{ missionId: number; missionStatus?: string | null; vi: boolean }> = ({ missionId, missionStatus, vi }) => {
-  const [view, setView] = useState<MissionRouteView | null>(null);
+  const cachedRoute = missionRouteCache.get(missionId) ?? null;
+  const [view, setView] = useState<MissionRouteView | null>(cachedRoute);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!cachedRoute);
   const terminal = missionStatus ? TERMINAL_MISSIONS.has(missionStatus) : false;
 
   useEffect(() => {
+    const hit = missionRouteCache.get(missionId) ?? null;
+    if (hit) {
+      setView(hit);
+      setLoading(false);
+      setError(null);
+      if (terminal) return;
+    } else {
+      setView(null);
+      setLoading(true);
+    }
+
     let alive = true;
     const controller = new AbortController();
     let timer: number | undefined;
     let stablePolls = 0;
-    let previousSnapshot = '';
+    let previousSnapshot = hit ? JSON.stringify(hit) : '';
     let inFlight = false;
-    let hasLoaded = false;
+    let hasLoaded = Boolean(hit);
     const load = async () => {
       if (!alive || document.visibilityState !== 'visible' || inFlight) return;
       inFlight = true;
@@ -28,6 +41,7 @@ export const MissionRoutePanel: React.FC<{ missionId: number; missionStatus?: st
         const next = await routePlanApi.missionRoute(missionId, controller.signal);
         if (alive) {
           hasLoaded = true;
+          missionRouteCache.set(missionId, next);
           const snapshot = JSON.stringify(next);
           stablePolls = snapshot === previousSnapshot ? stablePolls + 1 : 0;
           previousSnapshot = snapshot;
@@ -45,7 +59,6 @@ export const MissionRoutePanel: React.FC<{ missionId: number; missionStatus?: st
         }
       }
     };
-    setLoading(true);
     timer = window.setTimeout(load, 0);
     const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
