@@ -9,6 +9,8 @@
 
 ## 1. Bảng Tóm Tắt Hiện Trạng (Current Status Summary)
 
+**2026-12-03 — Kiểm thử cảm biến:** Cập nhật kỳ vọng nhãn "Lần đo môi trường gần nhất" theo giao diện hiện tại. Web đạt 263/263 test, lint và build tại local trước khi đưa qua CI.
+
 **2026-12-02 — Xung đột lịch chạy:** Trang Lịch trình lấy thời lượng và khoảng cách giữa hai lượt từ Backend, báo lịch bị trùng khi lưu, và cho phép bỏ lượt hoặc chờ Robot rảnh trong thời hạn. Chỉnh sửa lịch đang bật lưu trong một lần. Bộ test Web có một lỗi câu chữ ở giao diện cảm biến, tái hiện trên `main`.
 
 **2026-11-23 — Vùng an toàn 0.2 m:** `SAFE_CLEARANCE_M` khớp Robot `inflation_radius` 0.2 m; lớp xanh/đỏ và chặn đặt điểm/"Đi tới điểm" dùng ngưỡng mới.
