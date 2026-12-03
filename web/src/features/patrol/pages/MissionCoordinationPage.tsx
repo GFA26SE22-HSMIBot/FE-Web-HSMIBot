@@ -1787,26 +1787,15 @@ export const MissionCoordinationView: React.FC<MissionCoordinationViewProps> = (
     </div>
   );
 
-  const usesStandaloneHeader = activeSection === 'workflows' || activeSection === 'schedules';
-
   return (
     <div className="flex flex-col min-h-full">
-      {usesStandaloneHeader && (
-        <div className="bg-[#f5f8fc] px-4 pt-5 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-[1440px]">
-            <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
-              {subNavTabs}
-            </div>
-          </div>
-        </div>
-      )}
-
       <div className="flex-1">
         {props.activeSection === 'workflows' && (
           <WorkflowDefinitionsPanel
             lang={props.lang}
             houseId={props.selectedHouse?.house.houseId}
             isOwner={props.selectedHouse?.membership.role === 'OWNER'}
+            subNav={subNavTabs}
           />
         )}
         {props.activeSection === 'schedules' && (
@@ -1814,9 +1803,10 @@ export const MissionCoordinationView: React.FC<MissionCoordinationViewProps> = (
             lang={props.lang}
             houseId={props.selectedHouse?.house.houseId}
             isOwner={props.selectedHouse?.membership.role === 'OWNER'}
+            subNav={subNavTabs}
           />
         )}
-        {!usesStandaloneHeader && (
+        {props.activeSection !== 'workflows' && props.activeSection !== 'schedules' && (
           <MissionMissionsView {...props} subNav={subNavTabs} />
         )}
       </div>
@@ -2972,16 +2962,7 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
               </p>
 
-              {missionError?.technicalDetail && (
-                <details className="mt-1.5 text-[10px] text-rose-600/90">
-                  <summary className="cursor-pointer font-semibold hover:text-rose-800">
-                    {vi ? 'Xem chi tiết kỹ thuật' : 'Show technical details'}
-                  </summary>
-                  <pre className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-white/70 p-2 font-mono text-[10px] text-rose-700 ring-1 ring-rose-200/70">
-                    {missionError.technicalDetail}
-                  </pre>
-                </details>
-              )}
+              
 
             </div>
 
@@ -3295,21 +3276,7 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
                             {(() => {
                               const stepError = describeError(step.errorMessage, vi);
-                              if (!stepError) return null;
-                              return (
-                                <div className="mt-1 text-[11px] text-rose-600">
-                                  <p>
-                                    {stepError.message}
-                                    {stepError.code && <span className="ml-1 font-mono text-[10px] text-rose-400">({stepError.code})</span>}
-                                  </p>
-                                  {stepError.technicalDetail && (
-                                    <details className="mt-0.5 text-[10px] text-rose-500">
-                                      <summary className="cursor-pointer hover:text-rose-700">{vi ? 'Chi tiết kỹ thuật' : 'Technical log'}</summary>
-                                      <pre className="mt-0.5 whitespace-pre-wrap break-words rounded bg-white/80 p-1.5 font-mono text-[10px] text-rose-700">{stepError.technicalDetail}</pre>
-                                    </details>
-                                  )}
-                                </div>
-                              );
+                              return stepError && <p className="mt-1 text-[11px] text-rose-600">{stepError.message}</p>;
                             })()}
 
                           </div>

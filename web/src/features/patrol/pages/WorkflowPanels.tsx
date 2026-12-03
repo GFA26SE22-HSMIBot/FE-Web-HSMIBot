@@ -38,7 +38,7 @@ import { WorkflowEditorPage } from './WorkflowEditorPage';
 import { useHouseMaps } from '../../mapping/hooks/useHouseMaps';
 import { workflowMapBlock, workflowMapId, workflowMapName } from '../../mapping/multiMap';
 
-type Props = { lang: Language; houseId?: number; isOwner?: boolean };
+type Props = { lang: Language; houseId?: number; isOwner?: boolean; subNav?: React.ReactNode };
 
 const viOf = (lang: Language) => lang === 'vi';
 
@@ -869,7 +869,7 @@ interface WorkflowPanelMemoryCache {
 }
 const workflowPanelMemoryCache = new Map<number, WorkflowPanelMemoryCache>();
 
-export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwner }) => {
+export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwner, subNav }) => {
   const vi = viOf(lang);
   const { toasts, dismiss, setNotice, act } = useNotice();
   const { confirm, prompt } = useAppDialog();
@@ -2576,13 +2576,22 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
   };
 
-    if (!houseId) return <EmptyNotice lang={lang} />;
+    if (!houseId) return (
+      <div className="min-h-full bg-[#f5f8fc] px-4 py-5 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-[1440px]">
+          {subNav && <div className="mb-5">{subNav}</div>}
+          <EmptyNotice lang={lang} />
+        </div>
+      </div>
+    );
 
   if (pageView === 'create' || pageView === 'edit') {
 
     return (
 
-      <div className="mx-auto max-w-7xl p-5 sm:p-7">
+      <div className="min-h-full bg-[#f5f8fc] px-4 py-5 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-[1440px]">
+          {subNav && <div className="mb-5">{subNav}</div>}
 
         <ToastViewport toasts={toasts} onDismiss={dismiss} vi={vi} />
 
@@ -2634,6 +2643,8 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
         />
 
+        </div>
+
       </div>
 
     );
@@ -2642,7 +2653,9 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
   return (
 
-    <div className="mx-auto max-w-7xl p-5 sm:p-7">
+    <div className="min-h-full bg-[#f5f8fc] px-4 py-5 sm:px-6 lg:px-8">
+
+      <div className="mx-auto max-w-[1440px]">
 
       <ToastViewport toasts={toasts} onDismiss={dismiss} vi={vi} />
 
@@ -2654,9 +2667,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
         subtitle={vi ? 'Quản lý và thiết kế các kịch bản tuần tra, di chuyển tự động cho robot.' : 'Manage and design autonomous patrol routes for your robot.'}
 
-        onRefresh={() => { void refresh(); void loadStepCatalog(); }}
-
-        loading={loading || stepCatalogLoading}
+        subNav={subNav}
 
         action={
 
@@ -3848,6 +3859,8 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
           )}
 
         </section>
+
+      </div>
 
       </div>
 
@@ -6200,69 +6213,34 @@ function ParameterFields({
 }
 
 function PageHeading({
-
-  lang,
-
   title,
-
-  subtitle,
-
-  onRefresh,
-
-  loading,
-
+  subNav,
   badge,
-
   action
-
 }: {
-
-  lang: Language;
-
+  lang?: Language;
   title: string;
-
-  subtitle: string;
-
-  onRefresh: () => void;
-
-  loading: boolean;
-
+  subtitle?: string;
+  onRefresh?: () => void;
+  loading?: boolean;
+  subNav?: React.ReactNode;
   badge?: React.ReactNode;
-
   action?: React.ReactNode;
-
 }) {
-
   return (
-
-    <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
-
+    <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
       <div className="flex flex-wrap items-center gap-2">
-
         <span className="sr-only">{title}</span>
-
+        {subNav}
         {badge}
-
       </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-
-        <button className={secondary} onClick={onRefresh} disabled={loading}>
-
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-
-          {viOf(lang) ? 'Làm mới' : 'Refresh'}
-
-        </button>
-
-        {action}
-
-      </div>
-
+      {action && (
+        <div className="flex flex-wrap items-center gap-2">
+          {action}
+        </div>
+      )}
     </header>
-
   );
-
 }
 
 function EmptyNotice({ lang }: { lang: Language }) {
