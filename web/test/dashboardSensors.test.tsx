@@ -219,7 +219,7 @@ test('sensor UI renders the same real values in both areas, raw units and no fak
   </>);
   assert.match(markup, /MQ-2/); assert.match(markup, /MQ-135/); assert.match(markup, /ADC raw/); assert.match(markup, /Độ ẩm/);
   assert.match(markup, /value-temperature">0</); assert.match(markup, /value-humidity">—</); assert.match(markup, /value-smoke">0</);
-  assert.match(markup, /Lần đo Workflow gần nhất/); assert.match(markup, /2026-11-03T05:00:00.000Z/); assert.match(markup, /12:00:00/);
+  assert.match(markup, /Lần đo môi trường gần nhất/); assert.match(markup, /2026-11-03T05:00:00.000Z/); assert.match(markup, /12:00:00/);
   assert.match(markup, /Dữ liệu cũ/); assert.doesNotMatch(markup, /PPM|AQI|24\.8|250|optimal|safe|clean|an toàn/);
   const empty = renderToStaticMarkup(<><EnvironmentSensorCards measurement={null} vi />
     <EnvironmentMeasurementStatus view={{ measurement: null, phase: 'empty', refreshing: false }} now={0} vi refresh={() => {}} /></>);
