@@ -37,7 +37,7 @@ export function buildQuickNavigationComposite(name: string, items: QuickNavigati
   });
   return {
     name: trimmedName,
-    description: `Mission Navigation nhanh: ${moveNo} điểm đến.`,
+    description: `Lộ trình đi nhanh: ${moveNo} điểm đến.`,
     template: false,
     activateNow: true,
     variableContract: {},

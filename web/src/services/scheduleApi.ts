@@ -84,6 +84,15 @@ export interface SchedulePage {
   number: number;
 }
 
+export interface ScheduleExecutionPage {
+  content: ScheduleExecution[];
+  totalElements: number;
+  totalPages: number;
+  size: number;
+  number: number;
+  last?: boolean;
+}
+
 export const scheduleApi = {
   async estimate(houseId: number, workflowId: number, robotId: number, signal?: AbortSignal): Promise<ScheduleDurationEstimate> {
     const res = await authApi.authFetch(
@@ -99,9 +108,18 @@ export const scheduleApi = {
    * Liệt kê Schedule của House
    * Method: GET /api/houses/{houseId}/schedules
    */
-  async list(houseId: number, page = 0, size = 20, sort = 'createdAt,desc'): Promise<SchedulePage> {
+  async list(
+    houseId: number,
+    page = 0,
+    size = 9,
+    sort = 'createdAt,desc',
+    filters?: { status?: string; search?: string },
+  ): Promise<SchedulePage> {
+    const params = new URLSearchParams({ page: String(page), size: String(size), sort });
+    if (filters?.status && filters.status !== 'ALL') params.set('status', filters.status);
+    if (filters?.search?.trim()) params.set('search', filters.search.trim());
     const res = await authApi.authFetch(
-      `/api/houses/${houseId}/schedules?page=${page}&size=${size}&sort=${encodeURIComponent(sort)}`,
+      `/api/houses/${houseId}/schedules?${params.toString()}`,
       { method: 'GET' }
     );
     const resJson = await res.json().catch(() => null);
@@ -215,5 +233,46 @@ export const scheduleApi = {
       throw new Error(resJson?.message || 'Không thể tải lịch sử kích hoạt lịch trình.');
     }
     return resJson.data as ScheduleExecution[];
+  },
+
+  /**
+   * Phân trang lịch sử kích hoạt Schedule
+   * Method: GET /api/houses/{houseId}/schedules/{scheduleId}/history/page
+   */
+  async historyPage(
+    houseId: number,
+    scheduleId: number,
+    page = 0,
+    size = 10,
+  ): Promise<ScheduleExecutionPage> {
+    const params = new URLSearchParams({
+      page: String(page),
+      size: String(size),
+      sort: 'scheduledAt,desc',
+    });
+    const res = await authApi.authFetch(
+      `/api/houses/${houseId}/schedules/${scheduleId}/history/page?${params.toString()}`,
+      { method: 'GET' },
+    );
+    if (res.status === 404) {
+      // Fallback safely when speaking to an older backend before /history/page is rolled out
+      const all = await this.history(houseId, scheduleId);
+      const start = page * size;
+      const slice = all.slice(start, start + size);
+      const totalPages = Math.max(1, Math.ceil(all.length / size));
+      return {
+        content: slice,
+        totalElements: all.length,
+        totalPages,
+        size,
+        number: page,
+        last: page + 1 >= totalPages,
+      };
+    }
+    const resJson = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(resJson?.message || 'Không thể tải lịch sử kích hoạt lịch trình.');
+    }
+    return resJson.data as ScheduleExecutionPage;
   },
 };

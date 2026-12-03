@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { mappingApi, EndpointView, Point, ZoneType } from '../../services/mappingApi';
 import { ArrowUp, ArrowDown, Trash2, Check, Loader2, Navigation, AlertCircle } from 'lucide-react';
 import { zoneEndpointCandidates } from './zoneEndpointCandidates';
+import { ShimmerBlock } from '../../components/ui/SkeletonShimmer';
 
 export const ZoneEndpointOrderPanel: React.FC<{
   mapId: number;
@@ -101,9 +102,9 @@ export const ZoneEndpointOrderPanel: React.FC<{
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-4 text-slate-400 gap-2">
-          <Loader2 className="h-4 w-4 animate-spin text-sky-600" />
-          <span className="text-[11px]">{vi ? 'Đang tải danh sách điểm...' : 'Loading waypoints...'}</span>
+        <div className="space-y-2 py-1" role="status" aria-label={vi ? 'Đang tải danh sách điểm...' : 'Loading waypoints...'}>
+          <ShimmerBlock className="h-8 w-full rounded-lg" />
+          <ShimmerBlock className="h-8 w-full rounded-lg" />
         </div>
       ) : (
         <>

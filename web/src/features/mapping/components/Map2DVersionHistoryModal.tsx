@@ -1,6 +1,7 @@
 import React from 'react';
 import { CheckCircle2, Clock, History, RotateCcw, X } from 'lucide-react';
 import { Language } from '../../../types';
+import { VersionListSkeleton } from '../../../components/ui/SkeletonShimmer';
 import { BlueprintVersionView, parseBlueprintDocument } from '../../../services/mapBlueprintApi';
 
 interface Map2DVersionHistoryModalProps {
@@ -57,9 +58,7 @@ export const Map2DVersionHistoryModal: React.FC<Map2DVersionHistoryModalProps> =
 
         <div className="flex-1 overflow-y-auto p-5 space-y-2.5">
           {loading ? (
-            <div className="py-12 text-center text-xs text-slate-500">
-              {vi ? 'Đang tải lịch sử phiên bản...' : 'Loading version history...'}
-            </div>
+            <VersionListSkeleton rows={4} ariaLabel={vi ? 'Đang tải lịch sử phiên bản...' : 'Loading version history...'} />
           ) : versions.length === 0 ? (
             <div className="py-12 text-center text-xs text-slate-500">
               {vi ? 'Chưa có phiên bản nào được lưu cho bản đồ SLAM này.' : 'No saved versions found for this SLAM map.'}

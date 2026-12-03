@@ -7,6 +7,7 @@ import {
 import { HouseDetail, HouseInvitationView, MemberView, houseApi } from '../../../services';
 import { REALTIME_EVENT, RealtimeEvent } from '../../../services/realtimeClient';
 import { Language } from '../../../types';
+import { MemberListSkeleton, ShimmerBlock } from '../../../components/ui/SkeletonShimmer';
 import { formatDateOnly } from '../../../utils/dateTime';
 import { FaceProfileModal, prefetchFaceProfile } from '../components/FaceProfileModal';
 import { FamilyPermissionsTab } from '../components/FamilyPermissionsTab';
@@ -726,20 +727,7 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
             <div className="border-b border-slate-100 p-4"><div className="relative max-w-sm"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"/><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={copy.search} className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-blue-400 focus:bg-white"/></div></div>
 
             {!hasLoadedOnce ? (
-              <div className="divide-y divide-slate-100 p-2">
-                {[1, 2, 3].map((idx) => (
-                  <div key={idx} className="flex items-center justify-between p-4 animate-pulse">
-                    <div className="flex items-center gap-3">
-                      <div className="h-11 w-11 rounded-full bg-slate-200" />
-                      <div className="space-y-2">
-                        <div className="h-4 w-32 rounded bg-slate-200" />
-                        <div className="h-3 w-20 rounded bg-slate-100" />
-                      </div>
-                    </div>
-                    <div className="h-8 w-20 rounded-xl bg-slate-100" />
-                  </div>
-                ))}
-              </div>
+              <MemberListSkeleton rows={3} ariaLabel={copy.loading} />
             ) : loadError ? (
               <div className="m-5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
                 <p>{loadError}</p>
@@ -887,9 +875,9 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
 
                 {invitations.length === 0 ? (
                   !hasLoadedOnce ? (
-                    <div className="p-4 space-y-3 animate-pulse">
-                      <div className="h-14 rounded-xl bg-slate-100" />
-                      <div className="h-14 rounded-xl bg-slate-100" />
+                    <div className="p-4 space-y-3" role="status" aria-label={copy.loading}>
+                      <ShimmerBlock className="h-14 rounded-xl" />
+                      <ShimmerBlock className="h-14 rounded-xl" />
                     </div>
                   ) : (
                     <p className="px-5 py-8 text-center text-xs text-slate-500">{copy.emptyInvites}</p>

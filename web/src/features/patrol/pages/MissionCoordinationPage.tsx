@@ -3,12 +3,14 @@ import { MissionRoutePanel } from '../components/RoutePlanPanels';
 
 import {
   Activity, AlertCircle, Bot, Camera, Check, CheckCircle2,
-  ChevronLeft, ChevronRight, CircleDashed, ClipboardList, Clock3, Compass,
+  CircleDashed, ClipboardList, Clock3, Compass,
   Eye, FileText, History, Layers, LoaderCircle, MapPin, Play, Plus, Radio,
   RefreshCw, Search, ShieldAlert, Sparkles, X, Workflow, CalendarClock, FlaskConical,
 } from 'lucide-react';
 
 import { Language } from '../../../types';
+import { KpiCardsSkeleton, MissionDetailSkeleton, MissionStepListSkeleton, MissionTableSkeleton } from '../../../components/ui/SkeletonShimmer';
+import { PaginationBar } from '../../../components/ui/PaginationBar';
 import { parseBackendDate } from '../../../utils/dateTime';
 
 import { HouseDetail } from '../../../services/houseApi';
@@ -330,7 +332,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
     refresh: vi ? 'Làm mới' : 'Refresh',
 
-    search: vi ? 'Tìm theo tên hoặc mã nhiệm vụ (#ID)…' : 'Search mission name or ID…',
+    search: vi ? 'Tìm nhiệm vụ…' : 'Search missions…',
 
     allStatuses: vi ? 'Tất cả trạng thái' : 'All statuses',
 
@@ -384,7 +386,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
     eventsFor: vi ? 'Dòng thời gian sự kiện nhiệm vụ' : 'Mission events timeline',
 
-    eventType: vi ? 'Lọc theo mã loại sự kiện...' : 'Filter by event type...',
+    eventType: vi ? 'Tìm sự kiện...' : 'Search events...',
 
     eventTitle: vi ? 'Sự kiện' : 'Event',
 
@@ -398,25 +400,25 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
     newTitle: vi ? 'Khởi tạo nhiệm vụ mới' : 'Create a mission',
 
-    newDescription: vi ? 'Nhiệm vụ mới sẽ được xếp vào hàng đợi (QUEUED) và có thể bấm Bắt đầu ngay từ bảng điều khiển.' : 'The mission will be queued and can be started from the dashboard.',
+    newDescription: vi ? 'Nhiệm vụ mới sẽ vào danh sách chờ và có thể bấm Bắt đầu ngay.' : 'The mission will enter the waiting list and can be started right away.',
 
     name: vi ? 'Tên nhiệm vụ' : 'Mission name',
 
-    robotId: vi ? 'Mã Robot (Robot ID)' : 'Robot ID',
+    robotId: vi ? 'Robot thực hiện' : 'Assigned robot',
 
     robotIdHint: vi ? 'Nhập ID của robot đang hoạt động trong ngôi nhà này.' : 'Enter a robot ID assigned to this home.',
 
     binding: vi ? 'Quy trình' : 'Workflow',
 
-    chooseBinding: vi ? '— Chọn quy trình ACTIVE —' : '— Select an ACTIVE workflow —',
+    chooseBinding: vi ? '— Chọn quy trình đang bật —' : '— Select an enabled workflow —',
 
-    bindingHint: vi ? 'Nhiệm vụ chép snapshot của quy trình ACTIVE này lúc tạo.' : 'The mission copies this ACTIVE workflow when it is created.',
+    bindingHint: vi ? 'Nhiệm vụ lưu lại cấu hình hiện tại của quy trình này lúc tạo.' : 'The mission keeps the current setup of this workflow when created.',
 
-    noBindings: vi ? 'Nhà này chưa có quy trình ACTIVE. Hãy kích hoạt một quy trình trước.' : 'This home has no ACTIVE workflow. Activate one first.',
+    noBindings: vi ? 'Chưa có quy trình nào đang bật. Vui lòng bật một quy trình trước.' : 'No enabled workflow yet. Activate one first.',
 
     priorityHint: vi ? 'Từ 0 (thấp) đến 100 (khẩn cấp)' : 'Priority (0–100)',
 
-    required: vi ? 'Vui lòng nhập tên nhiệm vụ, ID robot hợp lệ và chọn quy trình ACTIVE.' : 'Enter a name, a valid robot ID, and select an ACTIVE workflow.',
+    required: vi ? 'Vui lòng nhập tên nhiệm vụ và chọn quy trình đang bật.' : 'Enter a mission name and select an enabled workflow.',
 
     save: vi ? 'Tạo nhiệm vụ' : 'Create mission',
 
@@ -544,6 +546,56 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
     setExecutionHistory([]);
   }, [houseId, activeSection]);
 
+  const missionPrefetchInFlightRef = useRef<Set<string>>(new Set());
+  const eventPrefetchInFlightRef = useRef<Set<string>>(new Set());
+
+  const prefetchMissionPage = useCallback((targetPage: number) => {
+    if (!houseId || activeSection === 'events' || activeSection === 'test' || targetPage < 0) return;
+    if (fromDate && toDate && fromDate > toDate) return;
+    const targetKey = `${houseId}_${activeSection}_${targetPage}_${statusFilter}_${historyClientStatus}_${query}_${fromDate}_${toDate}`;
+    const existing = missionPageCache.get(targetKey);
+    if (existing && Date.now() - existing.fetchedAt < LIST_CACHE_TTL_MS) return;
+    if (missionPrefetchInFlightRef.current.has(targetKey)) return;
+    missionPrefetchInFlightRef.current.add(targetKey);
+
+    const effectiveStatus = activeSection === 'missions'
+      ? (statusFilter || undefined)
+      : (historyClientStatus || undefined);
+    const trimmedQuery = query.trim();
+    const isNumericIdSearch = /^\d+$/.test(trimmedQuery.replace(/^#/, ''));
+    void missionApi.list(houseId, {
+      page: targetPage,
+      size: PAGE_SIZE,
+      status: effectiveStatus,
+      search: !isNumericIdSearch && trimmedQuery ? trimmedQuery : undefined,
+      from: toUtcStartIso(fromDate),
+      to: toUtcExclusiveEndIso(toDate),
+    }).then((prefetched) => {
+      missionPageCache.set(targetKey, { data: prefetched, fetchedAt: Date.now() });
+    }).catch(() => {
+      // Background prefetch failures are intentionally ignored.
+    }).finally(() => {
+      missionPrefetchInFlightRef.current.delete(targetKey);
+    });
+  }, [houseId, activeSection, statusFilter, historyClientStatus, query, fromDate, toDate]);
+
+  const prefetchEventPage = useCallback((targetPage: number) => {
+    if (!houseId || activeSection !== 'events' || targetPage < 0) return;
+    const targetKey = `${houseId}_${targetPage}_${eventTypeFilter.trim()}_${eventSeverityFilter}`;
+    if (eventPageCache.has(targetKey) || eventPrefetchInFlightRef.current.has(targetKey)) return;
+    eventPrefetchInFlightRef.current.add(targetKey);
+    void missionApi.listEvents(houseId, targetPage, 30, eventTypeFilter.trim() || undefined, eventSeverityFilter || undefined)
+      .then((prefetched) => {
+        eventPageCache.set(targetKey, prefetched);
+      })
+      .catch(() => {
+        // Background prefetch failures are intentionally ignored.
+      })
+      .finally(() => {
+        eventPrefetchInFlightRef.current.delete(targetKey);
+      });
+  }, [houseId, activeSection, eventTypeFilter, eventSeverityFilter]);
+
   useEffect(() => {
     if (!houseId || activeSection === 'events' || activeSection === 'test') return;
     let current = true;
@@ -561,6 +613,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
       setMissionPage(cached.data);
       setLoading(false);
       if (!isForced && Date.now() - cached.fetchedAt < LIST_CACHE_TTL_MS) {
+        if ((cached.data.totalPages ?? 0) > page + 1) prefetchMissionPage(page + 1);
         return () => { current = false; controller.abort(); };
       }
     } else {
@@ -588,13 +641,16 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
         const prev = missionDetailCache.get(m.id);
         if (prev && prev.mission.status !== m.status) missionDetailCache.delete(m.id);
       }
+      if ((result.totalPages ?? 0) > page + 1) {
+        prefetchMissionPage(page + 1);
+      }
     }).catch((cause: unknown) => {
       if (current && !controller.signal.aborted) setError(cause instanceof Error ? cause.message : copy.loadError);
     }).finally(() => {
       if (current) setLoading(false);
     });
     return () => { current = false; controller.abort(); };
-  }, [houseId, activeSection, page, statusFilter, historyClientStatus, query, fromDate, toDate, vi, reloadToken, copy.loadError]);
+  }, [houseId, activeSection, page, statusFilter, historyClientStatus, query, fromDate, toDate, vi, reloadToken, copy.loadError, prefetchMissionPage]);
 
   useEffect(() => {
     if (!houseId || activeSection !== 'events') return;
@@ -602,8 +658,10 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
     const controller = new AbortController();
     const cacheKey = `${houseId}_${eventListPage}_${eventTypeFilter.trim()}_${eventSeverityFilter}`;
     if (eventPageCache.has(cacheKey)) {
-      setEventPage(eventPageCache.get(cacheKey)!);
+      const cachedEvents = eventPageCache.get(cacheKey)!;
+      setEventPage(cachedEvents);
       setLoading(false);
+      if ((cachedEvents.totalPages ?? 0) > eventListPage + 1) prefetchEventPage(eventListPage + 1);
     } else {
       setLoading(true);
     }
@@ -613,12 +671,13 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
         if (current) {
           setEventPage(result);
           eventPageCache.set(cacheKey, result);
+          if ((result.totalPages ?? 0) > eventListPage + 1) prefetchEventPage(eventListPage + 1);
         }
       })
       .catch((cause: unknown) => { if (current && !controller.signal.aborted) setError(cause instanceof Error ? cause.message : copy.loadError); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; controller.abort(); };
-  }, [houseId, activeSection, eventListPage, eventTypeFilter, eventSeverityFilter, reloadToken, copy.loadError]);
+  }, [houseId, activeSection, eventListPage, eventTypeFilter, eventSeverityFilter, reloadToken, copy.loadError, prefetchEventPage]);
 
   useEffect(() => {
     if (!showCreate || !houseId) return;
@@ -1092,7 +1151,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
           {activeSection === 'missions' && (
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" onClick={() => setShowQuickNav(true)} disabled={!houseId} className="inline-flex h-9.5 items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3.5 text-xs font-semibold text-sky-700 shadow-2xs transition hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50">
-                <Compass className="h-4 w-4" /> {vi ? 'Tạo Mission Navigation nhanh' : 'Quick navigation mission'}
+                <Compass className="h-4 w-4" /> {vi ? 'Đi nhanh tới các điểm' : 'Quick multi-point trip'}
               </button>
               <button
                 type="button"
@@ -1138,6 +1197,8 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
             setPage={setEventListPage}
 
+            onPrefetchPage={prefetchEventPage}
+
             vi={vi}
 
             copy={copy}
@@ -1151,6 +1212,20 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
           <>
 
             {/* KPI CARDS CHO NHIỆM VỤ & LỊCH SỬ */}
+
+            {loading && (!missionPage || missionPage.number !== page) ? (
+
+              <KpiCardsSkeleton
+
+                count={4}
+
+                colsClass="mb-5 grid grid-cols-2 gap-3.5 sm:grid-cols-4"
+
+                ariaLabel={copy.loading}
+
+              />
+
+            ) : (
 
             <div className="mb-5 grid grid-cols-2 gap-3.5 sm:grid-cols-4">
 
@@ -1255,6 +1330,8 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
               )}
 
             </div>
+
+            )}
 
             <div className={`${selectedMissionId ? 'grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_420px]' : ''}`}>
 
@@ -1428,13 +1505,9 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
                   <ErrorState error={error} retry={copy.retry} onRetry={refresh} />
 
-                ) : loading && !missionPage ? (
+                ) : loading && (!missionPage || missionPage.number !== page) ? (
 
-                  <div className="space-y-3 p-5" aria-label={copy.loading}>
-
-                    {[0, 1, 2, 3].map((item) => <div key={item} className="h-[68px] animate-pulse rounded-xl bg-slate-100" />)}
-
-                  </div>
+                  <MissionTableSkeleton rows={5} ariaLabel={copy.loading} />
 
                 ) : filteredMissions.length === 0 ? (
 
@@ -1580,7 +1653,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
                 )}
 
-                <Pagination page={missionPage?.number ?? page} totalPages={missionPage?.totalPages ?? 0} setPage={setPage} vi={vi} copy={copy} />
+                <PaginationBar page={page} totalPages={missionPage?.totalPages ?? 0} onPageChange={setPage} onPrefetchPage={prefetchMissionPage} vi={vi} className="border-t border-slate-100 px-4 py-3 sm:px-5" />
 
               </section>
 
@@ -1826,65 +1899,7 @@ function EmptyState({ icon: Icon, title }: { icon: React.ComponentType<{ classNa
 
 }
 
-function Pagination({ page, totalPages, setPage, vi, copy }: { page: number; totalPages: number; setPage: (page: number) => void; vi: boolean; copy: Record<string, string> }) {
 
-  if (totalPages <= 1) return null;
-
-  return (
-
-    <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-xs text-slate-500 sm:px-5">
-
-      <span>
-
-        {copy.currentPage} <strong className="font-semibold text-slate-700">{page + 1}</strong> {copy.of} {totalPages}
-
-      </span>
-
-      <div className="flex items-center gap-1.5">
-
-        <button
-
-          type="button"
-
-          disabled={page <= 0}
-
-          onClick={() => setPage(page - 1)}
-
-          aria-label={vi ? 'Trang trước' : 'Previous page'}
-
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-
-        >
-
-          <ChevronLeft className="h-4 w-4" />
-
-        </button>
-
-        <button
-
-          type="button"
-
-          disabled={page >= totalPages - 1}
-
-          onClick={() => setPage(page + 1)}
-
-          aria-label={vi ? 'Trang tiếp' : 'Next page'}
-
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-
-        >
-
-          <ChevronRight className="h-4 w-4" />
-
-        </button>
-
-      </div>
-
-    </div>
-
-  );
-
-}
 
 const eventFilterPresets = [
 
@@ -1914,7 +1929,7 @@ const severityBadgeStyle: Record<string, string> = {
 
 };
 
-function EventsPanel({ page, loading, error, eventTypeFilter, setEventTypeFilter, eventSeverityFilter, setEventSeverityFilter, setPage, vi, copy, onRetry }: {
+function EventsPanel({ page, loading, error, eventTypeFilter, setEventTypeFilter, eventSeverityFilter, setEventSeverityFilter, setPage, onPrefetchPage, vi, copy, onRetry }: {
 
   page: MissionPage<MissionEventView> | null;
 
@@ -1931,6 +1946,8 @@ function EventsPanel({ page, loading, error, eventTypeFilter, setEventTypeFilter
   setEventSeverityFilter: (value: string) => void;
 
   setPage: (page: number) => void;
+
+  onPrefetchPage?: (page: number) => void;
 
   vi: boolean;
 
@@ -2156,11 +2173,7 @@ function EventsPanel({ page, loading, error, eventTypeFilter, setEventTypeFilter
 
       ) : loading && !page ? (
 
-        <div className="space-y-3 p-5">
-
-          {[0, 1, 2].map((item) => <div key={item} className="h-[72px] animate-pulse rounded-xl bg-slate-100" />)}
-
-        </div>
+        <MissionTableSkeleton rows={4} ariaLabel={copy.loading} />
 
       ) : !page?.content.length ? (
 
@@ -2366,7 +2379,7 @@ function EventsPanel({ page, loading, error, eventTypeFilter, setEventTypeFilter
 
       )}
 
-      <Pagination page={page?.number ?? 0} totalPages={page?.totalPages ?? 0} setPage={setPage} vi={vi} copy={copy} />
+      <PaginationBar page={page?.number ?? 0} totalPages={page?.totalPages ?? 0} onPageChange={setPage} onPrefetchPage={onPrefetchPage} vi={vi} className="border-t border-slate-100 px-4 py-3 sm:px-5" />
 
     </section>
 
@@ -2802,13 +2815,9 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
       {loading ? (
 
-        <div className="space-y-3 p-4">
+        <div className="p-4">
 
-          <div className="h-14 animate-pulse rounded-xl bg-slate-100" />
-
-          <div className="h-24 animate-pulse rounded-xl bg-slate-100" />
-
-          <div className="h-24 animate-pulse rounded-xl bg-slate-100" />
+          <MissionDetailSkeleton ariaLabel={copy.loading} />
 
         </div>
 
@@ -3070,7 +3079,7 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
                 <DetailField label={vi ? 'Kết thúc' : 'Finished'} value={formatDate(mission.completedAt || mission.cancelledAt, vi)} />
 
-                <DetailField label={vi ? 'Run ID' : 'Run ID'} value={execution?.runId ? `#${execution.runId}` : '—'} />
+                <DetailField label={vi ? 'Lượt chạy' : 'Run'} value={execution?.runId ? `#${execution.runId}` : '—'} />
 
               </dl>
 
@@ -3110,13 +3119,7 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
                 {executionLoading && !execution ? (
 
-                  <div className="space-y-2">
-
-                    <div className="h-12 animate-pulse rounded-xl bg-slate-100" />
-
-                    <div className="h-12 animate-pulse rounded-xl bg-slate-100" />
-
-                  </div>
+                  <MissionStepListSkeleton rows={3} />
 
                 ) : !execution || execution.steps.length === 0 ? (
 
@@ -3489,7 +3492,7 @@ function CreateMissionModal({ form, setForm, workflows, houseRobots, bindingsLoa
 
               maxLength={255}
 
-              placeholder={vi ? 'VD: Tuần tra an ninh tầng 1 buổi tối' : 'e.g. Evening Floor 1 Security Patrol'}
+              placeholder={vi ? 'Nhập tên nhiệm vụ' : 'Mission name'}
 
               value={form.name}
 

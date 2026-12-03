@@ -6,6 +6,7 @@ import {
   MapPin, Play
 } from 'lucide-react';
 import type { Language } from '../../../types';
+import { CaptureGridSkeleton, ShimmerBlock } from '../../../components/ui/SkeletonShimmer';
 import { formatDateTime } from '../../../utils/dateTime';
 import { robotApi } from '../../../services/robotApi';
 import {
@@ -780,7 +781,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
               {!hasLoadedOnce ? (
-                <span className="inline-block h-3.5 w-36 rounded-md bg-slate-200 animate-pulse align-middle" />
+                <ShimmerBlock as="span" className="inline-block h-3.5 w-36 rounded-md align-middle" />
               ) : vi ? (
                 `Tổng cộng ${totalElements} bản ghi • Trang ${page + 1}/${totalPages}`
               ) : (
@@ -961,36 +962,10 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
 
       {/* 4. Content Area: Zero layout jump, immediate visual continuity */}
       {!hasLoadedOnce ? (
-        /* Initial Loading Skeleton matching exact 4x4 card layout */
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-          {[...Array(pageSize)].map((_, idx) => (
-            <div
-              key={idx}
-              className="flex flex-col rounded-3xl border border-slate-200 bg-white overflow-hidden shadow-2xs p-3 space-y-3 animate-pulse"
-            >
-              <div className="aspect-video w-full rounded-2xl bg-slate-200" />
-              <div className="space-y-2 p-1">
-                <div className="h-3.5 w-3/4 rounded-md bg-slate-200" />
-                <div className="flex items-center justify-between pt-1">
-                  <div className="h-3 w-1/3 rounded-md bg-slate-100" />
-                  <div className="h-3 w-1/4 rounded-md bg-slate-100" />
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
+        <CaptureGridSkeleton count={pageSize} ariaLabel={vi ? 'Đang tải thư viện ảnh và video…' : 'Loading captures…'} />
       ) : displayedCaptures.length === 0 ? (
         loading ? (
-          /* Skeletons matching exact grid layout during initial fetch */
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {[...Array(8)].map((_, idx) => (
-              <div key={idx} className="rounded-3xl border border-slate-200 bg-white overflow-hidden shadow-2xs p-3 space-y-3 animate-pulse">
-                <div className="aspect-video w-full rounded-2xl bg-slate-200" />
-                <div className="h-3 w-3/4 rounded-full bg-slate-200" />
-                <div className="h-3 w-1/2 rounded-full bg-slate-200" />
-              </div>
-            ))}
-          </div>
+          <CaptureGridSkeleton count={8} ariaLabel={vi ? 'Đang tải thư viện ảnh và video…' : 'Loading captures…'} />
         ) : (
           /* Empty State - ONLY shown when loaded and truly 0 items */
           <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center">

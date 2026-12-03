@@ -6,6 +6,7 @@ import { robotMapMismatch } from '../../mapping/multiMap';
 import { HouseRobotSummary, MissionView, missionApi } from '../../../services/missionApi';
 import { WorkflowDefinition, workflowApi } from '../../../services/workflowApi';
 import { buildQuickNavigationComposite, QuickNavigationItem } from '../quickNavigationMission';
+import { ShimmerBlock } from '../../../components/ui/SkeletonShimmer';
 import { useLiveRobotStatus } from '../../mapping/hooks/useLiveRobotStatus';
 import { navigationModeBlock } from '../../mapping/mappingStudio';
 
@@ -125,9 +126,9 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
   };
 
   const phaseRows: Array<{ key: Phase; label: string }> = [
-    { key: 'workflow', label: vi ? '1. Tạo & kích hoạt Workflow' : '1. Create & activate workflow' },
-    { key: 'mission', label: vi ? '2. Tạo Mission' : '2. Create mission' },
-    { key: 'start', label: vi ? '3. Bắt đầu Mission' : '3. Start mission' },
+    { key: 'workflow', label: vi ? '1. Chuẩn bị lộ trình' : '1. Prepare route' },
+    { key: 'mission', label: vi ? '2. Tạo nhiệm vụ' : '2. Create mission' },
+    { key: 'start', label: vi ? '3. Bắt đầu di chuyển' : '3. Start moving' },
   ];
 
   return (
@@ -138,8 +139,8 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-600"><Navigation className="h-5 w-5" /></div>
             <div>
-              <h2 id="quick-nav-title" className="text-base font-bold text-slate-900">{vi ? 'Tạo Mission Navigation nhanh' : 'Quick navigation mission'}</h2>
-              <p className="mt-0.5 text-xs text-slate-500">{vi ? 'Chọn thứ tự Endpoint, xen kẽ bước "Chờ 1 giây" nếu cần. Một nút sẽ tạo Workflow, tạo Mission và bắt đầu.' : 'Pick ordered endpoints with optional 1-second waits; one button creates the workflow and mission and starts it.'}</p>
+              <h2 id="quick-nav-title" className="text-base font-bold text-slate-900">{vi ? 'Đi nhanh tới các điểm' : 'Quick multi-point trip'}</h2>
+              <p className="mt-0.5 text-xs text-slate-500">{vi ? 'Chọn các điểm đến theo thứ tự, có thể xen kẽ "Chờ 1 giây" rồi bấm Bắt đầu để Robot đi ngay.' : 'Pick ordered points with optional 1-second waits, then start.'}</p>
             </div>
           </div>
           <button type="button" onClick={onClose} disabled={busy} aria-label={vi ? 'Đóng' : 'Close'} className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40"><X className="h-4 w-4" /></button>
@@ -147,14 +148,20 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
 
         <div className="max-h-[70vh] space-y-4 overflow-y-auto px-6 py-5 text-xs">
           {loading ? (
-            <p className="flex items-center gap-2 text-slate-500"><LoaderCircle className="h-4 w-4 animate-spin" />{vi ? 'Đang tải bản đồ và Robot…' : 'Loading map and robots…'}</p>
+            <div className="space-y-3" role="status" aria-label={vi ? 'Đang tải bản đồ và Robot…' : 'Loading map and robots…'}>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <ShimmerBlock className="h-9 w-full rounded-xl" />
+                <ShimmerBlock className="h-9 w-full rounded-xl" />
+              </div>
+              <ShimmerBlock className="h-24 w-full rounded-xl" />
+            </div>
           ) : loadError ? (
             <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">{loadError}</p>
           ) : (
             <>
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="space-y-1 font-semibold text-slate-700">
-                  <span>{vi ? 'Tên Mission *' : 'Mission name *'}</span>
+                  <span>{vi ? 'Tên nhiệm vụ *' : 'Mission name *'}</span>
                   <input value={name} disabled={locked} onChange={e => setName(e.target.value)} className="h-9 w-full rounded-xl border border-slate-200 px-3 font-medium text-slate-800 outline-none focus:border-sky-500 disabled:bg-slate-50" />
                 </label>
                 <label className="space-y-1 font-semibold text-slate-700">
@@ -167,9 +174,9 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
               </div>
 
               <div className="space-y-2">
-                <p className="font-semibold text-slate-700">{vi ? 'Lộ trình' : 'Route'} <span className="font-normal text-slate-500">({rows.length} {vi ? 'bước' : 'steps'}){activeMap ? ` · ${vi ? 'Bản đồ' : 'Map'}: ${activeMap.mapName} (Active Map)` : ''}</span></p>
+                <p className="font-semibold text-slate-700">{vi ? 'Lộ trình' : 'Route'} <span className="font-normal text-slate-500">({rows.length} {vi ? 'bước' : 'steps'}){activeMap ? ` · ${vi ? 'Bản đồ' : 'Map'}: ${activeMap.mapName}` : ''}</span></p>
                 {rows.length === 0 ? (
-                  <p className="rounded-xl border border-dashed border-slate-200 px-3 py-4 text-center text-slate-500">{vi ? 'Chưa có bước nào. Chọn Endpoint rồi bấm "Thêm điểm đến".' : 'No steps yet. Choose an endpoint and add it.'}</p>
+                  <p className="rounded-xl border border-dashed border-slate-200 px-3 py-4 text-center text-slate-500">{vi ? 'Chưa có điểm nào. Chọn vị trí bên dưới rồi bấm "Thêm điểm đến".' : 'No steps yet. Choose a location below and add it.'}</p>
                 ) : (
                   <ol className="space-y-1.5">
                     {rows.map((row, index) => (
@@ -190,7 +197,7 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
                 {!locked && (
                   <div className="flex flex-wrap items-center gap-2">
                     <select value={pickKey} onChange={e => setPickKey(e.target.value)} className="h-9 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 font-medium text-slate-800">
-                      {endpoints.length === 0 && <option value="">{vi ? 'Bản đồ chưa có Endpoint' : 'Map has no endpoints'}</option>}
+                      {endpoints.length === 0 && <option value="">{vi ? 'Bản đồ chưa có điểm đến' : 'Map has no destinations'}</option>}
                       {endpoints.map(ep => <option key={ep.endpointKey} value={ep.endpointKey}>{ep.name || ep.endpointKey} ({ep.endpointKey})</option>)}
                     </select>
                     <button type="button" onClick={addEndpoint} disabled={!pickKey} className="inline-flex h-9 items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-3 font-semibold text-sky-700 hover:bg-sky-100 disabled:opacity-40"><Plus className="h-3.5 w-3.5" />{vi ? 'Thêm điểm đến' : 'Add endpoint'}</button>
@@ -199,8 +206,8 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
                 )}
                 <p className="text-[11px] leading-4 text-slate-500">
                   {vi
-                    ? 'Mỗi điểm đến dùng thời hạn thực thi Nav2 mặc định 600 giây và tốc độ 0.15 m/s. "Chờ 1 giây" cố định theo hợp đồng Robot; thêm nhiều bước để chờ lâu hơn.'
-                    : 'Each endpoint uses the default 600 s Nav2 deadline and 0.15 m/s. "Wait 1 second" is fixed by the robot contract; repeat it to wait longer.'}
+                    ? 'Robot di chuyển tốc độ 0.15 m/s (tối đa 600 giây mỗi điểm). Bạn có thể thêm nhiều bước "Chờ 1 giây" nếu muốn Robot dừng lâu hơn.'
+                    : 'Robot moves at 0.15 m/s (up to 600s per destination). Add multiple "Wait 1 second" steps to wait longer.'}
                 </p>
               </div>
 
@@ -224,7 +231,7 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
               {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 leading-5 text-rose-700">{error}</p>}
               {started && (
                 <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 leading-5 text-emerald-800">
-                  {vi ? `Đã gửi lệnh bắt đầu Mission #${mission?.id}. Theo dõi tiến trình từng bước ở bảng chi tiết; trạng thái Hoàn thành chỉ hiển thị khi Robot báo kết quả.` : `Start requested for mission #${mission?.id}. Follow step progress in the detail panel; Completed only appears once the robot reports it.`}
+                  {vi ? `Đã gửi lệnh bắt đầu nhiệm vụ #${mission?.id}. Bạn có thể theo dõi từng bước ở bảng chi tiết bên phải.` : `Start requested for mission #${mission?.id}. Track step progress in the detail panel.`}
                 </p>
               )}
             </>

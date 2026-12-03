@@ -143,8 +143,8 @@ export const MissionRouteMap: React.FC<Props> = ({ plan, view, issues, vi }) => 
       </div>
 
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-slate-600">
-        <span><span className="mr-1 inline-block h-2 w-4 align-middle" style={{ borderTop: '2px dashed #0369A1' }} />{vi ? 'Thứ tự kế hoạch (đường thẳng, không phải đường Nav2)' : 'Planned order (straight lines, not the Nav2 path)'}</span>
-        <span><span className="mr-1 inline-block h-0.5 w-4 bg-sky-500 align-middle" />{vi ? 'Đường Nav2 hiện tại (telemetry)' : 'Current Nav2 path (telemetry)'}</span>
+        <span><span className="mr-1 inline-block h-2 w-4 align-middle" style={{ borderTop: '2px dashed #0369A1' }} />{vi ? 'Thứ tự dự kiến (đường nối thẳng)' : 'Planned order (straight lines)'}</span>
+        <span><span className="mr-1 inline-block h-0.5 w-4 bg-sky-500 align-middle" />{vi ? 'Đường đi hiện tại của Robot' : 'Current robot path'}</span>
         <span><span className="mr-1 inline-block h-0.5 w-4 bg-slate-700 align-middle" />{vi ? 'Vị trí đã ghi nhận' : 'Recorded positions'}</span>
         {Object.entries(RULE_COLORS).map(([rule, color]) => (
           <span key={rule}><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm align-middle" style={{ background: color, opacity: 0.6 }} />{rule}</span>
@@ -190,7 +190,7 @@ export const MissionRouteMap: React.FC<Props> = ({ plan, view, issues, vi }) => 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-semibold text-slate-800">
                 {step.name} <span className="font-mono text-slate-500">{step.action}{step.zoneKey ? ` · ${step.zoneKey}` : ''}</span>
-                {step.conditional && <span className="ml-1 rounded bg-amber-100 px-1 text-amber-800">{vi ? 'có thể bị bỏ qua (sau CHECK_IF)' : 'may be skipped (after CHECK_IF)'}</span>}
+                {step.conditional && <span className="ml-1 rounded bg-amber-100 px-1 text-amber-800">{vi ? 'có thể bỏ qua theo điều kiện' : 'conditional step'}</span>}
                 {step.returnToStart && <span className="ml-1 rounded bg-slate-100 px-1 text-slate-700">{vi ? 'quay lại điểm đầu' : 'returns to start'}</span>}
               </span>
               <span className="text-slate-600">{view ? `${step.reached}/${step.targets.length} ${vi ? 'điểm đã tới' : 'reached'}` : `${step.targets.length} ${vi ? 'điểm' : 'targets'}`}{step.status ? ` · ${step.status}` : ''}</span>
