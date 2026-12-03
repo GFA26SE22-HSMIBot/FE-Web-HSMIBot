@@ -1031,48 +1031,6 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
   };
 
-  const appendMissionEvent = async (payload: { eventType: string; title: string; description: string }) => {
-
-    if (!selectedMissionId) return;
-
-    setBusyAction('event');
-
-    try {
-
-      await missionApi.appendEvent(selectedMissionId, {
-
-        idempotencyKey: `web-${crypto.randomUUID()}`,
-
-        eventType: payload.eventType,
-
-        severity: 'INFO',
-
-        source: 'WEB',
-
-        title: payload.title || undefined,
-
-        description: payload.description || undefined,
-
-        occurredAt: new Date().toISOString().slice(0, 19),
-
-      });
-
-      setNotice({ ok: true, text: vi ? 'Đã ghi sự kiện vào nhật ký nhiệm vụ.' : 'Mission event recorded.' });
-
-      refresh();
-
-    } catch (cause) {
-
-      setNotice({ ok: false, text: cause instanceof Error ? cause.message : copy.loadError });
-
-    } finally {
-
-      setBusyAction(null);
-
-    }
-
-  };
-
   const sectionTitle =
 
     activeSection === 'missions'
@@ -1651,8 +1609,6 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
                   busyAction={busyAction}
 
                   onAction={runAction}
-
-                  onAppendEvent={appendMissionEvent}
 
                   onClose={() => { setSelectedMissionId(null); setSelectedMission(null); }}
 
@@ -2396,21 +2352,7 @@ function EventsPanel({ page, loading, error, eventTypeFilter, setEventTypeFilter
 
                   </time>
 
-                  <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] tabular-nums text-slate-600">
-
-                    <MapPin className="h-3 w-3 text-slate-400" />
-
-                    {event.positionX != null && event.positionY != null
-
-                      ? `(${event.positionX}, ${event.positionY}) m`
-
-                      : event.zoneId
-
-                        ? `Zone #${event.zoneId}`
-
-                        : `Event #${event.id}`}
-
-                  </span>
+                  
 
                 </div>
 
@@ -2762,7 +2704,7 @@ function StepOutputPreview({ action, outputData, vi }: { action: string; outputD
 
 }
 
-function MissionDetailPanel({ mission, statusHistory, execution, executionHistory, loading, executionLoading, error, vi, copy, busyAction, onAction, onAppendEvent, onClose, isHistory }: {
+function MissionDetailPanel({ mission, statusHistory, execution, executionHistory, loading, executionLoading, error, vi, copy, busyAction, onAction, onClose, isHistory }: {
 
   mission: MissionView | null;
 
@@ -2786,27 +2728,19 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
   onAction: (action: 'start' | 'pause' | 'resume' | 'cancel') => void;
 
-  onAppendEvent: (event: { eventType: string; title: string; description: string }) => void;
-
   onClose: () => void;
 
   isHistory?: boolean;
 
 }) {
 
-  const [activeTab, setActiveTab] = useState<'progress' | 'route' | 'logs' | 'record'>(isHistory ? 'logs' : 'progress');
+  const [activeTab, setActiveTab] = useState<'progress' | 'route' | 'logs'>(isHistory ? 'logs' : 'progress');
 
   useEffect(() => {
 
     setActiveTab(isHistory ? 'logs' : 'progress');
 
   }, [isHistory, mission?.id]);
-
-  const [eventType, setEventType] = useState('OPERATOR_NOTE');
-
-  const [eventTitle, setEventTitle] = useState('');
-
-  const [eventDescription, setEventDescription] = useState('');
 
   const canStart = mission?.status === 'QUEUED';
 
@@ -3068,7 +3002,7 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
           {/* TABS NAVIGATION */}
 
-          <div className={`mt-4 grid ${isHistory ? 'grid-cols-3' : 'grid-cols-4'} gap-1 rounded-xl bg-slate-100/90 p-1`}>
+          <div className="mt-4 grid grid-cols-3 gap-1 rounded-xl bg-slate-100/90 p-1">
 
             {([
 
@@ -3091,8 +3025,6 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
                     { key: 'route' as const, vi: 'Lộ trình', en: 'Route' },
 
                     { key: 'logs' as const, vi: 'Lịch sử & Log', en: 'History' },
-
-                    { key: 'record' as const, vi: 'Ghi sự kiện', en: 'Add Event' },
 
                   ]),
 
@@ -3354,136 +3286,6 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
                 }))}
 
               />
-
-            </div>
-
-          )}
-
-          {activeTab === 'record' && (
-
-            <div className="mt-4 space-y-3 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5">
-
-              <div>
-
-                <p className="text-xs font-bold text-slate-800">{vi ? 'Ghi nhận sự kiện vận hành' : 'Record mission event'}</p>
-
-                <p className="mt-0.5 text-[11px] text-slate-500">
-
-                  {vi ? 'Chọn loại sự kiện hoặc nhập mã tùy chỉnh để lưu vào nhật ký nhiệm vụ.' : 'Choose an event preset or enter a custom type.'}
-
-                </p>
-
-              </div>
-
-              <div className="flex flex-wrap gap-1.5">
-
-                {['OPERATOR_NOTE', 'INSPECTION_CHECK', 'OBSTACLE_REPORTED'].map((preset) => (
-
-                  <button
-
-                    key={preset}
-
-                    type="button"
-
-                    onClick={() => setEventType(preset)}
-
-                    className={`rounded-lg px-2 py-1 font-mono text-[10px] font-semibold transition ${
-
-                      eventType === preset ? 'bg-sky-600 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'
-
-                    }`}
-
-                  >
-
-                    {preset}
-
-                  </button>
-
-                ))}
-
-              </div>
-
-              <input
-
-                maxLength={64}
-
-                className="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs outline-none focus:border-sky-500"
-
-                value={eventType}
-
-                onChange={(e) => setEventType(e.target.value)}
-
-                placeholder="Event type"
-
-              />
-
-              <input
-
-                maxLength={255}
-
-                className="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs outline-none focus:border-sky-500"
-
-                value={eventTitle}
-
-                onChange={(e) => setEventTitle(e.target.value)}
-
-                placeholder={vi ? 'Tiêu đề ngắn gọn (VD: Đã kiểm tra cửa chính)' : 'Short title'}
-
-              />
-
-              <textarea
-
-                maxLength={10000}
-
-                rows={3}
-
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-sky-500"
-
-                value={eventDescription}
-
-                onChange={(e) => setEventDescription(e.target.value)}
-
-                placeholder={vi ? 'Mô tả chi tiết (không bắt buộc)...' : 'Detailed description (optional)...'}
-
-              />
-
-              <button
-
-                type="button"
-
-                disabled={!!busyAction || !eventType.trim()}
-
-                className="w-full rounded-xl bg-sky-600 px-3 py-2.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-sky-700 disabled:opacity-50"
-
-                onClick={() => {
-
-                  onAppendEvent({
-
-                    eventType: eventType.trim(),
-
-                    title: eventTitle.trim(),
-
-                    description: eventDescription.trim(),
-
-                  });
-
-                  setEventTitle('');
-
-                  setEventDescription('');
-
-                }}
-
-              >
-
-                {busyAction === 'event' ? (vi ? 'Đang ghi…' : 'Recording…') : (vi ? 'Lưu sự kiện vào nhiệm vụ' : 'Record event')}
-
-              </button>
-
-              <p className="text-[10px] leading-4 text-amber-700">
-
-                {vi ? 'Lưu ý: API này yêu cầu quyền Chủ nhà (OWNER).' : 'Note: This API requires Owner access.'}
-
-              </p>
 
             </div>
 
