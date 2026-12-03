@@ -73,7 +73,7 @@ export const MAPS_CATALOG: Record<string, MapCatalogItem> = {
         zoneId: 3,
         zoneKey: 'ZONE_ENTRANCE',
         name: 'Cửa Ra Vào & Lối Đi',
-        zoneType: 'NO_STOP',
+        zoneType: 'FREE_SPEED',
         frameId: 'map',
         wallFollowingEnabled: true,
         polygon: [

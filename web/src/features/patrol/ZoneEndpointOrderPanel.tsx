@@ -173,7 +173,7 @@ export const ZoneEndpointOrderPanel: React.FC<{
             </div>
           )}
 
-          {zoneType === 'KEEP_OUT' ? (
+          {zoneType && zoneType === 'KEEP_OUT' ? (
             <p className="rounded-lg bg-rose-50 p-2 text-[11px] text-rose-700">
               {vi
                 ? 'Zone cấm vào không nhận điểm tuần tra: Robot không được đi vào Zone này.'

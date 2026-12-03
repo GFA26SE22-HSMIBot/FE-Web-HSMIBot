@@ -35,6 +35,7 @@ import {
 } from '../../../services/workflowApi';
 import { WorkflowRoutePreviewPanel } from '../components/RoutePlanPanels';
 import { DOCK_ENDPOINT_TYPES, MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS, MOVE_TO_POINT_MAX_TIMEOUT_SECONDS, PATROL_DWELL_DEFAULT_SECONDS, PATROL_DWELL_MAX_SECONDS, PATROL_DWELL_MIN_SECONDS, WAIT_DEFAULT_SECONDS, WAIT_MAX_SECONDS, WAIT_MIN_SECONDS, waitDisplay, waitSeconds, type WaitUnit } from '../workflowContract';
+import { navigableMoveEndpoints } from '../zoneEndpointCandidates';
 
 interface Props {
   lang: Language;
@@ -98,8 +99,11 @@ export const WorkflowEditorPage: React.FC<Props> = ({
   onSaved
 }) => {
   const vi = lang === 'vi';
-  const dockEndpoints = endpoints.filter(ep => DOCK_ENDPOINT_TYPES.has(ep.endpointType));
+  const moveEndpoints = navigableMoveEndpoints(endpoints);
+  const dockEndpoints = endpoints.filter(ep => DOCK_ENDPOINT_TYPES.has(ep.endpointType) && !ep.navigationBlocked);
+  const patrolZones = zones.filter(z => z.zoneType === 'SPEED' || z.zoneType === 'FREE_SPEED');
   const defaultDockKey = dockEndpoints[0]?.endpointKey || '';
+  const defaultMoveKey = moveEndpoints[0]?.endpointKey || '';
 
   // Chuyển đổi dữ liệu từ initialWorkflow (nếu có ở mode edit)
   const [name, setName] = useState(initialWorkflow?.name || '');
@@ -156,8 +160,8 @@ export const WorkflowEditorPage: React.FC<Props> = ({
 
   // Gợi ý kịch bản mẫu
   const applyTemplate = (templateKey: 'NIGHT_PATROL' | 'MORNING_CHECK' | 'FIRE_SCAN') => {
-    const firstEp = endpoints[0]?.endpointKey || '';
-    const secondEp = endpoints[1]?.endpointKey || firstEp;
+    const firstEp = defaultMoveKey;
+    const secondEp = moveEndpoints[1]?.endpointKey || firstEp;
     const firstZone = zones[0]?.zoneKey || '';
 
     if (templateKey === 'NIGHT_PATROL') {
@@ -326,8 +330,8 @@ export const WorkflowEditorPage: React.FC<Props> = ({
   };
 
   const addQuickStep = (action: QuickStepType) => {
-    const firstEp = endpoints[0]?.endpointKey || '';
-    const firstZone = zones[0]?.zoneKey || '';
+    const firstEp = defaultMoveKey;
+    const firstZone = patrolZones[0]?.zoneKey || '';
 
     let newStep: UIWorkflowStep;
     if (action === 'MOVE_TO_POINT') {
@@ -782,7 +786,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                               onChange={e => updateStep(step.id, { endpointKey: e.target.value })}
                               className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-800 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/10 font-medium"
                             >
-                              {endpoints.map(ep => (
+                              {moveEndpoints.map(ep => (
                                 <option key={ep.endpointKey} value={ep.endpointKey}>
                                   {ep.name || ep.endpointKey}
                                 </option>
@@ -836,12 +840,17 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                               onChange={e => updateStep(step.id, { zoneKey: e.target.value })}
                               className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-800 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/10 font-medium"
                             >
-                              {zones.map(z => (
+                              {patrolZones.map(z => (
                                 <option key={z.zoneKey} value={z.zoneKey}>
                                   {z.name || z.zoneKey}
                                 </option>
                               ))}
                             </select>
+                            {patrolZones.length === 0 ? (
+                              <p className="text-[11px] text-amber-700">
+                                {vi ? 'Chỉ Zone SPEED / FREE_SPEED mới tuần tra được. Hãy gán WAYPOINT trong Mapping Studio.' : 'Only SPEED / FREE_SPEED zones can be patrolled. Assign WAYPOINT stops in Mapping Studio.'}
+                              </p>
+                            ) : null}
                           </div>
                           <label className="sm:col-span-2 flex items-center gap-2 text-xs font-semibold text-slate-700">
                             <input
@@ -1019,8 +1028,8 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                           </div>
                           <p className="sm:col-span-2 text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
                             {vi
-                              ? `Robot đứng yên ${stepWaitSeconds(step)} giây (cho phép ${WAIT_MIN_SECONDS}–${WAIT_MAX_SECONDS} giây). WAIT trong Zone cấm dừng (NO_STOP) sẽ bị từ chối khi bắt đầu Mission; hủy Mission dừng chờ ngay.`
-                              : `The robot holds for ${stepWaitSeconds(step)} s (allowed ${WAIT_MIN_SECONDS}–${WAIT_MAX_SECONDS} s). WAIT inside a NO_STOP zone is refused at Mission start; cancelling ends the wait immediately.`}
+                              ? `Robot đứng yên ${stepWaitSeconds(step)} giây (cho phép ${WAIT_MIN_SECONDS}–${WAIT_MAX_SECONDS} giây). Hủy Mission sẽ dừng chờ ngay.`
+                              : `The robot holds for ${stepWaitSeconds(step)} s (allowed ${WAIT_MIN_SECONDS}–${WAIT_MAX_SECONDS} s). Cancelling ends the wait immediately.`}
                           </p>
                         </>
                       )}

@@ -1,7 +1,7 @@
 import type { EndpointView, Point } from '../../services/mappingApi';
 
-/** Dock and stop points stand on their own; they are never patrol stops of a Zone. */
-const STANDALONE_TYPES = new Set(['CHARGER', 'PARK']);
+/** Dock and exit markers stand on their own; they are never patrol stops of a Zone. */
+const STANDALONE_TYPES = new Set(['CHARGER', 'PARK', 'EXIT']);
 /** A point drawn on the Zone outline still belongs to it. */
 const EDGE_TOLERANCE_M = 0.05;
 
@@ -26,10 +26,14 @@ function segmentDistance(x: number, y: number, a: Point, b: Point): number {
 /** The Backend patrols at most this many Endpoints per Zone (MqttContract.PATROL_MAX_STOPS). */
 export const ZONE_MAX_ENDPOINTS = 16;
 
+/** SPEED and FREE_SPEED both hold patrol stops; only KEEP_OUT is excluded. */
+export function isPatrolableZoneType(zoneType: string | null | undefined): boolean {
+  return zoneType === 'SPEED' || zoneType === 'FREE_SPEED';
+}
+
 /**
  * The patrol list a Zone gets when it is saved: every candidate inside its outline. Endpoints already listed keep
- * their order; new ones follow by nearest neighbour from the last stop. Only a SPEED Zone is patrolled (KEEP_OUT
- * refuses its Endpoints, NO_STOP forbids the stop), so other Zones get none.
+ * their order; new ones follow by nearest neighbour from the last stop. KEEP_OUT gets none.
  */
 export function autoZoneEndpoints(
   endpoints: EndpointView[],
@@ -38,7 +42,7 @@ export function autoZoneEndpoints(
   polygon: Point[],
   previousIds: number[],
 ): EndpointView[] {
-  if (zoneType !== 'SPEED') return [];
+  if (!isPatrolableZoneType(zoneType)) return [];
   const inside = zoneEndpointCandidates(endpoints, zoneId ?? -1, [], polygon);
   const byId = new Map(inside.map(e => [e.endpointId, e]));
   const ordered = previousIds.map(id => byId.get(id)).filter((e): e is EndpointView => !!e);
@@ -57,8 +61,8 @@ export function autoZoneEndpoints(
 }
 
 /**
- * Endpoints the owner may add to a Zone's patrol list: not a dock or stop point, not already in another
- * Zone, not already listed, and (when the outline is known) on the map inside the Zone.
+ * Endpoints the owner may add to a Zone's patrol list: WAYPOINT only, not blocked by KEEP_OUT, not already in
+ * another Zone, not already listed, and (when the outline is known) on the map inside the Zone.
  */
 export function zoneEndpointCandidates(
   endpoints: EndpointView[],
@@ -69,7 +73,14 @@ export function zoneEndpointCandidates(
   const taken = new Set(listed.map(e => e.endpointId));
   return endpoints.filter(e =>
     !STANDALONE_TYPES.has(e.endpointType)
+    && e.endpointType === 'WAYPOINT'
+    && !e.navigationBlocked
     && (e.zoneId == null || e.zoneId === zoneId)
     && !taken.has(e.endpointId)
     && (!polygon || polygon.length < 3 || insidePolygon(polygon, e.x, e.y)));
+}
+
+/** MOVE_TO_POINT / workflow destination pickers: hide EXIT and KEEP_OUT-blocked points. */
+export function navigableMoveEndpoints(endpoints: EndpointView[]): EndpointView[] {
+  return endpoints.filter(e => e.endpointType === 'WAYPOINT' && !e.navigationBlocked);
 }
