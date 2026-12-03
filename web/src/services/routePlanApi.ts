@@ -5,7 +5,7 @@ import { readApiError } from './apiErrors';
  * Mission Route Plan (schema 1) as returned by the Backend. A plan is what the Backend resolved and
  * froze when the Mission started; it never claims where the Robot actually drove.
  */
-export type RouteRuleType = 'SPEED_LIMIT' | 'NO_STOP' | 'KEEP_OUT';
+export type RouteRuleType = 'SPEED_LIMIT' | 'FREE_SPEED' | 'KEEP_OUT';
 export type RouteEnforcement = 'ROBOT_SPEED_ZONE' | 'PLAN_VALIDATION' | 'DISABLED';
 export type RouteTargetKind = 'ENDPOINT' | 'MAP_TARGET' | 'PATROL_ENDPOINT' | 'PATROL_RETURN' | 'DOCK';
 export type RouteTargetStatus = 'PENDING' | 'ACTIVE' | 'REACHED' | 'FAILED' | 'NOT_COMPLETED' | 'CANCELLED' | 'SKIPPED';

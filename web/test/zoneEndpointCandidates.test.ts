@@ -56,9 +56,16 @@ test('saving a SPEED Zone assigns every free waypoint inside it, keeping the exi
   assert.deepEqual(autoZoneEndpoints(endpoints, 21, 'SPEED', kit, [1, 9]).map(e => e.name)[0], 'EP_KIT_02', 'an Endpoint now outside the Zone is dropped');
 });
 
-test('KEEP_OUT and NO_STOP Zones get no patrol Endpoints, and at most 16 are assigned', () => {
+test('KEEP_OUT and FREE_SPEED Zones get no patrol Endpoints, and at most 16 are assigned', () => {
   assert.deepEqual(autoZoneEndpoints(endpoints, 21, 'KEEP_OUT', kit, [9]), []);
-  assert.deepEqual(autoZoneEndpoints(endpoints, 21, 'NO_STOP', kit, [9]), []);
+  assert.deepEqual(autoZoneEndpoints(endpoints, 21, 'FREE_SPEED', kit, [9]), []);
   const many = Array.from({ length: 20 }, (_, i) => ep(100 + i, `P${i}`, 'WAYPOINT', -1 + i * 0.09, 3.5));
   assert.equal(autoZoneEndpoints(many, null, 'SPEED', kit, []).length, ZONE_MAX_ENDPOINTS);
+});
+
+test('EXIT and KEEP_OUT-blocked waypoints are never patrol candidates', () => {
+  const withExit = [...endpoints, ep(99, 'EXIT_1', 'EXIT', 0, 3.5)];
+  assert.ok(!zoneEndpointCandidates(withExit, 21, [], kit).some(e => e.endpointType === 'EXIT'));
+  const blocked = [{ ...endpoints[0], navigationBlocked: true }];
+  assert.deepEqual(zoneEndpointCandidates(blocked, 21, [], kit), []);
 });

@@ -6,8 +6,8 @@ export interface Point {
   y: number;
 }
 
-export type ZoneType = 'KEEP_OUT' | 'SPEED' | 'NO_STOP';
-export type EndpointType = 'WAYPOINT' | 'CHARGER' | 'PARK';
+export type ZoneType = 'KEEP_OUT' | 'SPEED' | 'FREE_SPEED';
+export type EndpointType = 'WAYPOINT' | 'CHARGER' | 'PARK' | 'EXIT';
 
 export interface MapView {
   mapId: number;
@@ -94,6 +94,9 @@ export interface EndpointView {
   x: number;
   y: number;
   yaw: number;
+  /** true when the point lies inside an ACTIVE KEEP_OUT zone */
+  navigationBlocked?: boolean;
+  navigationBlockReason?: 'INSIDE_KEEP_OUT' | string | null;
 }
 
 export interface EndpointCreateRequest {

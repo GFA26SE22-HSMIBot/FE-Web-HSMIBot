@@ -2,7 +2,7 @@ import type { MissionRouteView, RouteEvidenceSource, RouteIssue, RoutePlan, Rout
 import type { MapGeometry } from '../mapping/mapGeometry';
 
 /** Same colours as Mapping Studio so a Zone looks the same everywhere. */
-export const RULE_COLORS: Record<string, string> = { KEEP_OUT: '#E11D48', NO_STOP: '#7C3AED', SPEED_LIMIT: '#D97706' };
+export const RULE_COLORS: Record<string, string> = { KEEP_OUT: '#E11D48', FREE_SPEED: '#0284C7', SPEED_LIMIT: '#D97706' };
 
 export const TARGET_STATUS_COLORS: Record<RouteTargetStatus | 'PLANNED', string> = {
   PLANNED: '#0284C7', PENDING: '#64748B', ACTIVE: '#0EA5E9', REACHED: '#16A34A', FAILED: '#DC2626',
@@ -15,7 +15,7 @@ export function ruleLabel(policy: Pick<RoutePolicy, 'ruleType' | 'maxLinearVeloc
     const angular = policy.maxAngularVelocity != null ? `${policy.maxAngularVelocity.toFixed(2)} rad/s` : '?';
     return vi ? `Giới hạn tốc độ ≤ ${linear} · ≤ ${angular}` : `Speed limit ≤ ${linear} · ≤ ${angular}`;
   }
-  if (policy.ruleType === 'NO_STOP') return vi ? 'Cấm dừng (không WAIT/dừng chờ)' : 'No stopping (no WAIT/dwell)';
+  if (policy.ruleType === 'FREE_SPEED') return vi ? 'Không giới hạn tốc độ' : 'No speed limit';
   return vi ? 'Cấm vào (KEEP_OUT)' : 'Keep out';
 }
 

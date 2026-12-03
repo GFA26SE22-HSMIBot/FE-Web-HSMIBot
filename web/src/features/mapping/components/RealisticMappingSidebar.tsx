@@ -457,7 +457,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
       onCancelEndpointDraft();
     }
     const nextNumber = backendZones.length + 1;
-    const defaultName = zoneType === 'KEEP_OUT' ? `Khu vực cấm ${nextNumber}` : zoneType === 'SPEED' ? `Khu vực giới hạn tốc độ ${nextNumber}` : `Khu vực cấm dừng ${nextNumber}`;
+    const defaultName = zoneType === 'KEEP_OUT' ? `Khu vực cấm ${nextNumber}` : zoneType === 'SPEED' ? `Khu vực giới hạn tốc độ ${nextNumber}` : `Khu vực không giới hạn tốc độ ${nextNumber}`;
     setFormZoneType(zoneType);
     setFormZoneName('');
     setFormWallFollowing(false);
@@ -555,7 +555,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
       onCancelZoneDraft();
     }
     const nextNumber = backendEndpoints.length + 1;
-    const defaultName = endpointType === 'CHARGER' ? `Trạm sạc ${nextNumber}` : endpointType === 'PARK' ? `Điểm đỗ ${nextNumber}` : `Điểm đến ${nextNumber}`;
+    const defaultName = endpointType === 'CHARGER' ? `Trạm sạc ${nextNumber}` : endpointType === 'PARK' ? `Điểm đỗ ${nextNumber}` : endpointType === 'EXIT' ? `Lối thoát ${nextNumber}` : `Điểm đến ${nextNumber}`;
     setFormEpType(endpointType);
     setFormEpName('');
     setFormEpYaw(0.0);
@@ -946,7 +946,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                   <select value={formZoneType} onChange={event => setFormZoneType(event.target.value as ZoneType)} className="w-full bg-white border border-slate-300 rounded px-2.5 py-1.5 text-xs text-slate-900 focus:border-sky-500 outline-none">
                     <option value="KEEP_OUT">{isVI ? 'Khu vực cấm vào' : 'Keep-out zone'}</option>
                     <option value="SPEED">{isVI ? 'Khu vực giới hạn tốc độ' : 'Speed limit zone'}</option>
-                    <option value="NO_STOP">{isVI ? 'Khu vực cấm dừng' : 'No-stop zone'}</option>
+                    <option value="FREE_SPEED">{isVI ? 'Khu vực không giới hạn tốc độ' : 'No speed-limit zone'}</option>
                   </select>
                 </div>
 
@@ -1014,7 +1014,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                         </div>
                         <div className="flex items-center gap-2 text-[10px] font-mono text-slate-500">
                           <span className="text-emerald-700 font-bold">{area.toFixed(1)} m²</span>
-                          <span className="rounded bg-sky-50 px-1.5 py-0.5 text-sky-700 font-semibold">{z.zoneType === 'SPEED' ? 'Giới hạn tốc độ' : z.zoneType === 'NO_STOP' ? 'Cấm dừng' : 'Cấm vào'}</span>
+                          <span className="rounded bg-sky-50 px-1.5 py-0.5 text-sky-700 font-semibold">{z.zoneType === 'SPEED' ? 'Giới hạn tốc độ' : z.zoneType === 'FREE_SPEED' ? 'Không giới hạn tốc độ' : 'Cấm vào'}</span>
                           <span>{z.wallFollowingEnabled ? '• Bám tường' : ''}</span>
                         </div>
                       </div>
@@ -1154,6 +1154,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                     <option value="WAYPOINT">{isVI ? 'Điểm đến' : 'Waypoint'}</option>
                     <option value="CHARGER">{isVI ? 'Trạm sạc' : 'Charging Station'}</option>
                     <option value="PARK">{isVI ? 'Điểm đỗ / chờ' : 'Parking / Standby'}</option>
+                    <option value="EXIT">{isVI ? 'Lối thoát (EXIT)' : 'Emergency exit'}</option>
                   </select>
                 </div>
 
@@ -1274,7 +1275,8 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                         <span className="font-bold text-slate-900 truncate">{ep.name}</span>
                       </div>
                       <div className="flex items-center gap-2 text-[10px] font-mono text-slate-500">
-                        <span className={`px-1.5 py-0.5 rounded font-bold ${ep.endpointType === 'CHARGER' ? 'bg-emerald-50 text-emerald-700' : ep.endpointType === 'PARK' ? 'bg-amber-50 text-amber-700' : 'bg-sky-50 text-sky-700'}`}>{ep.endpointType === 'CHARGER' ? (isVI ? 'Trạm sạc' : 'Charger') : ep.endpointType === 'PARK' ? (isVI ? 'Điểm đỗ' : 'Park') : (isVI ? 'Điểm đến' : 'Waypoint')}</span>
+                        <span className={`px-1.5 py-0.5 rounded font-bold ${ep.endpointType === 'CHARGER' ? 'bg-emerald-50 text-emerald-700' : ep.endpointType === 'PARK' ? 'bg-amber-50 text-amber-700' : ep.endpointType === 'EXIT' ? 'bg-rose-50 text-rose-700' : 'bg-sky-50 text-sky-700'}`}>{ep.endpointType === 'CHARGER' ? (isVI ? 'Trạm sạc' : 'Charger') : ep.endpointType === 'PARK' ? (isVI ? 'Điểm đỗ' : 'Park') : ep.endpointType === 'EXIT' ? (isVI ? 'Lối thoát' : 'Exit') : (isVI ? 'Điểm đến' : 'Waypoint')}</span>
+                        {ep.navigationBlocked ? <span className="px-1.5 py-0.5 rounded font-bold bg-rose-100 text-rose-800">{isVI ? 'Không khả dụng (KEEP_OUT)' : 'Unavailable (KEEP_OUT)'}</span> : null}
                         <span className="text-slate-800 font-medium">[{ep.x.toFixed(2)}m, {ep.y.toFixed(2)}m]</span>
                       </div>
                       {isTooClose && (
