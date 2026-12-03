@@ -4617,7 +4617,7 @@ function StepEditorDialog({
   const destinationEndpoints = draft.action === 'DOCK'
     ? endpoints.filter(endpoint => DOCK_ENDPOINT_TYPES.has(endpoint.endpointType) && !endpoint.navigationBlocked)
     : endpoints.filter(endpoint => endpoint.endpointType === 'WAYPOINT' && !endpoint.navigationBlocked);
-  const patrolZones = zones.filter(zone => zone.zoneType === 'SPEED');
+  const patrolZones = zones.filter(zone => zone.zoneType === 'SPEED' || zone.zoneType === 'FREE_SPEED');
 
   const waitTotalSeconds = waitSeconds(Number(draft.waitDurationSeconds), draft.waitUnit);
 

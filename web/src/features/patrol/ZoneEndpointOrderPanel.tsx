@@ -172,15 +172,11 @@ export const ZoneEndpointOrderPanel: React.FC<{
             </div>
           )}
 
-          {zoneType && zoneType !== 'SPEED' ? (
+          {zoneType && zoneType === 'KEEP_OUT' ? (
             <p className="rounded-lg bg-rose-50 p-2 text-[11px] text-rose-700">
               {vi
-                ? zoneType === 'KEEP_OUT'
-                  ? 'Zone cấm vào không nhận điểm tuần tra: Robot không được đi vào Zone này.'
-                  : 'Chỉ Zone giới hạn tốc độ (SPEED) được gán điểm tuần tra. Zone không giới hạn tốc độ không tuần tra.'
-                : zoneType === 'KEEP_OUT'
-                  ? 'A keep-out Zone takes no patrol waypoints: the robot may not enter it.'
-                  : 'Only SPEED zones receive patrol waypoints. Free-speed zones are not patrolled.'}
+                ? 'Zone cấm vào không nhận điểm tuần tra: Robot không được đi vào Zone này.'
+                : 'A keep-out Zone takes no patrol waypoints: the robot may not enter it.'}
             </p>
           ) : (
             <div className="space-y-1 pt-1">

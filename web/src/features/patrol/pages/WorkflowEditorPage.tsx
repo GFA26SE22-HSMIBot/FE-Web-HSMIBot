@@ -101,7 +101,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
   const vi = lang === 'vi';
   const moveEndpoints = navigableMoveEndpoints(endpoints);
   const dockEndpoints = endpoints.filter(ep => DOCK_ENDPOINT_TYPES.has(ep.endpointType) && !ep.navigationBlocked);
-  const patrolZones = zones.filter(z => z.zoneType === 'SPEED');
+  const patrolZones = zones.filter(z => z.zoneType === 'SPEED' || z.zoneType === 'FREE_SPEED');
   const defaultDockKey = dockEndpoints[0]?.endpointKey || '';
   const defaultMoveKey = moveEndpoints[0]?.endpointKey || '';
 
@@ -848,7 +848,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                             </select>
                             {patrolZones.length === 0 ? (
                               <p className="text-[11px] text-amber-700">
-                                {vi ? 'Chỉ Zone SPEED (giới hạn tốc độ) mới tuần tra được. Hãy gán WAYPOINT trong Mapping Studio.' : 'Only SPEED zones can be patrolled. Assign WAYPOINT stops in Mapping Studio.'}
+                                {vi ? 'Chỉ Zone SPEED / FREE_SPEED mới tuần tra được. Hãy gán WAYPOINT trong Mapping Studio.' : 'Only SPEED / FREE_SPEED zones can be patrolled. Assign WAYPOINT stops in Mapping Studio.'}
                               </p>
                             ) : null}
                           </div>
