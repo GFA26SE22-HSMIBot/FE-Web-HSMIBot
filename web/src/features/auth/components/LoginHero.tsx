@@ -1,29 +1,24 @@
 import { useAppTranslation } from '../../../i18n';
-import React, { useState } from 'react';
+import React from 'react';
 import { motion } from 'motion/react';
 import { 
   ShieldCheck, 
   Eye, 
-  Wifi, 
   Radar, 
   MapPin, 
   Cpu, 
-  Sparkles,
   Lock,
   Radio,
   CheckCircle2
 } from 'lucide-react';
 import { Language } from '../../../types';
-import { translations } from '../../../i18n/translations';
 
 interface LoginHeroProps {
   lang: Language;
 }
 
-export const LoginHero: React.FC<LoginHeroProps> = ({ lang }) => {
-  const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
-  const [radarActive, setRadarActive] = useState<boolean>(true);
-  const [activeSensors, setActiveSensors] = useState<number>(360);
+export const LoginHero: React.FC<LoginHeroProps> = () => {
+  const { t, isVI } = useAppTranslation();
 
   return (
     <div className="relative hidden lg:flex flex-col justify-between w-1/2 min-h-screen bg-gradient-to-br from-blue-50 via-sky-50 to-indigo-100 p-10 xl:p-14 overflow-hidden select-none border-r border-slate-200">
@@ -52,9 +47,6 @@ export const LoginHero: React.FC<LoginHeroProps> = ({ lang }) => {
               <span className="text-2xl font-black tracking-tight text-slate-900 font-sans">
                 {t.brandName}
               </span>
-              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 border border-blue-200">
-                PRO 4.2
-              </span>
             </div>
             <p className="text-xs text-slate-600 font-medium max-w-sm mt-0.5">
               {t.brandTagline}
@@ -67,7 +59,7 @@ export const LoginHero: React.FC<LoginHeroProps> = ({ lang }) => {
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
             <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
           </span>
-          <span className="text-xs font-semibold text-slate-700">ROS2 Galactic</span>
+          <span className="text-xs font-semibold text-slate-700">ROS2 Robot System</span>
         </div>
       </motion.div>
 
@@ -75,7 +67,7 @@ export const LoginHero: React.FC<LoginHeroProps> = ({ lang }) => {
       <div className="relative z-10 flex flex-col items-center justify-center my-auto py-8">
         {/* Outer LiDAR Radar Ring Field */}
         <div className="relative w-80 h-80 xl:w-96 xl:h-96 flex items-center justify-center">
-          {/* Radar Circles with calibrated distances */}
+          {/* Radar Circles */}
           <div className="absolute inset-0 rounded-full border border-blue-300/40" />
           <div className="absolute inset-8 rounded-full border border-dashed border-blue-300/50" />
           <div className="absolute inset-16 rounded-full border border-blue-200/60" />
@@ -86,31 +78,27 @@ export const LoginHero: React.FC<LoginHeroProps> = ({ lang }) => {
           <div className="absolute inset-12 rounded-full border border-sky-400/30 animate-pulse-ring [animation-delay:1s]" />
 
           {/* Rotating LiDAR Radar Sweep Beam */}
-          {radarActive && (
-            <div className="absolute inset-0 rounded-full animate-radar pointer-events-none">
-              <div 
-                className="w-1/2 h-1/2 origin-bottom-right"
-                style={{
-                  background: 'conic-gradient(from 0deg, rgba(37, 99, 235, 0.35) 0deg, rgba(56, 189, 248, 0.1) 45deg, transparent 90deg)',
-                  clipPath: 'polygon(0 0, 100% 0, 100% 100%, 0 100%)'
-                }}
-              />
-              <div className="absolute top-0 right-1/2 w-0.5 h-1/2 bg-gradient-to-t from-blue-600 to-sky-400 shadow-[0_0_8px_#38BDF8]" />
-            </div>
-          )}
+          <div className="absolute inset-0 rounded-full animate-radar pointer-events-none">
+            <div 
+              className="w-1/2 h-1/2 origin-bottom-right"
+              style={{
+                background: 'conic-gradient(from 0deg, rgba(37, 99, 235, 0.35) 0deg, rgba(56, 189, 248, 0.1) 45deg, transparent 90deg)',
+                clipPath: 'polygon(0 0, 100% 0, 100% 100%, 0 100%)'
+              }}
+            />
+            <div className="absolute top-0 right-1/2 w-0.5 h-1/2 bg-gradient-to-t from-blue-600 to-sky-400 shadow-[0_0_8px_#38BDF8]" />
+          </div>
 
-          {/* Simulated LiDAR Obstacle Point Cloud Blips */}
-          <div className="absolute top-12 left-16 flex items-center space-x-1">
+          {/* Decorative Radar Dots */}
+          <div className="absolute top-12 left-16 flex items-center">
             <span className="w-2.5 h-2.5 bg-emerald-500 rounded-full shadow-sm animate-ping" />
-            <span className="text-[10px] font-mono text-emerald-700 bg-white/90 px-1.5 py-0.5 rounded shadow-xs">0.82m</span>
           </div>
 
-          <div className="absolute bottom-16 right-14 flex items-center space-x-1">
+          <div className="absolute bottom-16 right-14 flex items-center">
             <span className="w-2.5 h-2.5 bg-amber-500 rounded-full shadow-sm animate-pulse" />
-            <span className="text-[10px] font-mono text-amber-700 bg-white/90 px-1.5 py-0.5 rounded shadow-xs">1.45m</span>
           </div>
 
-          <div className="absolute top-20 right-20 flex items-center space-x-1">
+          <div className="absolute top-20 right-20 flex items-center">
             <span className="w-2 h-2 bg-blue-500 rounded-full animate-ping [animation-delay:800ms]" />
           </div>
 
@@ -134,10 +122,10 @@ export const LoginHero: React.FC<LoginHeroProps> = ({ lang }) => {
               {/* Robot Face Display (Curved OLED Visor) */}
               <div className="w-full h-16 bg-slate-950 rounded-2xl p-2.5 flex flex-col justify-between border border-slate-800 shadow-inner mt-2">
                 <div className="flex justify-between items-center px-1">
-                  <span className="text-[9px] font-mono text-sky-400 font-bold">HSMIBOT 4K</span>
+                  <span className="text-[9px] font-mono text-sky-400 font-bold">HSMIBOT</span>
                   <span className="text-[9px] font-mono text-emerald-400 flex items-center">
                     <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full mr-1 inline-block animate-pulse" />
-                    AUTONOMOUS
+                    READY
                   </span>
                 </div>
                 
@@ -166,17 +154,17 @@ export const LoginHero: React.FC<LoginHeroProps> = ({ lang }) => {
             <div className="w-full bg-slate-50 rounded-xl p-2 border border-slate-200/80 flex items-center justify-between text-[11px] font-medium text-slate-700">
               <div className="flex items-center space-x-1">
                 <Radio className="w-3.5 h-3.5 text-blue-600 animate-pulse" />
-                <span>SLAM 3D</span>
+                <span>2D SLAM</span>
               </div>
               <div className="flex items-center space-x-1 text-emerald-600 font-semibold">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Nav2 Safe</span>
+                <span>Nav2</span>
               </div>
             </div>
           </motion.div>
         </div>
 
-        {/* Floating Telemetry Badges with Smooth Hover & Drift Animations */}
+        {/* Floating Capability Badges */}
         {/* Badge 1: AI Vision */}
         <motion.div 
           initial={{ opacity: 0, x: -30 }}
@@ -189,11 +177,13 @@ export const LoginHero: React.FC<LoginHeroProps> = ({ lang }) => {
           </div>
           <div>
             <div className="text-xs font-bold text-slate-900">{t.aiVisionBadge}</div>
-            <div className="text-[10px] text-slate-500 font-medium">YOLOv8 Edge Realtime</div>
+            <div className="text-[10px] text-slate-500 font-medium">
+              {isVI ? 'Phát hiện người & cảnh báo sớm' : 'Person & hazard detection'}
+            </div>
           </div>
         </motion.div>
 
-        {/* Badge 2: Encrypted ROS2 Link */}
+        {/* Badge 2: Realtime Link */}
         <motion.div 
           initial={{ opacity: 0, x: 30 }}
           animate={{ opacity: 1, x: 0 }}
@@ -205,11 +195,13 @@ export const LoginHero: React.FC<LoginHeroProps> = ({ lang }) => {
           </div>
           <div>
             <div className="text-xs font-bold text-slate-900">{t.ros2Badge}</div>
-            <div className="text-[10px] text-slate-500 font-medium">AES-256 DDS Hardware</div>
+            <div className="text-[10px] text-slate-500 font-medium">
+              {isVI ? 'Đồng bộ Web · Cloud · Robot' : 'Web · Cloud · Robot sync'}
+            </div>
           </div>
         </motion.div>
 
-        {/* Badge 3: LiDAR 360 */}
+        {/* Badge 3: LiDAR */}
         <motion.div 
           initial={{ opacity: 0, y: 30 }}
           animate={{ opacity: 1, y: 0 }}
@@ -221,7 +213,9 @@ export const LoginHero: React.FC<LoginHeroProps> = ({ lang }) => {
           </div>
           <div>
             <div className="text-xs font-bold text-slate-900">{t.lidarBadge}</div>
-            <div className="text-[10px] text-slate-500 font-medium">12m Radius • 25Hz Scan</div>
+            <div className="text-[10px] text-slate-500 font-medium">
+              {isVI ? 'Định vị & tránh vật cản tự động' : 'Localization & obstacle avoidance'}
+            </div>
           </div>
         </motion.div>
 
@@ -237,7 +231,9 @@ export const LoginHero: React.FC<LoginHeroProps> = ({ lang }) => {
           </div>
           <div>
             <div className="text-xs font-bold text-slate-900">{t.patrolBadge}</div>
-            <div className="text-[10px] text-slate-500 font-medium">Waypoint 04 / 12 Active</div>
+            <div className="text-[10px] text-slate-500 font-medium">
+              {isVI ? 'Giám sát đa khu vực trong nhà' : 'Multi-zone indoor monitoring'}
+            </div>
           </div>
         </motion.div>
       </div>
@@ -254,11 +250,6 @@ export const LoginHero: React.FC<LoginHeroProps> = ({ lang }) => {
           <p className="text-xs leading-relaxed max-w-md font-medium text-slate-600">
             {t.trustNotice}
           </p>
-        </div>
-
-        <div className="flex items-center space-x-1.5 bg-blue-100/80 px-2.5 py-1 rounded-lg border border-blue-200 text-blue-700 text-[11px] font-semibold">
-          <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-          <span>v4.2.0-ROS2</span>
         </div>
       </motion.div>
     </div>

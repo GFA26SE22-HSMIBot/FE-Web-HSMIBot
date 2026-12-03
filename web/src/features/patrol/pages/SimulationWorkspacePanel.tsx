@@ -3,6 +3,7 @@ import {
   LoaderCircle, MapPin, Play, Radio, RefreshCw, Square,
 } from 'lucide-react';
 import { Language } from '../../../types';
+import { describeError } from '../../../services/apiErrors';
 import { EndpointView, MapView, ZoneView, mappingApi } from '../../../services/mappingApi';
 import {
   MissionEventView, MissionExecutionView, MissionView, missionApi,
@@ -385,7 +386,7 @@ export const SimulationWorkspacePanel: React.FC<{
               ))}
             </div>
             {selected?.errorMessage && (
-              <p className="mt-2 rounded-lg bg-rose-50 px-2 py-1.5 text-[11px] text-rose-700">{selected.errorMessage}</p>
+              <p className="mt-2 rounded-lg bg-rose-50 px-2 py-1.5 text-[11px] text-rose-700">{describeError(selected.errorMessage, vi)?.message}</p>
             )}
           </section>
 

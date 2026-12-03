@@ -1,5 +1,5 @@
 {
-  "patrolBadge": "Patrol Route: Living Room Zone A",
+  "patrolBadge": "Scheduled Route Patrol",
   "patrolSchedulerTitle": "Autonomous Patrol Scheduler & Route Orchestrator",
   "patrolSchedulerSubtitle": "Sequential waypoint missions, time-based triggers, and automated away-mode sweeps",
   "activePatrolBannerTitle": "Live Patrol Status",

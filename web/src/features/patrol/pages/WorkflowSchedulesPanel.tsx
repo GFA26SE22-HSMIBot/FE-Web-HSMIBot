@@ -13,10 +13,11 @@ import {
   missionApi, HouseRobotSummary
 } from '../../../services';
 
-interface WorkflowSchedulesPanelProps {
-  lang: Language;
-  houseId?: number;
-  isOwner?: boolean;
+interface WorkflowSchedulesPanelProps {
+  lang: Language;
+  houseId?: number;
+  isOwner?: boolean;
+  subNav?: React.ReactNode;
 }
 
 type Notice = { ok: boolean; text: string };
@@ -150,10 +151,11 @@ interface ScheduleMemoryCache {
 }
 const scheduleMemoryCache = new Map<number, ScheduleMemoryCache>();
 
-export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
-  lang,
-  houseId,
-  isOwner = true,
+export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
+  lang,
+  houseId,
+  isOwner = true,
+  subNav,
 }) => {
   const vi = lang === 'vi';
   const cached = houseId ? scheduleMemoryCache.get(houseId) : undefined;
@@ -481,7 +483,7 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
   };
 
   return (
-    <div className="min-h-full bg-[#f8fafc] p-4 md:p-8">
+    <div className="min-h-full bg-[#f5f8fc] px-4 py-5 sm:px-6 lg:px-8">
       {/* Toast Notification */}
       {notice && (
         <div
@@ -498,32 +500,23 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
         </div>
       )}
 
-      <div className="mx-auto max-w-6xl space-y-6">
-        {/* Top Action Ribbon */}
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <span className="sr-only">{vi ? 'Lịch trình tự động' : 'Automated Schedules'}</span>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => void loadData()}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 shadow-2xs hover:bg-slate-50 disabled:opacity-50"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span>{vi ? 'Làm mới' : 'Refresh'}</span>
-            </button>
-
-            {isOwner && (
-              <button
-                onClick={handleOpenCreate}
-                className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-700"
-              >
-                <Plus className="h-4 w-4" />
-                <span>{vi ? 'Tạo lịch trình mới' : 'New schedule'}</span>
-              </button>
-            )}
-          </div>
-        </div>
-
+      <div className="mx-auto max-w-[1440px] space-y-5">
+        {/* Top Action Ribbon */}
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <span className="sr-only">{vi ? 'Lịch trình tự động' : 'Automated Schedules'}</span>
+          <div>{subNav}</div>
+          {isOwner && (
+            <button
+              type="button"
+              onClick={handleOpenCreate}
+              className="inline-flex h-9.5 items-center gap-2 rounded-xl bg-sky-600 px-4 text-xs font-semibold text-white shadow-sm shadow-sky-600/15 transition hover:bg-sky-700"
+            >
+              <Plus className="h-4 w-4" />
+              <span>{vi ? 'Tạo lịch trình mới' : 'New schedule'}</span>
+            </button>
+          )}
+        </header>
+
         {/* Stats bar */}
         <div className="grid grid-cols-3 gap-4">
           <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs">

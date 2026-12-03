@@ -21,7 +21,6 @@ import {
   Send
 } from 'lucide-react';
 import { Language, UserProfile } from '../../../types';
-import { TermsPrivacyModal } from './TermsPrivacyModal';
 import { authApi, BackendAccount } from '../../../services/authApi';
 
 interface RegisterFormProps {
@@ -47,13 +46,11 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [agreeTerms, setAgreeTerms] = useState(true);
 
   // UI States
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [registeredAccount, setRegisteredAccount] = useState<BackendAccount | null>(null);
-  const [showTermsModal, setShowTermsModal] = useState(false);
 
   // OTP Verification States
   const [otpCode, setOtpCode] = useState('');
@@ -142,10 +139,6 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
     }
     if (password !== confirmPassword) {
       setErrorMessage(t('auth:passwordsDoNotMatch'));
-      return;
-    }
-    if (!agreeTerms) {
-      setErrorMessage(t('auth:mustAcceptTerms'));
       return;
     }
 
@@ -670,35 +663,6 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
                   )}
                 </div>
 
-                {/* Terms Agreement Checkbox */}
-                <div className="flex items-start space-x-2.5 pt-1">
-                  <input
-                    type="checkbox"
-                    id="regAgreeTerms"
-                    checked={agreeTerms}
-                    onChange={(e) => setAgreeTerms(e.target.checked)}
-                    className="mt-1 w-4 h-4 text-blue-600 rounded-md border-slate-300 focus:ring-blue-500"
-                  />
-                  <label htmlFor="regAgreeTerms" className="text-xs text-slate-600 leading-relaxed">
-                    {t.agreeTermsPrefix}{' '}
-                    <button
-                      type="button"
-                      onClick={() => setShowTermsModal(true)}
-                      className="text-blue-600 hover:underline font-semibold"
-                    >
-                      {t.termsOfService}
-                    </button>{' '}
-                    {t.andConjunction}{' '}
-                    <button
-                      type="button"
-                      onClick={() => setShowTermsModal(true)}
-                      className="text-blue-600 hover:underline font-semibold"
-                    >
-                      {t.privacyPolicy}
-                    </button>
-                  </label>
-                </div>
-
                 {/* Submit Register Button */}
                 <motion.button
                   type="submit"
@@ -738,13 +702,6 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
           </button>
         </p>
       </div>
-
-      {/* Terms & Privacy Modal */}
-      <TermsPrivacyModal
-        isOpen={showTermsModal}
-        onClose={() => setShowTermsModal(false)}
-        lang={lang}
-      />
     </div>
   );
 };
