@@ -195,12 +195,12 @@ const RAW_LOG_RULES: RawLogRule[] = [
     en: 'The robot could not reach the destination (the path is blocked or no safe route was found).',
   },
   {
-    pattern: /timed?\s*out|deadline|expired|hết hạn/i,
+    pattern: /timed?\s*out|deadline|expired/i,
     vi: 'Nhiệm vụ mất quá nhiều thời gian để hoàn tất nên hệ thống đã tự dừng.',
     en: 'The mission exceeded its time limit and was stopped automatically.',
   },
   {
-    pattern: /mqtt|connection refused|broken pipe|disconnected|unreachable|broker|offline|mất kết nối/i,
+    pattern: /mqtt|connection refused|broken pipe|disconnected|unreachable|broker|offline/i,
     vi: 'Mất kết nối tạm thời với Robot. Vui lòng kiểm tra nguồn điện và Wi-Fi của Robot rồi thử lại.',
     en: 'Lost connection to the robot. Please check the robot power and Wi-Fi connection and try again.',
   },
@@ -221,7 +221,8 @@ const RAW_LOG_RULES: RawLogRule[] = [
   },
 ];
 
-const TECHNICAL_NOISE_PATTERN = /\.[ch](?:pp)?:|\.(?:py|java):|lib\s|\berrno\b|traceback|exception|stack\s*trace|_[a-z]+_|\(\)/i;
+const TECHNICAL_NOISE_PATTERN = /\.[ch](?:pp)?:|\.(?:py|java):|\blib\s|\berrno\b|traceback|exception|stack\s*trace|\(\)/i;
+const LOWERCASE_SYMBOL_PATTERN = /_[a-z]{2,}_/;
 
 /** Human message for a known code, otherwise null. */
 export function codeMessage(code: string | null | undefined, vi = true): string | null {
@@ -232,12 +233,12 @@ export function codeMessage(code: string | null | undefined, vi = true): string 
 
 /**
  * Translates raw Backend codes or low-level Robot logs (ALSA, Nav2, Python/C tracebacks)
- * into plain customer-friendly wording, while preserving the raw string in `technicalDetail` when simplified.
+ * into plain customer-friendly wording while preserving `code`.
  */
 export function describeError(
   raw: string | null | undefined,
   vi = true,
-): { code: string | null; message: string; technicalDetail?: string | null } | null {
+): { code: string | null; message: string } | null {
   const text = raw?.trim();
   if (!text) return null;
 
@@ -245,26 +246,28 @@ export function describeError(
   const code = CODE_PATTERN.test(text) ? text : prefixed?.[1] ?? null;
   if (code) {
     const mapped = codeMessage(code, vi);
-    if (mapped) return { code, message: mapped, technicalDetail: prefixed?.[2]?.trim() || text };
+    if (mapped) return { code, message: mapped };
   }
 
   for (const rule of RAW_LOG_RULES) {
     if (rule.pattern.test(text)) {
-      return { code, message: vi ? rule.vi : rule.en, technicalDetail: text };
+      return { code, message: vi ? rule.vi : rule.en };
     }
   }
 
-  if (TECHNICAL_NOISE_PATTERN.test(text) || text.length > 150) {
+  if (
+    !CODE_PATTERN.test(text)
+    && (TECHNICAL_NOISE_PATTERN.test(text) || LOWERCASE_SYMBOL_PATTERN.test(text) || text.length > 150)
+  ) {
     return {
       code,
       message: vi
         ? 'Robot gặp sự cố trong quá trình thực hiện thao tác này. Vui lòng kiểm tra thiết bị và thử chạy lại.'
         : 'The robot encountered a technical issue while running this step. Please check the device and try again.',
-      technicalDetail: text,
     };
   }
 
-  return { code, message: prefixed?.[2]?.trim() || text, technicalDetail: null };
+  return { code, message: prefixed?.[2]?.trim() || text };
 }
 
 /** Error carrying the Backend code and HTTP status so callers can react to ROBOT_BUSY etc. */

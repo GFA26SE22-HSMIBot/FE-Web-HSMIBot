@@ -694,7 +694,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
     const needGet = !rowMission || !terminalStatuses.has(rowMission.status) || isForced;
     Promise.allSettled([
       needGet ? missionApi.get(selectedMissionId, controller.signal) : Promise.resolve(rowMission!),
-      missionApi.execution(selectedMissionId, controller.signal),
+      missionApi.execution(selectedMissionId, controller.signal, false),
     ]).then(([missionResult, executionResult]) => {
       if (!current || controller.signal.aborted) return;
       const resolvedMission = missionResult.status === 'fulfilled' ? missionResult.value : (cached?.mission ?? rowMission);
@@ -739,7 +739,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
       try {
         const [missionResult, executionResult] = await Promise.allSettled([
           missionApi.get(selectedMissionId),
-          missionApi.execution(selectedMissionId),
+          missionApi.execution(selectedMissionId, undefined, false),
         ]);
         if (!alive) return;
         const mission = missionResult.status === 'fulfilled' ? missionResult.value : null;

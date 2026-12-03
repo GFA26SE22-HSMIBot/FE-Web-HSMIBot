@@ -297,8 +297,9 @@ export const missionApi = {
     }
   },
 
-  async execution(missionId: number, signal?: AbortSignal): Promise<MissionExecutionView> {
-    const response = await authApi.authFetch(`/api/missions/${missionId}/execution?includeSnapshot=false`, { signal });
+  async execution(missionId: number, signal?: AbortSignal, includeSnapshot = true): Promise<MissionExecutionView> {
+    const suffix = includeSnapshot ? '' : '?includeSnapshot=false';
+    const response = await authApi.authFetch(`/api/missions/${missionId}/execution${suffix}`, { signal });
     if (!response.ok) throw new MissionReadError(await errorMessage(response, 'Không thể tải tiến trình thực thi.'), response.status);
     const body = await response.json();
     return body.data as MissionExecutionView;
