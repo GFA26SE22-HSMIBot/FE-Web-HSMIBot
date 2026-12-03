@@ -4614,7 +4614,10 @@ function StepEditorDialog({
 
   const speedDefinition = fieldDefinition('maxSpeed');
 
-  const destinationEndpoints = draft.action === 'DOCK' ? endpoints.filter(endpoint => DOCK_ENDPOINT_TYPES.has(endpoint.endpointType)) : endpoints;
+  const destinationEndpoints = draft.action === 'DOCK'
+    ? endpoints.filter(endpoint => DOCK_ENDPOINT_TYPES.has(endpoint.endpointType) && !endpoint.navigationBlocked)
+    : endpoints.filter(endpoint => endpoint.endpointType === 'WAYPOINT' && !endpoint.navigationBlocked);
+  const patrolZones = zones.filter(zone => zone.zoneType === 'SPEED');
 
   const waitTotalSeconds = waitSeconds(Number(draft.waitDurationSeconds), draft.waitUnit);
 
@@ -4954,7 +4957,7 @@ function StepEditorDialog({
 
                   <option value="">{vi ? 'Chọn khu vực trên bản đồ' : 'Choose a map zone'}</option>
 
-                  {zones.map(zone => (
+                  {patrolZones.map(zone => (
 
                     <option key={zone.zoneId} value={zone.zoneKey}>
 
@@ -5164,7 +5167,7 @@ function StepEditorDialog({
 
                 {waitValid
 
-                  ? (vi ? `Robot đứng yên ${waitTotalSeconds} giây rồi chuyển bước. Không được đặt WAIT trong Zone cấm dừng (NO_STOP); hủy Mission sẽ dừng chờ ngay.` : `The robot holds for ${waitTotalSeconds}s, then continues. WAIT inside a NO_STOP zone is refused; cancelling the Mission ends the wait immediately.`)
+                  ? (vi ? `Robot đứng yên ${waitTotalSeconds} giây rồi chuyển bước. Hủy Mission sẽ dừng chờ ngay.` : `The robot holds for ${waitTotalSeconds}s, then continues. Cancelling the Mission ends the wait immediately.`)
 
                   : (vi ? `Chỉ nhận số nguyên ${WAIT_MIN_SECONDS}–${WAIT_MAX_SECONDS} giây (tối đa 60 phút).` : `Whole seconds ${WAIT_MIN_SECONDS}–${WAIT_MAX_SECONDS} only (60 minutes max).`)}
 

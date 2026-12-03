@@ -133,7 +133,7 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
   const getZoneColor = (type: ZoneView['zoneType'], key: string) => {
     if (type === 'KEEP_OUT') return { fill: 'rgba(225, 29, 72, 0.12)', stroke: '#E11D48', badgeColor: '#BE123C' };
     if (type === 'SPEED') return { fill: 'rgba(217, 119, 6, 0.12)', stroke: '#D97706', badgeColor: '#B45309' };
-    if (type === 'NO_STOP') return { fill: 'rgba(124, 58, 237, 0.12)', stroke: '#7C3AED', badgeColor: '#6D28D9' };
+    if (type === 'FREE_SPEED') return { fill: 'rgba(14, 165, 233, 0.10)', stroke: '#0284C7', badgeColor: '#0369A1' };
     switch (key) {
       case 'ZONE_PODIUM':
         return { fill: 'rgba(2, 132, 199, 0.12)', stroke: '#0284C7', badgeColor: '#0284C7' };
@@ -268,7 +268,7 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
                 {z.name}
               </text>
               <text x="0" y="1.2" fill={col.badgeColor} fontSize="0.58" fontWeight="bold" textAnchor="middle" fontFamily="sans-serif">
-                {z.zoneType === 'SPEED' ? 'Giới hạn tốc độ' : z.zoneType === 'NO_STOP' ? 'Cấm dừng' : 'Cấm vào'} • {area.toFixed(1)} m²
+                {z.zoneType === 'SPEED' ? 'Giới hạn tốc độ' : z.zoneType === 'FREE_SPEED' ? 'Không giới hạn tốc độ' : 'Cấm vào'} • {area.toFixed(1)} m²
               </text>
             </g>
           </g>
@@ -281,9 +281,11 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
       {showEndpoints && backendEndpoints.filter(ep => ep.endpointId !== editingEndpointId).map((ep) => {
         const isSelected = selectedEndpointId === ep.endpointId || selectedEndpointId === String(ep.endpointId);
         const pt = metricToPct(ep.x, ep.y);
-        const markerColor = ep.endpointType === 'CHARGER' ? '#059669' : ep.endpointType === 'PARK' ? '#D97706' : '#0284C7';
-        const markerSelectedColor = ep.endpointType === 'CHARGER' ? '#047857' : ep.endpointType === 'PARK' ? '#B45309' : '#0369A1';
-        const endpointLabel = ep.endpointType === 'CHARGER' ? 'Trạm sạc' : ep.endpointType === 'PARK' ? 'Điểm đỗ' : 'Điểm đến';
+        const markerColor = ep.navigationBlocked ? '#BE123C' : ep.endpointType === 'CHARGER' ? '#059669' : ep.endpointType === 'PARK' ? '#D97706' : ep.endpointType === 'EXIT' ? '#E11D48' : '#0284C7';
+        const markerSelectedColor = ep.navigationBlocked ? '#9F1239' : ep.endpointType === 'CHARGER' ? '#047857' : ep.endpointType === 'PARK' ? '#B45309' : ep.endpointType === 'EXIT' ? '#BE123C' : '#0369A1';
+        const endpointLabel = ep.navigationBlocked
+          ? (ep.endpointType === 'EXIT' ? 'Lối thoát (không khả dụng)' : 'Không khả dụng')
+          : ep.endpointType === 'CHARGER' ? 'Trạm sạc' : ep.endpointType === 'PARK' ? 'Điểm đỗ' : ep.endpointType === 'EXIT' ? 'Lối thoát' : 'Điểm đến';
 
         const angleRad = (ep.yaw || 0);
 
