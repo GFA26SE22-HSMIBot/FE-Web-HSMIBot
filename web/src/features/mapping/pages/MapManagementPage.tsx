@@ -22,6 +22,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { HouseDetail } from '../../../services/houseApi';
+import { MapManagementSkeleton, ShimmerBlock } from '../../../components/ui/SkeletonShimmer';
 import { mappingApi, MapDependencies } from '../../../services/mappingApi';
 import { ApiCodeError, codeMessage } from '../../../services/apiErrors';
 import { NavTabId } from '../../../layouts/MainLayout/Sidebar';
@@ -396,12 +397,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
 
         {/* Loading State */}
         {isLoadingMap && (
-          <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center shadow-xs flex flex-col items-center justify-center space-y-3">
-            <div className="w-9 h-9 border-3 border-sky-600 border-t-transparent rounded-full animate-spin" />
-            <span className="text-xs font-semibold text-slate-600">
-              {isVI ? 'Đang tải danh sách bản đồ của ngôi nhà...' : 'Loading house maps...'}
-            </span>
-          </div>
+          <MapManagementSkeleton ariaLabel={isVI ? 'Đang tải danh sách bản đồ của ngôi nhà...' : 'Loading house maps...'} />
         )}
 
         {/* No Map State */}
@@ -590,11 +586,13 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                       alt={map.mapName}
                       className="w-full h-full object-contain p-2"
                     />
+                  ) : isLoadingDetail ? (
+                    <ShimmerBlock className="w-full h-full rounded-xl" />
                   ) : (
                     <div className="text-center p-6 space-y-2">
                       <MapIcon className="w-10 h-10 text-slate-300 mx-auto" />
                       <p className="text-xs text-slate-400">
-                        {isLoadingDetail ? (isVI ? 'Đang tải ảnh…' : 'Loading…') : (isVI ? 'Không tải được ảnh xem trước bản đồ' : 'Preview image unavailable')}
+                        {isVI ? 'Không tải được ảnh xem trước bản đồ' : 'Preview image unavailable'}
                       </p>
                     </div>
                   )}

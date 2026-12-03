@@ -3,6 +3,7 @@ import {
   LoaderCircle, MapPin, Play, Radio, RefreshCw, Square,
 } from 'lucide-react';
 import { Language } from '../../../types';
+import { SimulationWorkspaceSkeleton } from '../../../components/ui/SkeletonShimmer';
 import { describeError } from '../../../services/apiErrors';
 import { EndpointView, MapView, ZoneView, mappingApi } from '../../../services/mappingApi';
 import {
@@ -48,6 +49,7 @@ export const SimulationWorkspacePanel: React.FC<{
   const [zones, setZones] = useState<ZoneView[]>([]);
   const [endpoints, setEndpoints] = useState<EndpointView[]>([]);
   const [rasterUrl, setRasterUrl] = useState<string | null>(null);
+  const [mapLoading, setMapLoading] = useState(true);
   const [mapError, setMapError] = useState('');
   const [workflows, setWorkflows] = useState<WorkflowDefinition[]>([]);
   const [workflowId, setWorkflowId] = useState('');
@@ -76,6 +78,7 @@ export const SimulationWorkspacePanel: React.FC<{
   useEffect(() => {
     let current = true;
     let blob: string | null = null;
+    setMapLoading(true);
     setMapError('');
     mappingApi.getMap(houseId).then(async (houseMap) => {
       if (!current) return;
@@ -92,6 +95,8 @@ export const SimulationWorkspacePanel: React.FC<{
       setRasterUrl(image);
     }).catch((cause: unknown) => {
       if (current) setMapError(cause instanceof Error ? cause.message : (vi ? 'Không tải được bản đồ.' : 'Could not load the map.'));
+    }).finally(() => {
+      if (current) setMapLoading(false);
     });
     workflowApi.list(houseId, 0, 100, 'ACTIVE').then((page) => {
       if (!current) return;
@@ -247,6 +252,9 @@ export const SimulationWorkspacePanel: React.FC<{
         <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">{live.error}</p>
       )}
 
+      {!gazeboMode && mapLoading && !map && !mapError ? (
+        <SimulationWorkspaceSkeleton ariaLabel={vi ? 'Đang tải không gian mô phỏng…' : 'Loading simulation workspace…'} />
+      ) : (
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
         <section className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xs">
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
@@ -370,7 +378,7 @@ export const SimulationWorkspacePanel: React.FC<{
             </div>
             <div className="mt-2 space-y-1.5">
               {missions.length === 0 ? (
-                <p className="text-xs text-slate-500">{vi ? 'Không có nhiệm vụ QUEUED/RUNNING.' : 'No queued or running missions.'}</p>
+                <p className="text-xs text-slate-500">{vi ? 'Chưa có nhiệm vụ nào đang chờ hoặc đang chạy.' : 'No queued or running missions.'}</p>
               ) : missions.map((item) => (
                 <button
                   key={item.id}
@@ -419,7 +427,7 @@ export const SimulationWorkspacePanel: React.FC<{
             </h2>
             <ol className="mt-2 max-h-40 space-y-1 overflow-y-auto text-[11px] text-slate-600">
               {events.length === 0 ? (
-                <li>{vi ? 'Chưa có sự kiện Backend cho nhiệm vụ này.' : 'No Backend events for this mission.'}</li>
+                <li>{vi ? 'Chưa có sự kiện nào cho nhiệm vụ này.' : 'No events recorded for this mission.'}</li>
               ) : events.map((event) => (
                 <li key={event.id}>
                   <span className="font-semibold text-slate-800">{event.eventType}</span>
@@ -430,8 +438,7 @@ export const SimulationWorkspacePanel: React.FC<{
           </section>
         </aside>
       </div>
-
-
+      )}
     </div>
   );
 };

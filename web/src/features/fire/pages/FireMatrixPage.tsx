@@ -48,7 +48,8 @@ import {
   LiveEnvironmentStatus,
   EnvironmentMeasurementStatus,
 } from '../../dashboard/components/EnvironmentSensors';
-import { LiveSensorKey, SensorStatus } from '../../dashboard/liveEnvironment';
+import { LiveSensorKey, SensorStatus, displayGasReading, unitLabel } from '../../dashboard/liveEnvironment';
+import { ShimmerBlock } from '../../../components/ui/SkeletonShimmer';
 
 interface FireMatrixViewProps {
   lang: Language;
@@ -76,9 +77,9 @@ interface LocalSensorItem {
   isCustomFromBackend?: boolean;
 }
 
-// Hardware metrics: ADC path (SMOKE/AIR_QUALITY) plus optional ppm metrics after Robot R0 calibration.
+// Active sensor metrics synchronized with the Home Dashboard units (°C, ppm, %, ppm).
 export const HARDWARE_METRICS = [
-  'TEMPERATURE', 'SMOKE', 'HUMIDITY', 'AIR_QUALITY', 'SMOKE_PPM', 'AIR_QUALITY_PPM',
+  'TEMPERATURE', 'SMOKE_PPM', 'HUMIDITY', 'AIR_QUALITY_PPM',
 ] as const;
 
 const DEFAULT_STANDARD_SENSORS: LocalSensorItem[] = [
@@ -158,8 +159,8 @@ const DEFAULT_STANDARD_SENSORS: LocalSensorItem[] = [
     sensorType: 'MQ2',
     minimum: 200,
     maximum: 10000,
-    warningThreshold: NaN,
-    criticalThreshold: NaN,
+    warningThreshold: 300,
+    criticalThreshold: 800,
     enabled: false,
   },
   {
@@ -174,8 +175,8 @@ const DEFAULT_STANDARD_SENSORS: LocalSensorItem[] = [
     sensorType: 'MQ135',
     minimum: 10,
     maximum: 10000,
-    warningThreshold: NaN,
-    criticalThreshold: NaN,
+    warningThreshold: 1000,
+    criticalThreshold: 2000,
     enabled: false,
   },
 ];
@@ -215,13 +216,23 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
     if (!readings) return null;
     switch (metricType) {
       case 'TEMPERATURE':
-        return readings.temperatureC ? { value: readings.temperatureC.value, unit: '°C', status: readings.temperatureC.status } : null;
+        return readings.temperatureC ? { value: readings.temperatureC.value, unit: unitLabel('CELSIUS'), status: readings.temperatureC.status } : null;
       case 'SMOKE':
-        return readings.mq2RawAdc ? { value: readings.mq2RawAdc.value, unit: 'ADC', status: readings.mq2RawAdc.status } : null;
+        return readings.mq2RawAdc ? { value: readings.mq2RawAdc.value, unit: unitLabel('ADC_COUNT'), status: readings.mq2RawAdc.status } : null;
+      case 'SMOKE_PPM': {
+        if (!readings.mq2RawAdc) return null;
+        const gas = displayGasReading(readings.mq2RawAdc, liveEnvironment.view.environment?.mq2 ?? null);
+        return gas.value !== null ? { value: gas.value, unit: unitLabel('PPM'), status: readings.mq2RawAdc.status } : null;
+      }
       case 'AIR_QUALITY':
-        return readings.mq135RawAdc ? { value: readings.mq135RawAdc.value, unit: 'ADC', status: readings.mq135RawAdc.status } : null;
+        return readings.mq135RawAdc ? { value: readings.mq135RawAdc.value, unit: unitLabel('ADC_COUNT'), status: readings.mq135RawAdc.status } : null;
+      case 'AIR_QUALITY_PPM': {
+        if (!readings.mq135RawAdc) return null;
+        const gas = displayGasReading(readings.mq135RawAdc, liveEnvironment.view.environment?.mq135 ?? null);
+        return gas.value !== null ? { value: gas.value, unit: unitLabel('PPM'), status: readings.mq135RawAdc.status } : null;
+      }
       case 'HUMIDITY':
-        return readings.humidityPct ? { value: readings.humidityPct.value, unit: '%', status: readings.humidityPct.status } : null;
+        return readings.humidityPct ? { value: readings.humidityPct.value, unit: unitLabel('PERCENT'), status: readings.humidityPct.status } : null;
       default:
         return null;
     }
@@ -341,7 +352,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
       return t('fire:ruleCriticalMustBeHigher');
     }
     if (item.warningThreshold < item.minimum || item.criticalThreshold > item.maximum) {
-      return `${t('fire:ruleMustBeWithinRange')} (${item.minimum} - ${item.maximum} ${item.unit})`;
+      return `${t('fire:ruleMustBeWithinRange')} (${item.minimum} - ${item.maximum} ${unitLabel(item.unit)})`;
     }
     return null;
   };
@@ -531,7 +542,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
               className="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-600 transition flex items-center space-x-1.5 cursor-pointer shadow-2xs"
             >
               <Sliders className="w-3.5 h-3.5 text-slate-500" />
-              <span>{showDebugPanel ? (isVI ? 'Ẩn thông tin kỹ thuật' : 'Hide tech details') : (isVI ? 'Thông tin kỹ thuật' : 'Technical details')}</span>
+              <span>{showDebugPanel ? (isVI ? 'Ẩn chi tiết kết nối' : 'Hide connection details') : (isVI ? 'Chi tiết kết nối' : 'Connection details')}</span>
               {showDebugPanel ? <ChevronUp className="w-3 h-3 text-slate-400" /> : <ChevronDown className="w-3 h-3 text-slate-400" />}
             </button>
           </div>
@@ -547,8 +558,8 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
           <span className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-emerald-500" />
             {isVI
-              ? 'Backend tạo cảnh báo trong ứng dụng khi số đo hợp lệ vượt ngưỡng đã bật đủ thời gian. Không có xác nhận gửi push hoặc kích hoạt còi.'
-              : 'The backend creates an in-app alert when valid readings exceed an enabled threshold for the required time. Push and siren activation are not confirmed.'}
+              ? 'Ứng dụng sẽ gửi cảnh báo ngay cho bạn khi chỉ số vượt mức đã cài trong vài giây liên tục.'
+              : 'The app sends you an alert when readings stay above your saved limit for a few seconds.'}
           </span>
           {liveEnvironment.view.environment?.receivedAt && (
             <span className="text-[11px] text-slate-400 font-medium">
@@ -591,10 +602,8 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                   {isVI ? 'Kết quả kiểm tra trong chuyến tuần tra gần nhất' : 'Last Patrol Inspection Snapshot'}
                 </span>
                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-slate-700 font-mono text-[11px]">
-                  {environment.view.measurement.temperature != null && <span>Nhiệt độ: <strong>{environment.view.measurement.temperature}°C</strong></span>}
-                  {environment.view.measurement.smoke != null && <span>Khói (MQ-2): <strong>{environment.view.measurement.smoke} ADC</strong></span>}
-                  {environment.view.measurement.humidity != null && <span>Độ ẩm: <strong>{environment.view.measurement.humidity}%</strong></span>}
-                  {environment.view.measurement.air_quality_raw != null && <span>Không khí (MQ-135): <strong>{environment.view.measurement.air_quality_raw} ADC</strong></span>}
+                  {environment.view.measurement.temperature != null && <span>Nhiệt độ: <strong>{environment.view.measurement.temperature}{unitLabel('CELSIUS')}</strong></span>}
+                  {environment.view.measurement.humidity != null && <span>Độ ẩm: <strong>{environment.view.measurement.humidity}{unitLabel('PERCENT')}</strong></span>}
                 </div>
               </div>
             )}
@@ -611,36 +620,37 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
       )}
 
       {(isLoading || (loadedHouseId !== houseId && !loadError)) && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 animate-pulse" aria-busy="true">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6" role="status" aria-busy="true" aria-label={isVI ? 'Đang tải danh sách cảm biến…' : 'Loading sensors…'}>
           {[0, 1, 2, 3].map((idx) => (
             <div key={idx} className="bg-white rounded-3xl border border-slate-200/80 p-6 space-y-4 shadow-2xs">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3.5 flex-1">
-                  <div className="w-12 h-12 rounded-2xl bg-slate-200/80 shrink-0" />
+                  <ShimmerBlock className="w-12 h-12 rounded-2xl shrink-0" />
                   <div className="space-y-2 flex-1">
-                    <div className="h-4 w-40 bg-slate-200 rounded" />
-                    <div className="h-3 w-64 max-w-full bg-slate-100 rounded" />
+                    <ShimmerBlock className="h-4 w-40 rounded-lg" />
+                    <ShimmerBlock className="h-3 w-64 max-w-full rounded-lg" />
                   </div>
                 </div>
-                <div className="w-10 h-5.5 rounded-full bg-slate-200 shrink-0" />
+                <ShimmerBlock className="w-10 h-5.5 rounded-full shrink-0" />
               </div>
-              <div className="h-9 w-full rounded-xl bg-slate-100" />
-              <div className="h-3 w-full rounded-full bg-slate-200/70" />
+              <ShimmerBlock className="h-9 w-full rounded-xl" />
+              <ShimmerBlock className="h-3 w-full rounded-full" />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-                <div className="h-28 rounded-2xl bg-slate-100/90 border border-slate-200/60" />
-                <div className="h-28 rounded-2xl bg-slate-100/90 border border-slate-200/60" />
+                <ShimmerBlock className="h-28 rounded-2xl" />
+                <ShimmerBlock className="h-28 rounded-2xl" />
               </div>
             </div>
           ))}
         </div>
       )}
       {!isLoading && loadError && <div role="alert" className="p-4 rounded-2xl bg-rose-50 text-rose-800">{loadError} <button type="button" onClick={() => { setIsLoading(true); void loadSensorData(); }} className="underline cursor-pointer">{isVI ? 'Thử lại' : 'Retry'}</button></div>}
-      {!isLoading && !loadError && loadedHouseId === houseId && sensors.length === 0 && <div className="p-4 rounded-2xl bg-amber-50">{isVI ? 'Backend chưa cấu hình danh mục cảm biến.' : 'The backend sensor catalog is not configured.'}</div>}
+      {!isLoading && !loadError && loadedHouseId === houseId && sensors.length === 0 && <div className="p-4 rounded-2xl bg-amber-50">{isVI ? 'Chưa tải được danh sách cảm biến an toàn.' : 'No safety sensors are currently available.'}</div>}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {(loadedHouseId === houseId && !isLoading && !loadError ? sensors : []).map((item) => {
           const IconComponent = item.icon;
-          const isWarningInvalid = !Number.isFinite(item.warningThreshold) || !Number.isFinite(item.criticalThreshold) || item.warningThreshold >= item.criticalThreshold;
-          const isRangeInvalid = item.warningThreshold < item.minimum || item.criticalThreshold > item.maximum;
+          const hasMissingThreshold = !Number.isFinite(item.warningThreshold) || !Number.isFinite(item.criticalThreshold);
+          const isWarningInvalid = !hasMissingThreshold && item.warningThreshold >= item.criticalThreshold;
+          const isRangeInvalid = !hasMissingThreshold && (item.warningThreshold < item.minimum || item.criticalThreshold > item.maximum);
           const isSavingThis = savingMetric === item.metricType;
 
           // Tính tỉ lệ phần trăm trên thanh đo trực quan
@@ -653,6 +663,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
 
           const orig = originalSensors.find(s => s.metricType === item.metricType);
           const liveReading = getLiveSensorReading(item.metricType);
+          const displayUnit = unitLabel(item.unit);
           const hasChanges = Boolean(
             orig && (
               !Object.is(orig.warningThreshold, item.warningThreshold) ||
@@ -664,9 +675,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
           return (
             <div 
               key={item.metricType}
-              className={`bg-white rounded-3xl border transition-all duration-200 overflow-hidden shadow-2xs flex flex-col justify-between ${
-                item.enabled ? 'border-slate-200/90' : 'border-slate-200/60 opacity-80'
-              }`}
+              className="bg-white rounded-3xl border border-slate-200/90 transition-all duration-200 overflow-hidden shadow-2xs flex flex-col justify-between"
             >
               {/* Card Top: Icon, Tên, Toggle */}
               <div className="p-6 space-y-4">
@@ -687,30 +696,43 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                       <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
                         {displayDesc}
                       </p>
-                      <p className="text-xs text-amber-700 mt-1">{!item.thresholdId ? (isVI ? 'Chưa lưu: chưa đánh giá cảnh báo.' : 'Not saved: threshold alerts are disabled.') : hasChanges ? (isVI ? 'Có thay đổi chưa lưu; Backend vẫn dùng giá trị đã lưu.' : 'Unsaved changes; the backend still uses saved values.') : ''}</p>
-                      {!item.thresholdId && (item.metricType === 'TEMPERATURE' || item.metricType === 'HUMIDITY') && <p className="text-xs text-slate-600 mt-1">{isVI ? 'Giá trị tham khảo từ tài liệu, cần xác nhận và lưu để áp dụng.' : 'Suggested values from the supplied document; confirm and save to apply.'}</p>}
-                      {(item.metricType === 'SMOKE' || item.metricType === 'AIR_QUALITY') && <p className="text-xs text-slate-600 mt-1">{isVI ? 'Ngưỡng ADC thô (ADC_COUNT). Để cảnh báo theo ppm, cấu hình metric SMOKE_PPM / AIR_QUALITY_PPM sau khi hiệu chuẩn R0 trên Robot — không dùng ngưỡng ADC cho ppm.' : 'ADC_COUNT thresholds only. For ppm alerts configure SMOKE_PPM / AIR_QUALITY_PPM after Robot R0 calibration — never reuse ADC thresholds as ppm.'}</p>}
-                      {item.metricType === 'HUMIDITY' && <p className="text-xs text-slate-600 mt-1">{isVI ? 'Chỉ hỗ trợ cảnh báo độ ẩm cao.' : 'Only high-humidity alerts are supported.'}</p>}
+                      <p className="text-xs text-amber-700 mt-1">{!item.thresholdId ? (isVI ? 'Cảm biến đang đo — chưa lưu mức cảnh báo tự động.' : 'Sensor is active — automatic alerts not saved yet.') : hasChanges ? (isVI ? 'Có thay đổi chưa lưu; hệ thống vẫn dùng mức đã lưu.' : 'Unsaved changes; your saved limits remain active.') : ''}</p>
+                      {!item.thresholdId && Number.isFinite(item.warningThreshold) && (
+                        <p className="text-xs text-slate-600 mt-1">
+                          {isVI ? 'Mức gợi ý tiêu chuẩn cho gia đình — bật cảnh báo và nhấn Lưu thay đổi để áp dụng.' : 'Recommended home limits — enable alerts and click Save Changes to apply.'}
+                        </p>
+                      )}
+                      {(item.metricType === 'SMOKE' || item.metricType === 'AIR_QUALITY' || item.metricType === 'SMOKE_PPM' || item.metricType === 'AIR_QUALITY_PPM') && (
+                        <p className="text-xs text-slate-600 mt-1">
+                          {isVI ? 'Chỉ số càng cao khi nồng độ khói hoặc khí lạ càng tăng.' : 'Higher values indicate stronger smoke or unusual gas levels in the room.'}
+                        </p>
+                      )}
+                      {item.metricType === 'HUMIDITY' && <p className="text-xs text-slate-600 mt-1">{isVI ? 'Cảnh báo khi độ ẩm trong phòng tăng quá cao.' : 'Alerts when indoor humidity gets too high.'}</p>}
                     </div>
                   </div>
 
                   {/* Toggle On/Off Switch */}
-                  <label className="relative inline-flex items-center cursor-pointer shrink-0 mt-1">
-                    <input
-                      type="checkbox"
-                      disabled={!isOwner}
-                      checked={item.enabled}
-                      onChange={(e) => handleFieldChange(item.metricType, 'enabled', e.target.checked)}
-                      className="sr-only peer"
-                    />
-                    <div className="w-10 h-5.5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-emerald-600 disabled:opacity-50"></div>
+                  <label className="inline-flex flex-col items-end gap-1 cursor-pointer shrink-0 mt-0.5">
+                    <div className="relative inline-flex items-center">
+                      <input
+                        type="checkbox"
+                        disabled={!isOwner}
+                        checked={item.enabled}
+                        onChange={(e) => handleFieldChange(item.metricType, 'enabled', e.target.checked)}
+                        className="sr-only peer"
+                      />
+                      <div className="w-10 h-5.5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-emerald-600 disabled:opacity-50"></div>
+                    </div>
+                    <span className={`text-[10px] font-bold ${item.enabled ? 'text-emerald-700' : 'text-slate-400'}`}>
+                      {item.enabled ? (isVI ? 'Cảnh báo: Bật' : 'Alerts: On') : (isVI ? 'Cảnh báo: Tắt' : 'Alerts: Off')}
+                    </span>
                   </label>
                 </div>
 
                 {/* Phạm vi đo & Đơn vị */}
                 <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 bg-slate-50 px-3.5 py-2 rounded-xl border border-slate-100">
-                  <span>{isVI ? 'Phạm vi đo:' : `${t('fire:hardwareRange')}:`} <strong className="text-slate-800 font-bold">{item.minimum} - {item.maximum} {item.unit}</strong></span>
-                  <span>{isVI ? 'Đơn vị đo:' : `${t('fire:measurementUnit')}:`} <strong className="text-slate-800 font-bold">{item.unit}</strong></span>
+                  <span>{isVI ? 'Phạm vi đo:' : `${t('fire:hardwareRange')}:`} <strong className="text-slate-800 font-bold">{item.minimum} - {item.maximum} {displayUnit}</strong></span>
+                  <span>{isVI ? 'Đơn vị đo:' : `${t('fire:measurementUnit')}:`} <strong className="text-slate-800 font-bold">{displayUnit}</strong></span>
                 </div>
 
                 {/* Số đo thực tế hiện tại từ Robot */}
@@ -739,17 +761,17 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                     <div 
                       style={{ width: `${warningPct}%` }}
                       className="bg-emerald-500 h-full transition-all duration-300"
-                      title={`${t('fire:safeZone')}: < ${item.warningThreshold} ${item.unit}`}
+                      title={`${t('fire:safeZone')}: < ${item.warningThreshold} ${displayUnit}`}
                     />
                     <div 
                       style={{ width: `${Math.max(0, criticalPct - warningPct)}%` }}
                       className="bg-amber-400 h-full transition-all duration-300"
-                      title={`${t('fire:warningZone')}: ${item.warningThreshold} - ${item.criticalThreshold} ${item.unit}`}
+                      title={`${t('fire:warningZone')}: ${item.warningThreshold} - ${item.criticalThreshold} ${displayUnit}`}
                     />
                     <div 
                       style={{ width: `${Math.max(0, 100 - criticalPct)}%` }}
                       className="bg-red-500 h-full transition-all duration-300"
-                      title={`${t('fire:criticalZone')}: > ${item.criticalThreshold} ${item.unit}`}
+                      title={`${t('fire:criticalZone')}: > ${item.criticalThreshold} ${displayUnit}`}
                     />
                   </div>
                 </div>}
@@ -777,7 +799,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                           className="w-full pl-3.5 pr-20 py-2 bg-white rounded-xl border border-amber-300 focus:border-amber-500 focus:ring-2 focus:ring-amber-200 text-xs font-black text-slate-900 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                         />
                         <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 select-none">
-                          {item.unit}
+                          {displayUnit}
                         </span>
                       </div>
                     </div>
@@ -806,7 +828,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                           className="w-full pl-3.5 pr-20 py-2 bg-white rounded-xl border border-red-300 focus:border-red-500 focus:ring-2 focus:ring-red-200 text-xs font-black text-slate-900 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                         />
                         <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 select-none">
-                          {item.unit}
+                          {displayUnit}
                         </span>
                       </div>
                     </div>
@@ -826,7 +848,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                 {isRangeInvalid && (
                   <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold flex items-center space-x-1.5">
                     <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                    <span>{t('fire:ruleMustBeWithinRange')} ({item.minimum} - {item.maximum} {item.unit})</span>
+                    <span>{t('fire:ruleMustBeWithinRange')} ({item.minimum} - {item.maximum} {displayUnit})</span>
                   </div>
                 )}
               </div>
@@ -835,7 +857,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
               {isOwner && (
                 <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
                   <span className="text-[11px] text-slate-500 font-medium">
-                    {!item.thresholdId ? (isVI ? 'Chưa lưu' : 'Not saved') : hasChanges ? (isVI ? 'Chưa lưu thay đổi' : 'Unsaved changes') : item.enabled ? (
+                    {!item.thresholdId ? (isVI ? 'Chưa bật cảnh báo tự động' : 'Alerts not saved yet') : hasChanges ? (isVI ? 'Chưa lưu thay đổi' : 'Unsaved changes') : item.enabled ? (
                       <span className="text-emerald-700 font-bold flex items-center space-x-1">
                         <Check className="w-3 h-3 text-emerald-600" />
                         <span>{t('fire:monitoringEnabled')}</span>
@@ -847,7 +869,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
 
                   <button
                     type="button"
-                    disabled={isSavingThis || isWarningInvalid || isRangeInvalid}
+                    disabled={isSavingThis || hasMissingThreshold || isWarningInvalid || isRangeInvalid}
                     onClick={() => handleRequestSave(item)}
                     className={`px-4 py-2 rounded-xl text-xs font-extrabold shadow-sm transition flex items-center space-x-1.5 cursor-pointer disabled:opacity-50 ${
                       hasChanges 
@@ -986,6 +1008,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                 const diffCritical = comparingSensor.criticalThreshold - prevCritical;
 
                 // Tỉ lệ phần trăm cho thanh preview
+                const modalUnit = unitLabel(comparingSensor.unit);
                 const totalSpan = comparingSensor.maximum - comparingSensor.minimum || 100;
                 const warningPct = Math.min(100, Math.max(0, ((comparingSensor.warningThreshold - comparingSensor.minimum) / totalSpan) * 100));
                 const criticalPct = Math.min(100, Math.max(0, ((comparingSensor.criticalThreshold - comparingSensor.minimum) / totalSpan) * 100));
@@ -1025,11 +1048,11 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                         </div>
                         <div className="flex items-center space-x-2 font-mono font-bold">
                           <span className="text-slate-500">
-                            {orig?.thresholdId ? `${prevWarning} ${comparingSensor.unit}` : '—'}
+                            {orig?.thresholdId ? `${prevWarning} ${modalUnit}` : '—'}
                           </span>
                           <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           <span className="text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
-                            {comparingSensor.warningThreshold} {comparingSensor.unit}
+                            {comparingSensor.warningThreshold} {modalUnit}
                           </span>
                           {!orig?.thresholdId ? null : diffWarning !== 0 ? (
                             <span className={`text-[10px] px-1.5 py-0.5 rounded font-extrabold ${
@@ -1055,11 +1078,11 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                         </div>
                         <div className="flex items-center space-x-2 font-mono font-bold">
                           <span className="text-slate-500">
-                            {orig?.thresholdId ? `${prevCritical} ${comparingSensor.unit}` : '—'}
+                            {orig?.thresholdId ? `${prevCritical} ${modalUnit}` : '—'}
                           </span>
                           <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           <span className="text-red-800 bg-red-50 border border-red-200 px-2 py-0.5 rounded">
-                            {comparingSensor.criticalThreshold} {comparingSensor.unit}
+                            {comparingSensor.criticalThreshold} {modalUnit}
                           </span>
                           {!orig?.thresholdId ? null : diffCritical !== 0 ? (
                             <span className={`text-[10px] px-1.5 py-0.5 rounded font-extrabold ${
@@ -1087,9 +1110,9 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                         <div style={{ width: `${Math.max(0, 100 - criticalPct)}%` }} className="bg-red-500 h-full" />
                       </div>
                       <div className="flex items-center justify-between text-[10px] text-slate-400 font-bold pt-0.5">
-                        <span className="text-emerald-700">&lt; {comparingSensor.warningThreshold} {comparingSensor.unit}</span>
-                        <span className="text-amber-700">{comparingSensor.warningThreshold} - {comparingSensor.criticalThreshold} {comparingSensor.unit}</span>
-                        <span className="text-red-700">&gt; {comparingSensor.criticalThreshold} {comparingSensor.unit}</span>
+                        <span className="text-emerald-700">&lt; {comparingSensor.warningThreshold} {modalUnit}</span>
+                        <span className="text-amber-700">{comparingSensor.warningThreshold} - {comparingSensor.criticalThreshold} {modalUnit}</span>
+                        <span className="text-red-700">&gt; {comparingSensor.criticalThreshold} {modalUnit}</span>
                       </div>
                     </div>
 
@@ -1100,7 +1123,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                         {t('fire:safetyImpactSummary', {
                           warning: comparingSensor.warningThreshold,
                           critical: comparingSensor.criticalThreshold,
-                          unit: comparingSensor.unit
+                          unit: modalUnit
                         })}
                       </span>
                     </div>
@@ -1214,11 +1237,11 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                             </div>
                             <div className="text-right text-[11px] font-mono space-y-0.5">
                               <div className="text-slate-500">
-                                <span className="text-amber-700 font-bold">{curr.warningThreshold}</span> / <span className="text-red-700 font-bold">{curr.criticalThreshold}</span> {curr.unit}
+                                <span className="text-amber-700 font-bold">{curr.warningThreshold}</span> / <span className="text-red-700 font-bold">{curr.criticalThreshold}</span> {unitLabel(curr.unit)}
                               </div>
                               <div className="text-blue-600 font-extrabold flex items-center justify-end space-x-1">
                                 <ArrowRight className="w-3 h-3 inline" />
-                                <span>{def.warningThreshold} / {def.criticalThreshold} {def.unit}</span>
+                                <span>{def.warningThreshold} / {def.criticalThreshold} {unitLabel(def.unit)}</span>
                               </div>
                             </div>
                           </div>

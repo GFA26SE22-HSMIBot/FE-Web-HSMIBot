@@ -15,6 +15,7 @@ import {
 import { Language } from '../../../types';
 
 import { useAppDialog } from '../../../components/ui/AppDialogProvider';
+import { WorkflowDetailSkeleton, WorkflowListSkeleton } from '../../../components/ui/SkeletonShimmer';
 
 import {
 
@@ -885,6 +886,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
     return cachedPanel.items[0] || null;
   });
   const [loading, setLoading] = useState(() => !cachedPanel || cachedPanel.items.length === 0);
+  const [detailLoading, setDetailLoading] = useState(false);
 
   const [form, setForm] = useState<WorkflowWrite>(emptyWorkflow);
 
@@ -955,6 +957,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
     setSelected(cachedDetail || workflow);
     setValidation(null);
     if (!houseId) return;
+    if (!cachedDetail) setDetailLoading(true);
     try {
       const detail = await workflowApi.get(houseId, workflow.workflowId);
       if (selectionVersionRef.current === selectionVersion && selectedIdRef.current === workflow.workflowId) {
@@ -969,6 +972,8 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
       if (selectionVersionRef.current === selectionVersion) {
         setNotice({ ok: false, text: e instanceof Error ? e.message : 'Could not load workflow details.' });
       }
+    } finally {
+      if (selectionVersionRef.current === selectionVersion) setDetailLoading(false);
     }
   }, [houseId, setNotice]);
 
@@ -1014,6 +1019,8 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
       const cachedDetail = workflowPanelMemoryCache.get(houseId)?.detailMap.get(match.workflowId);
       if (cachedDetail) {
         setSelected(cachedDetail);
+      } else {
+        setDetailLoading(true);
       }
       const detail = await workflowApi.get(houseId, match.workflowId);
       if (
@@ -1036,7 +1043,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
         setNotice({ ok: false, text: e instanceof Error ? e.message : 'Could not load workflows.' });
       }
     } finally {
-      if (refreshVersionRef.current === requestVersion) setLoading(false);
+      if (refreshVersionRef.current === requestVersion) { setLoading(false); setDetailLoading(false); }
     }
   }, [houseId, setNotice]);
 
@@ -2504,13 +2511,13 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
       if (!await confirm({
 
-        title: vi ? 'Tạo phiên bản nháp mới?' : 'Create a new draft version?',
+        title: vi ? 'Tạo bản nháp mới?' : 'Create a new draft version?',
 
-        description: vi ? `Hệ thống sẽ tạo một phiên bản nháp mới dựa trên “${selected.name}”. Phiên bản hiện tại vẫn được giữ nguyên.` : `The backend will create a new draft based on “${selected.name}”. The current version will remain unchanged.`,
+        description: vi ? `Bản nháp mới sẽ được sao chép từ “${selected.name}” để bạn chỉnh sửa an toàn. Phiên bản hiện tại vẫn giữ nguyên.` : `A new draft will be copied from “${selected.name}” so you can edit safely. The current version remains unchanged.`,
 
-        confirmLabel: vi ? 'Tạo phiên bản' : 'Create version',
+        confirmLabel: vi ? 'Tạo bản nháp' : 'Create draft',
 
-        cancelLabel: vi ? 'Tiếp tục chỉnh bản này' : 'Keep editing this version',
+        cancelLabel: vi ? 'Hủy' : 'Cancel',
 
         tone: 'info'
 
@@ -2532,11 +2539,13 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
           title: vi ? 'Kích hoạt quy trình này?' : 'Activate this workflow?',
 
-          description: vi ? `“${selected.name}” sẽ trở thành quy trình đang hoạt động và có thể được dùng để tạo liên kết nhiệm vụ.` : `“${selected.name}” will become active and can be used to create mission bindings.`,
+          description: vi ? `Khi kích hoạt, “${selected.name}” sẽ sẵn sàng để bạn bấm chạy ngay hoặc đặt lịch tự động cho Robot.` : `Once activated, “${selected.name}” will be ready to run on demand or use in schedules.`,
 
-          confirmLabel: vi ? 'Kích hoạt' : 'Activate',
+          confirmLabel: vi ? 'Kích hoạt ngay' : 'Activate now',
 
-          tone: 'primary' as const
+          tone: 'success' as const,
+
+          icon: 'activate' as const
 
         }
 
@@ -2544,25 +2553,29 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
         ? {
 
-            title: vi ? 'Ngừng hoạt động quy trình?' : 'Deactivate this workflow?',
+            title: vi ? 'Tạm ngừng quy trình này?' : 'Pause this workflow?',
 
-            description: vi ? `“${selected.name}” sẽ không còn được chọn cho liên kết mới cho đến khi được kích hoạt lại.` : `“${selected.name}” will no longer be available for new bindings until reactivated.`,
+            description: vi ? `“${selected.name}” sẽ tạm ngừng và chưa thể chọn cho nhiệm vụ mới cho đến khi bạn bật lại.` : `“${selected.name}” will be paused until you enable it again.`,
 
-            confirmLabel: vi ? 'Ngừng hoạt động' : 'Deactivate',
+            confirmLabel: vi ? 'Tạm ngừng' : 'Pause',
 
-            tone: 'danger' as const
+            tone: 'warning' as const,
+
+            icon: 'deactivate' as const
 
           }
 
         : {
 
-            title: vi ? 'Lưu trữ quy trình?' : 'Archive this workflow?',
+            title: vi ? 'Lưu trữ quy trình này?' : 'Archive this workflow?',
 
-            description: vi ? `“${selected.name}” sẽ được đưa vào kho lưu trữ và không còn dùng để tạo liên kết mới.` : `“${selected.name}” will be archived and unavailable for new bindings.`,
+            description: vi ? `“${selected.name}” sẽ được chuyển vào mục Lưu trữ để danh sách gọn gàng hơn. Lịch sử các lần chạy trước vẫn được giữ nguyên.` : `“${selected.name}” will be moved to Archive to keep your list clean. Past run history remains intact.`,
 
             confirmLabel: vi ? 'Lưu trữ' : 'Archive',
 
-            tone: 'danger' as const
+            tone: 'danger' as const,
+
+            icon: 'archive' as const
 
           };
 
@@ -2816,7 +2829,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
               onChange={e => setSearchQuery(e.target.value)}
 
-              placeholder={vi ? 'Tìm tên quy trình, ID...' : 'Search workflows...'}
+              placeholder={vi ? 'Tìm quy trình...' : 'Search workflows...'}
 
               className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-8 pr-7 text-xs text-slate-800 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-500/10"
 
@@ -2896,7 +2909,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
           {loading && !items.length ? (
 
-            <Loading lang={lang} />
+            <WorkflowListSkeleton rows={6} ariaLabel={vi ? 'Đang tải danh sách quy trình…' : 'Loading workflows…'} />
 
           ) : filteredItems.length ? (
 
@@ -2998,7 +3011,11 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
         <section className="min-w-0 space-y-5">
 
-          {selected ? (
+          {(loading && !items.length) || detailLoading ? (
+
+            <WorkflowDetailSkeleton ariaLabel={vi ? 'Đang tải chi tiết quy trình…' : 'Loading workflow details…'} />
+
+          ) : selected ? (
 
             <>
 
@@ -3038,7 +3055,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
                       {selectedMapName && (
                         <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${selectedMapBlock ? 'bg-amber-50 text-amber-800 ring-amber-200' : 'bg-sky-50 text-sky-700 ring-sky-200'}`}>
-                          {vi ? `Bản đồ: ${selectedMapName}` : `Map: ${selectedMapName}`}{selected.mapId === houseMaps.activeMapId ? ' (Active)' : ''}
+                          {vi ? `Bản đồ: ${selectedMapName}` : `Map: ${selectedMapName}`}{selected.mapId === houseMaps.activeMapId ? (vi ? ' (Đang dùng)' : ' (Active)') : ''}
                         </span>
                       )}
 
@@ -3354,7 +3371,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
                       {editable
 
-                        ? (vi ? 'Sắp xếp các nhóm công việc (Task) và cấu hình chi tiết từng bước (Step) cho robot.' : 'Organize tasks and configure step parameters for the robot.')
+                        ? (vi ? 'Sắp xếp các nhóm công việc và thiết lập từng bước cho Robot.' : 'Organize tasks and configure steps for the robot.')
 
                         : (vi ? 'Quy trình này đang ở chế độ chỉ xem. Tạo bản nháp mới nếu bạn muốn chỉnh sửa.' : 'Read-only mode. Create a new draft version to edit tasks or steps.')}
 
@@ -3378,7 +3395,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
                       <Plus className="h-4 w-4" />
 
-                      {vi ? 'Thêm công việc (Task)' : 'Add task'}
+                      {vi ? 'Thêm công việc' : 'Add task'}
 
                     </button>
 
@@ -3608,11 +3625,11 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
                                           {step.action === 'MOVE_TO_POINT' ? (
 
-                                            <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600" title={vi ? `Thời hạn thực thi Nav2 tính từ khi goal được chấp nhận.` : `Nav2 execution deadline measured from goal acceptance.`}>
+                                            <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600" title={vi ? 'Thời gian tối đa để Robot đi tới điểm đích.' : 'Maximum travel time to reach destination.'}>
 
                                               <Clock className="h-2.5 w-2.5 text-slate-400" />
 
-                                              {vi ? `Thời hạn Nav2: ${step.timeoutSeconds ?? MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS} giây` : `Nav2 deadline: ${step.timeoutSeconds ?? MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS}s`}
+                                              {vi ? `Thời gian đi tối đa: ${step.timeoutSeconds ?? MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS} giây` : `Max travel time: ${step.timeoutSeconds ?? MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS}s`}
 
                                             </span>
 
@@ -3626,7 +3643,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
                                                 ? (vi ? 'Thời gian chờ: 1 giây' : 'Wait: 1 second')
 
-                                                : (vi ? `Timeout: ${step.timeoutSeconds} giây` : `Timeout: ${step.timeoutSeconds}s`)}
+                                                : (vi ? `Thời gian tối đa: ${step.timeoutSeconds} giây` : `Max time: ${step.timeoutSeconds}s`)}
 
                                             </span>
 
@@ -3802,7 +3819,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
                       <p className="mt-2 text-sm font-semibold text-slate-700">
 
-                        {vi ? 'Quy trình chưa có công việc (Task)' : 'No tasks in this workflow'}
+                        {vi ? 'Quy trình chưa có công việc' : 'No tasks in this workflow'}
 
                       </p>
 
@@ -4156,7 +4173,7 @@ export const WorkflowEventsPanel: React.FC<Props> = ({ lang, houseId }) => {
 
             onChange={e => setSearchQuery(e.target.value)}
 
-            placeholder={vi ? 'Lọc theo loại sự kiện, ID, nội dung...' : 'Filter events...'}
+            placeholder={vi ? 'Tìm sự kiện...' : 'Search events...'}
 
             className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-8 pr-7 text-xs text-slate-800 outline-none transition focus:border-sky-500 focus:bg-white"
 
@@ -4436,7 +4453,7 @@ function WorkflowMetadataDialog({
 
               maxLength={255}
 
-              placeholder={vi ? 'Ví dụ: Tuần tra an ninh ban đêm' : 'Example: Night security patrol'}
+              placeholder={vi ? 'Nhập tên quy trình' : 'Workflow name'}
 
               value={form.name}
 
@@ -4462,7 +4479,7 @@ function WorkflowMetadataDialog({
 
               maxLength={2000}
 
-              placeholder={vi ? 'Mô tả mục tiêu hoặc phạm vi hoạt động của quy trình...' : 'Describe the purpose of this workflow...'}
+              placeholder={vi ? 'Mô tả ngắn (tùy chọn)' : 'Short note (optional)'}
 
               className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-800 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
 
@@ -4480,9 +4497,9 @@ function WorkflowMetadataDialog({
 
             {vi
 
-              ? 'Cấu hình biến nâng cao được để trống mặc định theo hợp đồng Workflow v1 của Backend.'
+              ? 'Đặt tên và mô tả ngắn để bạn dễ nhận biết khi sử dụng.'
 
-              : 'Advanced variable contracts are left empty by default to match the backend Workflow v1 contract.'}
+              : 'Add a clear name and short note to identify this workflow easily.'}
 
           </p>
 
@@ -4801,7 +4818,7 @@ function StepEditorDialog({
 
               onChange={event => set('name', event.target.value)}
 
-              placeholder={vi ? 'Ví dụ: Đi tới phòng khách / Chụp ảnh bằng chứng' : 'Example: Go to living room / Capture snapshot'}
+              placeholder={vi ? 'Nhập tên bước' : 'Step name'}
 
             />
 
@@ -5065,7 +5082,7 @@ function StepEditorDialog({
 
                 <span className="mt-1 block text-[10px] text-slate-500">
 
-                  {vi ? `Giới hạn BE: <= ${maxSpeedLimit.toFixed(2)} m/s.` : `Backend limit: <= ${maxSpeedLimit.toFixed(2)} m/s.`}
+                  {vi ? `Giới hạn tối đa: <= ${maxSpeedLimit.toFixed(2)} m/s.` : `Maximum limit: <= ${maxSpeedLimit.toFixed(2)} m/s.`}
 
                 </span>
 
@@ -5073,7 +5090,7 @@ function StepEditorDialog({
 
               <label className="text-xs font-semibold text-slate-700">
 
-                {vi ? draft.action === 'PATROL_ZONE' ? 'Timeout mỗi chặng (giây)' : 'Thời hạn thực thi Nav2 (1–600 giây)' : draft.action === 'PATROL_ZONE' ? 'Timeout per leg (seconds)' : 'Nav2 execution deadline (1–600 s)'}
+                {vi ? draft.action === 'PATROL_ZONE' ? 'Thời gian tối đa mỗi chặng (giây)' : 'Thời gian đi tối đa (1–600 giây)' : draft.action === 'PATROL_ZONE' ? 'Max time per leg (seconds)' : 'Max travel time (1–600 s)'}
 
                 <input
 
@@ -5097,7 +5114,7 @@ function StepEditorDialog({
 
                   <span className="mt-1 block text-[10px] text-slate-500">
 
-                    {vi ? `Robot hủy mục tiêu Nav2 nếu chưa tới đích sau ${draft.timeoutSeconds} giây kể từ khi goal được chấp nhận (mặc định 600). Không tính thời gian chờ COMMAND_ACK.` : `The robot cancels the Nav2 goal if it has not arrived ${draft.timeoutSeconds}s after goal acceptance (default 600). The COMMAND_ACK wait is not included.`}
+                    {vi ? `Robot tự dừng di chuyển nếu sau ${draft.timeoutSeconds} giây vẫn chưa tới điểm đích (mặc định 600 giây).` : `The robot stops moving if it does not arrive within ${draft.timeoutSeconds}s (default 600s).`}
 
                   </span>
 
@@ -5117,7 +5134,7 @@ function StepEditorDialog({
 
               <p className="font-semibold text-slate-800">
 
-                {vi ? 'Chờ tại chỗ (WAIT)' : 'Hold position (WAIT)'}
+                {vi ? 'Đứng chờ tại chỗ' : 'Hold position'}
 
               </p>
 
@@ -5167,7 +5184,7 @@ function StepEditorDialog({
 
                 {waitValid
 
-                  ? (vi ? `Robot đứng yên ${waitTotalSeconds} giây rồi chuyển bước. Hủy Mission sẽ dừng chờ ngay.` : `The robot holds for ${waitTotalSeconds}s, then continues. Cancelling the Mission ends the wait immediately.`)
+                  ? (vi ? `Robot đứng yên ${waitTotalSeconds} giây rồi chuyển bước. Hủy nhiệm vụ sẽ kết thúc chờ ngay.` : `The robot holds for ${waitTotalSeconds}s, then continues. Cancelling the mission ends the wait immediately.`)
 
                   : (vi ? `Chỉ nhận số nguyên ${WAIT_MIN_SECONDS}–${WAIT_MAX_SECONDS} giây (tối đa 60 phút).` : `Whole seconds ${WAIT_MIN_SECONDS}–${WAIT_MAX_SECONDS} only (60 minutes max).`)}
 
@@ -5187,7 +5204,7 @@ function StepEditorDialog({
 
                 <label className="text-xs font-semibold text-slate-700">
 
-                  {vi ? 'Biến kiểm tra (leftOperand)' : 'Left operand'}
+                  {vi ? 'Thông số kiểm tra' : 'Condition check'}
 
                   <input
 
@@ -5197,7 +5214,7 @@ function StepEditorDialog({
 
                     onChange={e => set('leftOperand', e.target.value)}
 
-                    placeholder="detected, smoke, temperature..."
+                    placeholder={vi ? 'Khói, nhiệt độ...' : 'smoke, temperature...'}
 
                   />
 
@@ -5205,7 +5222,7 @@ function StepEditorDialog({
 
                 <label className="text-xs font-semibold text-slate-700">
 
-                  {vi ? 'Toán tử (operator)' : 'Operator'}
+                  {vi ? 'Điều kiện so sánh' : 'Comparison'}
 
                   <select
 
@@ -5257,7 +5274,7 @@ function StepEditorDialog({
 
                 <label className="text-xs font-semibold text-slate-700">
 
-                  {vi ? 'Giá trị so sánh (rightOperand)' : 'Right operand'}
+                  {vi ? 'Giá trị so sánh' : 'Target value'}
 
                   <input
 
@@ -5267,7 +5284,7 @@ function StepEditorDialog({
 
                     onChange={e => set('rightOperand', e.target.value)}
 
-                    placeholder="true, false, 50..."
+                    placeholder={vi ? 'VD: true, 50...' : 'e.g. true, 50...'}
 
                   />
 
@@ -5453,7 +5470,7 @@ function StepEditorDialog({
 
                 <label className="text-xs font-semibold text-slate-700">
 
-                  {vi ? 'Timeout (giây)' : 'Timeout (seconds)'}
+                  {vi ? 'Thời gian tối đa (giây)' : 'Max time (seconds)'}
 
                   <input
 
@@ -5745,7 +5762,7 @@ function StepEditorDialog({
 
                   onChange={e => set('audioContent', e.target.value)}
 
-                  placeholder={vi ? 'Nhập câu thông báo robot sẽ đọc...' : 'Enter text for the robot to speak...'}
+                  placeholder={vi ? 'Nội dung Robot sẽ đọc' : 'Text for the robot to speak'}
 
                 />
 
@@ -5765,7 +5782,7 @@ function StepEditorDialog({
 
                 <label className="text-xs font-semibold text-slate-700">
 
-                  {vi ? 'Mã loại sự kiện (eventType)' : 'Event type'}
+                  {vi ? 'Loại sự kiện' : 'Event type'}
 
                   <input
 
@@ -5783,7 +5800,7 @@ function StepEditorDialog({
 
                 <label className="text-xs font-semibold text-slate-700">
 
-                  {vi ? 'Mức độ (severity)' : 'Severity'}
+                  {vi ? 'Mức độ' : 'Severity'}
 
                   <select
 
@@ -5881,7 +5898,7 @@ function StepEditorDialog({
 
                 <label className="text-xs font-semibold text-slate-700">
 
-                  {vi ? 'Mã loại cảnh báo (alertType)' : 'Alert type'}
+                  {vi ? 'Loại cảnh báo' : 'Alert type'}
 
                   <input
 
@@ -5899,7 +5916,7 @@ function StepEditorDialog({
 
                 <label className="text-xs font-semibold text-slate-700">
 
-                  {vi ? 'Mức độ (severity)' : 'Severity'}
+                  {vi ? 'Mức độ' : 'Severity'}
 
                   <select
 

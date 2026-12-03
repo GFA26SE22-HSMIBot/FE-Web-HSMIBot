@@ -44,3 +44,10 @@ Sau khi PR FE đã merge vào `main`, agent **phải tự deploy** lên VPS (kh�
 2. Nếu Actions bị billing chặn: SSH `root@100.118.254.28` port `6266`, key `~/.ssh/id_ed25519`, chạy  
    `DEPLOY_PATH=/opt/hsmibot/FE-Web-HSMIBot bash /opt/hsmibot/FE-Web-HSMIBot/deploy/deploy-hsmibot-frontend`.
 3. Xác nhận `git -C /opt/hsmibot/FE-Web-HSMIBot rev-parse HEAD` khớp `origin/main`.
+
+## 5. Quy chuẩn Ngôn ngữ Khách hàng & Trải nghiệm Tải trang (Customer-First UI)
+
+- **Ngôn ngữ phổ thông, thuần ngôn ngữ đang chọn:** Web UI phục vụ khách hàng sử dụng sản phẩm, không phải kỹ sư phát triển. Tuyệt đối tránh lộ thuật ngữ kỹ thuật (`Nav2`, `COMMAND_ACK`, `BE`, `API`, `QUEUED`, `ACTIVE`, `goal`, `snapshot`, `Run ID`, `leftOperand`, `eventType`) hoặc chêm từ tiếng Anh trong ngoặc kiểu `công việc (Task)`, `bước (Step)`, `Mission Navigation nhanh`, `liên kết nhiệm vụ`. Không gắn pill trạng thái dư thừa như `"Hệ thống Trực tuyến"` ở màn hình đăng nhập.
+- **Ẩn ID nội bộ & hộp thoại thân thiện:** Không hiển thị mã ID kỹ thuật không cần thiết trên thẻ/chi tiết (ví dụ `Chỉ định Robot #id` trên thẻ lịch trình, `Robot ID` trong chi tiết nhiệm vụ). Các hộp thoại xác nhận dùng bo góc rộng (`rounded-3xl`), icon đúng ngữ nghĩa (`activate`/`deactivate`/`archive`/`delete`) và mô tả tác động bằng tiếng Việt/Anh tự nhiên.
+- **Placeholder tối giản:** Placeholder trong ô nhập phải thật ngắn gọn (VD: `Tìm quy trình…`, `Nhập tên lịch trình`) hoặc bỏ hẳn nếu nhãn trường đã rõ ràng; không đưa ví dụ chuỗi mã hóa hay câu giải thích dài vào placeholder.
+- **Skeleton Shimmer dùng chung (kiểu YouTube):** Dùng lại component trong `web/src/components/ui/SkeletonShimmer.tsx` (`.animate-shimmer`) cho mọi trạng thái tải dữ liệu lần đầu — bao gồm cả danh sách tab **và phần xem chi tiết / lịch sử modal** khi chưa có dữ liệu cache — thay vì spinner `"Đang tải…"`.

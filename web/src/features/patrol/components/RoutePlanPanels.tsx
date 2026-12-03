@@ -3,6 +3,7 @@ import { LoaderCircle, RefreshCw } from 'lucide-react';
 import { routePlanApi, type MissionRouteView, type WorkflowRoutePreview } from '../../../services/routePlanApi';
 import { TERMINAL_MISSIONS } from '../workflowContract';
 import { MissionRouteMap } from './MissionRouteMap';
+import { RoutePlanSkeleton } from '../../../components/ui/SkeletonShimmer';
 
 const POLL_MS = 2000;
 const missionRouteCache = new Map<number, MissionRouteView>();
@@ -78,7 +79,7 @@ export const MissionRoutePanel: React.FC<{ missionId: number; missionStatus?: st
     };
   }, [missionId, terminal]);
 
-  if (loading && !view) return <p className="text-xs text-slate-500"><LoaderCircle className="mr-1 inline h-3.5 w-3.5 animate-spin" />{vi ? 'Đang tải lộ trình…' : 'Loading route…'}</p>;
+  if (loading && !view) return <RoutePlanSkeleton ariaLabel={vi ? 'Đang tải lộ trình…' : 'Loading route…'} />;
   if (error && !view) return <p className="text-xs text-rose-600">{error}</p>;
   if (!view) return null;
   if (!view.plan) {

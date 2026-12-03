@@ -170,7 +170,8 @@ const errorMessage = async (response: Response, fallback: string): Promise<strin
   if (code && MISSION_ERROR_MESSAGES[code]) {
     return MISSION_ERROR_MESSAGES[code];
   }
-  return body?.message || fallback;
+  if (body?.message) return body.message;
+  return response.status ? `${fallback} (HTTP ${response.status})` : fallback;
 };
 
 const pageQuery = (page: number, size: number, sort = 'createdAt,desc') => {

@@ -1,13 +1,15 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, CircleHelp, Info, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Archive, CheckCircle2, CircleHelp, Info, PauseCircle, Play, Trash2, X } from 'lucide-react';
 
-type DialogTone = 'primary' | 'danger' | 'info';
+type DialogTone = 'primary' | 'danger' | 'info' | 'success' | 'warning';
+type DialogIcon = 'default' | 'activate' | 'deactivate' | 'archive' | 'delete';
 export type AppDialogOptions = {
   title: string;
   description: string;
   confirmLabel?: string;
   cancelLabel?: string;
   tone?: DialogTone;
+  icon?: DialogIcon;
   inputLabel?: string;
   inputPlaceholder?: string;
   defaultValue?: string;
@@ -85,24 +87,116 @@ export const AppDialogProvider: React.FC<React.PropsWithChildren> = ({ children 
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [request, closeWith]);
 
-  const isDanger = request?.tone === 'danger';
-  const isInfo = request?.tone === 'info';
-  const Icon = request?.kind === 'alert' ? (isDanger ? AlertTriangle : isInfo ? Info : CheckCircle2)
-    : request?.kind === 'prompt' ? CircleHelp : isDanger ? Trash2 : isInfo ? Info : AlertTriangle;
+  const tone = request?.tone ?? 'primary';
+  const isDanger = tone === 'danger';
+  const isSuccess = tone === 'success';
+  const isWarning = tone === 'warning';
+  const isInfo = tone === 'info';
+
+  const Icon = request?.icon === 'activate'
+    ? Play
+    : request?.icon === 'deactivate'
+    ? PauseCircle
+    : request?.icon === 'archive'
+    ? Archive
+    : request?.icon === 'delete'
+    ? Trash2
+    : request?.kind === 'alert'
+    ? (isDanger ? AlertTriangle : isInfo ? Info : CheckCircle2)
+    : request?.kind === 'prompt'
+    ? CircleHelp
+    : isDanger
+    ? Trash2
+    : isSuccess
+    ? CheckCircle2
+    : isWarning
+    ? AlertTriangle
+    : isInfo
+    ? Info
+    : AlertTriangle;
+
+  const badgeClass = isDanger
+    ? 'bg-rose-50 text-rose-600 ring-1 ring-rose-200/80'
+    : isSuccess
+    ? 'bg-emerald-50 text-emerald-600 ring-1 ring-emerald-200/80'
+    : isWarning
+    ? 'bg-amber-50 text-amber-600 ring-1 ring-amber-200/80'
+    : isInfo
+    ? 'bg-sky-50 text-sky-600 ring-1 ring-sky-200/80'
+    : 'bg-blue-50 text-blue-600 ring-1 ring-blue-200/80';
+
+  const confirmBtnClass = isDanger
+    ? 'bg-rose-600 hover:bg-rose-700 shadow-sm shadow-rose-600/20'
+    : isSuccess
+    ? 'bg-emerald-600 hover:bg-emerald-700 shadow-sm shadow-emerald-600/20'
+    : isWarning
+    ? 'bg-amber-600 hover:bg-amber-700 shadow-sm shadow-amber-600/20'
+    : 'bg-blue-600 hover:bg-blue-700 shadow-sm shadow-blue-600/20';
 
   return <DialogContext.Provider value={{ confirm, prompt, alert }}>
     {children}
-    {request && <div className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-[3px]" onMouseDown={(event) => { if (event.target === event.currentTarget && request.kind !== 'alert') closeWith(null); }}>
-      <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="app-dialog-title" aria-describedby="app-dialog-description" className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-950/25">
-        <header className="flex items-start gap-3 px-5 pb-4 pt-5">
-          <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${isDanger ? 'bg-rose-50 text-rose-600' : isInfo ? 'bg-sky-50 text-sky-700' : 'bg-indigo-50 text-indigo-600'}`}><Icon className="h-5 w-5" aria-hidden="true" /></span>
-          <div className="min-w-0 flex-1"><h2 id="app-dialog-title" className="text-base font-bold text-slate-900">{request.title}</h2><p id="app-dialog-description" className="mt-1.5 text-sm leading-6 text-slate-600">{request.description}</p></div>
-          {request.kind !== 'alert' && <button type="button" onClick={() => closeWith(null)} aria-label={request.cancelLabel || 'Close'} className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"><X className="h-4 w-4" /></button>}
-        </header>
-        {request.kind === 'prompt' && <div className="px-5 pb-5"><label className="block text-xs font-semibold text-slate-700">{request.inputLabel}<input ref={inputRef} autoFocus className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-sky-500 focus:ring-4 focus:ring-sky-100" value={input} placeholder={request.inputPlaceholder} onChange={(event) => setInput(event.target.value)} /></label></div>}
-        <footer className="flex justify-end gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-4">
-          {request.kind !== 'alert' && <button ref={cancelRef} type="button" onClick={() => closeWith(null)} className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-100">{request.cancelLabel || 'Hủy'}</button>}
-          <button ref={confirmRef} type="button" disabled={request.kind === 'prompt' && request.required !== false && !input.trim()} onClick={() => closeWith(request.kind === 'prompt' ? input.trim() : true)} className={`rounded-lg px-3.5 py-2 text-sm font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-45 ${isDanger ? 'bg-rose-600 hover:bg-rose-700' : 'bg-sky-700 hover:bg-sky-800'}`}>{request.confirmLabel || (request.kind === 'alert' ? 'Đã hiểu' : request.kind === 'prompt' ? 'Tiếp tục' : 'Xác nhận')}</button>
+    {request && <div className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs" onMouseDown={(event) => { if (event.target === event.currentTarget && request.kind !== 'alert') closeWith(null); }}>
+      <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="app-dialog-title" aria-describedby="app-dialog-description" className="w-full max-w-[440px] overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-2xl shadow-slate-950/20 animate-in fade-in zoom-in-95 duration-150">
+        <div className="relative p-6 pb-5">
+          {request.kind !== 'alert' && (
+            <button
+              type="button"
+              onClick={() => closeWith(null)}
+              aria-label={request.cancelLabel || 'Đóng'}
+              className="absolute right-4 top-4 rounded-xl p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+          <div className="flex flex-col items-start gap-4">
+            <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl ${badgeClass}`}>
+              <Icon className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0 w-full pr-4">
+              <h2 id="app-dialog-title" className="text-[17px] font-bold tracking-tight text-slate-900">
+                {request.title}
+              </h2>
+              <p id="app-dialog-description" className="mt-2 text-sm leading-relaxed text-slate-600">
+                {request.description}
+              </p>
+            </div>
+          </div>
+          {request.kind === 'prompt' && (
+            <div className="mt-4">
+              <label className="block text-xs font-semibold text-slate-700">
+                {request.inputLabel}
+                <input
+                  ref={inputRef}
+                  autoFocus
+                  className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                  value={input}
+                  placeholder={request.inputPlaceholder}
+                  onChange={(event) => setInput(event.target.value)}
+                />
+              </label>
+            </div>
+          )}
+        </div>
+        <footer className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 border-t border-slate-100 bg-slate-50/60 px-6 py-4">
+          {request.kind !== 'alert' && (
+            <button
+              ref={cancelRef}
+              type="button"
+              onClick={() => closeWith(null)}
+              className="inline-flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+            >
+              {request.cancelLabel || 'Hủy'}
+            </button>
+          )}
+          <button
+            ref={confirmRef}
+            type="button"
+            disabled={request.kind === 'prompt' && request.required !== false && !input.trim()}
+            onClick={() => closeWith(request.kind === 'prompt' ? input.trim() : true)}
+            className={`inline-flex h-10 items-center justify-center rounded-xl px-5 text-sm font-semibold text-white transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 ${confirmBtnClass}`}
+          >
+            {request.confirmLabel || (request.kind === 'alert' ? 'Đã hiểu' : request.kind === 'prompt' ? 'Tiếp tục' : 'Xác nhận')}
+          </button>
         </footer>
       </section>
     </div>}

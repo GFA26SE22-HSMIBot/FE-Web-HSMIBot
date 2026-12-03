@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { HouseAccessPolicy, MemberView, houseApi } from '../../../services';
 import { Language } from '../../../types';
+import { PermissionsSkeleton } from '../../../components/ui/SkeletonShimmer';
 
 interface FamilyPermissionsTabProps {
   houseId: number;
@@ -163,17 +164,7 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
             </div>
 
             {loading ? (
-              <div className="p-6 space-y-4 animate-pulse">
-                {[1, 2, 3].map((i) => (
-                  <div key={i} className="flex items-center justify-between p-4 rounded-xl bg-slate-50 border border-slate-100">
-                    <div className="space-y-2">
-                      <div className="h-4 w-40 bg-slate-200 rounded" />
-                      <div className="h-3 w-64 bg-slate-100 rounded" />
-                    </div>
-                    <div className="w-12 h-6 bg-slate-200 rounded-full" />
-                  </div>
-                ))}
-              </div>
+              <PermissionsSkeleton rows={3} ariaLabel={isVI ? 'Đang tải phân quyền…' : 'Loading permissions…'} />
             ) : !policy ? (
               <div className="p-8 text-center text-sm text-slate-500">
                 {isVI ? 'Chưa có thông tin chính sách phân quyền.' : 'No access policy available.'}

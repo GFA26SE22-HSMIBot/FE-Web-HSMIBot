@@ -1,12 +1,14 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CalendarClock, Clock, Play, Pause, Plus, RefreshCw, Search,
-  CheckCircle2, AlertCircle, Trash2, Pencil, History, Bot,
+  CheckCircle2, AlertCircle, Trash2, Pencil, History,
   Layers, ArrowRight, ShieldCheck, X, LoaderCircle, Sparkles, Filter,
   Check, ChevronRight, AlertTriangle
 } from 'lucide-react';
 import { Language } from '../../../types';
-import { parseBackendDate } from '../../../utils/dateTime';
+import { parseBackendDate } from '../../../utils/dateTime';
+import { KpiCardsSkeleton, ScheduleGridSkeleton, ScheduleHistorySkeleton, ShimmerBlock } from '../../../components/ui/SkeletonShimmer';
+import { PaginationBar } from '../../../components/ui/PaginationBar';
 import {
   scheduleApi, ScheduleApiError, ScheduleView, ScheduleWrite, ScheduleExecution, ScheduleDurationEstimate,
   workflowApi, WorkflowDefinition,
@@ -144,29 +146,46 @@ function humanizeCron(expr: string | null | undefined, vi: boolean): string {
   return expr;
 }
 
-interface ScheduleMemoryCache {
-  schedules: ScheduleView[];
-  workflows: WorkflowDefinition[];
-  robots: HouseRobotSummary[];
-}
-const scheduleMemoryCache = new Map<number, ScheduleMemoryCache>();
-
+const SCHEDULE_PAGE_SIZE = 9;
+const SCHEDULE_HISTORY_PAGE_SIZE = 10;
+
+interface ScheduleStats {
+  total: number;
+  active: number;
+  paused: number;
+}
+
+interface ScheduleMemoryCache {
+  schedules: ScheduleView[];
+  totalPages: number;
+  totalElements: number;
+  stats: ScheduleStats;
+  workflows: WorkflowDefinition[];
+  robots: HouseRobotSummary[];
+}
+const scheduleMemoryCache = new Map<string, ScheduleMemoryCache>();
+
 export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
   lang,
   houseId,
   isOwner = true,
   subNav,
-}) => {
-  const vi = lang === 'vi';
-  const cached = houseId ? scheduleMemoryCache.get(houseId) : undefined;
-
-  // Data states
-  const [schedules, setSchedules] = useState<ScheduleView[]>(() => cached?.schedules || []);
-  const [workflows, setWorkflows] = useState<WorkflowDefinition[]>(() => cached?.workflows || []);
-  const [robots, setRobots] = useState<HouseRobotSummary[]>(() => cached?.robots || []);
-  const [loading, setLoading] = useState(() => !cached);
-  const [query, setQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'PAUSED'>('ALL');
+}) => {
+  const vi = lang === 'vi';
+  const [schedulePage, setSchedulePage] = useState(0);
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'PAUSED'>('ALL');
+  const cacheKey = houseId ? `${houseId}_${schedulePage}_${statusFilter}_${query.trim()}` : '';
+  const cached = cacheKey ? scheduleMemoryCache.get(cacheKey) : undefined;
+
+  // Data states
+  const [schedules, setSchedules] = useState<ScheduleView[]>(() => cached?.schedules || []);
+  const [scheduleTotalPages, setScheduleTotalPages] = useState(() => cached?.totalPages ?? 0);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(() => Boolean(cached));
+  const [stats, setStats] = useState<ScheduleStats>(() => cached?.stats ?? { total: 0, active: 0, paused: 0 });
+  const [workflows, setWorkflows] = useState<WorkflowDefinition[]>(() => cached?.workflows || []);
+  const [robots, setRobots] = useState<HouseRobotSummary[]>(() => cached?.robots || []);
+  const [loading, setLoading] = useState(() => !cached);
   const [notice, setNotice] = useState<Notice | null>(null);
 
   // Busy keys
@@ -215,10 +234,16 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
     return () => controller.abort();
   }, [estimateKey, houseId, formData.workflowId, selectedRobotId]);
 
-  // History modal state
-  const [historySchedule, setHistorySchedule] = useState<ScheduleView | null>(null);
-  const [historyItems, setHistoryItems] = useState<ScheduleExecution[]>([]);
-  const [loadingHistory, setLoadingHistory] = useState(false);
+  // History modal state (initial 10 -> 1-time Show more button -> Facebook-style infinite scroll)
+  const [historySchedule, setHistorySchedule] = useState<ScheduleView | null>(null);
+  const [historyItems, setHistoryItems] = useState<ScheduleExecution[]>([]);
+  const [historyPage, setHistoryPage] = useState(0);
+  const [historyHasMore, setHistoryHasMore] = useState(false);
+  const [historyAutoScrollEnabled, setHistoryAutoScrollEnabled] = useState(false);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [loadingMoreHistory, setLoadingMoreHistory] = useState(false);
+  const loadingMoreHistoryRef = useRef(false);
+  const activeHistoryScheduleIdRef = useRef<number | null>(null);
 
   // Delete confirmation
   const [deletingSchedule, setDeletingSchedule] = useState<ScheduleView | null>(null);
@@ -230,76 +255,131 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
     }, 4500);
   }, []);
 
-  // Load schedules, workflows, and robots
-  const loadData = useCallback(async () => {
-    if (!houseId) return;
-    if (!scheduleMemoryCache.has(houseId)) {
-      setLoading(true);
-    }
-    try {
-      const [schedPage, wfPage, robotList] = await Promise.all([
-        scheduleApi.list(houseId, 0, 100),
-        workflowApi.list(houseId, 0, 100, 'ACTIVE').catch(() => ({ items: [], content: [] })),
-        missionApi.listRobots(houseId).catch(() => []),
-      ]);
-      const nextS = schedPage.content || [];
-      const nextW = wfPage.items || wfPage.content || [];
-      const nextR = robotList || [];
-      setSchedules(nextS);
-      setWorkflows(nextW);
-      setRobots(nextR);
-      scheduleMemoryCache.set(houseId, {
-        schedules: nextS,
-        workflows: nextW,
-        robots: nextR,
-      });
-    } catch (err: unknown) {
-      showToast(false, err instanceof Error ? err.message : (vi ? 'Không thể tải lịch trình.' : 'Failed to load schedules.'));
-    } finally {
-      setLoading(false);
-    }
-  }, [houseId, vi, showToast]);
-
-  useEffect(() => {
-    if (houseId && scheduleMemoryCache.has(houseId)) {
-      const c = scheduleMemoryCache.get(houseId)!;
-      setSchedules(c.schedules);
-      setWorkflows(c.workflows);
-      setRobots(c.robots);
-      setLoading(false);
-    } else {
-      setSchedules([]);
-      setWorkflows([]);
-      setRobots([]);
+  // Reset to page 0 whenever house switches
+  useEffect(() => {
+    setSchedulePage(0);
+  }, [houseId]);
+
+  const schedulePrefetchInFlightRef = useRef<Set<string>>(new Set());
+
+  const prefetchSchedulePage = useCallback((
+    targetPage: number,
+    sharedMeta?: { stats: ScheduleStats; workflows: WorkflowDefinition[]; robots: HouseRobotSummary[] },
+  ) => {
+    if (!houseId || targetPage < 0) return;
+    const trimmedQuery = query.trim();
+    const targetKey = `${houseId}_${targetPage}_${statusFilter}_${trimmedQuery}`;
+    if (scheduleMemoryCache.has(targetKey) || schedulePrefetchInFlightRef.current.has(targetKey)) return;
+    schedulePrefetchInFlightRef.current.add(targetKey);
+
+    void scheduleApi.list(houseId, targetPage, SCHEDULE_PAGE_SIZE, 'createdAt,desc', {
+      status: statusFilter,
+      search: query,
+    }).then((prefetched) => {
+      const baseKey = `${houseId}_${schedulePage}_${statusFilter}_${trimmedQuery}`;
+      const fallbackCache = scheduleMemoryCache.get(baseKey);
+      const nextStats = sharedMeta?.stats ?? fallbackCache?.stats ?? { total: 0, active: 0, paused: 0 };
+      const nextWf = sharedMeta?.workflows ?? fallbackCache?.workflows ?? [];
+      const nextRobots = sharedMeta?.robots ?? fallbackCache?.robots ?? [];
+      scheduleMemoryCache.set(targetKey, {
+        schedules: prefetched.content || [],
+        totalPages: Math.max(0, prefetched.totalPages || 0),
+        totalElements: prefetched.totalElements ?? (prefetched.content?.length || 0),
+        stats: nextStats,
+        workflows: nextWf,
+        robots: nextRobots,
+      });
+    }).catch(() => {
+      // Background prefetch failures are intentionally ignored.
+    }).finally(() => {
+      schedulePrefetchInFlightRef.current.delete(targetKey);
+    });
+  }, [houseId, schedulePage, statusFilter, query]);
+
+  // Load paginated schedules (9/page), global stats, workflows, and robots
+  const loadData = useCallback(async () => {
+    if (!houseId) return;
+    const activeKey = `${houseId}_${schedulePage}_${statusFilter}_${query.trim()}`;
+    if (!scheduleMemoryCache.has(activeKey)) {
       setLoading(true);
     }
-    void loadData();
-  }, [houseId, loadData]);
-
-  // Filtered schedules
-  const filteredSchedules = useMemo(() => {
-    let list = schedules;
-    if (statusFilter !== 'ALL') {
-      list = list.filter(s => s.status === statusFilter);
-    }
-    const q = query.trim().toLowerCase();
-    if (q) {
-      list = list.filter(s =>
-        s.name.toLowerCase().includes(q) ||
-        (s.description || '').toLowerCase().includes(q) ||
-        String(s.scheduleId).includes(q)
-      );
-    }
-    return list;
-  }, [schedules, statusFilter, query]);
-
-  // Statistics
-  const stats = useMemo(() => {
-    const total = schedules.length;
-    const active = schedules.filter(s => s.status === 'ACTIVE').length;
-    const paused = schedules.filter(s => s.status === 'PAUSED').length;
-    return { total, active, paused };
-  }, [schedules]);
+    try {
+      const hasFilters = statusFilter !== 'ALL' || Boolean(query.trim());
+      const [schedPage, wfPage, robotList] = await Promise.all([
+        scheduleApi.list(houseId, schedulePage, SCHEDULE_PAGE_SIZE, 'createdAt,desc', {
+          status: statusFilter,
+          search: query,
+        }),
+        workflowApi.list(houseId, 0, 100, 'ACTIVE').catch(() => ({ items: [], content: [] })),
+        missionApi.listRobots(houseId).catch(() => []),
+      ]);
+      const nextS = schedPage.content || [];
+      const nextTotalPages = Math.max(0, schedPage.totalPages || 0);
+      const nextTotalElements = schedPage.totalElements ?? nextS.length;
+
+      let nextStats: ScheduleStats;
+      if (!hasFilters && nextTotalPages <= 1) {
+        nextStats = {
+          total: nextTotalElements,
+          active: nextS.filter(s => s.status === 'ACTIVE').length,
+          paused: nextS.filter(s => s.status === 'PAUSED').length,
+        };
+      } else {
+        const [allMeta, activeMeta, pausedMeta] = await Promise.all([
+          hasFilters ? scheduleApi.list(houseId, 0, 1).catch(() => null) : Promise.resolve(schedPage),
+          scheduleApi.list(houseId, 0, 1, 'createdAt,desc', { status: 'ACTIVE' }).catch(() => null),
+          scheduleApi.list(houseId, 0, 1, 'createdAt,desc', { status: 'PAUSED' }).catch(() => null),
+        ]);
+        nextStats = {
+          total: allMeta?.totalElements ?? nextTotalElements,
+          active: activeMeta?.totalElements ?? 0,
+          paused: pausedMeta?.totalElements ?? 0,
+        };
+      }
+
+      const nextW = wfPage.items || wfPage.content || [];
+      const nextR = robotList || [];
+      setSchedules(nextS);
+      setScheduleTotalPages(nextTotalPages);
+      setStats(nextStats);
+      setWorkflows(nextW);
+      setRobots(nextR);
+      setHasLoadedOnce(true);
+      scheduleMemoryCache.set(activeKey, {
+        schedules: nextS,
+        totalPages: nextTotalPages,
+        totalElements: nextTotalElements,
+        stats: nextStats,
+        workflows: nextW,
+        robots: nextR,
+      });
+      if (nextTotalPages > schedulePage + 1) {
+        prefetchSchedulePage(schedulePage + 1, { stats: nextStats, workflows: nextW, robots: nextR });
+      }
+    } catch (err: unknown) {
+      showToast(false, err instanceof Error ? err.message : (vi ? 'Không thể tải lịch trình.' : 'Failed to load schedules.'));
+    } finally {
+      setLoading(false);
+    }
+  }, [houseId, schedulePage, statusFilter, query, vi, showToast, prefetchSchedulePage]);
+
+  useEffect(() => {
+    if (cacheKey && scheduleMemoryCache.has(cacheKey)) {
+      const c = scheduleMemoryCache.get(cacheKey)!;
+      setSchedules(c.schedules);
+      setScheduleTotalPages(c.totalPages);
+      setStats(c.stats);
+      setWorkflows(c.workflows);
+      setRobots(c.robots);
+      setHasLoadedOnce(true);
+      setLoading(false);
+    } else if (!hasLoadedOnce) {
+      setSchedules([]);
+      setScheduleTotalPages(0);
+      setLoading(true);
+    }
+    void loadData();
+  }, [cacheKey, hasLoadedOnce, loadData]);
 
   // Open Create Modal
   const handleOpenCreate = () => {
@@ -466,20 +546,84 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
     }
   };
 
-  // Open History Modal
-  const handleOpenHistory = async (schedule: ScheduleView) => {
-    if (!houseId) return;
-    setHistorySchedule(schedule);
-    setLoadingHistory(true);
-    setHistoryItems([]);
-    try {
-      const items = await scheduleApi.history(houseId, schedule.scheduleId);
-      setHistoryItems(items || []);
-    } catch (err: unknown) {
-      showToast(false, err instanceof Error ? err.message : (vi ? 'Không thể tải lịch sử kích hoạt.' : 'Could not load execution history.'));
-    } finally {
-      setLoadingHistory(false);
-    }
+  // Open History Modal (loads first 10 items)
+  const handleOpenHistory = async (schedule: ScheduleView) => {
+    if (!houseId) return;
+    activeHistoryScheduleIdRef.current = schedule.scheduleId;
+    loadingMoreHistoryRef.current = false;
+    setHistorySchedule(schedule);
+    setHistoryItems([]);
+    setHistoryPage(0);
+    setHistoryHasMore(false);
+    setHistoryAutoScrollEnabled(false);
+    setLoadingMoreHistory(false);
+    setLoadingHistory(true);
+    try {
+      const pageData = await scheduleApi.historyPage(houseId, schedule.scheduleId, 0, SCHEDULE_HISTORY_PAGE_SIZE);
+      if (activeHistoryScheduleIdRef.current !== schedule.scheduleId) return;
+      const items = pageData.content || [];
+      setHistoryItems(items);
+      setHistoryPage(pageData.number ?? 0);
+      setHistoryHasMore((pageData.number ?? 0) + 1 < (pageData.totalPages ?? 1));
+    } catch (err: unknown) {
+      if (activeHistoryScheduleIdRef.current === schedule.scheduleId) {
+        showToast(false, err instanceof Error ? err.message : (vi ? 'Không thể tải lịch sử kích hoạt.' : 'Could not load execution history.'));
+      }
+    } finally {
+      if (activeHistoryScheduleIdRef.current === schedule.scheduleId) {
+        setLoadingHistory(false);
+      }
+    }
+  };
+
+  // Load next 10 history records (first via one-time button, then via scroll to bottom)
+  const loadMoreHistory = async (fromInitialButton = false) => {
+    if (!houseId || !historySchedule || loadingMoreHistoryRef.current || !historyHasMore) return;
+    const scheduleId = historySchedule.scheduleId;
+    const nextPage = historyPage + 1;
+    if (fromInitialButton) {
+      setHistoryAutoScrollEnabled(true);
+    }
+    loadingMoreHistoryRef.current = true;
+    setLoadingMoreHistory(true);
+    try {
+      const pageData = await scheduleApi.historyPage(houseId, scheduleId, nextPage, SCHEDULE_HISTORY_PAGE_SIZE);
+      if (activeHistoryScheduleIdRef.current !== scheduleId) return;
+      const incoming = pageData.content || [];
+      setHistoryItems((prev) => {
+        const seen = new Set(prev.map((item) => item.executionId));
+        const merged = [...prev];
+        for (const item of incoming) {
+          if (!seen.has(item.executionId)) merged.push(item);
+        }
+        return merged;
+      });
+      setHistoryPage(pageData.number ?? nextPage);
+      setHistoryHasMore((pageData.number ?? nextPage) + 1 < (pageData.totalPages ?? 1));
+    } catch (err: unknown) {
+      if (activeHistoryScheduleIdRef.current === scheduleId) {
+        showToast(false, err instanceof Error ? err.message : (vi ? 'Không thể tải thêm lịch sử.' : 'Could not load more history.'));
+      }
+    } finally {
+      loadingMoreHistoryRef.current = false;
+      if (activeHistoryScheduleIdRef.current === scheduleId) {
+        setLoadingMoreHistory(false);
+      }
+    }
+  };
+
+  const handleHistoryScroll = (event: React.UIEvent<HTMLDivElement>) => {
+    if (!historyAutoScrollEnabled || !historyHasMore || loadingMoreHistoryRef.current) return;
+    const el = event.currentTarget;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight <= 56) {
+      void loadMoreHistory(false);
+    }
+  };
+
+  const closeHistoryModal = () => {
+    activeHistoryScheduleIdRef.current = null;
+    loadingMoreHistoryRef.current = false;
+    setHistorySchedule(null);
   };
 
   return (
@@ -517,96 +661,108 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
           )}
         </header>
 
-        {/* Stats bar */}
-        <div className="grid grid-cols-3 gap-4">
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs">
-            <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-              {vi ? 'Tổng số lịch trình' : 'Total Schedules'}
-            </div>
-            <div className="mt-1 text-2xl font-bold text-slate-900">{stats.total}</div>
-          </div>
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs">
-            <div className="text-[11px] font-semibold text-emerald-600 uppercase tracking-wider">
-              {vi ? 'Đang hoạt động' : 'Active'}
-            </div>
-            <div className="mt-1 text-2xl font-bold text-emerald-700">{stats.active}</div>
-          </div>
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs">
-            <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-              {vi ? 'Đang tạm dừng' : 'Paused'}
-            </div>
-            <div className="mt-1 text-2xl font-bold text-slate-600">{stats.paused}</div>
-          </div>
-        </div>
-
-        {/* Filter & Search Bar */}
-        <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
-          <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={vi ? 'Tìm theo tên, mô tả hoặc mã lịch trình…' : 'Search by name or description…'}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2 pl-9 pr-3 text-xs outline-none focus:border-blue-500 focus:bg-white"
-            />
-          </div>
-
-          <div className="flex items-center gap-1.5 self-end sm:self-auto">
-            {(['ALL', 'ACTIVE', 'PAUSED'] as const).map((tab) => (
-              <button
-                key={tab}
-                onClick={() => setStatusFilter(tab)}
-                className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-                  statusFilter === tab
-                    ? 'bg-blue-50 text-blue-700 ring-1 ring-blue-500/20'
-                    : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                {tab === 'ALL'
-                  ? vi ? 'Tất cả' : 'All'
-                  : tab === 'ACTIVE'
-                  ? vi ? 'Hoạt động' : 'Active'
-                  : vi ? 'Tạm dừng' : 'Paused'}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Schedules Cards List */}
-        {loading && schedules.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 text-slate-400 gap-3">
-            <LoaderCircle className="h-8 w-8 animate-spin text-blue-600" />
-            <p className="text-sm font-medium">{vi ? 'Đang tải danh sách lịch trình…' : 'Loading schedules…'}</p>
-          </div>
-        ) : filteredSchedules.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-200 bg-white p-12 text-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-50 text-slate-400 ring-1 ring-slate-200 mb-3">
-              <CalendarClock className="h-7 w-7 text-slate-400" />
-            </div>
-            <h3 className="text-base font-bold text-slate-800">
-              {query || statusFilter !== 'ALL'
-                ? vi ? 'Không tìm thấy lịch trình phù hợp' : 'No matching schedules found'
-                : vi ? 'Chưa có lịch trình tự động nào' : 'No automated schedules configured'}
-            </h3>
-            <p className="mt-1 max-w-sm text-xs text-slate-500">
-              {vi
-                ? 'Tạo lịch trình giúp robot tự động tuần tra định kỳ theo giờ hoặc mốc thời gian bạn chỉ định.'
-                : 'Create a schedule to have the robot autonomously execute patrol missions at designated times.'}
-            </p>
-            {isOwner && !query && statusFilter === 'ALL' && (
-              <button
-                onClick={handleOpenCreate}
-                className="mt-5 inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-700"
-              >
-                <Plus className="h-4 w-4" />
-                {vi ? 'Tạo lịch trình đầu tiên' : 'Create first schedule'}
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredSchedules.map((schedule) => {
+        {/* Stats bar */}
+        {loading && !hasLoadedOnce ? (
+          <KpiCardsSkeleton
+            count={3}
+            colsClass="grid grid-cols-3 gap-4"
+            ariaLabel={vi ? 'Đang tải thống kê lịch trình…' : 'Loading schedule summary…'}
+          />
+        ) : (
+          <div className="grid grid-cols-3 gap-4">
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs">
+              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                {vi ? 'Tổng số lịch trình' : 'Total Schedules'}
+              </div>
+              <div className="mt-1 text-2xl font-bold text-slate-900">{stats.total}</div>
+            </div>
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs">
+              <div className="text-[11px] font-semibold text-emerald-600 uppercase tracking-wider">
+                {vi ? 'Đang hoạt động' : 'Active'}
+              </div>
+              <div className="mt-1 text-2xl font-bold text-emerald-700">{stats.active}</div>
+            </div>
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs">
+              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                {vi ? 'Đang tạm dừng' : 'Paused'}
+              </div>
+              <div className="mt-1 text-2xl font-bold text-slate-600">{stats.paused}</div>
+            </div>
+          </div>
+        )}
+
+        {/* Filter & Search Bar */}
+        <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative flex-1 max-w-md">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setSchedulePage(0);
+              }}
+              placeholder={vi ? 'Tìm lịch trình…' : 'Search schedules…'}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2 pl-9 pr-3 text-xs outline-none focus:border-blue-500 focus:bg-white"
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5 self-end sm:self-auto">
+            {(['ALL', 'ACTIVE', 'PAUSED'] as const).map((tab) => (
+              <button
+                key={tab}
+                onClick={() => {
+                  setStatusFilter(tab);
+                  setSchedulePage(0);
+                }}
+                className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                  statusFilter === tab
+                    ? 'bg-blue-50 text-blue-700 ring-1 ring-blue-500/20'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {tab === 'ALL'
+                  ? vi ? 'Tất cả' : 'All'
+                  : tab === 'ACTIVE'
+                  ? vi ? 'Hoạt động' : 'Active'
+                  : vi ? 'Tạm dừng' : 'Paused'}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Schedules Cards List (9 cards / page) */}
+        {loading && !hasLoadedOnce ? (
+          <ScheduleGridSkeleton cards={SCHEDULE_PAGE_SIZE} ariaLabel={vi ? 'Đang tải danh sách lịch trình…' : 'Loading schedules…'} />
+        ) : schedules.length === 0 ? (
+          <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-200 bg-white p-12 text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-50 text-slate-400 ring-1 ring-slate-200 mb-3">
+              <CalendarClock className="h-7 w-7 text-slate-400" />
+            </div>
+            <h3 className="text-base font-bold text-slate-800">
+              {query || statusFilter !== 'ALL'
+                ? vi ? 'Không tìm thấy lịch trình phù hợp' : 'No matching schedules found'
+                : vi ? 'Chưa có lịch trình tự động nào' : 'No automated schedules configured'}
+            </h3>
+            <p className="mt-1 max-w-sm text-xs text-slate-500">
+              {vi
+                ? 'Tạo lịch trình giúp robot tự động tuần tra định kỳ theo giờ hoặc mốc thời gian bạn chỉ định.'
+                : 'Create a schedule to have the robot autonomously execute patrol missions at designated times.'}
+            </p>
+            {isOwner && !query && statusFilter === 'ALL' && (
+              <button
+                onClick={handleOpenCreate}
+                className="mt-5 inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-700"
+              >
+                <Plus className="h-4 w-4" />
+                {vi ? 'Tạo lịch trình đầu tiên' : 'Create first schedule'}
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {schedules.map((schedule) => {
               const wf = workflows.find(w => w.workflowId === schedule.workflowId);
               const isToggling = busyAction === `toggle-${schedule.scheduleId}`;
               const isDeleting = busyAction === `delete-${schedule.scheduleId}`;
@@ -655,8 +811,8 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                     <div className="flex items-center gap-2 rounded-xl bg-slate-50 p-2.5 text-xs text-slate-700 border border-slate-100">
                       <Layers className="h-4 w-4 shrink-0 text-blue-500" />
                       <div className="min-w-0 flex-1 truncate">
-                        <span className="text-slate-400 text-[10px] uppercase font-bold block">{vi ? 'Quy trình chạy' : 'Workflow'}</span>
-                        <span className="font-semibold text-slate-800">{wf?.name || `Workflow #${schedule.workflowId}`}</span>
+                        <span className="text-slate-400 text-[10px] uppercase font-bold block">{vi ? 'Quy trình chạy' : 'Workflow'}</span>
+                        <span className="font-semibold text-slate-800">{wf?.name || (vi ? 'Quy trình tuần tra' : 'Patrol workflow')}</span>
                       </div>
                     </div>
 
@@ -670,15 +826,6 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                             : vi
                             ? `Mỗi ${Math.round((schedule.repeatInterval || 3600) / 60)} phút`
                             : `Every ${Math.round((schedule.repeatInterval || 3600) / 60)} mins`}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-2 text-[11px] text-slate-500">
-                        <Bot className="h-3.5 w-3.5 text-slate-400" />
-                        <span>
-                          {schedule.robotId
-                            ? vi ? `Chỉ định Robot #${schedule.robotId}` : `Assigned to Robot #${schedule.robotId}`
-                            : vi ? 'Chưa chỉ định robot' : 'No robot assigned'}
                         </span>
                       </div>
 
@@ -761,11 +908,20 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                   </div>
                 </div>
               );
-            })}
-          </div>
-        )}
-      </div>
-
+            })}
+          </div>
+          <PaginationBar
+            page={schedulePage}
+            totalPages={scheduleTotalPages}
+            onPageChange={setSchedulePage}
+            onPrefetchPage={(p) => prefetchSchedulePage(p)}
+            vi={vi}
+            className="rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-2xs"
+          />
+          </div>
+        )}
+      </div>
+
       {/* CREATE & EDIT MODAL */}
       {modalMode && (
         <div
@@ -827,7 +983,7 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                         maxLength={120}
                         value={formData.name}
                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                        placeholder={vi ? 'Ví dụ: Tuần tra buổi sáng, Kiểm tra an ninh đêm…' : 'e.g. Morning patrol…'}
+                        placeholder={vi ? 'Nhập tên lịch trình' : 'Schedule name'}
                         className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                       />
                     </div>
@@ -844,7 +1000,7 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                         className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs outline-none focus:border-blue-500"
                       >
                         <option value={0} disabled>
-                          {vi ? '-- Chọn quy trình đang hoạt động --' : '-- Select active workflow --'}
+                          {vi ? '-- Chọn quy trình --' : '-- Select workflow --'}
                         </option>
                         {workflows.map((wf) => (
                           <option key={wf.workflowId} value={wf.workflowId}>
@@ -854,7 +1010,7 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                       </select>
                       {workflows.length === 0 && (
                         <p className="mt-1 text-[11px] text-amber-600">
-                          {vi ? 'Chưa có quy trình nào ở trạng thái ACTIVE. Vui lòng kích hoạt quy trình trước.' : 'No active workflows available.'}
+                          {vi ? 'Chưa có quy trình nào đang bật. Vui lòng bật một quy trình ở mục Quy trình trước.' : 'No enabled workflows available.'}
                         </p>
                       )}
                     </div>
@@ -869,8 +1025,9 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                       </label>
                     )}
                     {estimateKey && (estimate?.key !== estimateKey ? (
-                      <div className="h-10 animate-pulse rounded-xl bg-slate-100" role="status"
-                        aria-label={vi ? 'Đang ước lượng thời gian chạy' : 'Estimating run time'} />
+                      <div role="status" aria-label={vi ? 'Đang ước lượng thời gian chạy' : 'Estimating run time'}>
+                        <ShimmerBlock className="h-10 w-full rounded-xl" />
+                      </div>
                     ) : estimate.value ? (
                       <div className="space-y-0.5 rounded-xl bg-blue-50 px-3 py-2 text-xs text-blue-950">
                         <p className="font-semibold">
@@ -898,7 +1055,7 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                         maxLength={500}
                         value={formData.description || ''}
                         onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                        placeholder={vi ? 'Mô tả mục đích hoặc ghi chú của lịch trình này…' : 'Describe purpose…'}
+                        placeholder={vi ? 'Ghi chú ngắn (tùy chọn)' : 'Short note (optional)'}
                         className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                       />
                     </div>
@@ -1070,116 +1227,135 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
         </div>
       )}
 
-      {/* EXECUTION HISTORY MODAL */}
-      {historySchedule && (
-        <div
-          className="fixed inset-0 z-[140] flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-2xs"
-          role="presentation"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setHistorySchedule(null);
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            className="flex w-full max-w-2xl flex-col max-h-[85vh] overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-slate-900/10"
-          >
-            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4 bg-slate-50/70">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-                  <History className="h-5 w-5" />
-                </div>
-                <div>
-                  <h2 className="text-base font-bold text-slate-900">
-                    {vi ? 'Lịch sử kích hoạt' : 'Execution History'}
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    {historySchedule.name}
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setHistorySchedule(null)}
-                className="rounded-xl p-2 text-slate-400 hover:bg-slate-200/60 hover:text-slate-600"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-6">
-              {loadingHistory ? (
-                <div className="flex flex-col items-center justify-center py-12 text-slate-400 gap-2">
-                  <LoaderCircle className="h-6 w-6 animate-spin text-blue-600" />
-                  <span className="text-xs">{vi ? 'Đang tải lịch sử…' : 'Loading history…'}</span>
-                </div>
-              ) : historyItems.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-12 text-center text-slate-400">
-                  <Clock className="h-8 w-8 text-slate-300 mb-2" />
-                  <p className="text-xs font-semibold text-slate-600">
-                    {vi ? 'Chưa có lượt kích hoạt nào.' : 'No execution history recorded yet.'}
-                  </p>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
-                    {vi ? 'Lịch trình sẽ lưu lại lịch sử khi đến giờ chạy.' : 'Executions will appear when triggered.'}
-                  </p>
-                </div>
-              ) : (
-                <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden bg-white">
-                  {historyItems.map((item) => (
-                    <div key={item.executionId} className="flex flex-col sm:flex-row sm:items-center sm:justify-between p-4 gap-2 text-xs hover:bg-slate-50/60">
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                              item.status === 'TRIGGERED'
-                                ? 'bg-emerald-50 text-emerald-700'
-                                : item.status === 'FAILED'
-                                ? 'bg-rose-50 text-rose-700'
-                                : item.status === 'SKIPPED'
-                                ? 'bg-amber-50 text-amber-700'
-                                : 'bg-sky-50 text-sky-700'
-                            }`}
-                          >
-                            {item.status === 'SKIPPED' ? (vi ? 'Bỏ qua' : 'Skipped') : item.status === 'TRIGGERED' ? (vi ? 'Đã chạy' : 'Triggered') : item.status}
-                          </span>
-                          <span className="font-semibold text-slate-800">
-                            {formatDateTime(item.scheduledAt, vi)}
-                          </span>
-                        </div>
-                        {item.missionId && (
-                          <div className="text-[11px] text-slate-500">
-                            {vi ? 'Nhiệm vụ phát sinh: ' : 'Mission ID: '}
-                            <span className="font-mono font-semibold text-slate-700">#{item.missionId}</span>
-                          </div>
-                        )}
-                        {item.errorMessage && (
-                          <div className={`text-[11px] ${item.status === 'SKIPPED' ? 'text-amber-700' : 'text-rose-600'}`}>
-                            {item.status === 'SKIPPED' ? skipReason(item.errorMessage, vi) : item.errorMessage}
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="text-right text-[11px] text-slate-400">
-                        <div>{vi ? `Lần thử: ${item.attempt}` : `Attempt: ${item.attempt}`}</div>
-                        {item.completedAt && (
-                          <div>{vi ? 'Xong: ' : 'Done: '}{formatDateTime(item.completedAt, vi)}</div>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="border-t border-slate-100 p-4 bg-slate-50/50 flex justify-end">
-              <button
-                onClick={() => setHistorySchedule(null)}
-                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                {vi ? 'Đóng' : 'Close'}
-              </button>
-            </div>
-          </div>
-        </div>
+      {/* EXECUTION HISTORY MODAL */}
+      {historySchedule && (
+        <div
+          className="fixed inset-0 z-[140] flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-2xs"
+          role="presentation"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) closeHistoryModal();
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="flex w-full max-w-2xl flex-col max-h-[85vh] overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-slate-900/10"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4 bg-slate-50/70 shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                  <History className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">
+                    {vi ? 'Lịch sử kích hoạt' : 'Execution History'}
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    {historySchedule.name}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={closeHistoryModal}
+                className="rounded-xl p-2 text-slate-400 hover:bg-slate-200/60 hover:text-slate-600"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-6 space-y-3" onScroll={handleHistoryScroll}>
+              {loadingHistory ? (
+                <ScheduleHistorySkeleton ariaLabel={vi ? 'Đang tải lịch sử…' : 'Loading history…'} />
+              ) : historyItems.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-12 text-center text-slate-400">
+                  <Clock className="h-8 w-8 text-slate-300 mb-2" />
+                  <p className="text-xs font-semibold text-slate-600">
+                    {vi ? 'Chưa có lượt kích hoạt nào.' : 'No execution history recorded yet.'}
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    {vi ? 'Lịch trình sẽ lưu lại lịch sử khi đến giờ chạy.' : 'Executions will appear when triggered.'}
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden bg-white">
+                    {historyItems.map((item) => (
+                      <div key={item.executionId} className="flex flex-col sm:flex-row sm:items-center sm:justify-between p-4 gap-2 text-xs hover:bg-slate-50/60">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                item.status === 'TRIGGERED'
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : item.status === 'FAILED'
+                                  ? 'bg-rose-50 text-rose-700'
+                                  : item.status === 'SKIPPED'
+                                  ? 'bg-amber-50 text-amber-700'
+                                  : 'bg-sky-50 text-sky-700'
+                              }`}
+                            >
+                              {item.status === 'SKIPPED' ? (vi ? 'Bỏ qua' : 'Skipped') : item.status === 'TRIGGERED' ? (vi ? 'Đã chạy' : 'Triggered') : item.status}
+                            </span>
+                            <span className="font-semibold text-slate-800">
+                              {formatDateTime(item.scheduledAt, vi)}
+                            </span>
+                          </div>
+                          {item.missionId && (
+                            <div className="text-[11px] text-slate-500">
+                              {vi ? 'Nhiệm vụ đã tạo: ' : 'Mission: '}
+                              <span className="font-mono font-semibold text-slate-700">#{item.missionId}</span>
+                            </div>
+                          )}
+                          {item.errorMessage && (
+                            <div className={`text-[11px] ${item.status === 'SKIPPED' ? 'text-amber-700' : 'text-rose-600'}`}>
+                              {item.status === 'SKIPPED' ? skipReason(item.errorMessage, vi) : item.errorMessage}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="text-right text-[11px] text-slate-400">
+                          <div>{vi ? `Lần thử: ${item.attempt}` : `Attempt: ${item.attempt}`}</div>
+                          {item.completedAt && (
+                            <div>{vi ? 'Xong: ' : 'Done: '}{formatDateTime(item.completedAt, vi)}</div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {historyHasMore && !historyAutoScrollEnabled && (
+                    <div className="flex justify-center pt-1">
+                      <button
+                        type="button"
+                        onClick={() => void loadMoreHistory(true)}
+                        disabled={loadingMoreHistory}
+                        className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-sky-300 hover:bg-sky-50/70 hover:text-sky-700 cursor-pointer disabled:opacity-50"
+                      >
+                        {vi ? 'Hiển thị thêm lịch sử' : 'Show more history'}
+                      </button>
+                    </div>
+                  )}
+
+                  {historyAutoScrollEnabled && loadingMoreHistory && (
+                    <div className="space-y-2 pt-1" role="status" aria-label={vi ? 'Đang tải thêm lịch sử…' : 'Loading more history…'}>
+                      <ShimmerBlock className="h-14 w-full rounded-2xl" />
+                      <ShimmerBlock className="h-14 w-full rounded-2xl" />
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
+            <div className="border-t border-slate-100 p-4 bg-slate-50/50 flex justify-end shrink-0">
+              <button
+                onClick={closeHistoryModal}
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                {vi ? 'Đóng' : 'Close'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* DELETE CONFIRMATION MODAL */}
@@ -1191,39 +1367,43 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
             if (e.target === e.currentTarget) setDeletingSchedule(null);
           }}
         >
-          <div
-            role="dialog"
-            aria-modal="true"
-            className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl"
-          >
-            <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-rose-50 text-rose-600">
-              <Trash2 className="h-5 w-5" />
-            </div>
-            <h2 className="font-bold text-slate-900 text-sm">
-              {vi ? 'Xác nhận xóa lịch trình?' : 'Delete this schedule?'}
-            </h2>
-            <p className="mt-1 text-xs text-slate-500">
-              {deletingSchedule.name}
-            </p>
-            <div className="mt-6 flex justify-end gap-2">
-              <button
-                onClick={() => setDeletingSchedule(null)}
-                className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-              >
-                {vi ? 'Hủy' : 'Cancel'}
-              </button>
-              <button
-                onClick={() => void handleDeleteSchedule()}
-                disabled={busyAction === `delete-${deletingSchedule.scheduleId}`}
-                className="rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-rose-700 disabled:opacity-50"
-              >
-                {busyAction === `delete-${deletingSchedule.scheduleId}` ? (
-                  <LoaderCircle className="h-4 w-4 animate-spin" />
-                ) : (
-                  vi ? 'Xóa lịch trình' : 'Confirm delete'
-                )}
-              </button>
-            </div>
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-[420px] overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-2xl"
+          >
+            <div className="p-6 pb-5">
+              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 ring-1 ring-rose-200/80">
+                <Trash2 className="h-5 w-5" />
+              </div>
+              <h2 className="font-bold text-slate-900 text-[17px]">
+                {vi ? 'Xóa lịch trình này?' : 'Delete this schedule?'}
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                {vi
+                  ? `Lịch trình “${deletingSchedule.name}” sẽ bị xóa và Robot sẽ không còn tự động chạy theo lịch này nữa.`
+                  : `“${deletingSchedule.name}” will be removed and will no longer trigger automatically.`}
+              </p>
+            </div>
+            <div className="flex justify-end gap-2.5 border-t border-slate-100 bg-slate-50/60 px-6 py-4">
+              <button
+                onClick={() => setDeletingSchedule(null)}
+                className="h-10 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+              >
+                {vi ? 'Hủy' : 'Cancel'}
+              </button>
+              <button
+                onClick={() => void handleDeleteSchedule()}
+                disabled={busyAction === `delete-${deletingSchedule.scheduleId}`}
+                className="inline-flex h-10 items-center justify-center rounded-xl bg-rose-600 px-5 text-sm font-semibold text-white shadow-sm shadow-rose-600/20 hover:bg-rose-700 disabled:opacity-50"
+              >
+                {busyAction === `delete-${deletingSchedule.scheduleId}` ? (
+                  <LoaderCircle className="h-4 w-4 animate-spin" />
+                ) : (
+                  vi ? 'Xóa lịch trình' : 'Delete schedule'
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}
