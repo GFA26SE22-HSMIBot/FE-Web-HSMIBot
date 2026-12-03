@@ -957,8 +957,8 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
 
                 {/* Endpoints thuộc Zone: tự gán khi lưu (mọi điểm đến nằm trong vùng) */}
                 <p className="pt-1.5 border-t border-slate-100 text-[11px] leading-4 text-slate-500">
-                  {formZoneType !== 'SPEED'
-                    ? (isVI ? 'Chỉ khu vực giới hạn tốc độ mới được tuần tra; vùng này không gán điểm đến.' : 'Only speed-limit zones are patrolled; this zone gets no endpoints.')
+                  {formZoneType === 'KEEP_OUT'
+                    ? (isVI ? 'Khu vực cấm vào không tuần tra; vùng này không gán điểm đến.' : 'Keep-out zones are not patrolled; this zone gets no endpoints.')
                     : isVI
                       ? `Tuần tra tự động ${zoneAutoEndpoints.length} điểm đến nằm trong vùng${zoneAutoEndpoints.length ? ': ' + zoneAutoEndpoints.map(e => e.name).join(' → ') : ''}.`
                       : `Patrols the ${zoneAutoEndpoints.length} endpoints inside the zone automatically${zoneAutoEndpoints.length ? ': ' + zoneAutoEndpoints.map(e => e.name).join(' → ') : ''}.`}
