@@ -328,5 +328,12 @@
 
 ## 4. Kế Hoạch Tiếp Theo (Next Steps)
 
+### 2026-12-04 — Night Person Detection
+
+- Thêm nút bật/tắt theo House trong cài đặt robot, trạng thái Worker và nguồn RGB/IR từ Backend; thêm nhãn PERSON_DETECTED trong nhật ký sự cố.
+- `npx tsc --noEmit`, `npm run build` và 269 bài kiểm thử FE đã qua với giới hạn song song trên máy phát triển.
+- Chưa nghiệm thu camera tối và tải đồng thời ba AI; trạng thái mong muốn ON được hiển thị riêng với trạng thái Worker thực tế.
+
+
 1. Đã hoàn thành 100% kiểm thử tự động FE (`249/249 PASS`) và đóng gói Production (`0 errors`).
 2. Đã hoàn tất Flyway `V66__map_2d_blueprint.sql`, kiểm thử Backend, cập nhật tài liệu `specs/`, commit trên nhánh `feat/map-2d-manual-editor` và merge vào `main` ở cả `BE-HSMIBot` và `FE-Web-HSMIBot`.

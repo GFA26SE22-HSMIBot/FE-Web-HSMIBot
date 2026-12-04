@@ -93,3 +93,7 @@
 - [x] **Task 10.2:** Nhận batch nhiều Track ID qua STOMP và vẽ nhiều bounding box bằng Canvas trên MJPEG.
 - [x] **Task 10.3:** Tự xóa track quá hạn; tách overlay realtime khỏi Event/Evidence.
 - [ ] **Task 10.4:** Nghiệm thu ngưỡng và tọa độ box với camera Aurora930/AI Service thật trên staging.
+
+### Night Person Detection
+- [x] **Giao diện quản lý:** Chủ nhà bật/tắt giám sát người theo House, xem trạng thái Worker và nguồn ảnh thực tế; nhật ký sự cố hiển thị PERSON_DETECTED.
+- [ ] **Nghiệm thu thực tế:** Kiểm thử RGB/IR trong tối, video evidence và tải đồng thời ba AI trên robot/VPS trước khi xác nhận giám sát ban đêm.

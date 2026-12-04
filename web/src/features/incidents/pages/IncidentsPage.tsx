@@ -65,6 +65,7 @@ const getInitialAlertsCache = (houseId?: number): { list: AlertResponse[]; total
 const formatAlertTypeLabel = (type: string, vi: boolean): string => {
   const key = (type || '').toUpperCase();
   if (key === 'UNKNOWN_PERSON') return vi ? 'Người lạ' : 'Stranger';
+  if (key === 'PERSON_DETECTED') return vi ? 'Phát hiện người' : 'Person detected';
   if (key === 'FIRE_DETECTED' || key === 'FIRE') return vi ? 'Cháy' : 'Fire';
   if (key === 'SMOKE_DETECTED' || key === 'SMOKE') return vi ? 'Khói' : 'Smoke';
   if (key === 'TEMPERATURE' || key === 'HIGH_TEMPERATURE') return vi ? 'Nhiệt độ cao' : 'High Temperature';
