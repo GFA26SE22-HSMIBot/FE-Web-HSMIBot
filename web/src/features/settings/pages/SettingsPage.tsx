@@ -34,6 +34,7 @@ import {
 import { Language } from '../../../types';
 import { useAppTranslation } from '../../../i18n';
 import { formatDateOnly, formatTimeOnly } from '../../../utils/dateTime';
+import { personDetectionApi, type PersonDetectionConfig, type PersonWorkerStatus } from '../../../services/personDetectionApi';
 import {
   HouseDetail,
   houseApi,
@@ -107,9 +108,50 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [robots, setRobots] = useState<RobotView[]>([]);
   const [robotStatuses, setRobotStatuses] = useState<RobotStatus[]>([]);
   const [isLoadingRobots, setIsLoadingRobots] = useState(false);
-
+  const [personConfig, setPersonConfig] = useState<PersonDetectionConfig | null>(null);
+  const [personLoading, setPersonLoading] = useState(false);
+  const [personSaving, setPersonSaving] = useState(false);
+  const [personWorker, setPersonWorker] = useState<PersonWorkerStatus | null>(null);
   const primaryRobot = robots[0] || null;
   const primaryStatus = robotStatuses.find(s => s.robotId === primaryRobot?.robotId) || robotStatuses[0] || null;
+
+  useEffect(() => {
+    setPersonConfig(null);
+    if (!houseId) return;
+    let active = true;
+    setPersonLoading(true);
+    personDetectionApi.get(houseId).then(value => {
+      if (active) setPersonConfig(value);
+    }).catch(() => {
+      if (active) showToast(vi ? 'Không thể tải trạng thái giám sát người.' : 'Could not load person monitoring status.', false);
+    }).finally(() => { if (active) setPersonLoading(false); });
+    return () => { active = false; };
+  }, [houseId]);
+
+  useEffect(() => {
+    if (!houseId || !primaryRobot?.robotId || !personConfig?.enabled) {
+      setPersonWorker(null);
+      return;
+    }
+    let active = true;
+    const refresh = () => personDetectionApi.status(houseId, primaryRobot.robotId)
+      .then(value => { if (active) setPersonWorker(value); })
+      .catch(() => { if (active) setPersonWorker(null); });
+    void refresh();
+    const timer = setInterval(refresh, 5000);
+    return () => { active = false; clearInterval(timer); };
+  }, [houseId, primaryRobot?.robotId, personConfig?.enabled]);
+
+  const togglePerson = async () => {
+    if (!houseId || !isOwner || !personConfig || personSaving) return;
+    setPersonSaving(true);
+    try {
+      setPersonConfig(await personDetectionApi.setEnabled(houseId, !personConfig.enabled));
+      showToast(vi ? 'Đã cập nhật giám sát người.' : 'Person monitoring updated.');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : (vi ? 'Không thể cập nhật giám sát người.' : 'Could not update person monitoring.'), false);
+    } finally { setPersonSaving(false); }
+  };
 
   const loadRobots = useCallback(async () => {
     if (!houseId) return;
@@ -729,6 +771,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {/* --------------------------------------------------------- */}
             {activeCategory === 'robot' && (
               <div className="space-y-5 animate-in fade-in duration-150">
+                <section className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs flex items-center justify-between gap-4">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">{vi ? 'Giám sát sự xuất hiện của người' : 'Person monitoring'}</h3>
+                    <p className="text-xs text-slate-500 mt-1">{vi ? 'Phát hiện người qua camera robot, kể cả khi ánh sáng yếu.' : 'Detect people through the robot camera, including in low light.'}</p>
+                    <p className="text-xs text-slate-600 mt-2">{personLoading ? (vi ? 'Đang tải…' : 'Loading…') : personConfig ? (personConfig.enabled ? (vi ? 'Đã bật' : 'Enabled') : (vi ? 'Đã tắt' : 'Disabled')) : (vi ? 'Chưa xác định trạng thái' : 'Status unavailable')}</p>
+                    {personConfig?.enabled && <p className="text-xs text-slate-600 mt-1">
+                      {personWorker?.status === 'RUNNING' ? (vi ? 'Đang hoạt động' : 'Running')
+                        : personWorker?.status === 'DEGRADED' ? (vi ? 'Hoạt động hạn chế' : 'Limited operation')
+                        : personWorker?.status === 'STARTING' ? (vi ? 'Đang khởi động' : 'Starting')
+                        : (vi ? 'Chưa kết nối' : 'Not connected')}
+                      {personWorker?.status === 'RUNNING' || personWorker?.status === 'DEGRADED'
+                        ? ` · ${personWorker.source === 'IR' ? (vi ? 'Ảnh hồng ngoại' : 'Infrared image') : (vi ? 'Ảnh thường' : 'Color image')}` : ''}
+                    </p>}
+                  </div>
+                  <button type="button" onClick={togglePerson} disabled={!isOwner || !personConfig || personSaving}
+                    aria-pressed={personConfig?.enabled ?? false}
+                    className="rounded-xl px-4 py-2 bg-blue-600 text-white text-xs font-semibold disabled:opacity-50">
+                    {personSaving ? (vi ? 'Đang lưu…' : 'Saving…') : personConfig?.enabled ? (vi ? 'Tắt' : 'Turn off') : (vi ? 'Bật' : 'Turn on')}
+                  </button>
+                </section>
                 <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-6">
                   {!primaryRobot ? (
                     <div className="p-8 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-xs text-slate-500">
