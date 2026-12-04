@@ -774,7 +774,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <section className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs flex items-center justify-between gap-4">
                   <div>
                     <h3 className="text-sm font-bold text-slate-900">{vi ? 'Giám sát sự xuất hiện của người' : 'Person monitoring'}</h3>
-                    <p className="text-xs text-slate-500 mt-1">{vi ? 'Phát hiện người qua camera robot, kể cả khi ánh sáng yếu.' : 'Detect people through the robot camera, including in low light.'}</p>
+                    <p className="text-xs text-slate-500 mt-1">{vi ? 'Phát hiện người qua camera robot khi bạn bật giám sát.' : 'Detect people through the robot camera when monitoring is enabled.'}</p>
                     <p className="text-xs text-slate-600 mt-2">{personLoading ? (vi ? 'Đang tải…' : 'Loading…') : personConfig ? (personConfig.enabled ? (vi ? 'Đã bật' : 'Enabled') : (vi ? 'Đã tắt' : 'Disabled')) : (vi ? 'Chưa xác định trạng thái' : 'Status unavailable')}</p>
                     {personConfig?.enabled && <p className="text-xs text-slate-600 mt-1">
                       {personWorker?.status === 'RUNNING' ? (vi ? 'Đang hoạt động' : 'Running')
