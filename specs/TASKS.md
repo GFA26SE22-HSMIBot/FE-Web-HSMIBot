@@ -11,6 +11,8 @@
 
 - [x] **Lịch trình Robot (2026-12-02):** Hiển thị khoảng cách giữa các lượt, giải thích xung đột khi lưu và cấu hình chạy bù có giới hạn cho từng lịch.
 - [x] **Ngưỡng cảm biến (2026-11-22):** Trang Web phân biệt cấu hình Backend và giá trị chưa lưu, không gán ngưỡng ADC chưa hiệu chuẩn, xử lý lỗi tải và đổi nhà; gợi ý nhiệt độ/độ ẩm cần OWNER xác nhận.
+- [x] **Ra Lệnh Robot (`#robot_commands`, 2026-12-04):** Đổi route từ `#ai_chat` sang `#robot_commands` (giữ alias chuyển hướng `#ai_chat` / `#ai-chat` / `#robot-commands`), bổ sung SWR In-Memory Cache dùng chung (`swrCache.ts` + `aiConversationApi.ts`), tải trước khi rê chuột (`prefetchAiConversation`), Skeleton Shimmer dùng chung (`SkeletonShimmer.tsx`), mở vào nháp chat mới theo kiểu ChatGPT (tạo phiên ở server khi gửi tin nhắn đầu tiên), bỏ nhãn `Bạn` ở bong bóng người dùng, thêm modal xác nhận + toast thông báo khi xóa phiên lệnh, và giới hạn danh sách lịch sử 5 $\rightarrow$ nút `+10` $\rightarrow$ cuộn `+10`.
+- [x] **Cài đặt & Skeleton Shimmer toàn app (2026-12-04):** Gỡ 3 card xem nhanh và tiêu đề phân mục dư thừa ở `SettingsPage`, đồng thời chuẩn hóa Skeleton Shimmer dùng chung (`SkeletonShimmer.tsx`) cho `SettingsPage`, `UserProfilePage`, `SystemAdminPage`, `SlamStudioPage`, `MappingStudioPage`, `Map2DEditorPage`, và `FaceProfileModal`.
 
 ### Phase 1: Xác thực, Bảo mật & Vòng đời Tài khoản (Authentication & Security)
 - [x] **Task 1.1:** Xây dựng Form Đăng ký / Đăng nhập bằng Email và Mật khẩu chuẩn BCrypt.

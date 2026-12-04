@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { Language } from '../../../types';
 import { useAppTranslation } from '../../../i18n';
+import { SettingsRobotSkeleton, SettingsRowsSkeleton, ShimmerBlock } from '../../../components/ui/SkeletonShimmer';
 import { formatDateOnly, formatTimeOnly } from '../../../utils/dateTime';
 import { personDetectionApi, type PersonDetectionConfig, type PersonWorkerStatus } from '../../../services/personDetectionApi';
 import {
@@ -107,9 +108,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   // =========================================================================
   const [robots, setRobots] = useState<RobotView[]>([]);
   const [robotStatuses, setRobotStatuses] = useState<RobotStatus[]>([]);
-  const [isLoadingRobots, setIsLoadingRobots] = useState(false);
+  const [isLoadingRobots, setIsLoadingRobots] = useState(() => Boolean(houseId));
   const [personConfig, setPersonConfig] = useState<PersonDetectionConfig | null>(null);
-  const [personLoading, setPersonLoading] = useState(false);
+  const [personLoading, setPersonLoading] = useState(() => Boolean(houseId));
   const [personSaving, setPersonSaving] = useState(false);
   const [personWorker, setPersonWorker] = useState<PersonWorkerStatus | null>(null);
   const primaryRobot = robots[0] || null;
@@ -218,7 +219,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   // 3. AWAY MODE STATE (REAL)
   // =========================================================================
   const [awayMode, setAwayMode] = useState<AwayModeView | null>(null);
-  const [isLoadingAway, setIsLoadingAway] = useState(false);
+  const [isLoadingAway, setIsLoadingAway] = useState(() => Boolean(houseId));
   const [isSavingAway, setIsSavingAway] = useState(false);
   const [awayEnabled, setAwayEnabled] = useState(false);
   const [awayStartTime, setAwayStartTime] = useState('08:00');
@@ -279,7 +280,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   // =========================================================================
   const [thresholds, setThresholds] = useState<SensorThresholdView[]>([]);
   const [metrics, setMetrics] = useState<Record<string, SensorMetric>>({});
-  const [isLoadingSensors, setIsLoadingSensors] = useState(false);
+  const [isLoadingSensors, setIsLoadingSensors] = useState(() => Boolean(houseId));
   const [savingMetric, setSavingMetric] = useState<string | null>(null);
   const [thresholdEdits, setThresholdEdits] = useState<Record<string, SensorThresholdWrite>>({});
 
@@ -351,7 +352,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [invitations, setInvitations] = useState<HouseInvitationView[]>([]);
   const [inviteEmail, setInviteEmail] = useState('');
   const [isInviting, setIsInviting] = useState(false);
-  const [isLoadingMembers, setIsLoadingMembers] = useState(false);
+  const [isLoadingMembers, setIsLoadingMembers] = useState(() => Boolean(houseId));
 
   const loadMembers = useCallback(async () => {
     if (!houseId) return;
@@ -534,103 +535,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               )}
             </div>
 
-            {/* 3 Quick Hero Cards (như 3 ô preview nền themes trong Windows 11) */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {/* Hero 1: Robot */}
-              <div
-                onClick={() => setActiveCategory('robot')}
-                className="p-4 bg-white hover:bg-blue-50/40 rounded-2xl border border-slate-200/90 hover:border-blue-300 transition cursor-pointer shadow-2xs group flex flex-col justify-between"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-xl group-hover:scale-110 transition">
-                    🤖
-                  </div>
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                    primaryStatus?.online ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'
-                  }`}>
-                    {primaryStatus?.online ? (vi ? 'MQTT Online' : 'MQTT Online') : (vi ? 'Ngoại tuyến' : 'Offline')}
-                  </span>
-                </div>
-                <div className="mt-3">
-                  <h3 className="text-xs font-extrabold text-slate-900 group-hover:text-blue-600 transition">
-                    {primaryRobot?.robotName || (vi ? 'Robot HSMIBot' : 'HSMIBot Robot')}
-                  </h3>
-                  <p className="text-[11px] text-slate-500 font-mono mt-0.5">
-                    🔋 {primaryStatus?.batteryLevel != null ? `${primaryStatus.batteryLevel}%` : '—'} · {primaryStatus?.batteryVoltage != null ? `${primaryStatus.batteryVoltage}V` : '25.2V'}
-                  </p>
-                </div>
-                <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold text-blue-600">
-                  <span>{vi ? 'Xem thông số & đồng bộ' : 'View telemetry & sync'}</span>
-                  <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition" />
-                </div>
-              </div>
-
-              {/* Hero 2: Away Mode */}
-              <div
-                onClick={() => setActiveCategory('away')}
-                className="p-4 bg-white hover:bg-amber-50/40 rounded-2xl border border-slate-200/90 hover:border-amber-300 transition cursor-pointer shadow-2xs group flex flex-col justify-between"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-xl group-hover:scale-110 transition">
-                    🛡️
-                  </div>
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                    awayEnabled ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-slate-100 text-slate-500 border-slate-200'
-                  }`}>
-                    {awayEnabled ? (vi ? 'Đang kích hoạt' : 'Armed') : (vi ? 'Đang tắt' : 'Disarmed')}
-                  </span>
-                </div>
-                <div className="mt-3">
-                  <h3 className="text-xs font-extrabold text-slate-900 group-hover:text-amber-700 transition">
-                    {vi ? 'Chế Độ Vắng Nhà' : 'Away Mode'}
-                  </h3>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    {awayEnabled
-                      ? (vi ? 'Bảo vệ: Khí Gas, Khói, Chuyển động' : 'Active: Gas, Smoke, Motion')
-                      : (vi ? 'Chưa kích hoạt lịch giám sát' : 'No active schedule')}
-                  </p>
-                </div>
-                <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold text-amber-700">
-                  <span>{vi ? 'Cấu hình bảo vệ' : 'Configure security'}</span>
-                  <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition" />
-                </div>
-              </div>
-
-              {/* Hero 3: Sensors */}
-              <div
-                onClick={() => setActiveCategory('sensors')}
-                className="p-4 bg-white hover:bg-rose-50/40 rounded-2xl border border-slate-200/90 hover:border-rose-300 transition cursor-pointer shadow-2xs group flex flex-col justify-between"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center text-xl group-hover:scale-110 transition">
-                    ⚠️
-                  </div>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                    {thresholds.length} {vi ? 'Ngưỡng' : 'Thresholds'}
-                  </span>
-                </div>
-                <div className="mt-3">
-                  <h3 className="text-xs font-extrabold text-slate-900 group-hover:text-rose-700 transition">
-                    {vi ? 'Cảm Biến An Toàn' : 'Safety Sensors'}
-                  </h3>
-                  <p className="text-[11px] text-slate-500 mt-0.5 truncate">
-                    {vi ? 'Gas (PPM) · Khói (PPM) · CO · Nhiệt độ' : 'Gas (PPM) · Smoke · CO · Temp'}
-                  </p>
-                </div>
-                <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-bold text-rose-700">
-                  <span>{vi ? 'Chỉnh ngưỡng báo động' : 'Edit alarm thresholds'}</span>
-                  <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition" />
-                </div>
-              </div>
-            </div>
-
-            {/* Section Title */}
-            <div className="pt-2">
-              <h2 className="text-xs font-extrabold text-slate-400 uppercase tracking-wider px-1">
-                {vi ? 'Tất Cả Danh Mục Cài Đặt (Bấm Để Mở Trang Riêng)' : 'All Settings Categories (Click to Open Dedicated Page)'}
-              </h2>
-            </div>
-
             {/* List of Horizontal Bars / Rows (Windows 11 List Style) */}
             <div className="space-y-2.5">
               {filteredCategories.map(item => (
@@ -775,7 +679,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <div>
                     <h3 className="text-sm font-bold text-slate-900">{vi ? 'Giám sát sự xuất hiện của người' : 'Person monitoring'}</h3>
                     <p className="text-xs text-slate-500 mt-1">{vi ? 'Phát hiện người qua camera robot khi bạn bật giám sát.' : 'Detect people through the robot camera when monitoring is enabled.'}</p>
-                    <p className="text-xs text-slate-600 mt-2">{personLoading ? (vi ? 'Đang tải…' : 'Loading…') : personConfig ? (personConfig.enabled ? (vi ? 'Đã bật' : 'Enabled') : (vi ? 'Đã tắt' : 'Disabled')) : (vi ? 'Chưa xác định trạng thái' : 'Status unavailable')}</p>
+                    {personLoading ? (
+                      <ShimmerBlock className="h-4 w-32 rounded mt-2" />
+                    ) : (
+                      <p className="text-xs text-slate-600 mt-2">
+                        {personConfig ? (personConfig.enabled ? (vi ? 'Đã bật' : 'Enabled') : (vi ? 'Đã tắt' : 'Disabled')) : (vi ? 'Chưa xác định trạng thái' : 'Status unavailable')}
+                      </p>
+                    )}
                     {personConfig?.enabled && <p className="text-xs text-slate-600 mt-1">
                       {personWorker?.status === 'RUNNING' ? (vi ? 'Đang hoạt động' : 'Running')
                         : personWorker?.status === 'DEGRADED' ? (vi ? 'Hoạt động hạn chế' : 'Limited operation')
@@ -792,7 +702,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </button>
                 </section>
                 <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-6">
-                  {!primaryRobot ? (
+                  {isLoadingRobots && robots.length === 0 ? (
+                    <SettingsRobotSkeleton ariaLabel={vi ? 'Đang tải thông tin Robot...' : 'Loading robot details...'} />
+                  ) : !primaryRobot ? (
                     <div className="p-8 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-xs text-slate-500">
                       {vi ? 'Chưa có Robot nào được gán cho ngôi nhà này.' : 'No robot currently assigned to this house.'}
                     </div>
@@ -1067,6 +979,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {activeCategory === 'away' && (
               <div className="space-y-5 animate-in fade-in duration-150">
                 <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-6">
+                  {isLoadingAway && !awayMode ? (
+                    <SettingsRowsSkeleton rows={5} ariaLabel={vi ? 'Đang tải cấu hình vắng nhà...' : 'Loading away mode settings...'} />
+                  ) : (
+                    <>
                   {/* Master Toggle */}
                   <div className="p-4 bg-amber-50 rounded-2xl border border-amber-200/80 flex items-center justify-between">
                     <div>
@@ -1204,6 +1120,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       </label>
                     </div>
                   </div>
+                    </>
+                  )}
                 </div>
               </div>
             )}
@@ -1214,7 +1132,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {activeCategory === 'sensors' && (
               <div className="space-y-5 animate-in fade-in duration-150">
                 <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-6">
-                  {thresholds.length === 0 ? (
+                  {isLoadingSensors && thresholds.length === 0 ? (
+                    <SettingsRowsSkeleton rows={4} ariaLabel={vi ? 'Đang tải ngưỡng cảm biến...' : 'Loading sensor thresholds...'} />
+                  ) : thresholds.length === 0 ? (
                     <div className="p-8 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-xs text-slate-500">
                       {vi ? 'Chưa có cấu hình ngưỡng cảm biến nào.' : 'No sensor thresholds configured.'}
                     </div>
@@ -1364,6 +1284,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
                       {vi ? `Thành Viên Hiện Tại (${members.length})` : `Active Members (${members.length})`}
                     </h3>
+                    {isLoadingMembers && members.length === 0 ? (
+                      <SettingsRowsSkeleton rows={3} ariaLabel={vi ? 'Đang tải danh sách thành viên...' : 'Loading members list...'} />
+                    ) : (
                     <div className="space-y-2">
                       {members.map(mem => (
                         <div
@@ -1390,6 +1313,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         </div>
                       ))}
                     </div>
+                    )}
                   </div>
 
                   {/* Pending Invitations */}

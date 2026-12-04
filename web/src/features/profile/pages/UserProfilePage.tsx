@@ -29,6 +29,7 @@ import { Language, UserProfile } from '../../../types';
 import { formatDateTime } from '../../../utils/dateTime';
 import { BackendAccount, authApi } from '../../../services/authApi';
 import { accountApi } from '../../../services/accountApi';
+import { UserProfileSkeleton } from '../../../components/ui/SkeletonShimmer';
 
 interface UserProfileViewProps {
   lang: Language;
@@ -425,12 +426,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
   const formatDate = (isoString?: string | null) => formatDateTime(isoString, lang === 'vi');
 
   if (isLoading) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-3">
-        <RefreshCw className="w-8 h-8 text-blue-600 animate-spin" />
-        <p className="text-xs font-bold text-slate-500 font-mono">{t('user:loadingProfile')}</p>
-      </div>
-    );
+    return <UserProfileSkeleton ariaLabel={t('user:loadingProfile')} />;
   }
 
   return (

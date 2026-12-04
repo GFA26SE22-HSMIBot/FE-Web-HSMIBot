@@ -16,6 +16,7 @@ import {
   resizeEnrollmentImage,
 } from '../faceEnrollment';
 import { Language } from '../../../types';
+import { FaceProfileModalSkeleton } from '../../../components/ui/SkeletonShimmer';
 
 interface FaceProfileModalProps {
   isOpen: boolean;
@@ -521,10 +522,7 @@ export const FaceProfileModal: React.FC<FaceProfileModalProps> = ({
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-6 py-4 space-y-5">
           {loading ? (
-            <div className="flex flex-col items-center justify-center py-16 text-slate-400 gap-3">
-              <LoaderCircle className="h-8 w-8 animate-spin text-blue-600" />
-              <p className="text-sm font-medium">{vi ? 'Đang kiểm tra hồ sơ khuôn mặt…' : 'Loading face profile…'}</p>
-            </div>
+            <FaceProfileModalSkeleton ariaLabel={vi ? 'Đang kiểm tra hồ sơ khuôn mặt…' : 'Loading face profile…'} />
           ) : !hasProfile ? (
             /* Empty State: Profile Not Created Yet */
             <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-8 text-center">
