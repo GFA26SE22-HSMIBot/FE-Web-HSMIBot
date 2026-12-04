@@ -201,7 +201,7 @@ test('yaw calculation handles 4 cardinal directions correctly', () => {
 
 // 5. Navigation Tab & Routing Redirect Tests
 const VALID_TABS = [
-  'dashboard', 'camera', 'navigation', 'slam_studio', 'map_management',
+  'dashboard', 'camera', 'robot_commands', 'navigation', 'slam_studio', 'map_management',
   'mission_list', 'mission_events', 'mission_history', 'mission_test',
   'mission_workflows', 'mission_schedules', 'family_members', 'fire_matrix',
   'incidents', 'settings', 'profile', 'system_admin'
@@ -226,8 +226,10 @@ function missionRouteTab(value: string): string {
   return 'mission_list';
 }
 
-test('navigation routing forbids deprecated mission_live tab and safely redirects', () => {
+test('navigation routing forbids deprecated mission_live and ai_chat tabs and safely redirects', () => {
   assert.ok(!VALID_TABS.includes('mission_live'));
+  assert.ok(!VALID_TABS.includes('ai_chat'));
+  assert.ok(VALID_TABS.includes('robot_commands'));
   assert.equal(missionRouteTab('mission-coordination/live'), 'mission_list');
   assert.equal(missionRouteTab('mission-coordination/history'), 'mission_history');
   assert.equal(missionRouteTab('history'), 'mission_history');

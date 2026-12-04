@@ -100,7 +100,7 @@ function getTabHeaderMeta(
         icon: <Video className="w-5 h-5" />,
         badgeClass: 'bg-indigo-50 border-indigo-200/80 text-indigo-600',
       };
-    case 'ai_chat':
+    case 'robot_commands':
       return {
         title: vi ? 'Trung tâm Ra lệnh Robot' : 'Robot Command Center',
         subtitle: vi

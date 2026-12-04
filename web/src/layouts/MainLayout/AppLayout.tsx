@@ -35,7 +35,7 @@ interface AppLayoutProps {
 }
 
 const VALID_TABS: NavTabId[] = [
-  'dashboard', 'camera', 'ai_chat', 'navigation', 'slam_studio', 'mapping_studio', 'map_management', 'map_2d_editor',
+  'dashboard', 'camera', 'robot_commands', 'navigation', 'slam_studio', 'mapping_studio', 'map_management', 'map_2d_editor',
   'mission_list', 'mission_events', 'mission_history', 'mission_test', 'mission_workflows', 'mission_schedules', 'family_members', 'fire_matrix', 'incidents',
   'settings', 'profile', 'system_admin'
 ];
@@ -62,6 +62,7 @@ const missionRouteTab = (value: string): NavTabId | null => {
 
 const canonicalHashForInput = (value: string): string | null => {
   if (value === 'face_id') return '#family_members';
+  if (value === 'ai_chat' || value === 'ai-chat' || value === 'robot-commands') return '#robot_commands';
   if (value === 'camera/live' || value === 'camera/captures' || value === 'camera_captures') return '#camera';
   const routeTab = missionRouteTab(value);
   if (routeTab) return hashForTab(routeTab);
@@ -70,6 +71,7 @@ const canonicalHashForInput = (value: string): string | null => {
 
 const normalizeTab = (value: string): NavTabId | null => {
   if (value === 'face_id') return 'family_members';
+  if (value === 'ai_chat' || value === 'ai-chat' || value === 'robot-commands') return 'robot_commands';
   if (value === 'camera/live' || value === 'camera/captures' || value === 'camera_captures') return 'camera';
   const missionTab = missionRouteTab(value);
   if (missionTab) return missionTab;
@@ -727,7 +729,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             selectedHouse={selectedHouse}
           />
         );
-      case 'ai_chat':
+      case 'robot_commands':
         return <AiAssistantView lang={lang} selectedHouse={selectedHouse} />;
       case 'navigation':
         return (
@@ -910,7 +912,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         )}
 
         {/* 3. View Viewport Body */}
-        <main className={`flex-1 ${(currentTab === 'navigation' || currentTab === 'slam_studio' || currentTab === 'ai_chat') ? 'overflow-hidden bg-[#F8FAFC]' : 'overflow-y-auto bg-[#F8FAFC]'}`}>
+        <main className={`flex-1 ${(currentTab === 'navigation' || currentTab === 'slam_studio' || currentTab === 'robot_commands') ? 'overflow-hidden bg-[#F8FAFC]' : 'overflow-y-auto bg-[#F8FAFC]'}`}>
           {renderActiveView()}
         </main>
       </div>

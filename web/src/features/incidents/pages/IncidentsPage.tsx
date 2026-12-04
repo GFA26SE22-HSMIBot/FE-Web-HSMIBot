@@ -43,15 +43,21 @@ interface IncidentsViewProps {
 }
 
 
+export const INCIDENTS_PAGE_SIZE = 12;
+
 const getInitialAlertsCache = (houseId?: number): { list: AlertResponse[]; total: number; pages: number } => {
   try {
     const key = `hsmibot_alerts_cache_${houseId || 'default'}`;
     const cached = typeof window !== 'undefined' ? (sessionStorage.getItem(key) || localStorage.getItem(key)) : null;
     if (cached) {
       const parsed = JSON.parse(cached);
-      if (Array.isArray(parsed?.content) && parsed.content.length > 0) {
+      if (
+        Array.isArray(parsed?.content) &&
+        parsed.content.length > 0 &&
+        parsed?.pageSize === INCIDENTS_PAGE_SIZE
+      ) {
         return {
-          list: parsed.content,
+          list: parsed.content.slice(0, INCIDENTS_PAGE_SIZE),
           total: parsed.totalElements ?? parsed.content.length,
           pages: Math.max(1, parsed.totalPages || 1)
         };
@@ -508,7 +514,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
   const prevAlertPageRef = useRef(1);
   const alertTotalPagesRef = useRef(alertTotalPages);
   alertTotalPagesRef.current = alertTotalPages;
-  const pageSize = 24;
+  const pageSize = INCIDENTS_PAGE_SIZE;
 
   // Alerts Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -796,6 +802,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
               content: entry.content,
               totalElements: entry.totalElements,
               totalPages: entry.totalPages,
+              pageSize: INCIDENTS_PAGE_SIZE,
             });
             sessionStorage.setItem(key, payload);
             localStorage.setItem(key, payload);
@@ -1256,7 +1263,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
     setAlertCurrentPage(clamped);
   }, [alertCurrentPage, buildAlertCacheKey, effectiveAlertTotalPages]);
 
-  // Paginated display list for alerts (24 cards per page: 4x6 grid)
+  // Paginated display list for alerts (12 cards per page: 4x3 grid on xl, 3x4 on lg, 2x6 on sm)
   const paginatedAlerts = useMemo(() => {
     if (totalAlerts > alerts.length) {
       return displayAlerts;
@@ -1599,7 +1606,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
             )}
           </div>
 
-          {/* 4x6 Card Grid (24 cards / page) */}
+          {/* 4x3 Card Grid (12 cards / page) */}
           <div className="px-5 pb-2 relative">
             {loadingAlerts && alerts.length > 0 && !isWaitingForPageData && (
               <div className="mb-3 h-1 w-full rounded-full overflow-hidden bg-slate-100">
@@ -1612,7 +1619,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
                 aria-label={t('incidents:loading')}
                 className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
               >
-                {Array.from({ length: 8 }).map((_, idx) => (
+                {Array.from({ length: INCIDENTS_PAGE_SIZE }).map((_, idx) => (
                   <div
                     key={idx}
                     className="rounded-2xl border border-slate-200 bg-white overflow-hidden flex flex-col justify-between shadow-2xs"

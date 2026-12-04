@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { Language, RobotTelemetry } from '../../../types';
 import { HouseDetail } from '../../../services/houseApi';
+import { MapViewportSkeleton } from '../../../components/ui/SkeletonShimmer';
 import { 
   mappingApi, 
   MapView, 
@@ -1217,11 +1218,11 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
         >
 
           {isLoadingBackendMap ? (
-            <div className="flex flex-col items-center justify-center space-y-3 z-10 text-slate-500 animate-in fade-in duration-150">
-              <div className="w-9 h-9 border-3 border-sky-600 border-t-transparent rounded-full animate-spin" />
-              <span className="text-xs font-semibold text-slate-600">
-                {isVI ? 'Đang kiểm tra dữ liệu bản đồ ngôi nhà...' : 'Checking house map...'}
-              </span>
+            <div className="w-full h-full p-4 z-10 flex items-center justify-center">
+              <MapViewportSkeleton
+                className="w-full h-full max-h-[560px]"
+                ariaLabel={isVI ? 'Đang kiểm tra dữ liệu bản đồ ngôi nhà...' : 'Checking house map...'}
+              />
             </div>
           ) : activeMapMissing && !isDemoSelected ? (
             <div className="z-10 max-w-md rounded-2xl border border-amber-300 bg-white p-6 text-center shadow-xs space-y-3" role="alert">

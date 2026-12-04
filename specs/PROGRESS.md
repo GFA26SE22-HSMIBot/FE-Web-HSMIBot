@@ -9,6 +9,14 @@
 
 ## 1. Bảng Tóm Tắt Hiện Trạng (Current Status Summary)
 
+**2026-12-04 — Cập nhật UI/UX Ra Lệnh Robot, Cài đặt & Skeleton Shimmer toàn ứng dụng:**
+- **Ra Lệnh Robot (`#robot_commands`):** Đổi tên route điều hướng từ `#ai_chat` sang `#robot_commands` (hỗ trợ tự động chuyển hướng từ `#ai_chat` / `#ai-chat`), thêm modal xác nhận và toast thông báo sau khi xóa phiên lệnh; bỏ chữ `Bạn` trước giờ gửi ở bong bóng người dùng (chỉ giữ giờ gửi & huy hiệu Voice), tự động vào trạng thái chat mới nháp (Draft New Chat) ngay lần đầu mở trang và chỉ tạo phiên trên server khi người dùng gửi tin nhắn đầu tiên, kết hợp SWR Cache (`swrCache.ts`) + phân trang 5 $\rightarrow$ nút `+10` $\rightarrow$ cuộn `+10`.
+- **Cài đặt (`SettingsPage`):** Gỡ 3 card xem nhanh đầu trang và tiêu đề `Tất Cả Danh Mục Cài Đặt (Bấm Để Mở Trang Riêng)`, giữ thanh tìm kiếm và danh sách danh mục gọn gàng.
+- **Nhật ký sự cố (`#incidents`):** Giảm kích thước trang từ 24 xuống **12 card/trang** (`INCIDENTS_PAGE_SIZE = 12`) để chia hết cho cả lưới 2 / 3 / 4 cột (4×3) không bị lẻ hàng và giảm một nửa số request tải thumbnail song song khi chuyển trang.
+- **Skeleton Shimmer dùng chung (`SkeletonShimmer.tsx`):** Bổ sung và áp dụng thống nhất `.animate-shimmer` cho các màn trước đây chưa có hoặc dùng spinner (`SettingsPage` các mục Robot/Giám sát người/Vắng nhà/Cảm biến/Thành viên, `UserProfilePage`, `SystemAdminPage`, `SlamStudioPage`, `MappingStudioPage`, `Map2DEditorPage`, và `FaceProfileModal`).
+
+**2026-12-04 — Cache, Skeleton Shimmer & Phân trang Lịch sử cho trang Ra Lệnh Robot (`#ai_chat`):** Xây dựng bộ đệm SWR dùng chung `web/src/utils/swrCache.ts` (LRU, TTL 15 giây, gộp request trùng, bảo vệ thế hệ khi xóa/đăng xuất qua `hsmibot:session-expired`), kết nối vào `aiConversationApi.ts` (kèm `prefetchAiConversation` khi rê chuột), thêm `CommandSessionListSkeleton` + `CommandMessagesSkeleton` vào `web/src/components/ui/SkeletonShimmer.tsx`, và giới hạn danh sách Lịch sử lệnh hiển thị 5 phiên ban đầu $\rightarrow$ nút `Hiển thị thêm` 1 lần (+10 phiên rồi ẩn) $\rightarrow$ cuộn xuống cuối tự nạp thêm +10 phiên. Đạt 273/273 test, `tsc --noEmit` và `vite build` 0 lỗi.
+
 **2026-12-03 — Kiểm thử cảm biến:** Cập nhật kỳ vọng nhãn "Lần đo môi trường gần nhất" theo giao diện hiện tại. Web đạt 263/263 test, lint và build tại local trước khi đưa qua CI.
 
 **2026-12-02 — Xung đột lịch chạy:** Trang Lịch trình lấy thời lượng và khoảng cách giữa hai lượt từ Backend, báo lịch bị trùng khi lưu, và cho phép bỏ lượt hoặc chờ Robot rảnh trong thời hạn. Chỉnh sửa lịch đang bật lưu trong một lần. Bộ test Web có một lỗi câu chữ ở giao diện cảm biến, tái hiện trên `main`.

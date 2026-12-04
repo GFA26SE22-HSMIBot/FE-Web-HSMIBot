@@ -1,0 +1,339 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { createSwrCache, clearAllSwrCaches } from '../src/utils/swrCache';
+import {
+  AdminAuditSkeleton,
+  AdminMaintenanceSkeleton,
+  AdminTableSkeleton,
+  CommandMessagesSkeleton,
+  CommandSessionListSkeleton,
+  FaceProfileModalSkeleton,
+  MapViewportSkeleton,
+  SettingsRobotSkeleton,
+  SettingsRowsSkeleton,
+  UserProfileSkeleton,
+} from '../src/components/ui/SkeletonShimmer';
+import { SettingsView } from '../src/features/settings/pages/SettingsPage';
+import { INCIDENTS_PAGE_SIZE } from '../src/features/incidents/pages/IncidentsPage';
+import {
+  AiAssistantView,
+  INITIAL_VISIBLE_SESSIONS,
+  SESSIONS_LOAD_STEP,
+  computeNextSessionLimit,
+} from '../src/features/ai/pages/AiAssistantPage';
+import { authApi } from '../src/services/authApi';
+import type { HouseDetail } from '../src/services/houseApi';
+import {
+  appendAiConversationMessage,
+  clearAiConversationCache,
+  clearCachedActiveAiSessionId,
+  deleteAiConversation,
+  fetchAiConversationBootstrapSwr,
+  fetchAiConversationSwr,
+  getCachedActiveAiSessionId,
+  getCachedAiConversation,
+  getCachedAiConversationBootstrap,
+  prefetchAiConversation,
+  setCachedActiveAiSessionId,
+} from '../src/services/aiConversationApi';
+
+test('createSwrCache deduplicates concurrent fetches, enforces LRU limit, and honors generation guard', async () => {
+  const cache = createSwrCache<string>({ ttlMs: 10_000, maxEntries: 2 });
+  let fetchCount = 0;
+  let resolveSlow!: (v: string) => void;
+  const slowFetcher = () => {
+    fetchCount += 1;
+    return new Promise<string>((resolve) => {
+      resolveSlow = resolve;
+    });
+  };
+
+  const p1 = cache.getOrFetch('k1', slowFetcher);
+  const p2 = cache.getOrFetch('k1', slowFetcher);
+  assert.equal(fetchCount, 1);
+
+  resolveSlow('v1');
+  const [r1, r2] = await Promise.all([p1, p2]);
+  assert.equal(r1, 'v1');
+  assert.equal(r2, 'v1');
+  assert.equal(cache.getValue('k1'), 'v1');
+
+  // LRU eviction when maxEntries = 2
+  cache.set('k2', 'v2');
+  cache.set('k3', 'v3');
+  assert.equal(cache.has('k1'), false);
+  assert.equal(cache.has('k2'), true);
+  assert.equal(cache.has('k3'), true);
+
+  // Generation guard: clearing while in-flight prevents stale writeback
+  let resolveStale!: (v: string) => void;
+  const stalePromise = cache.getOrFetch('k4', () => new Promise<string>((resolve) => { resolveStale = resolve; }));
+  clearAllSwrCaches();
+  resolveStale('stale-value');
+  assert.equal(await stalePromise, 'stale-value');
+  assert.equal(cache.has('k4'), false);
+});
+
+test('Shared command skeletons render accessible status roles and animate-shimmer blocks', () => {
+  const listHtml = renderToStaticMarkup(
+    React.createElement(CommandSessionListSkeleton, { rows: 3, ariaLabel: 'Đang tải lịch sử lệnh' }),
+  );
+  assert.match(listHtml, /role="status"/);
+  assert.match(listHtml, /aria-label="Đang tải lịch sử lệnh"/);
+  assert.match(listHtml, /animate-shimmer/);
+
+  const messagesHtml = renderToStaticMarkup(
+    React.createElement(CommandMessagesSkeleton, { rows: 4, ariaLabel: 'Đang tải tin nhắn' }),
+  );
+  assert.match(messagesHtml, /role="status"/);
+  assert.match(messagesHtml, /aria-label="Đang tải tin nhắn"/);
+  assert.match(messagesHtml, /animate-shimmer/);
+});
+
+test('aiConversationApi SWR cache caches bootstrap, deduplicates prefetch, preserves history on append, and cleans up on delete', async () => {
+  clearAiConversationCache();
+  const original = authApi.authFetch.bind(authApi);
+  const calls: string[] = [];
+
+  authApi.authFetch = (async (path: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(path);
+    const method = init?.method || 'GET';
+    calls.push(`${method} ${url}`);
+
+    if (method === 'GET' && url === '/api/houses/7/ai-conversations/bootstrap') {
+      return Response.json({
+        data: {
+          conversations: [
+            { id: 101, title: 'Phiên 1', createdAt: '2026-12-04T08:00:00Z', updatedAt: '2026-12-04T08:00:00Z', lastMessage: 'Xin chào' },
+            { id: 102, title: 'Phiên 2', createdAt: '2026-12-04T07:00:00Z', updatedAt: '2026-12-04T07:00:00Z', lastMessage: 'Tuần tra' },
+          ],
+          activeConversation: {
+            id: 101,
+            title: 'Phiên 1',
+            createdAt: '2026-12-04T08:00:00Z',
+            updatedAt: '2026-12-04T08:00:00Z',
+            messages: [
+              { id: 1, sender: 'USER', text: 'Xin chào', inputType: 'TEXT', createdAt: '2026-12-04T08:00:00Z' },
+            ],
+          },
+        },
+      });
+    }
+
+    if (method === 'GET' && url === '/api/houses/7/ai-conversations/102') {
+      return Response.json({
+        data: {
+          id: 102,
+          title: 'Phiên 2',
+          createdAt: '2026-12-04T07:00:00Z',
+          updatedAt: '2026-12-04T07:00:00Z',
+          messages: [
+            { id: 2, sender: 'USER', text: 'Tuần tra', inputType: 'TEXT', createdAt: '2026-12-04T07:00:00Z' },
+          ],
+        },
+      });
+    }
+
+    if (method === 'POST' && url === '/api/houses/7/ai-conversations/101/messages') {
+      return Response.json({
+        data: {
+          id: 101,
+          title: 'Phiên 1',
+          createdAt: '2026-12-04T08:00:00Z',
+          updatedAt: '2026-12-04T08:05:00Z',
+          messages: [
+            { id: 3, sender: 'USER', text: 'Kiểm tra bếp', inputType: 'TEXT', createdAt: '2026-12-04T08:05:00Z' },
+          ],
+        },
+      });
+    }
+
+    if (method === 'DELETE' && url === '/api/houses/7/ai-conversations/102') {
+      return Response.json({ data: null });
+    }
+
+    throw new Error(`Unexpected request: ${method} ${url}`);
+  }) as typeof authApi.authFetch;
+
+  try {
+    await fetchAiConversationBootstrapSwr(7);
+    await fetchAiConversationBootstrapSwr(7); // Served from fresh SWR cache (no second fetch)
+    assert.equal(calls.filter(c => c.includes('/bootstrap')).length, 1);
+    assert.ok(getCachedAiConversation(7, '101'));
+
+    // Hover prefetch + immediate click fetch deduplicates to 1 GET
+    prefetchAiConversation(7, '102');
+    const conv102 = await fetchAiConversationSwr(7, '102');
+    assert.equal(conv102.messages.length, 1);
+    assert.equal(calls.filter(c => c === 'GET /api/houses/7/ai-conversations/102').length, 1);
+
+    // Appending a message keeps existing cached history instead of overwriting with 1 item
+    await appendAiConversationMessage(7, '101', { sender: 'USER', text: 'Kiểm tra bếp', inputType: 'TEXT' });
+    const updated101 = getCachedAiConversation(7, '101');
+    assert.equal(updated101?.data.messages.length, 2);
+    assert.equal(updated101?.data.messages[1].text, 'Kiểm tra bếp');
+
+    // Deleting removes detail & updates bootstrap summary cache
+    await deleteAiConversation(7, '102');
+    assert.equal(getCachedAiConversation(7, '102'), undefined);
+    assert.deepEqual(
+      getCachedAiConversationBootstrap(7)?.data.conversations.map(c => c.id),
+      [101],
+    );
+  } finally {
+    authApi.authFetch = original;
+    clearAiConversationCache();
+  }
+});
+
+test('AiAssistantView renders 5 sessions initially, shows one-time +10 button count, and steps +10 on scroll', async () => {
+  assert.equal(INITIAL_VISIBLE_SESSIONS, 5);
+  assert.equal(SESSIONS_LOAD_STEP, 10);
+  assert.equal(computeNextSessionLimit(5, 26), 15);
+  assert.equal(computeNextSessionLimit(15, 26), 25);
+  assert.equal(computeNextSessionLimit(25, 26), 26);
+
+  clearAiConversationCache();
+  const original = authApi.authFetch.bind(authApi);
+  const conversations = Array.from({ length: 26 }, (_, idx) => ({
+    id: idx + 1,
+    title: `Phiên lệnh ${idx + 1}`,
+    createdAt: '2026-12-04T08:00:00Z',
+    updatedAt: '2026-12-04T08:00:00Z',
+    lastMessage: `Tin nhắn ${idx + 1}`,
+  }));
+
+  authApi.authFetch = (async (path: RequestInfo | URL) => {
+    if (String(path).endsWith('/bootstrap')) {
+      return Response.json({
+        data: {
+          conversations,
+          activeConversation: {
+            id: 1,
+            title: 'Phiên lệnh 1',
+            createdAt: '2026-12-04T08:00:00Z',
+            updatedAt: '2026-12-04T08:00:00Z',
+            messages: [],
+          },
+        },
+      });
+    }
+    throw new Error(`Unexpected path: ${String(path)}`);
+  }) as typeof authApi.authFetch;
+
+  try {
+    await fetchAiConversationBootstrapSwr(99);
+    const houseStub = {
+      house: { houseId: 99, houseName: 'Test House', status: 'ACTIVE', createdAt: '2026-12-04T00:00:00Z' },
+      membership: { houseMemberId: 1, displayName: 'Owner', role: 'OWNER', status: 'ACTIVE', joinedAt: '2026-12-04T00:00:00Z' },
+    } as HouseDetail;
+
+    const viHtml = renderToStaticMarkup(
+      React.createElement(AiAssistantView, { lang: 'vi', selectedHouse: houseStub }),
+    );
+    assert.match(viHtml, /Phiên lệnh 5/);
+    assert.doesNotMatch(viHtml, /Phiên lệnh 6/);
+    assert.match(viHtml, /Hiển thị thêm \(21\)/);
+    // First entry defaults to Draft New Chat even when history exists
+    assert.match(viHtml, /Phiên lệnh mới/);
+    assert.match(viHtml, /Sẵn sàng nhận lệnh điều khiển/);
+
+    const enHtml = renderToStaticMarkup(
+      React.createElement(AiAssistantView, { lang: 'en', selectedHouse: houseStub }),
+    );
+    assert.match(enHtml, /Show 21 More/);
+    assert.doesNotMatch(enHtml, /Phiên lệnh 6/);
+  } finally {
+    authApi.authFetch = original;
+    clearAiConversationCache();
+  }
+});
+
+test('AiAssistantView omits sender label on user bubbles, honors remembered selection vs Draft New Chat, and SettingsView hides hero cards', async () => {
+  clearAiConversationCache();
+  const original = authApi.authFetch.bind(authApi);
+  authApi.authFetch = (async (path: RequestInfo | URL) => {
+    if (String(path).endsWith('/bootstrap')) {
+      return Response.json({
+        data: {
+          conversations: [
+            { id: 10, title: 'Đi phòng ngủ 1', createdAt: '2026-12-04T08:00:00Z', updatedAt: '2026-12-04T08:00:00Z', lastMessage: 'OK' },
+          ],
+          activeConversation: {
+            id: 10,
+            title: 'Đi phòng ngủ 1',
+            createdAt: '2026-12-04T08:00:00Z',
+            updatedAt: '2026-12-04T08:00:00Z',
+            messages: [
+              { id: 1, sender: 'USER', text: 'Đi phòng ngủ 1', inputType: 'TEXT', createdAt: '2026-12-04T08:00:00Z' },
+              { id: 2, sender: 'ASSISTANT', text: 'Đã tạo Mission', inputType: 'TEXT', createdAt: '2026-12-04T08:00:05Z' },
+            ],
+          },
+        },
+      });
+    }
+    throw new Error(`Unexpected path: ${String(path)}`);
+  }) as typeof authApi.authFetch;
+
+  try {
+    await fetchAiConversationBootstrapSwr(88);
+    const houseStub = {
+      house: { houseId: 88, houseName: 'House 88', status: 'ACTIVE', createdAt: '2026-12-04T00:00:00Z' },
+      membership: { houseMemberId: 1, displayName: 'Owner', role: 'OWNER', status: 'ACTIVE', joinedAt: '2026-12-04T00:00:00Z' },
+    } as HouseDetail;
+
+    setCachedActiveAiSessionId(88, '10');
+    assert.equal(getCachedActiveAiSessionId(88), '10');
+    const selectedHtml = renderToStaticMarkup(
+      React.createElement(AiAssistantView, { lang: 'vi', selectedHouse: houseStub }),
+    );
+    assert.doesNotMatch(selectedHtml, />Bạn<\/span>/);
+    assert.match(selectedHtml, />Hệ thống Robot<\/span>/);
+
+    clearCachedActiveAiSessionId(88);
+    assert.equal(getCachedActiveAiSessionId(88), undefined);
+    const draftHtml = renderToStaticMarkup(
+      React.createElement(AiAssistantView, { lang: 'vi', selectedHouse: houseStub }),
+    );
+    assert.match(draftHtml, /Phiên lệnh mới/);
+    assert.match(draftHtml, /Sẵn sàng nhận lệnh điều khiển/);
+    assert.doesNotMatch(draftHtml, />Hệ thống Robot<\/span>/);
+
+    const settingsHtml = renderToStaticMarkup(
+      React.createElement(SettingsView, { lang: 'vi', selectedHouse: houseStub }),
+    );
+    assert.doesNotMatch(settingsHtml, /Tất Cả Danh Mục Cài Đặt/);
+    assert.doesNotMatch(settingsHtml, /Xem thông số &amp; đồng bộ/);
+    assert.match(settingsHtml, /Robot &amp; Phần cứng/);
+  } finally {
+    authApi.authFetch = original;
+    clearAiConversationCache();
+  }
+});
+
+test('All newly added shared SkeletonShimmer views render status roles and animate-shimmer', () => {
+  const views = [
+    React.createElement(UserProfileSkeleton, {}),
+    React.createElement(AdminTableSkeleton, { rows: 2 }),
+    React.createElement(AdminAuditSkeleton, { rows: 2 }),
+    React.createElement(AdminMaintenanceSkeleton, {}),
+    React.createElement(MapViewportSkeleton, {}),
+    React.createElement(SettingsRobotSkeleton, {}),
+    React.createElement(SettingsRowsSkeleton, { rows: 2 }),
+    React.createElement(FaceProfileModalSkeleton, {}),
+  ];
+  for (const view of views) {
+    const html = renderToStaticMarkup(view);
+    assert.match(html, /role="status"/);
+    assert.match(html, /animate-shimmer/);
+  }
+});
+
+test('IncidentsPage uses 12 cards per page for balanced 2/3/4-column grids and faster thumbnail loading', () => {
+  assert.equal(INCIDENTS_PAGE_SIZE, 12);
+  assert.equal(INCIDENTS_PAGE_SIZE % 2, 0);
+  assert.equal(INCIDENTS_PAGE_SIZE % 3, 0);
+  assert.equal(INCIDENTS_PAGE_SIZE % 4, 0);
+});

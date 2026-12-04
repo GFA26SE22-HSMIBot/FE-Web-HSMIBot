@@ -372,3 +372,239 @@ export const KpiCardsSkeleton: React.FC<{
     ))}
   </div>
 );
+
+/** Skeleton matching Robot Command Center session history cards (`#robot_commands`). */
+export const CommandSessionListSkeleton: React.FC<{ rows?: number; ariaLabel?: string }> = ({
+  rows = 5,
+  ariaLabel = 'Loading command sessions',
+}) => (
+  <div className="space-y-1.5" role="status" aria-label={ariaLabel}>
+    {Array.from({ length: rows }).map((_, idx) => (
+      <div key={idx} className="rounded-2xl border border-slate-100 bg-white p-3 space-y-2">
+        <ShimmerBlock className="h-2.5 w-20 rounded" />
+        <ShimmerBlock className="h-3.5 w-4/5 rounded-md" />
+        <ShimmerBlock className="h-3 w-3/5 rounded-md" />
+      </div>
+    ))}
+  </div>
+);
+
+/** Skeleton matching Robot Command Center conversation messages (`#robot_commands`). */
+export const CommandMessagesSkeleton: React.FC<{ rows?: number; ariaLabel?: string }> = ({
+  rows = 4,
+  ariaLabel = 'Loading command messages',
+}) => (
+  <div className="space-y-4" role="status" aria-label={ariaLabel}>
+    {Array.from({ length: rows }).map((_, idx) => {
+      const isUser = idx % 2 === 1;
+      return (
+        <div key={idx} className={`flex items-start gap-2.5 ${isUser ? 'justify-end' : 'justify-start'}`}>
+          {!isUser && <ShimmerBlock className="h-8 w-8 rounded-xl shrink-0" />}
+          <div className={`max-w-[75%] space-y-1.5 flex flex-col ${isUser ? 'items-end' : 'items-start'}`}>
+            <ShimmerBlock className="h-2.5 w-24 rounded" />
+            <ShimmerBlock
+              className={`rounded-2xl ${isUser ? 'h-11 w-48 sm:w-64 rounded-tr-sm' : 'h-16 w-60 sm:w-80 rounded-tl-sm'}`}
+            />
+          </div>
+          {isUser && <ShimmerBlock className="h-8 w-8 rounded-xl shrink-0" />}
+        </div>
+      );
+    })}
+  </div>
+);
+
+/** Skeleton matching Account Profile page (`UserProfilePage`). */
+export const UserProfileSkeleton: React.FC<{ ariaLabel?: string }> = ({
+  ariaLabel = 'Loading profile',
+}) => (
+  <div className="mx-auto max-w-4xl p-6 space-y-6" role="status" aria-label={ariaLabel}>
+    <div className="flex flex-col sm:flex-row sm:items-center gap-4 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-2xs">
+      <ShimmerBlock className="h-20 w-20 rounded-2xl shrink-0" />
+      <div className="flex-1 space-y-2.5">
+        <ShimmerBlock className="h-6 w-52 rounded-lg" />
+        <ShimmerBlock className="h-4 w-64 max-w-full rounded-md" />
+        <div className="flex gap-2 pt-1">
+          <ShimmerBlock className="h-5 w-20 rounded-full" />
+          <ShimmerBlock className="h-5 w-24 rounded-full" />
+        </div>
+      </div>
+    </div>
+    <div className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-2xs space-y-5">
+      <ShimmerBlock className="h-5 w-44 rounded-md" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {Array.from({ length: 4 }).map((_, idx) => (
+          <div key={idx} className="space-y-2">
+            <ShimmerBlock className="h-3.5 w-28 rounded" />
+            <ShimmerBlock className="h-10 w-full rounded-xl" />
+          </div>
+        ))}
+      </div>
+      <div className="flex justify-end pt-2">
+        <ShimmerBlock className="h-10 w-36 rounded-xl" />
+      </div>
+    </div>
+  </div>
+);
+
+/** Skeleton matching System Admin accounts table (`SystemAdminPage`). */
+export const AdminTableSkeleton: React.FC<{ rows?: number; ariaLabel?: string }> = ({
+  rows = 6,
+  ariaLabel = 'Loading accounts table',
+}) => (
+  <div className="rounded-2xl border border-slate-200/80 bg-white overflow-hidden" role="status" aria-label={ariaLabel}>
+    <div className="px-4 py-3 bg-slate-50 border-b border-slate-100 grid grid-cols-4 gap-3">
+      <ShimmerBlock className="h-3.5 w-24 rounded" />
+      <ShimmerBlock className="h-3.5 w-20 rounded" />
+      <ShimmerBlock className="h-3.5 w-16 rounded" />
+      <ShimmerBlock className="h-3.5 w-16 rounded ml-auto" />
+    </div>
+    <div className="divide-y divide-slate-100">
+      {Array.from({ length: rows }).map((_, idx) => (
+        <div key={idx} className="px-4 py-3.5 grid grid-cols-4 gap-3 items-center">
+          <div className="space-y-1.5 min-w-0">
+            <ShimmerBlock className="h-3.5 w-32 max-w-full rounded" />
+            <ShimmerBlock className="h-2.5 w-40 max-w-full rounded" />
+          </div>
+          <ShimmerBlock className="h-5 w-16 rounded-full" />
+          <ShimmerBlock className="h-5 w-20 rounded-full" />
+          <div className="flex justify-end gap-2">
+            <ShimmerBlock className="h-7 w-14 rounded-lg" />
+          </div>
+        </div>
+      ))}
+    </div>
+  </div>
+);
+
+/** Skeleton matching System Admin audit logs (`SystemAdminPage`). */
+export const AdminAuditSkeleton: React.FC<{ rows?: number; ariaLabel?: string }> = ({
+  rows = 6,
+  ariaLabel = 'Loading audit logs',
+}) => (
+  <div className="space-y-2.5" role="status" aria-label={ariaLabel}>
+    {Array.from({ length: rows }).map((_, idx) => (
+      <div key={idx} className="rounded-2xl border border-slate-200/80 bg-white p-3.5 flex items-center justify-between gap-4">
+        <div className="space-y-1.5 flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <ShimmerBlock className="h-4 w-24 rounded-full" />
+            <ShimmerBlock className="h-3.5 w-44 max-w-full rounded" />
+          </div>
+          <ShimmerBlock className="h-3 w-3/4 rounded" />
+        </div>
+        <ShimmerBlock className="h-3.5 w-28 rounded shrink-0" />
+      </div>
+    ))}
+  </div>
+);
+
+/** Skeleton matching System Admin maintenance setting panel (`SystemAdminPage`). */
+export const AdminMaintenanceSkeleton: React.FC<{ ariaLabel?: string }> = ({
+  ariaLabel = 'Loading maintenance settings',
+}) => (
+  <div className="rounded-2xl border border-slate-200/80 bg-white p-5 space-y-4" role="status" aria-label={ariaLabel}>
+    <div className="flex items-center justify-between gap-4">
+      <div className="space-y-2 flex-1">
+        <ShimmerBlock className="h-4 w-48 rounded-md" />
+        <ShimmerBlock className="h-3 w-72 max-w-full rounded" />
+      </div>
+      <ShimmerBlock className="h-7 w-12 rounded-full shrink-0" />
+    </div>
+    <ShimmerBlock className="h-24 w-full rounded-xl" />
+    <div className="flex justify-end">
+      <ShimmerBlock className="h-9 w-32 rounded-xl" />
+    </div>
+  </div>
+);
+
+/** Skeleton matching 2D/SLAM Map Canvas viewport (`SlamStudioPage`, `MappingStudioPage`). */
+export const MapViewportSkeleton: React.FC<{ className?: string; ariaLabel?: string }> = ({
+  className = 'w-full h-full min-h-[280px]',
+  ariaLabel = 'Loading map viewport',
+}) => (
+  <div
+    className={`relative rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 flex flex-col justify-between overflow-hidden ${className}`}
+    role="status"
+    aria-label={ariaLabel}
+  >
+    <div className="flex items-center justify-between gap-3">
+      <ShimmerBlock className="h-6 w-36 rounded-lg" />
+      <ShimmerBlock className="h-6 w-24 rounded-full" />
+    </div>
+    <div className="my-auto mx-auto w-3/4 max-w-md space-y-3 py-6">
+      <ShimmerBlock className="h-32 w-full rounded-2xl" />
+      <div className="grid grid-cols-3 gap-3">
+        <ShimmerBlock className="h-10 rounded-xl" />
+        <ShimmerBlock className="h-10 rounded-xl" />
+        <ShimmerBlock className="h-10 rounded-xl" />
+      </div>
+    </div>
+    <div className="flex items-center justify-between gap-3">
+      <ShimmerBlock className="h-5 w-28 rounded-md" />
+      <ShimmerBlock className="h-5 w-32 rounded-md" />
+    </div>
+  </div>
+);
+
+/** Skeleton matching Settings Robot & Hardware panel (`SettingsPage`). */
+export const SettingsRobotSkeleton: React.FC<{ ariaLabel?: string }> = ({
+  ariaLabel = 'Loading robot settings',
+}) => (
+  <div className="space-y-4" role="status" aria-label={ariaLabel}>
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {Array.from({ length: 2 }).map((_, idx) => (
+        <div key={idx} className="rounded-2xl border border-slate-200/80 bg-white p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <ShimmerBlock className="h-4 w-36 rounded-md" />
+            <ShimmerBlock className="h-5 w-20 rounded-full" />
+          </div>
+          <ShimmerBlock className="h-3.5 w-48 rounded" />
+          <div className="grid grid-cols-2 gap-2 pt-1">
+            <ShimmerBlock className="h-8 rounded-xl" />
+            <ShimmerBlock className="h-8 rounded-xl" />
+          </div>
+        </div>
+      ))}
+    </div>
+  </div>
+);
+
+/** Skeleton matching generic Settings sub-page list rows (`SettingsPage`). */
+export const SettingsRowsSkeleton: React.FC<{ rows?: number; ariaLabel?: string }> = ({
+  rows = 4,
+  ariaLabel = 'Loading settings data',
+}) => (
+  <div className="space-y-2.5" role="status" aria-label={ariaLabel}>
+    {Array.from({ length: rows }).map((_, idx) => (
+      <div key={idx} className="rounded-2xl border border-slate-200/80 bg-white p-4 flex items-center justify-between gap-4">
+        <div className="space-y-2 flex-1 min-w-0">
+          <ShimmerBlock className="h-4 w-44 max-w-full rounded-md" />
+          <ShimmerBlock className="h-3 w-64 max-w-full rounded" />
+        </div>
+        <ShimmerBlock className="h-8 w-24 rounded-xl shrink-0" />
+      </div>
+    ))}
+  </div>
+);
+
+/** Skeleton matching Face Profile Modal body (`FaceProfileModal`). */
+export const FaceProfileModalSkeleton: React.FC<{ ariaLabel?: string }> = ({
+  ariaLabel = 'Loading face profile',
+}) => (
+  <div className="space-y-4 py-4" role="status" aria-label={ariaLabel}>
+    <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4">
+      <div className="space-y-2 flex-1">
+        <ShimmerBlock className="h-4 w-40 rounded-md" />
+        <ShimmerBlock className="h-3 w-56 max-w-full rounded" />
+      </div>
+      <ShimmerBlock className="h-6 w-20 rounded-full" />
+    </div>
+    <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+      {Array.from({ length: 5 }).map((_, idx) => (
+        <div key={idx} className="rounded-2xl border border-slate-200/80 bg-white p-2.5 space-y-2">
+          <ShimmerBlock className="aspect-square w-full rounded-xl" />
+          <ShimmerBlock className="h-3 w-12 mx-auto rounded" />
+        </div>
+      ))}
+    </div>
+  </div>
+);

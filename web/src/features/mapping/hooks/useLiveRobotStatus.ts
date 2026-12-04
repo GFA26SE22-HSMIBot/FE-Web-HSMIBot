@@ -6,6 +6,7 @@ const POLL_MS = 1000;
 export interface LiveRobotStatus {
   status: RobotStatus | null;
   error: string | null;
+  loading?: boolean;
 }
 
 /** The House robot to draw: an online one with a pose first, then any online, then the first. */
@@ -24,16 +25,22 @@ export const clearLiveRobotStatusCache = () => {
 /** Polls the House robot status once per second while enabled and the tab is visible. */
 export const useLiveRobotStatus = (houseId: number | null, enabled: boolean): LiveRobotStatus => {
   const cached = houseId ? liveRobotStatusCache.get(houseId) || null : null;
-  const [live, setLive] = useState<LiveRobotStatus>({ status: cached, error: null });
+  const [live, setLive] = useState<LiveRobotStatus>({
+    status: cached,
+    error: null,
+    loading: Boolean(enabled && houseId) && !cached,
+  });
 
   useEffect(() => {
     if (!enabled || !houseId) {
-      setLive({ status: null, error: null });
+      setLive({ status: null, error: null, loading: false });
       return;
     }
     const currentCached = liveRobotStatusCache.get(houseId) || null;
     if (currentCached) {
-      setLive({ status: currentCached, error: null });
+      setLive({ status: currentCached, error: null, loading: false });
+    } else {
+      setLive({ status: null, error: null, loading: true });
     }
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -48,7 +55,7 @@ export const useLiveRobotStatus = (houseId: number | null, enabled: boolean): Li
             if (houseId && picked) {
               liveRobotStatusCache.set(houseId, picked);
             }
-            setLive({ status: picked, error: null });
+            setLive({ status: picked, error: null, loading: false });
             if (typeof window !== 'undefined' && picked) {
               window.dispatchEvent(
                 new CustomEvent('hsmibot:robot-status-updated', {
@@ -59,7 +66,7 @@ export const useLiveRobotStatus = (houseId: number | null, enabled: boolean): Li
           }
         } catch (err: any) {
           if (!stopped && err?.name !== 'AbortError') {
-            setLive(prev => ({ ...prev, error: err?.message || 'Không tải được trạng thái robot' }));
+            setLive(prev => ({ ...prev, error: err?.message || 'Không tải được trạng thái robot', loading: false }));
           }
         }
       }

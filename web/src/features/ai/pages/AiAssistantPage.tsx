@@ -1,18 +1,24 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Bot, Mic, MicOff, Send, User, Volume2,
-  Plus, Trash2, Search, MessageSquare, History, X
+  Plus, Trash2, Search, MessageSquare, History, X, CheckCircle2, AlertTriangle
 } from 'lucide-react';
 import type { Language } from '../../../types';
 import type { HouseDetail } from '../../../services/houseApi';
+import { CommandMessagesSkeleton, CommandSessionListSkeleton, ShimmerBlock } from '../../../components/ui/SkeletonShimmer';
 import { parseBackendDate } from '../../../utils/dateTime';
 import {
   appendAiConversationMessage,
+  clearCachedActiveAiSessionId,
   createAiConversation,
   deleteAiConversation,
-  getAiConversationBootstrap,
-  getAiConversation,
-  listAiConversations,
+  fetchAiConversationBootstrapSwr,
+  fetchAiConversationSwr,
+  getCachedActiveAiSessionId,
+  getCachedAiConversation,
+  getCachedAiConversationBootstrap,
+  prefetchAiConversation,
+  setCachedActiveAiSessionId,
   type AiConversationDto,
   type AiConversationMessageDto,
   type AiConversationSummaryDto,
@@ -102,9 +108,85 @@ const formatDayDividerLabel = (value: string | undefined, isVI: boolean): string
   return dateStr;
 };
 
+const mapMessage = (message: AiConversationMessageDto): ChatMessage => {
+  const metadata = message.metadata ?? {};
+  return {
+    id: String(message.id),
+    sender: message.sender === 'USER' ? 'user' : 'robot',
+    text: message.text,
+    timestamp: message.createdAt,
+    inputType: message.inputType,
+    audioFeedback: typeof metadata.audioFeedback === 'string' ? metadata.audioFeedback : undefined,
+    voiceCommand: metadata.voiceCommand as VoiceCommandResult | undefined,
+    selectedOptionIds: Array.isArray(metadata.selectedOptionIds)
+      ? metadata.selectedOptionIds.filter((value): value is string => typeof value === 'string')
+      : undefined,
+    commandTranscript: typeof metadata.commandTranscript === 'string' ? metadata.commandTranscript : undefined,
+    commandError: typeof metadata.commandError === 'string' ? metadata.commandError : undefined,
+  };
+};
+
+const mapSummary = (conversation: AiConversationSummaryDto): ConversationSession => ({
+  id: String(conversation.id),
+  title: conversation.title,
+  createdAt: conversation.updatedAt || conversation.createdAt,
+  messages: [],
+  lastMessage: conversation.lastMessage ?? undefined,
+  loaded: false,
+});
+
+const mapConversation = (conversation: AiConversationDto): ConversationSession => ({
+  id: String(conversation.id),
+  title: conversation.title,
+  createdAt: conversation.updatedAt || conversation.createdAt,
+  messages: conversation.messages.map(mapMessage),
+  lastMessage: conversation.messages[conversation.messages.length - 1]?.text,
+  loaded: true,
+});
+
+const hydrateSessionsFromCache = (houseId?: number): {
+  sessions: ConversationSession[];
+  activeSessionId: string;
+  hasCache: boolean;
+} => {
+  if (!houseId) {
+    return { sessions: [], activeSessionId: '', hasCache: false };
+  }
+  const cachedBootstrap = getCachedAiConversationBootstrap(houseId);
+  if (!cachedBootstrap) {
+    return { sessions: [], activeSessionId: '', hasCache: false };
+  }
+  const { conversations, activeConversation } = cachedBootstrap.data;
+  const activeConvId = activeConversation ? String(activeConversation.id) : '';
+  const hydratedSessions = conversations.map(summary => {
+    const id = String(summary.id);
+    const detail = getCachedAiConversation(houseId, id)?.data
+      ?? (id === activeConvId ? activeConversation ?? undefined : undefined);
+    return detail ? mapConversation(detail) : mapSummary(summary);
+  });
+  const rememberedId = getCachedActiveAiSessionId(houseId);
+  const resolvedActiveId =
+    rememberedId && hydratedSessions.some(item => item.id === rememberedId)
+      ? rememberedId
+      : '';
+  return {
+    sessions: hydratedSessions,
+    activeSessionId: resolvedActiveId,
+    hasCache: true,
+  };
+};
+
+export const INITIAL_VISIBLE_SESSIONS = 5;
+export const SESSIONS_LOAD_STEP = 10;
+
+export function computeNextSessionLimit(currentLimit: number, totalCount: number): number {
+  return Math.min(totalCount, currentLimit + SESSIONS_LOAD_STEP);
+}
+
 export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
   const isVI = lang === 'vi';
   const [inputType] = useState<CommandInputType>('TEXT');
+  const houseId = selectedHouse?.house?.houseId;
 
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
@@ -114,94 +196,95 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
   const recognitionRef = useRef<any>(null);
   const permissionRequestRef = useRef(0);
 
-  const [sessions, setSessions] = useState<ConversationSession[]>([]);
-  const [activeSessionId, setActiveSessionId] = useState('');
-  const [loadingSessions, setLoadingSessions] = useState(false);
+  const initialCache = hydrateSessionsFromCache(houseId);
+  const [sessions, setSessions] = useState<ConversationSession[]>(() => initialCache.sessions);
+  const [activeSessionId, setActiveSessionId] = useState(() => initialCache.activeSessionId);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(() => initialCache.hasCache);
+  const [loadingSessions, setLoadingSessions] = useState(() => Boolean(houseId) && !initialCache.hasCache);
+  const [loadingDetailId, setLoadingDetailId] = useState<string | null>(null);
   const [creatingSession, setCreatingSession] = useState(false);
   const [sessionError, setSessionError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [visibleSessionLimit, setVisibleSessionLimit] = useState(INITIAL_VISIBLE_SESSIONS);
+  const [sessionAutoScrollEnabled, setSessionAutoScrollEnabled] = useState(false);
+  const [pendingDeleteSession, setPendingDeleteSession] = useState<ConversationSession | null>(null);
+  const [deletingSessionId, setDeletingSessionId] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<{ text: string; isError?: boolean } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
   const [inputText, setInputText] = useState('');
   const [speechDrafts, setSpeechDrafts] = useState<Record<string, string>>({});
   const [locationSelections, setLocationSelections] = useState<Record<string, string[]>>({});
   const [isProcessing, setIsProcessing] = useState(false);
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const activeSessionIdRef = useRef(activeSessionId);
+  activeSessionIdRef.current = activeSessionId;
 
-  // Active session
-  const activeSession = sessions.find(s => s.id === activeSessionId) || sessions[0];
+  // Active session (empty string '' represents Draft New Chat mode until the user sends a message)
+  const activeSession = activeSessionId
+    ? sessions.find(s => s.id === activeSessionId)
+    : undefined;
   const activeSessionLoaded = activeSession?.loaded;
-  const houseId = selectedHouse?.house?.houseId;
-
-  const mapMessage = (message: AiConversationMessageDto): ChatMessage => {
-    const metadata = message.metadata ?? {};
-    return {
-      id: String(message.id),
-      sender: message.sender === 'USER' ? 'user' : 'robot',
-      text: message.text,
-      timestamp: message.createdAt,
-      inputType: message.inputType,
-      audioFeedback: typeof metadata.audioFeedback === 'string' ? metadata.audioFeedback : undefined,
-      voiceCommand: metadata.voiceCommand as VoiceCommandResult | undefined,
-      selectedOptionIds: Array.isArray(metadata.selectedOptionIds)
-        ? metadata.selectedOptionIds.filter((value): value is string => typeof value === 'string')
-        : undefined,
-      commandTranscript: typeof metadata.commandTranscript === 'string' ? metadata.commandTranscript : undefined,
-      commandError: typeof metadata.commandError === 'string' ? metadata.commandError : undefined,
-    };
-  };
-
-  const mapSummary = (conversation: AiConversationSummaryDto): ConversationSession => ({
-    id: String(conversation.id),
-    title: conversation.title,
-    createdAt: conversation.updatedAt || conversation.createdAt,
-    messages: [],
-    lastMessage: conversation.lastMessage ?? undefined,
-    loaded: false,
-  });
-
-  const mapConversation = (conversation: AiConversationDto): ConversationSession => ({
-    id: String(conversation.id),
-    title: conversation.title,
-    createdAt: conversation.updatedAt || conversation.createdAt,
-    messages: conversation.messages.map(mapMessage),
-    lastMessage: conversation.messages[conversation.messages.length - 1]?.text,
-    loaded: true,
-  });
 
   useEffect(() => {
     let cancelled = false;
-    setSessions([]);
-    setActiveSessionId('');
     setSessionError('');
+    setLoadingDetailId(null);
+
     if (!houseId) {
+      setSessions([]);
+      setActiveSessionId('');
+      setHasLoadedOnce(false);
       setLoadingSessions(false);
       return;
     }
 
-    setLoadingSessions(true);
-    getAiConversationBootstrap(houseId)
-      .catch(() => listAiConversations(houseId).then(rows => ({ conversations: rows, activeConversation: null })))
+    const hydrated = hydrateSessionsFromCache(houseId);
+    if (hydrated.hasCache) {
+      setSessions(hydrated.sessions);
+      setActiveSessionId(hydrated.activeSessionId);
+      setHasLoadedOnce(true);
+      setLoadingSessions(false);
+    } else {
+      setSessions([]);
+      setActiveSessionId('');
+      setHasLoadedOnce(false);
+      setLoadingSessions(true);
+    }
+
+    const cachedEntry = getCachedAiConversationBootstrap(houseId);
+    if (cachedEntry && !cachedEntry.isStale) {
+      return () => { cancelled = true; };
+    }
+
+    fetchAiConversationBootstrapSwr(houseId, { forceRefresh: Boolean(cachedEntry) })
       .then(bootstrap => {
         if (cancelled) return;
         const rows = bootstrap.conversations;
-        const mapped = rows.map(mapSummary);
-        if (bootstrap.activeConversation) {
-          const active = mapConversation(bootstrap.activeConversation);
-          setSessions(mapped.map(session => session.id === active.id ? active : session));
-          setActiveSessionId(active.id);
-          return;
-        }
-        if (mapped.length > 0) {
-          setSessions(mapped);
-          setActiveSessionId(mapped[0].id);
-        }
-        else {
-          setSessions([]);
-          setActiveSessionId('');
-        }
+        const activeFromBootstrap = bootstrap.activeConversation ? mapConversation(bootstrap.activeConversation) : null;
+        const mapped = rows.map(row => {
+          const id = String(row.id);
+          if (activeFromBootstrap && id === activeFromBootstrap.id) {
+            return activeFromBootstrap;
+          }
+          const detailCached = getCachedAiConversation(houseId, id)?.data;
+          return detailCached ? mapConversation(detailCached) : mapSummary(row);
+        });
+        setSessions(mapped);
+
+        const currentActive = activeSessionIdRef.current;
+        const rememberedId = getCachedActiveAiSessionId(houseId);
+        const nextActiveId =
+          (currentActive && mapped.some(item => item.id === currentActive) ? currentActive : '')
+          || (rememberedId && mapped.some(item => item.id === rememberedId) ? rememberedId : '');
+        setActiveSessionId(nextActiveId);
+        setHasLoadedOnce(true);
       })
       .catch(error => {
-        if (!cancelled) setSessionError(error instanceof Error ? error.message : 'Không tải được lịch sử hội thoại.');
+        if (!cancelled) {
+          setSessionError(error instanceof Error ? error.message : 'Không tải được lịch sử hội thoại.');
+          setHasLoadedOnce(true);
+        }
       })
       .finally(() => {
         if (!cancelled) setLoadingSessions(false);
@@ -210,22 +293,39 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
     return () => { cancelled = true; };
   }, [houseId]);
 
-  // Only fetch history for the selected conversation; mutations elsewhere in
-  // the list should not cancel and restart this request.
+  // Hydrate or fetch history for the selected conversation using SWR cache;
+  // mutations elsewhere in the list should not cancel and restart this request.
   useEffect(() => {
     if (!houseId || !activeSessionId || activeSessionId.startsWith('pending-')) return;
-    const session = sessions.find(item => item.id === activeSessionId);
-    if (!session || session.loaded) return;
+    setCachedActiveAiSessionId(houseId, activeSessionId);
+
+    const cachedDetail = getCachedAiConversation(houseId, activeSessionId);
+    if (cachedDetail && !activeSessionLoaded) {
+      const hydrated = mapConversation(cachedDetail.data);
+      setSessions(previous => previous.map(item => (item.id === hydrated.id ? hydrated : item)));
+    }
+
+    const needsFetch = !cachedDetail || cachedDetail.isStale || !activeSessionLoaded;
+    if (!needsFetch) return;
+
     let cancelled = false;
-    getAiConversation(houseId, activeSessionId)
+    if (!cachedDetail && !activeSessionLoaded) {
+      setLoadingDetailId(activeSessionId);
+    }
+    fetchAiConversationSwr(houseId, activeSessionId, { forceRefresh: Boolean(cachedDetail?.isStale) })
       .then(conversation => {
         if (!cancelled) {
           const loaded = mapConversation(conversation);
-          setSessions(previous => previous.map(item => item.id === loaded.id ? loaded : item));
+          setSessions(previous => previous.map(item => (item.id === loaded.id ? loaded : item)));
         }
       })
       .catch(error => {
         if (!cancelled) setSessionError(error instanceof Error ? error.message : 'Không tải được nội dung hội thoại.');
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingDetailId(current => (current === activeSessionId ? null : current));
+        }
       });
     return () => { cancelled = true; };
   }, [houseId, activeSessionId, activeSessionLoaded]);
@@ -537,10 +637,9 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
     continuation?: { confirmed?: boolean; selectedOptionId?: string; selectedOptionIds?: string[]; robotId?: number; speechText?: string; displayText?: string },
   ) => {
     const text = (textToSend ?? inputText).trim();
-    if (!text || !activeSession || !houseId) return;
+    if (!text || !houseId || creatingSession || isProcessing) return;
 
     const actualInputType = usedInputType ?? inputType;
-    const conversationId = activeSession.id;
     const userMessage: ChatMessage = {
       id: `pending-user-${Date.now()}`,
       sender: 'user',
@@ -553,9 +652,54 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
     setTranscriptAlternatives([]);
     setSessionError('');
     setIsProcessing(true);
-    setSessions(previous => previous.map(session => session.id === conversationId
-      ? { ...session, messages: [...session.messages, userMessage], lastMessage: userMessage.text, loaded: true }
-      : session));
+
+    let conversationId = activeSession?.id ?? '';
+    if (!conversationId) {
+      const pendingId = `pending-${Date.now()}`;
+      const draftTitle = isVI ? 'Phiên lệnh mới' : 'New command session';
+      const pendingSession: ConversationSession = {
+        id: pendingId,
+        title: draftTitle,
+        createdAt: userMessage.timestamp,
+        messages: [userMessage],
+        lastMessage: userMessage.text,
+        loaded: true,
+      };
+      setCreatingSession(true);
+      setSessions(previous => [pendingSession, ...previous]);
+      setActiveSessionId(pendingId);
+      try {
+        const created = await createAiConversation(houseId, draftTitle);
+        const createdId = String(created.id);
+        conversationId = createdId;
+        setSessions(previous => previous.map(session => (
+          session.id === pendingId
+            ? {
+                ...mapConversation(created),
+                messages: [userMessage],
+                lastMessage: userMessage.text,
+                loaded: true,
+              }
+            : session
+        )));
+        setActiveSessionId(createdId);
+        activeSessionIdRef.current = createdId;
+      } catch (error) {
+        setSessions(previous => previous.filter(item => item.id !== pendingId));
+        setActiveSessionId('');
+        setInputText(textToSend === undefined ? text : '');
+        setSessionError(error instanceof Error ? error.message : (isVI ? 'Không thể tạo phiên lệnh mới.' : 'Could not create a conversation.'));
+        setIsProcessing(false);
+        return;
+      } finally {
+        setCreatingSession(false);
+      }
+    } else {
+      setSessions(previous => previous.map(session => session.id === conversationId
+        ? { ...session, messages: [...session.messages, userMessage], lastMessage: userMessage.text, loaded: true }
+        : session));
+    }
+
     const userPersistence = appendAiConversationMessage(houseId, conversationId, {
       sender: 'USER',
       text: userMessage.text,
@@ -669,62 +813,95 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
     }
   };
 
-  // Create new command session on the server.
-  const handleNewSession = async () => {
-    if (!houseId || creatingSession) return;
+  // Enter ChatGPT-style Draft New Chat mode without creating an empty row on the server until the first message is sent.
+  const handleNewSession = () => {
+    if (!houseId || creatingSession || isProcessing) return;
     setSessionError('');
-    const previousActiveId = activeSessionId;
-    const pendingId = `pending-${Date.now()}`;
-    const pendingSession: ConversationSession = {
-      id: pendingId,
-      title: isVI ? 'Phiên lệnh mới' : 'New command session',
-      createdAt: new Date().toISOString(),
-      messages: [],
-      loaded: false,
-    };
-    setCreatingSession(true);
-    setSessions(previous => [pendingSession, ...previous]);
-    setActiveSessionId(pendingId);
-    try {
-      const created = await createAiConversation(houseId, isVI ? 'Phiên lệnh mới' : 'New command session');
-      const session = mapConversation(created);
-      setSessions(previous => previous.map(item => item.id === pendingId ? session : item));
-      setActiveSessionId(session.id);
-    } catch (error) {
-      setSessions(previous => previous.filter(item => item.id !== pendingId));
-      setActiveSessionId(previousActiveId);
-      setSessionError(error instanceof Error ? error.message : 'Could not create a conversation.');
-    } finally {
-      setCreatingSession(false);
+    setActiveSessionId('');
+    clearCachedActiveAiSessionId(houseId);
+    window.requestAnimationFrame(() => composerRef.current?.focus());
+  };
+
+  const showToast = (text: string, isError = false) => {
+    if (toastTimerRef.current !== null && typeof window !== 'undefined') {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToastMessage({ text, isError });
+    if (typeof window !== 'undefined') {
+      toastTimerRef.current = window.setTimeout(() => {
+        toastTimerRef.current = null;
+        setToastMessage(null);
+      }, 3500);
     }
   };
 
-  // Delete the conversation and its stored messages.
-  const handleDeleteSession = async (id: string, e: React.MouseEvent) => {
+  useEffect(() => () => {
+    if (toastTimerRef.current !== null && typeof window !== 'undefined') {
+      window.clearTimeout(toastTimerRef.current);
+    }
+  }, []);
+
+  // Open delete confirmation modal without removing immediately.
+  const requestDeleteSession = (session: ConversationSession, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!houseId) return;
+    if (!houseId || deletingSessionId) return;
     setSessionError('');
-    const deleted = sessions.find(session => session.id === id);
-    const previousActiveId = activeSessionId;
-    const remain = sessions.filter(session => session.id !== id);
-    setSessions(remain);
-    if (activeSessionId === id) setActiveSessionId(remain[0]?.id ?? '');
+    setPendingDeleteSession(session);
+  };
+
+  // Confirm and delete the conversation and its stored messages, then notify via toast.
+  const handleConfirmDeleteSession = async () => {
+    if (!houseId || !pendingDeleteSession || deletingSessionId) return;
+    const target = pendingDeleteSession;
+    setSessionError('');
+    setDeletingSessionId(target.id);
     try {
-      await deleteAiConversation(houseId, id);
-    } catch (error) {
-      if (deleted) {
-        setSessions(previous => previous.some(session => session.id === id) ? previous : [deleted, ...previous]);
-        if (previousActiveId === id) setActiveSessionId(id);
+      await deleteAiConversation(houseId, target.id);
+      setSessions(previous => previous.filter(session => session.id !== target.id));
+      if (activeSessionId === target.id) {
+        setActiveSessionId('');
+        clearCachedActiveAiSessionId(houseId);
       }
-      setSessionError(error instanceof Error ? error.message : 'Could not delete the conversation.');
+      setPendingDeleteSession(null);
+      showToast(isVI ? 'Đã xóa phiên lệnh thành công.' : 'Command session deleted.');
+    } catch (error) {
+      const message = error instanceof Error
+        ? error.message
+        : (isVI ? 'Không thể xóa phiên lệnh.' : 'Could not delete the conversation.');
+      setSessionError(message);
+      setPendingDeleteSession(null);
+      showToast(message, true);
+    } finally {
+      setDeletingSessionId(null);
     }
   };
 
-  // Filter sessions
-  const filteredSessions = sessions.filter(s => 
+  // Filter sessions & progressive pagination (5 initial -> 1-time "+10" button -> scroll "+10")
+  useEffect(() => {
+    setVisibleSessionLimit(INITIAL_VISIBLE_SESSIONS);
+    setSessionAutoScrollEnabled(false);
+  }, [houseId, searchQuery]);
+
+  const filteredSessions = sessions.filter(s =>
     s.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
     (s.lastMessage?.toLowerCase().includes(searchQuery.toLowerCase()) ?? false) || s.messages.some(m => m.text.toLowerCase().includes(searchQuery.toLowerCase()))
   );
+  const visibleSessions = filteredSessions.slice(0, visibleSessionLimit);
+  const remainingSessionsCount = Math.max(0, filteredSessions.length - visibleSessions.length);
+  const hasMoreSessions = remainingSessionsCount > 0;
+
+  const handleShowMoreSessions = () => {
+    setVisibleSessionLimit(prev => computeNextSessionLimit(prev, filteredSessions.length));
+    setSessionAutoScrollEnabled(true);
+  };
+
+  const handleSessionsScroll = (event: React.UIEvent<HTMLDivElement>) => {
+    if (!sessionAutoScrollEnabled || !hasMoreSessions) return;
+    const target = event.currentTarget;
+    if (target.scrollHeight - target.scrollTop - target.clientHeight <= 40) {
+      setVisibleSessionLimit(prev => computeNextSessionLimit(prev, filteredSessions.length));
+    }
+  };
 
   const quickCommandTemplates = isVI
     ? [
@@ -758,11 +935,13 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
               <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
                 {isVI ? 'Lịch Sử Lệnh' : 'Command History'}
               </h2>
-              {sessions.length > 0 && (
+              {(!hasLoadedOnce || loadingSessions) && houseId ? (
+                <ShimmerBlock className="h-4 w-7 rounded-md" />
+              ) : sessions.length > 0 ? (
                 <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold tabular-nums">
                   {sessions.length}
                 </span>
-              )}
+              ) : null}
             </div>
             <button
               type="button"
@@ -802,53 +981,76 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
           </div>
 
           {/* Sessions List */}
-          <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1.5">
-            {loadingSessions ? (
-              <div className="p-6 text-center text-xs text-slate-400">
-                {isVI ? 'Đang tải lịch sử lệnh...' : 'Loading command history...'}
-              </div>
-            ) : filteredSessions.length === 0 ? (
+          <div
+            onScroll={handleSessionsScroll}
+            className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1.5"
+          >
+            {(!hasLoadedOnce || loadingSessions) && houseId ? (
+              <CommandSessionListSkeleton
+                rows={5}
+                ariaLabel={isVI ? 'Đang tải lịch sử lệnh...' : 'Loading command history...'}
+              />
+            ) : hasLoadedOnce && !loadingSessions && filteredSessions.length === 0 ? (
               <div className="p-6 text-center text-xs text-slate-400">
                 {isVI ? 'Không tìm thấy phiên lệnh nào' : 'No command sessions found'}
               </div>
             ) : (
-              filteredSessions.map(session => {
-                const isActive = session.id === activeSession?.id;
-                const lastMsg = session.messages[session.messages.length - 1];
-                const sessionTimeLabel = formatSmartTimestamp(session.createdAt, isVI);
-                return (
-                  <div
-                    key={session.id}
-                    onClick={() => setActiveSessionId(session.id)}
-                    className={`group relative p-3 rounded-2xl transition cursor-pointer border ${
-                      isActive
-                        ? 'bg-purple-50/70 border-purple-300 text-slate-900 shadow-2xs'
-                        : 'bg-white hover:bg-slate-50 border-slate-100 text-slate-700'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="text-[10px] text-slate-400 font-mono tabular-nums truncate">
-                        {sessionTimeLabel}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={(e) => handleDeleteSession(session.id, e)}
-                        className="p-1 -m-1 rounded-lg text-slate-300 hover:text-rose-600 hover:bg-rose-50 transition opacity-0 group-hover:opacity-100 focus:opacity-100 cursor-pointer shrink-0"
-                        title={isVI ? 'Xóa phiên lệnh' : 'Delete session'}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+              <>
+                {visibleSessions.map(session => {
+                  const isActive = session.id === activeSession?.id;
+                  const lastMsg = session.messages[session.messages.length - 1];
+                  const sessionTimeLabel = formatSmartTimestamp(session.createdAt, isVI);
+                  return (
+                    <div
+                      key={session.id}
+                      onClick={() => setActiveSessionId(session.id)}
+                      onMouseEnter={() => {
+                        if (houseId && !session.loaded) {
+                          prefetchAiConversation(houseId, session.id);
+                        }
+                      }}
+                      className={`group relative p-3 rounded-2xl transition cursor-pointer border ${
+                        isActive
+                          ? 'bg-purple-50/70 border-purple-300 text-slate-900 shadow-2xs'
+                          : 'bg-white hover:bg-slate-50 border-slate-100 text-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className="text-[10px] text-slate-400 font-mono tabular-nums truncate">
+                          {sessionTimeLabel}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => requestDeleteSession(session, e)}
+                          className="p-1 -m-1 rounded-lg text-slate-300 hover:text-rose-600 hover:bg-rose-50 transition opacity-0 group-hover:opacity-100 focus:opacity-100 cursor-pointer shrink-0"
+                          title={isVI ? 'Xóa phiên lệnh' : 'Delete session'}
+                          aria-label={isVI ? `Xóa phiên lệnh ${session.title}` : `Delete session ${session.title}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
 
-                    <h3 className="text-xs font-bold text-slate-900 truncate">
-                      {session.title}
-                    </h3>
-                    <p className="text-[11px] text-slate-500 truncate mt-0.5">
-                      {lastMsg ? lastMsg.text : (session.lastMessage || (isVI ? 'Chưa có tin nhắn' : 'No messages yet'))}
-                    </p>
-                  </div>
-                );
-              })
+                      <h3 className="text-xs font-bold text-slate-900 truncate">
+                        {session.title}
+                      </h3>
+                      <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                        {lastMsg ? lastMsg.text : (session.lastMessage || (isVI ? 'Chưa có tin nhắn' : 'No messages yet'))}
+                      </p>
+                    </div>
+                  );
+                })}
+                {hasMoreSessions && !sessionAutoScrollEnabled && (
+                  <button
+                    type="button"
+                    onClick={handleShowMoreSessions}
+                    className="w-full px-3 py-2 rounded-xl text-left text-xs font-semibold text-slate-500 hover:text-purple-700 hover:bg-purple-50/60 transition cursor-pointer"
+                  >
+                    {isVI
+                      ? `Hiển thị thêm (${remainingSessionsCount})`
+                      : `Show ${remainingSessionsCount} More`}
+                  </button>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -866,40 +1068,60 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                 <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white" />
               </div>
               <div className="min-w-0">
-                <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
-                  {activeSession?.title || (isVI ? 'Phiên lệnh mới' : 'Command Session')}
-                </h3>
-                <p className="text-[11px] text-slate-500 truncate">
-                  {isVI ? 'Bộ tiếp nhận & điều phối lệnh HSMIBot' : 'HSMIBot Command & Dispatch'}
-                </p>
+                {Boolean(activeSessionId) && !activeSession ? (
+                  <div className="space-y-1.5">
+                    <ShimmerBlock className="h-4 w-40 rounded-md" />
+                    <ShimmerBlock className="h-3 w-52 max-w-full rounded-md" />
+                  </div>
+                ) : (
+                  <>
+                    <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                      {activeSession?.title || (isVI ? 'Phiên lệnh mới' : 'New command session')}
+                    </h3>
+                    <p className="text-[11px] text-slate-500 truncate">
+                      {isVI ? 'Bộ tiếp nhận & điều phối lệnh HSMIBot' : 'HSMIBot Command & Dispatch'}
+                    </p>
+                  </>
+                )}
               </div>
             </div>
 
-            {activeSession && (
-              <div className="flex items-center gap-2 shrink-0">
-                <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold ${
-                  isProcessing
-                    ? 'bg-purple-50 border-purple-200 text-purple-700'
-                    : 'bg-white border-slate-200 text-slate-600'
-                }`}>
-                  <span className={`w-2 h-2 rounded-full ${isProcessing ? 'bg-purple-500 animate-pulse' : 'bg-emerald-500'}`} />
-                  <span>
-                    {isProcessing
-                      ? (isVI ? 'Đang gửi lệnh...' : 'Dispatching...')
-                      : (isVI ? 'Sẵn sàng' : 'Ready')}
+            <div className="flex items-center gap-2 shrink-0">
+              <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold ${
+                isProcessing
+                  ? 'bg-purple-50 border-purple-200 text-purple-700'
+                  : 'bg-white border-slate-200 text-slate-600'
+              }`}>
+                <span className={`w-2 h-2 rounded-full ${isProcessing ? 'bg-purple-500 animate-pulse' : 'bg-emerald-500'}`} />
+                <span>
+                  {isProcessing
+                    ? (isVI ? 'Đang gửi lệnh...' : 'Dispatching...')
+                    : (isVI ? 'Sẵn sàng' : 'Ready')}
+                </span>
+              </span>
+              {activeSession ? (
+                activeSession.loaded ? (
+                  <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full bg-white border border-slate-200 text-[11px] font-medium text-slate-500 tabular-nums">
+                    {activeSession.messages.length} {isVI ? 'lượt' : 'msgs'}
                   </span>
-                </span>
-                <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full bg-white border border-slate-200 text-[11px] font-medium text-slate-500 tabular-nums">
-                  {activeSession.messages.length} {isVI ? 'lượt' : 'msgs'}
-                </span>
-              </div>
-            )}
+                ) : (
+                  <ShimmerBlock className="hidden sm:inline-block h-6 w-14 rounded-full" />
+                )
+              ) : null}
+            </div>
           </div>
 
           {/* Messages Scroll Area */}
           <div ref={chatScrollRef} className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4 bg-slate-50/30">
-            {/* Empty Session Placeholder */}
-            {activeSession && activeSession.messages.length === 0 && (
+            {/* Skeleton Shimmer only while loading a selected historical conversation */}
+            {houseId && Boolean(activeSessionId) && (!activeSession || !activeSession.loaded || (loadingDetailId !== null && loadingDetailId === activeSessionId)) && (
+              <CommandMessagesSkeleton
+                rows={4}
+                ariaLabel={isVI ? 'Đang tải nội dung hội thoại...' : 'Loading conversation messages...'}
+              />
+            )}
+            {/* Empty / Draft New Chat Placeholder */}
+            {((!activeSessionId && !activeSession) || (activeSession && activeSession.loaded && activeSession.messages.length === 0 && loadingDetailId !== activeSession.id)) && (
               <div className="py-12 text-center space-y-3">
                 <div className="w-12 h-12 rounded-2xl bg-purple-100 text-purple-600 mx-auto flex items-center justify-center">
                   <MessageSquare className="w-6 h-6" />
@@ -911,19 +1133,6 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                   {isVI 
                     ? 'Nhấn vào micro để nói hoặc nhập lệnh điều khiển bên dưới (tuần tra, kiểm tra, đi đến, phát loa).'
                     : 'Click microphone to speak or type a command below (patrol, inspect, go to, speak).'}
-                </p>
-              </div>
-            )}
-            {!activeSession && !loadingSessions && houseId && (
-              <div className="py-12 text-center space-y-3">
-                <div className="w-12 h-12 rounded-2xl bg-purple-100 text-purple-600 mx-auto flex items-center justify-center">
-                  <MessageSquare className="w-6 h-6" />
-                </div>
-                <h4 className="text-sm font-bold text-slate-800">
-                  {isVI ? 'Chưa có phiên lệnh nào' : 'No command sessions yet'}
-                </h4>
-                <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                  {isVI ? 'Chọn Tạo Mới để bắt đầu gửi lệnh và lưu lịch sử thực thi.' : 'Select New to start sending commands and saving history.'}
                 </p>
               </div>
             )}
@@ -974,8 +1183,12 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
 
                     <div className={`max-w-[85%] space-y-1 flex flex-col ${isUser ? 'items-end' : 'items-start'}`}>
                       <div className={`flex items-center space-x-2 text-[10px] text-slate-400 font-medium px-1 tabular-nums ${isUser ? 'justify-end' : ''}`}>
-                        <span>{isUser ? (isVI ? 'Bạn' : 'You') : (isVI ? 'Hệ thống Robot' : 'Robot System')}</span>
-                        <span>·</span>
+                        {!isUser && (
+                          <>
+                            <span>{isVI ? 'Hệ thống Robot' : 'Robot System'}</span>
+                            <span>·</span>
+                          </>
+                        )}
                         <span>{formattedTime}</span>
                         {msg.inputType === 'VOICE' && (
                           <span className="text-[10px] text-sky-600 font-semibold flex items-center gap-1">
@@ -1227,7 +1440,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                 <button
                   key={item.text}
                   type="button"
-                  disabled={!activeSession?.loaded || isProcessing}
+                  disabled={!houseId || creatingSession || isProcessing || (Boolean(activeSessionId) && !activeSession?.loaded)}
                   onClick={() => {
                     setInputText(item.text);
                     setTranscriptAlternatives([]);
@@ -1268,7 +1481,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                 <textarea
                   ref={composerRef}
                   value={inputText}
-                  disabled={!activeSession?.loaded || isProcessing}
+                  disabled={!houseId || creatingSession || isProcessing || (Boolean(activeSessionId) && !activeSession?.loaded)}
                   onChange={e => {
                     setInputText(e.target.value);
                     setTranscriptAlternatives([]);
@@ -1292,7 +1505,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
               {/* Send Button */}
               <button
                 type="submit"
-                disabled={!inputText.trim() || isProcessing || !activeSession?.loaded}
+                disabled={!inputText.trim() || !houseId || creatingSession || isProcessing || (Boolean(activeSessionId) && !activeSession?.loaded)}
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-purple-600 hover:bg-purple-700 text-white transition shadow-md shadow-purple-600/20 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                 title={isVI ? 'Gửi tin nhắn' : 'Send message'}
               >
@@ -1327,6 +1540,95 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         </div>
 
       </div>
+
+      {/* Delete Session Confirmation Modal */}
+      {pendingDeleteSession && (
+        <div
+          className="fixed inset-0 z-[150] flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-command-session-title"
+          onClick={() => {
+            if (!deletingSessionId) setPendingDeleteSession(null);
+          }}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl bg-white border border-slate-200 shadow-2xl p-6 space-y-5 animate-in fade-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-1">
+                <h3 id="delete-command-session-title" className="text-sm font-extrabold text-slate-900">
+                  {isVI ? 'Xác nhận xóa phiên lệnh' : 'Delete Command Session'}
+                </h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  {isVI ? (
+                    <>
+                      Bạn có chắc chắn muốn xóa phiên lệnh <span className="font-bold text-slate-900">"{pendingDeleteSession.title}"</span>? Toàn bộ lịch sử lệnh trong phiên này sẽ bị xóa vĩnh viễn.
+                    </>
+                  ) : (
+                    <>
+                      Are you sure you want to delete <span className="font-bold text-slate-900">"{pendingDeleteSession.title}"</span>? All command history in this session will be permanently removed.
+                    </>
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={Boolean(deletingSessionId)}
+                onClick={() => setPendingDeleteSession(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 transition cursor-pointer disabled:opacity-50"
+              >
+                {isVI ? 'Hủy' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(deletingSessionId)}
+                onClick={handleConfirmDeleteSession}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition shadow-xs cursor-pointer disabled:opacity-50"
+              >
+                {deletingSessionId
+                  ? (isVI ? 'Đang xóa...' : 'Deleting...')
+                  : (isVI ? 'Xóa phiên lệnh' : 'Delete Session')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed bottom-6 right-6 z-[200] px-4 py-3 rounded-2xl shadow-2xl border flex items-center gap-2.5 text-xs font-bold transition-all duration-200 animate-in fade-in slide-in-from-bottom-3 ${
+            toastMessage.isError
+              ? 'bg-rose-50 text-rose-800 border-rose-200 ring-1 ring-rose-300'
+              : 'bg-emerald-50 text-emerald-800 border-emerald-200 ring-1 ring-emerald-300'
+          }`}
+        >
+          {toastMessage.isError ? (
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          )}
+          <span>{toastMessage.text}</span>
+          <button
+            type="button"
+            onClick={() => setToastMessage(null)}
+            className="p-0.5 rounded-md opacity-70 hover:opacity-100 cursor-pointer"
+            aria-label={isVI ? 'Đóng thông báo' : 'Dismiss'}
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
     </div>
   );
 };

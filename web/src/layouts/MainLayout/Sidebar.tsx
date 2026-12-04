@@ -42,7 +42,7 @@ import {
 import { Language, UserProfile } from '../../types';
 import { translations } from '../../i18n/translations';
 
-export type NavTabId = 'dashboard' | 'camera' | 'ai_chat' | 'navigation' | 'slam_studio' | 'mapping_studio' | 'map_management' | 'map_2d_editor' | 'mission_list' | 'mission_events' | 'mission_history' | 'mission_test' | 'mission_workflows' | 'mission_schedules' | 'family_members' | 'fire_matrix' | 'incidents' | 'settings' | 'profile' | 'system_admin';
+export type NavTabId = 'dashboard' | 'camera' | 'robot_commands' | 'navigation' | 'slam_studio' | 'mapping_studio' | 'map_management' | 'map_2d_editor' | 'mission_list' | 'mission_events' | 'mission_history' | 'mission_test' | 'mission_workflows' | 'mission_schedules' | 'family_members' | 'fire_matrix' | 'incidents' | 'settings' | 'profile' | 'system_admin';
 export type AdminSection = 'accounts' | 'audit' | 'maintenance';
 
 interface SidebarProps {
@@ -118,8 +118,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     badge: null
   };
 
-  const aiChatItem = {
-    id: 'ai_chat' as NavTabId,
+  const commandCenterItem = {
+    id: 'robot_commands' as NavTabId,
     label: isVI ? 'Ra Lệnh Robot' : 'Robot Commands',
     icon: Mic,
     badge: 'VOICE',
@@ -426,8 +426,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           badgeColor: 'bg-emerald-100 text-emerald-800',
         })}
 
-        {/* 3. AI Chat */}
-        {renderSingleNavItem(aiChatItem)}
+        {/* 3. Robot Commands */}
+        {renderSingleNavItem(commandCenterItem)}
 
         {/* Map Section: 2 Sub-tabs (Navigation & Map Studio) */}
         {isCollapsed ? (

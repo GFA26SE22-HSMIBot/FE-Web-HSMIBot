@@ -14,6 +14,7 @@ import {
 } from '../../../services/mappingStudioApi';
 import { useLiveRobotStatus } from '../hooks/useLiveRobotStatus';
 import { useHouseMaps } from '../hooks/useHouseMaps';
+import { MapViewportSkeleton, ShimmerBlock } from '../../../components/ui/SkeletonShimmer';
 import { TeleopPad } from '../../camera/components/TeleopPad';
 import {
   ACTIVE_MISSION_STATUSES, actionBlock, defaultMapName, describeRequest, effectiveMode, MODE_LABELS,
@@ -337,9 +338,16 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
       )}
       {live.error && <ErrorBox error={{ message: live.error }} />}
       {!robot && !live.error && (
-        <p className="rounded-xl bg-slate-100 px-3 py-2 text-slate-600">
-          {vi ? 'Nhà chưa có Robot hoặc đang tải trạng thái Robot…' : 'House has no Robot or loading status…'}
-        </p>
+        live.loading ? (
+          <div className="rounded-xl border border-slate-200/80 bg-white px-3 py-2.5 flex items-center gap-3" role="status" aria-label={vi ? 'Đang tải trạng thái Robot...' : 'Loading robot status...'}>
+            <ShimmerBlock className="h-3.5 w-3.5 rounded-full shrink-0" />
+            <ShimmerBlock className="h-3.5 w-56 max-w-full rounded" />
+          </div>
+        ) : (
+          <p className="rounded-xl bg-slate-100 px-3 py-2 text-slate-600">
+            {vi ? 'Nhà chưa có Robot hoặc đang tải trạng thái Robot…' : 'House has no Robot or loading status…'}
+          </p>
+        )
       )}
 
       {studio?.mapMismatch && (
@@ -453,10 +461,15 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
                 <span data-testid="grid-zoom" className="font-mono text-[10px] text-slate-500">{previewZoom.toFixed(2)}x</span>
               </div>
               </>
-            ) : (
+            ) : previewMissing ? (
               <p className="rounded-xl border border-dashed border-slate-200 px-3 py-6 text-center text-slate-500">
-                {previewMissing ? (vi ? 'Chưa có dữ liệu bản đồ.' : 'No map data yet.') : <><LoaderCircle className="mr-1 inline h-3.5 w-3.5 animate-spin" />{vi ? 'Đang tải bản đồ đang quét…' : 'Loading live map…'}</>}
+                {vi ? 'Chưa có dữ liệu bản đồ.' : 'No map data yet.'}
               </p>
+            ) : (
+              <MapViewportSkeleton
+                className="min-h-[260px]"
+                ariaLabel={vi ? 'Đang tải bản đồ đang quét…' : 'Loading live map…'}
+              />
             )}
             {mapping && preview && !marker && <p className="text-[10px] text-slate-500">{vi ? 'Chưa xác định được vị trí Robot trên bản đồ.' : 'Unable to determine robot location on map.'}</p>}
             <ErrorBox error={previewError} />
