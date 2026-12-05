@@ -119,7 +119,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         setHouseRobotView(primaryRobot);
         if (primaryStatus) {
           const level = primaryStatus.batteryLevel;
-          const batteryPct = typeof level === 'number' && Number.isFinite(level)
+          const batteryPct = primaryStatus.online && typeof level === 'number' && Number.isFinite(level)
             ? Math.max(0, Math.min(100, Math.round(level))) : null;
           const poseStr = primaryStatus.pose && typeof primaryStatus.pose.x === 'number' && typeof primaryStatus.pose.y === 'number'
             ? `(${primaryStatus.pose.x.toFixed(2)}, ${primaryStatus.pose.y.toFixed(2)})`
@@ -218,7 +218,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="mt-3">
             <div className="text-xs font-semibold text-slate-500 flex items-center justify-between">
               <span>{houseRobotView ? houseRobotView.robotName : t('common:robotStatus')}</span>
-              {liveRobotStatus?.batteryVoltage != null && (
+              {liveRobotStatus?.online && liveRobotStatus.batteryVoltage != null && (
                 <span className="font-mono text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
                   {Number(liveRobotStatus.batteryVoltage).toFixed(2)}V
                 </span>
