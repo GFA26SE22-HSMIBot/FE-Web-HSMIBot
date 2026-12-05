@@ -388,7 +388,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const [telemetry, setTelemetry] = useState<RobotTelemetry>(() => {
     const isOnline = Boolean(initialRobotCache.status?.online);
     const level = initialRobotCache.status?.batteryLevel;
-    const cachedBattery = typeof level === 'number' && Number.isFinite(level)
+    const cachedBattery = isOnline && typeof level === 'number' && Number.isFinite(level)
       ? Math.max(0, Math.min(100, Math.round(level))) : null;
     const pose = initialRobotCache.status?.pose;
     const poseStr = pose && typeof pose.x === 'number' && typeof pose.y === 'number'
@@ -435,7 +435,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
     if (status) {
       const level = status.batteryLevel;
-      const batteryPct = typeof level === 'number' && Number.isFinite(level)
+      const batteryPct = status.online && typeof level === 'number' && Number.isFinite(level)
         ? Math.max(0, Math.min(100, Math.round(level))) : null;
       const poseStr = status.pose && typeof status.pose.x === 'number' && typeof status.pose.y === 'number'
         ? `(${status.pose.x.toFixed(2)}, ${status.pose.y.toFixed(2)})`

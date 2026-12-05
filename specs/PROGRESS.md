@@ -9,6 +9,8 @@
 
 ## 1. Bảng Tóm Tắt Hiện Trạng (Current Status Summary)
 
+**2026-12-05 — Điện áp cũ khi offline:** Tổng quan không còn hiển thị điện áp pin từ bản tin cuối khi Robot offline; trạng thái pin trong bộ nhớ giao diện cũng trở về chưa có dữ liệu.
+
 **2026-12-05 — Pin Robot:** Tổng quan dùng `batteryLevel` của Backend và giữ trạng thái chưa có dữ liệu khi mức pin chưa được cấu hình; bỏ phép đoán 2S/3S và giá trị 88% mẫu. Kiểm tra: 277/277 bài test và production build đạt.
 
 **2026-12-04 — Cập nhật UI/UX Ra Lệnh Robot, Cài đặt & Skeleton Shimmer toàn ứng dụng:**
