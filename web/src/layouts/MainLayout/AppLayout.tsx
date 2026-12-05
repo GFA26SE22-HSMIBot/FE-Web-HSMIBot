@@ -302,10 +302,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     if (isSystemAdmin) return;
     loadHouses(false);
 
-    // Auto-polling kiểm tra nhà & lời mời mới mỗi 4 giây
+    // Auto-polling kiểm tra nhà & lời mời mới mỗi 15 giây (đã có focus/visibility/event cập nhật tức thì)
     const pollInterval = setInterval(() => {
       if (document.visibilityState === 'visible') loadHouses(true);
-    }, 4000);
+    }, 15000);
 
     const handleFocus = () => {
       loadHouses(true);
@@ -513,12 +513,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
     void pollRobotStatus(houseId);
 
-    // Poll định kỳ mỗi 3.5s để đồng bộ trạng thái online/offline thực tế
+    // Poll định kỳ mỗi 6s làm dự phòng khi kết nối STOMP WebSocket gián đoạn
     const interval = setInterval(() => {
       if (document.visibilityState === 'visible') {
         void pollRobotStatus(houseId);
       }
-    }, 3500);
+    }, 6000);
 
     const handleRealtime = (event: Event) => {
       const detail = (event as CustomEvent<RealtimeEvent>).detail;

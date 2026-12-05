@@ -16,7 +16,7 @@ import {
   UserProfileSkeleton,
 } from '../src/components/ui/SkeletonShimmer';
 import { SettingsView } from '../src/features/settings/pages/SettingsPage';
-import { INCIDENTS_PAGE_SIZE } from '../src/features/incidents/pages/IncidentsPage';
+import { INCIDENTS_PAGE_SIZE, formatAlertTypeLabel } from '../src/features/incidents/pages/IncidentsPage';
 import {
   AiAssistantView,
   INITIAL_VISIBLE_SESSIONS,
@@ -24,6 +24,7 @@ import {
   computeNextSessionLimit,
 } from '../src/features/ai/pages/AiAssistantPage';
 import { authApi } from '../src/services/authApi';
+import { alertApi, clearAlertThumbnailCaches } from '../src/services/alertApi';
 import type { HouseDetail } from '../src/services/houseApi';
 import {
   appendAiConversationMessage,
@@ -331,9 +332,96 @@ test('All newly added shared SkeletonShimmer views render status roles and anima
   }
 });
 
-test('IncidentsPage uses 12 cards per page for balanced 2/3/4-column grids and faster thumbnail loading', () => {
+test('IncidentsPage uses 12 cards per page for balanced 2/3/4-column grids and localizes environment alert labels', () => {
   assert.equal(INCIDENTS_PAGE_SIZE, 12);
   assert.equal(INCIDENTS_PAGE_SIZE % 2, 0);
   assert.equal(INCIDENTS_PAGE_SIZE % 3, 0);
   assert.equal(INCIDENTS_PAGE_SIZE % 4, 0);
+  assert.equal(formatAlertTypeLabel('AIR_QUALITY_POOR', true), 'Không khí xấu');
+  assert.equal(formatAlertTypeLabel('AIR_QUALITY_POOR', false), 'Poor Air Quality');
+  assert.equal(formatAlertTypeLabel('SMOKE', true), 'Khói');
+});
+
+test('alertApi thumbnail fetcher persists blobs in L2 CacheStorage across memory clears and revokes cleanly', async () => {
+  const store = new Map<string, Response>();
+  const fakeCache = {
+    async match(key: string) {
+      const hit = store.get(key);
+      return hit ? hit.clone() : undefined;
+    },
+    async put(key: string, res: Response) {
+      store.set(key, res.clone());
+    },
+    async keys() {
+      return [...store.keys()];
+    },
+    async delete(key: string) {
+      return store.delete(key);
+    },
+  };
+  const fakeCaches = {
+    async open() { return fakeCache; },
+    async delete() {
+      store.clear();
+      return true;
+    },
+  };
+
+  const hadWindow = 'window' in globalThis;
+  const origWindow = (globalThis as any).window;
+  const origAuthFetch = authApi.authFetch.bind(authApi);
+  const origCreateObjectURL = URL.createObjectURL;
+  const origRevokeObjectURL = URL.revokeObjectURL;
+
+  let networkCalls = 0;
+  let seq = 0;
+
+  (globalThis as any).window = {
+    location: { origin: 'https://hsmibot.io.vn' },
+    caches: fakeCaches,
+    addEventListener: () => {},
+  };
+  URL.createObjectURL = () => `blob:https://hsmibot.io.vn/mock-${++seq}`;
+  URL.revokeObjectURL = () => {};
+  authApi.authFetch = (async () => {
+    networkCalls += 1;
+    return new Response(new Blob([new Uint8Array([1, 2, 3])], { type: 'image/jpeg' }), {
+      status: 200,
+      headers: { 'Content-Type': 'image/jpeg' },
+    });
+  }) as typeof authApi.authFetch;
+
+  try {
+    // 1. Cold fetch goes to network once and populates both L1 memory + L2 CacheStorage
+    const firstUrl = await alertApi.fetchMediaThumbnailBlobUrl('/api/media/501/thumbnail');
+    assert.match(firstUrl, /^blob:/);
+    assert.equal(networkCalls, 1);
+
+    // Wait a tick for non-blocking CacheStorage write
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(store.size, 1);
+
+    // 2. Simulate page reload: wipe L1 memory only (keep L2 store), then fetch again -> 0 network calls
+    const l2Backup = new Map(store);
+    clearAlertThumbnailCaches();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    for (const [k, v] of l2Backup.entries()) store.set(k, v);
+
+    const secondUrl = await alertApi.fetchMediaThumbnailBlobUrl('/api/media/501/thumbnail');
+    assert.match(secondUrl, /^blob:/);
+    assert.notEqual(secondUrl, firstUrl);
+    assert.equal(networkCalls, 1);
+
+    // 3. Invalidating removes from both L1 & L2
+    alertApi.invalidateCachedThumbnailUrl('/api/media/501/thumbnail');
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(store.size, 0);
+  } finally {
+    clearAlertThumbnailCaches();
+    authApi.authFetch = origAuthFetch;
+    URL.createObjectURL = origCreateObjectURL;
+    URL.revokeObjectURL = origRevokeObjectURL;
+    if (hadWindow) (globalThis as any).window = origWindow;
+    else delete (globalThis as any).window;
+  }
 });
