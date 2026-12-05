@@ -9,6 +9,8 @@
 
 ## 1. Bảng Tóm Tắt Hiện Trạng (Current Status Summary)
 
+**2026-12-05 — Pin Robot:** Tổng quan dùng `batteryLevel` của Backend và giữ trạng thái chưa có dữ liệu khi mức pin chưa được cấu hình; bỏ phép đoán 2S/3S và giá trị 88% mẫu. Kiểm tra: 277/277 bài test và production build đạt.
+
 **2026-12-04 — Cập nhật UI/UX Ra Lệnh Robot, Cài đặt & Skeleton Shimmer toàn ứng dụng:**
 - **Ra Lệnh Robot (`#robot_commands`):** Đổi tên route điều hướng từ `#ai_chat` sang `#robot_commands` (hỗ trợ tự động chuyển hướng từ `#ai_chat` / `#ai-chat`), thêm modal xác nhận và toast thông báo sau khi xóa phiên lệnh; bỏ chữ `Bạn` trước giờ gửi ở bong bóng người dùng (chỉ giữ giờ gửi & huy hiệu Voice), tự động vào trạng thái chat mới nháp (Draft New Chat) ngay lần đầu mở trang và chỉ tạo phiên trên server khi người dùng gửi tin nhắn đầu tiên, kết hợp SWR Cache (`swrCache.ts`) + phân trang 5 $\rightarrow$ nút `+10` $\rightarrow$ cuộn `+10`.
 - **Cài đặt (`SettingsPage`):** Gỡ 3 card xem nhanh đầu trang và tiêu đề `Tất Cả Danh Mục Cài Đặt (Bấm Để Mở Trang Riêng)`, giữ thanh tìm kiếm và danh sách danh mục gọn gàng.

@@ -118,15 +118,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         setLiveRobotStatus(primaryStatus);
         setHouseRobotView(primaryRobot);
         if (primaryStatus) {
-          const voltage = primaryStatus.batteryVoltage;
-          let batteryPct: number | undefined;
-          if (typeof voltage === 'number' && Number.isFinite(voltage)) {
-            if (voltage > 9.0) {
-              batteryPct = Math.max(5, Math.min(100, Math.round(((voltage - 9.6) / (12.6 - 9.6)) * 100)));
-            } else if (voltage > 5.5) {
-              batteryPct = Math.max(5, Math.min(100, Math.round(((voltage - 6.4) / (8.4 - 6.4)) * 100)));
-            }
-          }
+          const level = primaryStatus.batteryLevel;
+          const batteryPct = typeof level === 'number' && Number.isFinite(level)
+            ? Math.max(0, Math.min(100, Math.round(level))) : null;
           const poseStr = primaryStatus.pose && typeof primaryStatus.pose.x === 'number' && typeof primaryStatus.pose.y === 'number'
             ? `(${primaryStatus.pose.x.toFixed(2)}, ${primaryStatus.pose.y.toFixed(2)})`
             : undefined;
@@ -134,7 +128,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             ...prev,
             ros2Connected: Boolean(primaryStatus.online),
             cloudSync: true,
-            ...(batteryPct !== undefined ? { battery: batteryPct } : {}),
+            battery: batteryPct,
             ...(poseStr ? { currentZone: `Pose ${poseStr}` } : {}),
           }));
         }
