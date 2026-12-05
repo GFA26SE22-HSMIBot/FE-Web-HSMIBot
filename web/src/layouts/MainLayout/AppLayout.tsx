@@ -387,19 +387,16 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
   const [telemetry, setTelemetry] = useState<RobotTelemetry>(() => {
     const isOnline = Boolean(initialRobotCache.status?.online);
-    let cachedBattery: number | undefined;
-    const voltage = initialRobotCache.status?.batteryVoltage;
-    if (typeof voltage === 'number' && Number.isFinite(voltage)) {
-      if (voltage > 9.0) cachedBattery = Math.max(5, Math.min(100, Math.round(((voltage - 9.6) / (12.6 - 9.6)) * 100)));
-      else if (voltage > 5.5) cachedBattery = Math.max(5, Math.min(100, Math.round(((voltage - 6.4) / (8.4 - 6.4)) * 100)));
-    }
+    const level = initialRobotCache.status?.batteryLevel;
+    const cachedBattery = typeof level === 'number' && Number.isFinite(level)
+      ? Math.max(0, Math.min(100, Math.round(level))) : null;
     const pose = initialRobotCache.status?.pose;
     const poseStr = pose && typeof pose.x === 'number' && typeof pose.y === 'number'
       ? `Pose (${pose.x.toFixed(2)}, ${pose.y.toFixed(2)})`
       : undefined;
 
     return {
-      battery: cachedBattery ?? 88,
+      battery: cachedBattery,
       isCharging: false,
       isDocked: false,
       ros2Connected: isOnline,
@@ -437,15 +434,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     }
 
     if (status) {
-      const voltage = status.batteryVoltage;
-      let batteryPct: number | undefined;
-      if (typeof voltage === 'number' && Number.isFinite(voltage)) {
-        if (voltage > 9.0) {
-          batteryPct = Math.max(5, Math.min(100, Math.round(((voltage - 9.6) / (12.6 - 9.6)) * 100)));
-        } else if (voltage > 5.5) {
-          batteryPct = Math.max(5, Math.min(100, Math.round(((voltage - 6.4) / (8.4 - 6.4)) * 100)));
-        }
-      }
+      const level = status.batteryLevel;
+      const batteryPct = typeof level === 'number' && Number.isFinite(level)
+        ? Math.max(0, Math.min(100, Math.round(level))) : null;
       const poseStr = status.pose && typeof status.pose.x === 'number' && typeof status.pose.y === 'number'
         ? `(${status.pose.x.toFixed(2)}, ${status.pose.y.toFixed(2)})`
         : undefined;
@@ -453,7 +444,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         ...prev,
         ros2Connected: Boolean(status.online),
         cloudSync: true,
-        ...(batteryPct !== undefined ? { battery: batteryPct } : {}),
+        battery: batteryPct,
         ...(poseStr ? { currentZone: `Pose ${poseStr}` } : {}),
       }));
     } else {

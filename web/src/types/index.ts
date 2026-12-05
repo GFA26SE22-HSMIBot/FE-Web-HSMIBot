@@ -46,7 +46,7 @@ export interface UserProfileDetails {
 export type RobotMode = 'idle' | 'patrol' | 'manual' | 'docking' | 'alert' | 'charging';
 
 export interface RobotTelemetry {
-  battery: number;
+  battery: number | null;
   isCharging: boolean;
   isDocked: boolean;
   ros2Connected: boolean;
