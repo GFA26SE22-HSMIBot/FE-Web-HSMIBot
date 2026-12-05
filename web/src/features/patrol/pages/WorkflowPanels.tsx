@@ -1971,7 +1971,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
       returnToStart: config.returnToStart === true,
 
-      maxSpeed: Number(config.maxSpeed ?? config.max_speed ?? 0.15),
+      maxSpeed: Number(config.maxSpeed ?? config.max_speed ?? (step.action === 'PATROL_ZONE' ? 0.18 : 0.15)),
 
       timeoutSeconds: step.timeoutSeconds ?? (step.action === 'ANALYZE_VISION' ? 15 : step.action === 'MOVE_TO_POINT' ? MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS : 60),
 
@@ -4697,6 +4697,8 @@ function StepEditorDialog({
       ...draft,
 
       action: nextAction,
+
+      maxSpeed: nextAction === 'PATROL_ZONE' ? 0.18 : nextAction === 'MOVE_TO_POINT' ? 0.15 : draft.maxSpeed,
 
       timeoutSeconds: defaultTimeout,
 
