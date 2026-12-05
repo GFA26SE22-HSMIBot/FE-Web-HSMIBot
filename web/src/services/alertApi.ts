@@ -1,11 +1,96 @@
 import { authApi } from './authApi';
 
-const MAX_CONCURRENT_THUMBNAIL_REQUESTS = 8;
+const MAX_CONCURRENT_THUMBNAIL_REQUESTS = 4;
 const MAX_CACHED_THUMBNAIL_URLS = 240;
+const THUMBNAIL_CACHE_STORAGE_NAME = 'hsmibot-media-thumbnails-v1';
 let activeThumbnailRequests = 0;
 const thumbnailRequestQueue: Array<() => void> = [];
 const thumbnailUrlCache = new Map<string, string>();
 const thumbnailInflightRequests = new Map<string, Promise<string>>();
+
+function getThumbnailCacheStorage(): CacheStorage | null {
+  try {
+    if (typeof window !== 'undefined' && 'caches' in window && window.caches) {
+      return window.caches;
+    }
+  } catch {
+    /* ignore restricted storage contexts */
+  }
+  return null;
+}
+
+async function readThumbnailFromCacheStorage(requestPath: string): Promise<string | null> {
+  const storage = getThumbnailCacheStorage();
+  if (!storage) return null;
+  try {
+    const cache = await storage.open(THUMBNAIL_CACHE_STORAGE_NAME);
+    const match = await cache.match(requestPath);
+    if (!match) return null;
+    const blob = await match.blob();
+    const contentType = (match.headers.get('content-type') || blob.type || '').split(';')[0].trim();
+    if (!contentType.startsWith('image/') || blob.size === 0) {
+      await cache.delete(requestPath);
+      return null;
+    }
+    return cacheThumbnailUrl(requestPath, URL.createObjectURL(blob));
+  } catch {
+    return null;
+  }
+}
+
+async function writeThumbnailToCacheStorage(requestPath: string, blob: Blob, contentType: string): Promise<void> {
+  const storage = getThumbnailCacheStorage();
+  if (!storage) return;
+  try {
+    const cache = await storage.open(THUMBNAIL_CACHE_STORAGE_NAME);
+    const response = new Response(blob, {
+      status: 200,
+      headers: {
+        'Content-Type': contentType,
+        'Cache-Control': 'private, max-age=86400',
+      },
+    });
+    await cache.put(requestPath, response);
+    const keys = await cache.keys();
+    if (keys.length > MAX_CACHED_THUMBNAIL_URLS) {
+      const overflow = keys.length - MAX_CACHED_THUMBNAIL_URLS;
+      for (let i = 0; i < overflow; i += 1) {
+        await cache.delete(keys[i]);
+      }
+    }
+  } catch {
+    /* ignore quota/private-mode errors */
+  }
+}
+
+async function deleteThumbnailFromCacheStorage(requestPath: string): Promise<void> {
+  const storage = getThumbnailCacheStorage();
+  if (!storage) return;
+  try {
+    const cache = await storage.open(THUMBNAIL_CACHE_STORAGE_NAME);
+    await cache.delete(requestPath);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function clearAlertThumbnailCaches(): void {
+  for (const url of thumbnailUrlCache.values()) {
+    if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+  }
+  thumbnailUrlCache.clear();
+  thumbnailInflightRequests.clear();
+  const storage = getThumbnailCacheStorage();
+  if (storage) {
+    void storage.delete(THUMBNAIL_CACHE_STORAGE_NAME).catch(() => {});
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('hsmibot:session-expired', () => {
+    clearAlertThumbnailCaches();
+  });
+}
 
 function runThumbnailRequest<T>(request: () => Promise<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -65,25 +150,32 @@ async function fetchThumbnailBlobUrl(path: string): Promise<string> {
   const inFlight = thumbnailInflightRequests.get(requestPath);
   if (inFlight) return inFlight;
 
-  const request = runThumbnailRequest(async () => {
-    const racedCache = thumbnailUrlCache.get(requestPath);
-    if (racedCache) return racedCache;
+  const request = (async () => {
+    // Check L2 persistent browser CacheStorage first without occupying a network concurrency slot.
+    const persisted = await readThumbnailFromCacheStorage(requestPath);
+    if (persisted) return persisted;
 
-    const response = await authApi.authFetch(requestPath, {
-      method: 'GET',
-      headers: { Accept: 'image/*' },
+    return runThumbnailRequest(async () => {
+      const racedCache = thumbnailUrlCache.get(requestPath);
+      if (racedCache) return racedCache;
+
+      const response = await authApi.authFetch(requestPath, {
+        method: 'GET',
+        headers: { Accept: 'image/*' },
+      });
+      if (!response.ok) {
+        throw new Error(`Không thể tải ảnh thu nhỏ (${response.status}).`);
+      }
+
+      const blob = await response.blob();
+      const contentType = (response.headers.get('content-type') || blob.type || '').split(';')[0].trim();
+      if (!contentType.startsWith('image/')) {
+        throw new Error('API không trả về ảnh thu nhỏ hợp lệ.');
+      }
+      void writeThumbnailToCacheStorage(requestPath, blob, contentType);
+      return cacheThumbnailUrl(requestPath, URL.createObjectURL(blob));
     });
-    if (!response.ok) {
-      throw new Error(`Không thể tải ảnh thu nhỏ (${response.status}).`);
-    }
-
-    const blob = await response.blob();
-    const contentType = (response.headers.get('content-type') || blob.type || '').split(';')[0].trim();
-    if (!contentType.startsWith('image/')) {
-      throw new Error('API không trả về ảnh thu nhỏ hợp lệ.');
-    }
-    return cacheThumbnailUrl(requestPath, URL.createObjectURL(blob));
-  });
+  })();
   thumbnailInflightRequests.set(requestPath, request);
   try {
     return await request;
@@ -476,8 +568,17 @@ export const alertApi = {
       const existing = thumbnailUrlCache.get(requestPath);
       thumbnailUrlCache.delete(requestPath);
       if (existing?.startsWith('blob:')) URL.revokeObjectURL(existing);
+      void deleteThumbnailFromCacheStorage(requestPath);
     } catch {
       /* ignore invalid path */
+    }
+  },
+
+  /** Làm ấm cache ảnh thumbnail ngầm cho danh sách path hợp lệ (bỏ qua nếu đã có). */
+  prefetchMediaThumbnails(paths: string[]): void {
+    for (const raw of paths) {
+      if (!raw) continue;
+      void fetchThumbnailBlobUrl(raw).catch(() => undefined);
     }
   },
 

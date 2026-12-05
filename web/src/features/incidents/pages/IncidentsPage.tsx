@@ -19,7 +19,13 @@ import {
   Radio,
   ChevronLeft,
   ChevronRight,
-  Loader2
+  Loader2,
+  Wind,
+  CloudFog,
+  Flame,
+  Thermometer,
+  Droplets,
+  Activity
 } from 'lucide-react';
 import { useAppTranslation } from '../../../i18n';
 import { formatDateTime, parseBackendDate } from '../../../utils/dateTime';
@@ -68,20 +74,66 @@ const getInitialAlertsCache = (houseId?: number): { list: AlertResponse[]; total
 };
 
 /** Human-readable alert type for Nhật ký sự cố badges. */
-const formatAlertTypeLabel = (type: string, vi: boolean): string => {
+export const formatAlertTypeLabel = (type: string, vi: boolean): string => {
   const key = (type || '').toUpperCase();
   if (key === 'UNKNOWN_PERSON') return vi ? 'Người lạ' : 'Stranger';
   if (key === 'PERSON_DETECTED') return vi ? 'Phát hiện người' : 'Person detected';
   if (key === 'FIRE_DETECTED' || key === 'FIRE') return vi ? 'Cháy' : 'Fire';
-  if (key === 'SMOKE_DETECTED' || key === 'SMOKE') return vi ? 'Khói' : 'Smoke';
+  if (key === 'SMOKE_DETECTED' || key === 'SMOKE' || key === 'SMOKE_ANOMALY') return vi ? 'Khói' : 'Smoke';
+  if (key === 'AIR_QUALITY_POOR' || key === 'AIR_QUALITY') return vi ? 'Không khí xấu' : 'Poor Air Quality';
   if (key === 'TEMPERATURE' || key === 'HIGH_TEMPERATURE') return vi ? 'Nhiệt độ cao' : 'High Temperature';
-  if (key === 'GAS' || key === 'GAS_LEAK') return vi ? 'Khí Gas' : 'Gas Leak';
+  if (key === 'HUMIDITY' || key === 'HIGH_HUMIDITY') return vi ? 'Độ ẩm bất thường' : 'Humidity Alert';
+  if (key === 'GAS' || key === 'GAS_LEAK' || key === 'GAS_ANOMALY') return vi ? 'Khí Gas' : 'Gas Leak';
   if (key === 'INTRUSION') return vi ? 'Xâm nhập' : 'Intrusion';
   if (key === 'OBSTACLE') return vi ? 'Vật cản' : 'Obstacle';
   if (key === 'SENSOR_ANOMALY') return vi ? 'Bất thường cảm biến' : 'Sensor Anomaly';
   if (key === 'ROBOT_STATUS') return vi ? 'Trạng thái robot' : 'Robot Status';
   if (key === 'SYSTEM') return vi ? 'Hệ thống' : 'System';
   return type || '—';
+};
+
+const resolveSensorBannerMeta = (type: string, vi: boolean) => {
+  const key = (type || '').toUpperCase();
+  if (key.includes('SMOKE')) {
+    return {
+      Icon: CloudFog,
+      label: vi ? 'Cảnh báo cảm biến khói' : 'Smoke Sensor Alert',
+      accentClass: 'text-orange-600 border-orange-200/80',
+    };
+  }
+  if (key.includes('AIR_QUALITY') || key.includes('AIR')) {
+    return {
+      Icon: Wind,
+      label: vi ? 'Cảnh báo chất lượng không khí' : 'Air Quality Sensor Alert',
+      accentClass: 'text-sky-600 border-sky-200/80',
+    };
+  }
+  if (key.includes('FIRE') || key.includes('GAS')) {
+    return {
+      Icon: Flame,
+      label: vi ? 'Cảnh báo khí gas / cháy' : 'Gas & Fire Sensor Alert',
+      accentClass: 'text-rose-600 border-rose-200/80',
+    };
+  }
+  if (key.includes('TEMP')) {
+    return {
+      Icon: Thermometer,
+      label: vi ? 'Cảnh báo nhiệt độ' : 'Temperature Sensor Alert',
+      accentClass: 'text-amber-600 border-amber-200/80',
+    };
+  }
+  if (key.includes('HUMID')) {
+    return {
+      Icon: Droplets,
+      label: vi ? 'Cảnh báo độ ẩm' : 'Humidity Sensor Alert',
+      accentClass: 'text-cyan-600 border-cyan-200/80',
+    };
+  }
+  return {
+    Icon: Activity,
+    label: vi ? 'Cảnh báo cảm biến môi trường' : 'Environment Sensor Alert',
+    accentClass: 'text-slate-600 border-slate-200/80',
+  };
 };
 
 const formatSourceLabel = (source?: string, vi = true): string => {
@@ -171,6 +223,7 @@ function classifyAlertMedia(alert: AlertResponse): AlertMediaExpectation {
 interface AlertCardHeaderProps {
   alert: AlertResponse;
   eager?: boolean;
+  vi: boolean;
   isUnread: boolean;
   severityBadge: React.ReactNode;
   typeLabel: string;
@@ -182,6 +235,7 @@ interface AlertCardHeaderProps {
 const AlertCardHeader: React.FC<AlertCardHeaderProps> = ({
   alert,
   eager = false,
+  vi,
   isUnread,
   severityBadge,
   typeLabel,
@@ -416,17 +470,42 @@ const AlertCardHeader: React.FC<AlertCardHeaderProps> = ({
   const showShimmerSkeleton = !thumbUrl && !thumbUnavailable && (mediaExpectation === 'IMAGE' || mediaExpectation === 'PENDING_IMAGE');
   const showVideoFrame = !thumbUrl && !thumbUnavailable && isVideo && mediaExpectation === 'VIDEO';
 
-  // Hide empty media frame completely when no AVAILABLE/pending image or video exists
+  // Distinct environment/sensor visual banners when no camera image/video exists so card heights stay aligned across the grid
   if (!thumbUrl && !showShimmerSkeleton && !showVideoFrame) {
+    const sev = (alert.severity || '').toUpperCase();
+    const isCritical = sev === 'CRITICAL' || sev === 'DANGER';
+    const isHigh = sev === 'HIGH' || sev === 'WARNING';
+    const sensorMeta = resolveSensorBannerMeta(alert.type, vi);
+    const BannerIcon = sensorMeta.Icon;
+    const bgClass = isCritical
+      ? 'bg-linear-to-br from-rose-50 via-orange-50/80 to-amber-50/70'
+      : isHigh
+      ? 'bg-linear-to-br from-amber-50 via-orange-50/70 to-yellow-50/60'
+      : 'bg-linear-to-br from-sky-50 via-slate-50 to-indigo-50/70';
+
     return (
-      <div ref={containerRef} className="px-3.5 pt-3.5 pb-1 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+      <div
+        ref={containerRef}
+        className={`relative aspect-video w-full overflow-hidden border-b border-slate-100 flex flex-col items-center justify-center px-4 ${bgClass}`}
+      >
+        <div className={`w-11 h-11 rounded-2xl border bg-white/90 shadow-xs flex items-center justify-center group-hover:scale-105 transition-transform duration-200 ${sensorMeta.accentClass}`}>
+          <BannerIcon className="w-5 h-5" />
+        </div>
+        <span className="mt-2 text-[11px] font-semibold text-slate-600 text-center">
+          {sensorMeta.label}
+        </span>
+
+        <div className="absolute top-2.5 left-2.5 z-10 shadow-xs">
           {severityBadge}
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 truncate">
+        </div>
+        <div className="absolute top-2.5 right-2.5 z-10">
+          {readButton}
+        </div>
+        <div className="absolute bottom-2 left-2.5 z-10">
+          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-900/75 backdrop-blur-xs text-white shadow-xs">
             {typeLabel}
           </span>
         </div>
-        {readButton}
       </div>
     );
   }
@@ -742,15 +821,29 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
     return request;
   }, [buildAlertCacheKey, buildAlertListParams, currentHouseId]);
 
-  const prefetchAlertPage = useCallback((page: number, knownTotalPages?: number) => {
+  const prefetchAlertPage = useCallback((page: number, knownTotalPages?: number, warmThumbnails = false) => {
     const maxPages = knownTotalPages ?? alertTotalPagesRef.current;
     if (page < 1 || (maxPages > 0 && page > maxPages)) return;
     const cacheKey = buildAlertCacheKey(page);
     const cached = incidentsAlertPageCache.get(cacheKey);
-    if ((cached && Date.now() - cached.fetchedAt < ALERT_PAGE_CACHE_TTL_MS) || incidentsAlertPagePrefetches.has(cacheKey)) {
+    if (cached && Date.now() - cached.fetchedAt < ALERT_PAGE_CACHE_TTL_MS) {
+      if (warmThumbnails) {
+        const paths = cached.content.map(getPrimaryImageThumbnailPath).filter((p): p is string => Boolean(p));
+        alertApi.prefetchMediaThumbnails(paths);
+      }
       return;
     }
-    void fetchAndCacheAlertPage(page).catch(() => null);
+    if (incidentsAlertPagePrefetches.has(cacheKey)) {
+      return;
+    }
+    void fetchAndCacheAlertPage(page)
+      .then((entry) => {
+        if (warmThumbnails && entry) {
+          const paths = entry.content.map(getPrimaryImageThumbnailPath).filter((p): p is string => Boolean(p));
+          alertApi.prefetchMediaThumbnails(paths);
+        }
+      })
+      .catch(() => null);
   }, [buildAlertCacheKey, fetchAndCacheAlertPage]);
 
   // Fetch Alerts from Backend
@@ -1671,6 +1764,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
                       <AlertCardHeader
                         alert={alert}
                         eager={idx < 12}
+                        vi={isVI}
                         isUnread={isUnread}
                         severityBadge={renderSeverityBadge(alert.severity)}
                         typeLabel={formatAlertTypeLabel(alert.type, isVI)}
@@ -1737,8 +1831,8 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
                 type="button"
                 disabled={alertCurrentPage <= 1}
                 onClick={() => goToAlertPage(alertCurrentPage - 1)}
-                onMouseEnter={() => prefetchAlertPage(alertCurrentPage - 1, effectiveAlertTotalPages)}
-                onFocus={() => prefetchAlertPage(alertCurrentPage - 1, effectiveAlertTotalPages)}
+                onMouseEnter={() => prefetchAlertPage(alertCurrentPage - 1, effectiveAlertTotalPages, true)}
+                onFocus={() => prefetchAlertPage(alertCurrentPage - 1, effectiveAlertTotalPages, true)}
                 className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
@@ -1753,8 +1847,8 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
                 type="button"
                 disabled={alertCurrentPage >= effectiveAlertTotalPages || (loadingAlerts && isWaitingForPageData)}
                 onClick={() => goToAlertPage(alertCurrentPage + 1)}
-                onMouseEnter={() => prefetchAlertPage(alertCurrentPage + 1, effectiveAlertTotalPages)}
-                onFocus={() => prefetchAlertPage(alertCurrentPage + 1, effectiveAlertTotalPages)}
+                onMouseEnter={() => prefetchAlertPage(alertCurrentPage + 1, effectiveAlertTotalPages, true)}
+                onFocus={() => prefetchAlertPage(alertCurrentPage + 1, effectiveAlertTotalPages, true)}
                 className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
               >
                 <ChevronRight className="w-4 h-4" />
