@@ -79,21 +79,76 @@ export const formatAlertTypeLabel = (type: string, vi: boolean): string => {
   if (key === 'UNKNOWN_PERSON') return vi ? 'Người lạ' : 'Stranger';
   if (key === 'PERSON_DETECTED') return vi ? 'Phát hiện người' : 'Person detected';
   if (key === 'FIRE_DETECTED' || key === 'FIRE') return vi ? 'Cháy' : 'Fire';
+  if (key === 'FIRE_RISK_DETECTED') return vi ? 'Nguy cơ cháy' : 'Fire Risk';
   if (key === 'SMOKE_DETECTED' || key === 'SMOKE' || key === 'SMOKE_ANOMALY') return vi ? 'Khói' : 'Smoke';
+  if (key === 'SMOKE_PPM_HIGH') return vi ? 'Khí MQ-2 (ppm) cao' : 'High MQ-2 Smoke (ppm)';
   if (key === 'AIR_QUALITY_POOR' || key === 'AIR_QUALITY') return vi ? 'Không khí xấu' : 'Poor Air Quality';
-  if (key === 'TEMPERATURE' || key === 'HIGH_TEMPERATURE') return vi ? 'Nhiệt độ cao' : 'High Temperature';
-  if (key === 'HUMIDITY' || key === 'HIGH_HUMIDITY') return vi ? 'Độ ẩm bất thường' : 'Humidity Alert';
+  if (key === 'AIR_QUALITY_PPM_HIGH') return vi ? 'Khí MQ-135 (ppm) cao' : 'High MQ-135 Gas (ppm)';
+  if (key === 'TEMPERATURE_HIGH' || key === 'TEMPERATURE' || key === 'HIGH_TEMPERATURE') return vi ? 'Nhiệt độ cao' : 'High Temperature';
+  if (key === 'HUMIDITY_HIGH' || key === 'HUMIDITY' || key === 'HIGH_HUMIDITY') return vi ? 'Độ ẩm cao' : 'High Humidity';
   if (key === 'GAS' || key === 'GAS_LEAK' || key === 'GAS_ANOMALY') return vi ? 'Khí Gas' : 'Gas Leak';
+  if (key === 'ENVIRONMENTAL') return vi ? 'Môi trường' : 'Environmental';
+  if (key === 'ENVIRONMENT_SENSOR_OFFLINE') return vi ? 'Mất kết nối cảm biến' : 'Sensor Offline';
+  if (key === 'SENSOR_UNAVAILABLE') return vi ? 'Cảm biến không đọc được' : 'Sensor Unavailable';
   if (key === 'INTRUSION') return vi ? 'Xâm nhập' : 'Intrusion';
   if (key === 'OBSTACLE') return vi ? 'Vật cản' : 'Obstacle';
+  if (key === 'PATROL_ALL_BLOCKED') return vi ? 'Tuần tra bị chặn' : 'Patrol Blocked';
+  if (key === 'PATH_BLOCKED') return vi ? 'Đường tới đích bị chặn' : 'Path Blocked';
+  if (key === 'STUCK_NO_ESCAPE') return vi ? 'Robot bị kẹt' : 'Robot Stuck';
+  if (key === 'NAVIGATION_EXECUTION_TIMEOUT') return vi ? 'Hết hạn điều hướng' : 'Navigation Timeout';
+  if (key.startsWith('PATROL_')) return vi ? 'Tuần tra' : 'Patrol';
   if (key === 'SENSOR_ANOMALY') return vi ? 'Bất thường cảm biến' : 'Sensor Anomaly';
   if (key === 'ROBOT_STATUS') return vi ? 'Trạng thái robot' : 'Robot Status';
   if (key === 'SYSTEM') return vi ? 'Hệ thống' : 'System';
   return type || '—';
 };
 
-const resolveSensorBannerMeta = (type: string, vi: boolean) => {
-  const key = (type || '').toUpperCase();
+export const isOpenAlertStatus = (status?: string | null): boolean => {
+  const s = (status || '').toUpperCase();
+  return s === 'OPEN' || s === 'ACTIVE';
+};
+
+export const normalizeAlertStatusKey = (
+  status?: string | null,
+): 'OPEN' | 'RESOLVED' | 'ACKNOWLEDGED' | 'OTHER' => {
+  const s = (status || '').toUpperCase();
+  if (s === 'OPEN' || s === 'ACTIVE') return 'OPEN';
+  if (s === 'RESOLVED') return 'RESOLVED';
+  if (s === 'ACKNOWLEDGED') return 'ACKNOWLEDGED';
+  return 'OTHER';
+};
+
+export const normalizeAlertSeverityKey = (
+  severity?: string | null,
+): 'CRITICAL' | 'HIGH' | 'WARNING' | 'MEDIUM' | 'LOW' | 'INFO' => {
+  const s = (severity || '').toUpperCase();
+  if (s === 'CRITICAL' || s === 'DANGER') return 'CRITICAL';
+  if (s === 'HIGH') return 'HIGH';
+  if (s === 'WARNING') return 'WARNING';
+  if (s === 'MEDIUM') return 'MEDIUM';
+  if (s === 'LOW') return 'LOW';
+  return 'INFO';
+};
+
+export const resolveCardPlaceholderMeta = (alert: Pick<AlertResponse, 'type' | 'evidence'>, vi: boolean) => {
+  const key = (alert.type || '').toUpperCase();
+  const evidenceItems = alert.evidence || [];
+  const pendingOrUploading = evidenceItems.some(ev => {
+    const st = (ev.uploadStatus || '').toUpperCase();
+    return st === 'PENDING' || st === 'UPLOADING';
+  });
+  const failedOrMissing = evidenceItems.some(ev => {
+    const st = (ev.uploadStatus || '').toUpperCase();
+    return st === 'FAILED' || st === 'MISSING' || st === 'DELETED';
+  });
+
+  if (key === 'ENVIRONMENT_SENSOR_OFFLINE' || key === 'SENSOR_UNAVAILABLE') {
+    return {
+      Icon: Activity,
+      label: vi ? 'Cảm biến không phản hồi' : 'Sensor Offline / Unavailable',
+      accentClass: 'text-amber-600 border-amber-200/80',
+    };
+  }
   if (key.includes('SMOKE')) {
     return {
       Icon: CloudFog,
@@ -106,13 +161,6 @@ const resolveSensorBannerMeta = (type: string, vi: boolean) => {
       Icon: Wind,
       label: vi ? 'Cảnh báo chất lượng không khí' : 'Air Quality Sensor Alert',
       accentClass: 'text-sky-600 border-sky-200/80',
-    };
-  }
-  if (key.includes('FIRE') || key.includes('GAS')) {
-    return {
-      Icon: Flame,
-      label: vi ? 'Cảnh báo khí gas / cháy' : 'Gas & Fire Sensor Alert',
-      accentClass: 'text-rose-600 border-rose-200/80',
     };
   }
   if (key.includes('TEMP')) {
@@ -129,6 +177,53 @@ const resolveSensorBannerMeta = (type: string, vi: boolean) => {
       accentClass: 'text-cyan-600 border-cyan-200/80',
     };
   }
+  if (key.includes('GAS')) {
+    return {
+      Icon: Flame,
+      label: vi ? 'Cảnh báo khí gas / cháy' : 'Gas & Fire Sensor Alert',
+      accentClass: 'text-rose-600 border-rose-200/80',
+    };
+  }
+  if (key.includes('FIRE')) {
+    return {
+      Icon: Flame,
+      label: pendingOrUploading
+        ? (vi ? 'Cháy · Ảnh đang chờ đồng bộ' : 'Fire · Media pending upload')
+        : (vi ? 'Cảnh báo phát hiện cháy' : 'Fire Detection Alert'),
+      accentClass: 'text-rose-600 border-rose-200/80',
+    };
+  }
+  if (
+    key === 'UNKNOWN_PERSON' ||
+    key === 'PERSON_DETECTED' ||
+    key === 'INTRUSION' ||
+    evidenceItems.length > 0
+  ) {
+    return {
+      Icon: ImageIcon,
+      label: pendingOrUploading
+        ? (vi ? 'Ảnh chưa tải lên server (PENDING)' : 'Image upload pending on server')
+        : failedOrMissing
+        ? (vi ? 'Không tải được ảnh sự cố' : 'Failed to load incident image')
+        : (vi ? 'Chưa có ảnh camera đính kèm' : 'No camera snapshot attached'),
+      accentClass: 'text-slate-500 border-slate-200/80',
+    };
+  }
+  if (
+    key.startsWith('PATROL_') ||
+    key === 'PATH_BLOCKED' ||
+    key === 'STUCK_NO_ESCAPE' ||
+    key === 'NAVIGATION_EXECUTION_TIMEOUT' ||
+    key === 'OBSTACLE' ||
+    key === 'ROBOT_STATUS' ||
+    key === 'SYSTEM'
+  ) {
+    return {
+      Icon: ShieldAlert,
+      label: vi ? 'Cảnh báo vận hành Robot' : 'Robot Operation Alert',
+      accentClass: 'text-indigo-600 border-indigo-200/80',
+    };
+  }
   return {
     Icon: Activity,
     label: vi ? 'Cảnh báo cảm biến môi trường' : 'Environment Sensor Alert',
@@ -140,6 +235,7 @@ const formatSourceLabel = (source?: string, vi = true): string => {
   const s = (source || '').toUpperCase();
   if (s === 'ROBOT') return vi ? 'Robot tuần tra' : 'Patrol Robot';
   if (s === 'SENSOR') return vi ? 'Cảm biến môi trường' : 'Sensor';
+  if (s === 'MISSION') return vi ? 'Nhiệm vụ tuần tra' : 'Patrol Mission';
   if (s === 'SYSTEM') return vi ? 'Hệ thống tự động' : 'System';
   if (s === 'MANUAL') return vi ? 'Người dùng' : 'Manual';
   return source || (vi ? 'Robot tuần tra' : 'Patrol Robot');
@@ -475,7 +571,7 @@ const AlertCardHeader: React.FC<AlertCardHeaderProps> = ({
     const sev = (alert.severity || '').toUpperCase();
     const isCritical = sev === 'CRITICAL' || sev === 'DANGER';
     const isHigh = sev === 'HIGH' || sev === 'WARNING';
-    const sensorMeta = resolveSensorBannerMeta(alert.type, vi);
+    const sensorMeta = resolveCardPlaceholderMeta(alert, vi);
     const BannerIcon = sensorMeta.Icon;
     const bgClass = isCritical
       ? 'bg-linear-to-br from-rose-50 via-orange-50/80 to-amber-50/70'
@@ -1366,7 +1462,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
   }, [displayAlerts, alertCurrentPage, pageSize, totalAlerts, alerts.length]);
 
   // Derived KPI metrics
-  const activeCount = useMemo(() => alerts.filter(a => a.status === 'ACTIVE').length, [alerts]);
+  const activeCount = useMemo(() => alerts.filter(a => isOpenAlertStatus(a.status)).length, [alerts]);
   const criticalCount = useMemo(() => alerts.filter(a => a.severity === 'CRITICAL').length, [alerts]);
   const unreadCount = useMemo(() => alerts.filter(a => !a.readAt).length, [alerts]);
 
@@ -1375,8 +1471,8 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
 
   // Badges
   const renderSeverityBadge = (sev: string) => {
-    const s = (sev || '').toUpperCase();
-    if (s === 'CRITICAL' || s === 'DANGER') {
+    const s = normalizeAlertSeverityKey(sev);
+    if (s === 'CRITICAL') {
       return (
         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-500/10 text-rose-700 border border-rose-300">
           <ShieldAlert className="w-3 h-3 mr-1 text-rose-600" />
@@ -1397,6 +1493,22 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-500/10 text-amber-800 border border-amber-300">
           <AlertTriangle className="w-3 h-3 mr-1 text-amber-600" />
           {t('incidents:sevWarning')}
+        </span>
+      );
+    }
+    if (s === 'MEDIUM') {
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-yellow-500/10 text-yellow-800 border border-yellow-300">
+          <AlertTriangle className="w-3 h-3 mr-1 text-yellow-600" />
+          {t('incidents:sevMedium')}
+        </span>
+      );
+    }
+    if (s === 'LOW') {
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-slate-500/10 text-slate-700 border border-slate-300">
+          <Info className="w-3 h-3 mr-1 text-slate-500" />
+          {t('incidents:sevLow')}
         </span>
       );
     }
@@ -1421,8 +1533,8 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
   };
 
   const renderStatusBadge = (status: string) => {
-    const s = (status || '').toUpperCase();
-    if (s === 'ACTIVE') {
+    const key = normalizeAlertStatusKey(status);
+    if (key === 'OPEN') {
       return (
         <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
           <span className="w-1.5 h-1.5 rounded-full bg-rose-500 mr-1.5 animate-pulse" />
@@ -1430,7 +1542,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
         </span>
       );
     }
-    if (s === 'RESOLVED') {
+    if (key === 'RESOLVED') {
       return (
         <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
           <CheckCircle2 className="w-3 h-3 mr-1 text-emerald-600" />
@@ -1438,9 +1550,16 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
         </span>
       );
     }
+    if (key === 'ACKNOWLEDGED') {
+      return (
+        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+          {t('incidents:statusAcknowledged')}
+        </span>
+      );
+    }
     return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-        {t('incidents:statusAcknowledged')}
+      <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+        {status || '—'}
       </span>
     );
   };
@@ -1596,6 +1715,8 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
                   <option value="CRITICAL">{t('incidents:sevCritical')}</option>
                   <option value="HIGH">{t('incidents:sevHigh')}</option>
                   <option value="WARNING">{t('incidents:sevWarning')}</option>
+                  <option value="MEDIUM">{t('incidents:sevMedium')}</option>
+                  <option value="LOW">{t('incidents:sevLow')}</option>
                   <option value="INFO">{t('incidents:sevInfo')}</option>
                 </select>
               </div>
@@ -1611,9 +1732,9 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
                   className="w-full px-3 py-2 bg-slate-50/80 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:bg-white focus:outline-hidden cursor-pointer"
                 >
                   <option value="all">{t('incidents:filterAllStatuses')}</option>
-                  <option value="ACTIVE">{t('incidents:statusActive')}</option>
-                  <option value="RESOLVED">{t('incidents:statusResolved')}</option>
+                  <option value="OPEN">{t('incidents:statusActive')}</option>
                   <option value="ACKNOWLEDGED">{t('incidents:statusAcknowledged')}</option>
+                  <option value="RESOLVED">{t('incidents:statusResolved')}</option>
                 </select>
               </div>
 

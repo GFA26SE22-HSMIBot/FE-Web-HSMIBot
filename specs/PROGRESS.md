@@ -9,6 +9,8 @@
 
 ## 1. Bảng Tóm Tắt Hiện Trạng (Current Status Summary)
 
+**2026-12-06 — Nhật ký sự cố (`#incidents`) đồng bộ enum BE, placeholder & nhãn tiếng Việt:** Thay `resolveSensorBannerMeta` bằng `resolveCardPlaceholderMeta` trong `IncidentsPage.tsx` để sự cố camera có evidence `PENDING`/`UPLOADING`/lỗi (như `UNKNOWN_PERSON`) hiển thị đúng trạng thái ảnh thay vì nhãn cảm biến môi trường; đồng bộ `Alert.status` (`OPEN` $\rightarrow$ Cần xử lý, `ACKNOWLEDGED` $\rightarrow$ Đã ghi nhận, `RESOLVED` $\rightarrow$ Đã an toàn, và gửi `status=OPEN` khi lọc "Cần xử lý"), `Alert.severity` (`MEDIUM`, `LOW`), `Alert.source` (`MISSION`) và các `Alert.alertType` từ BE (`FIRE_RISK_DETECTED`, `SMOKE_PPM_HIGH`, `AIR_QUALITY_PPM_HIGH`, `TEMPERATURE_HIGH`, `HUMIDITY_HIGH`, `ENVIRONMENT_SENSOR_OFFLINE`, `SENSOR_UNAVAILABLE`, `PATROL_ALL_BLOCKED`, `PATH_BLOCKED`, `STUCK_NO_ESCAPE`, `NAVIGATION_EXECUTION_TIMEOUT`).
+
 **2026-12-05 — Pin Robot:** Tổng quan dùng `batteryLevel` của Backend và giữ trạng thái chưa có dữ liệu khi mức pin chưa được cấu hình; bỏ phép đoán 2S/3S và giá trị 88% mẫu. Kiểm tra: 277/277 bài test và production build đạt.
 
 **2026-12-04 — Cập nhật UI/UX Ra Lệnh Robot, Cài đặt & Skeleton Shimmer toàn ứng dụng:**

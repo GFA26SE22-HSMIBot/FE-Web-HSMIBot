@@ -33,6 +33,8 @@
   "sevCritical": "CRITICAL",
   "sevHigh": "HIGH",
   "sevWarning": "WARNING",
+  "sevMedium": "MEDIUM",
+  "sevLow": "LOW",
   "sevInfo": "INFO",
   "statusActive": "Action Needed",
   "statusResolved": "Safe",
