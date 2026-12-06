@@ -16,7 +16,14 @@ import {
   UserProfileSkeleton,
 } from '../src/components/ui/SkeletonShimmer';
 import { SettingsView } from '../src/features/settings/pages/SettingsPage';
-import { INCIDENTS_PAGE_SIZE, formatAlertTypeLabel } from '../src/features/incidents/pages/IncidentsPage';
+import {
+  INCIDENTS_PAGE_SIZE,
+  formatAlertTypeLabel,
+  isOpenAlertStatus,
+  normalizeAlertSeverityKey,
+  normalizeAlertStatusKey,
+  resolveCardPlaceholderMeta,
+} from '../src/features/incidents/pages/IncidentsPage';
 import {
   AiAssistantView,
   INITIAL_VISIBLE_SESSIONS,
@@ -332,7 +339,7 @@ test('All newly added shared SkeletonShimmer views render status roles and anima
   }
 });
 
-test('IncidentsPage uses 12 cards per page for balanced 2/3/4-column grids and localizes environment alert labels', () => {
+test('IncidentsPage uses 12 cards per page for balanced 2/3/4-column grids and localizes environment/camera/patrol alert labels', () => {
   assert.equal(INCIDENTS_PAGE_SIZE, 12);
   assert.equal(INCIDENTS_PAGE_SIZE % 2, 0);
   assert.equal(INCIDENTS_PAGE_SIZE % 3, 0);
@@ -340,6 +347,49 @@ test('IncidentsPage uses 12 cards per page for balanced 2/3/4-column grids and l
   assert.equal(formatAlertTypeLabel('AIR_QUALITY_POOR', true), 'Không khí xấu');
   assert.equal(formatAlertTypeLabel('AIR_QUALITY_POOR', false), 'Poor Air Quality');
   assert.equal(formatAlertTypeLabel('SMOKE', true), 'Khói');
+  assert.equal(formatAlertTypeLabel('SMOKE_PPM_HIGH', true), 'Khí MQ-2 (ppm) cao');
+  assert.equal(formatAlertTypeLabel('AIR_QUALITY_PPM_HIGH', true), 'Khí MQ-135 (ppm) cao');
+  assert.equal(formatAlertTypeLabel('TEMPERATURE_HIGH', true), 'Nhiệt độ cao');
+  assert.equal(formatAlertTypeLabel('HUMIDITY_HIGH', true), 'Độ ẩm cao');
+  assert.equal(formatAlertTypeLabel('FIRE_RISK_DETECTED', true), 'Nguy cơ cháy');
+  assert.equal(formatAlertTypeLabel('ENVIRONMENT_SENSOR_OFFLINE', true), 'Mất kết nối cảm biến');
+  assert.equal(formatAlertTypeLabel('PATROL_ALL_BLOCKED', true), 'Tuần tra bị chặn');
+  assert.equal(formatAlertTypeLabel('PATH_BLOCKED', true), 'Đường tới đích bị chặn');
+  assert.equal(formatAlertTypeLabel('STUCK_NO_ESCAPE', true), 'Robot bị kẹt');
+  assert.equal(formatAlertTypeLabel('NAVIGATION_EXECUTION_TIMEOUT', true), 'Hết hạn điều hướng');
+
+  assert.equal(isOpenAlertStatus('OPEN'), true);
+  assert.equal(isOpenAlertStatus('ACTIVE'), true);
+  assert.equal(isOpenAlertStatus('RESOLVED'), false);
+  assert.equal(normalizeAlertStatusKey('OPEN'), 'OPEN');
+  assert.equal(normalizeAlertStatusKey('ACKNOWLEDGED'), 'ACKNOWLEDGED');
+  assert.equal(normalizeAlertStatusKey('RESOLVED'), 'RESOLVED');
+  assert.equal(normalizeAlertStatusKey('CUSTOM_STATUS'), 'OTHER');
+  assert.equal(normalizeAlertSeverityKey('MEDIUM'), 'MEDIUM');
+  assert.equal(normalizeAlertSeverityKey('LOW'), 'LOW');
+  assert.equal(normalizeAlertSeverityKey('DANGER'), 'CRITICAL');
+
+  const pendingUnknown = resolveCardPlaceholderMeta({
+    type: 'UNKNOWN_PERSON',
+    evidence: [{ mediaId: 2497, mediaType: 'IMAGE', evidenceRole: 'PRIMARY', sortOrder: 0, uploadStatus: 'PENDING' }],
+  }, true);
+  assert.match(pendingUnknown.label, /PENDING/);
+  assert.doesNotMatch(pendingUnknown.label, /cảm biến môi trường/i);
+
+  const patrolBlocked = resolveCardPlaceholderMeta({
+    type: 'PATROL_ALL_BLOCKED',
+    evidence: [],
+  }, true);
+  assert.match(patrolBlocked.label, /vận hành Robot/);
+
+  const offlineSensor = resolveCardPlaceholderMeta({
+    type: 'ENVIRONMENT_SENSOR_OFFLINE',
+    evidence: [],
+  }, true);
+  assert.match(offlineSensor.label, /Cảm biến không phản hồi/);
+
+  const smokeMeta = resolveCardPlaceholderMeta({ type: 'SMOKE', evidence: [] }, true);
+  assert.match(smokeMeta.label, /cảm biến khói/);
 });
 
 test('alertApi thumbnail fetcher persists blobs in L2 CacheStorage across memory clears and revokes cleanly', async () => {

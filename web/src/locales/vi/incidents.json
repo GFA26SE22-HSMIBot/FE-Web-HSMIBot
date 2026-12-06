@@ -33,6 +33,8 @@
   "sevCritical": "NGUY CẤP",
   "sevHigh": "CAO",
   "sevWarning": "CẢNH BÁO",
+  "sevMedium": "TRUNG BÌNH",
+  "sevLow": "THẤP",
   "sevInfo": "THÔNG TIN",
   "statusActive": "Cần xử lý",
   "statusResolved": "Đã an toàn",
