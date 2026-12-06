@@ -348,6 +348,10 @@
 - `npx tsc --noEmit`, `npm run build` và 269 bài kiểm thử FE đã qua với giới hạn song song trên máy phát triển.
 - Chưa nghiệm thu camera tối và tải đồng thời ba AI; trạng thái mong muốn ON được hiển thị riêng với trạng thái Worker thực tế.
 
+### 2026-12-06 — Person monitoring status copy
+
+- Đổi trạng thái worker đang chạy thành “Đang quét camera” và chỉ rõ cảnh báo xuất hiện trong Sự cố sau khi phát hiện người; không diễn giải trạng thái chạy là đã phát hiện.
+
 
 1. Đã hoàn thành 100% kiểm thử tự động FE (`249/249 PASS`) và đóng gói Production (`0 errors`).
 2. Đã hoàn tất Flyway `V66__map_2d_blueprint.sql`, kiểm thử Backend, cập nhật tài liệu `specs/`, commit trên nhánh `feat/map-2d-manual-editor` và merge vào `main` ở cả `BE-HSMIBot` và `FE-Web-HSMIBot`.

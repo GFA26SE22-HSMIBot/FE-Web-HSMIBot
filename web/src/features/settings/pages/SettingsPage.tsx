@@ -687,13 +687,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       </p>
                     )}
                     {personConfig?.enabled && <p className="text-xs text-slate-600 mt-1">
-                      {personWorker?.status === 'RUNNING' ? (vi ? 'Đang hoạt động' : 'Running')
+                      {personWorker?.status === 'RUNNING' ? (vi ? 'Đang quét camera' : 'Scanning camera')
                         : personWorker?.status === 'DEGRADED' ? (vi ? 'Hoạt động hạn chế' : 'Limited operation')
                         : personWorker?.status === 'STARTING' ? (vi ? 'Đang khởi động' : 'Starting')
                         : (vi ? 'Chưa kết nối' : 'Not connected')}
                       {personWorker?.status === 'RUNNING' || personWorker?.status === 'DEGRADED'
                         ? ` · ${personWorker.source === 'IR' ? (vi ? 'Ảnh hồng ngoại' : 'Infrared image') : (vi ? 'Ảnh thường' : 'Color image')}` : ''}
                     </p>}
+                    {personConfig?.enabled && personWorker?.status === 'RUNNING' && (
+                      <p className="text-xs text-slate-500 mt-1">
+                        {vi ? 'Cảnh báo sẽ xuất hiện trong Sự cố khi camera phát hiện người.' : 'An alert will appear in Incidents when the camera detects a person.'}
+                      </p>
+                    )}
                   </div>
                   <button type="button" onClick={togglePerson} disabled={!isOwner || !personConfig || personSaving}
                     aria-pressed={personConfig?.enabled ?? false}
