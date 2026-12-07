@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 
 import { Language } from '../../../types';
+import { describeError } from '../../../services/apiErrors';
 
 import { useAppDialog } from '../../../components/ui/AppDialogProvider';
 import { WorkflowDetailSkeleton, WorkflowListSkeleton } from '../../../components/ui/SkeletonShimmer';
@@ -459,7 +460,7 @@ const actionNames: Record<string, string> = {
 
   READ_ENVIRONMENT: 'Đọc cảm biến môi trường',
 
-  ANALYZE_VISION: 'Phân tích hình ảnh AI',
+  ANALYZE_VISION: 'Nhận diện qua camera',
 
   CHECK_IF: 'Kiểm tra điều kiện',
 
@@ -467,7 +468,7 @@ const actionNames: Record<string, string> = {
 
   CAPTURE_MEDIA: 'Chụp ảnh / Ghi hình',
 
-  PLAY_AUDIO: 'Phát âm thanh / Giọng nói TTS',
+  PLAY_AUDIO: 'Phát giọng nói qua loa',
 
   RECEIVE_COMMAND: 'Nhận lệnh điều khiển',
 
@@ -663,7 +664,7 @@ function getStepChips(
 
   if (step.action === 'PATROL_ZONE') {
 
-    chips.push({ label: `📍 ${target || (vi ? 'Chưa chọn Zone' : 'No zone selected')}`, highlight: true });
+    chips.push({ label: `📍 ${target || (vi ? 'Chưa chọn khu vực' : 'No zone selected')}`, highlight: true });
 
     if (maxSpeed != null) chips.push({ label: `${vi ? 'Tối đa' : 'Max'} ${String(maxSpeed)} m/s` });
 
@@ -739,7 +740,7 @@ function getStepChips(
 
     const modeStr = String(c.mode || '—');
 
-    chips.push({ label: `${vi ? 'Chế độ AI' : 'Vision mode'}: ${modeMap[modeStr] || modeStr}`, highlight: true });
+    chips.push({ label: `${vi ? 'Chế độ camera' : 'Vision mode'}: ${modeMap[modeStr] || modeStr}`, highlight: true });
 
     return chips;
 
@@ -783,7 +784,16 @@ function getStepChips(
 
   if (step.action === 'PUSH_ALERT') {
 
-    chips.push({ label: `${String(c.severity || 'INFO')}`, highlight: true });
+    const sevMap: Record<string, string> = {
+      INFO: 'Thông tin',
+      LOW: 'Mức thấp',
+      MEDIUM: 'Trung bình',
+      HIGH: 'Mức cao',
+      WARNING: 'Cảnh báo',
+      CRITICAL: 'Nghiêm trọng',
+    };
+    const rawSev = String(c.severity || 'INFO');
+    chips.push({ label: vi ? (sevMap[rawSev.toUpperCase()] || rawSev) : rawSev, highlight: true });
 
     chips.push({ label: String(c.message || c.alertType || c.alert_type || (vi ? 'Chưa có nội dung' : 'No message')) });
 
@@ -867,8 +877,57 @@ interface WorkflowPanelMemoryCache {
   items: WorkflowDefinition[];
   selectedId: number | null;
   detailMap: Map<number, WorkflowDefinition>;
+  fetchedAt?: number;
 }
 const workflowPanelMemoryCache = new Map<number, WorkflowPanelMemoryCache>();
+const workflowPrefetchInFlight = new Map<number, Promise<void>>();
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('hsmibot:session-expired', () => {
+    workflowPanelMemoryCache.clear();
+    workflowPrefetchInFlight.clear();
+  });
+}
+
+export async function prefetchWorkflowDefinitions(houseId: number): Promise<void> {
+  if (!houseId) return;
+  const existing = workflowPanelMemoryCache.get(houseId);
+  if (existing?.fetchedAt && Date.now() - existing.fetchedAt < 45_000) return;
+
+  const inflight = workflowPrefetchInFlight.get(houseId);
+  if (inflight) return inflight;
+
+  const task = Promise.all([
+    workflowApi.list(houseId, 0, 100),
+    workflowApi.stepTypes().catch(() => undefined),
+    workflowApi.capabilities().catch(() => undefined),
+  ])
+    .then(async ([page]) => {
+      const rows = pageItems(page);
+      const prev = workflowPanelMemoryCache.get(houseId);
+      const detailMap = new Map<number, WorkflowDefinition>(prev?.detailMap ?? []);
+      const firstId = rows[0]?.workflowId ?? null;
+      if (firstId && !detailMap.has(firstId)) {
+        const detail = await workflowApi.get(houseId, firstId).catch(() => rows[0]);
+        detailMap.set(firstId, detail);
+      }
+      workflowPanelMemoryCache.set(houseId, {
+        items: rows,
+        selectedId: prev?.selectedId ?? firstId,
+        detailMap,
+        fetchedAt: Date.now(),
+      });
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      if (workflowPrefetchInFlight.get(houseId) === task) {
+        workflowPrefetchInFlight.delete(houseId);
+      }
+    });
+
+  workflowPrefetchInFlight.set(houseId, task);
+  return task;
+}
 
 export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwner, subNav }) => {
   const vi = viOf(lang);
@@ -885,7 +944,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
     }
     return cachedPanel.items[0] || null;
   });
-  const [loading, setLoading] = useState(() => !cachedPanel || cachedPanel.items.length === 0);
+  const [loading, setLoading] = useState(() => !cachedPanel);
   const [detailLoading, setDetailLoading] = useState(false);
 
   const [form, setForm] = useState<WorkflowWrite>(emptyWorkflow);
@@ -970,7 +1029,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
       }
     } catch (e) {
       if (selectionVersionRef.current === selectionVersion) {
-        setNotice({ ok: false, text: e instanceof Error ? e.message : 'Could not load workflow details.' });
+        setNotice({ ok: false, text: e instanceof Error ? e.message : (vi ? 'Không thể tải chi tiết quy trình.' : 'Could not load workflow details.') });
       }
     } finally {
       if (selectionVersionRef.current === selectionVersion) setDetailLoading(false);
@@ -1031,16 +1090,17 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
         setSelected(detail);
         let panelData = workflowPanelMemoryCache.get(houseId);
         if (!panelData) {
-          panelData = { items: rows, selectedId: match.workflowId, detailMap: new Map() };
+          panelData = { items: rows, selectedId: match.workflowId, detailMap: new Map(), fetchedAt: Date.now() };
           workflowPanelMemoryCache.set(houseId, panelData);
         }
         panelData.items = rows;
         panelData.selectedId = match.workflowId;
+        panelData.fetchedAt = Date.now();
         panelData.detailMap.set(match.workflowId, detail);
       }
     } catch (e) {
       if (refreshVersionRef.current === requestVersion) {
-        setNotice({ ok: false, text: e instanceof Error ? e.message : 'Could not load workflows.' });
+        setNotice({ ok: false, text: e instanceof Error ? e.message : (vi ? 'Không thể tải danh sách quy trình.' : 'Could not load workflows.') });
       }
     } finally {
       if (refreshVersionRef.current === requestVersion) { setLoading(false); setDetailLoading(false); }
@@ -1079,13 +1139,13 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
       const navigation = catalog.find(item => item.stepType === 'NAVIGATE');
 
-      if (!navigation) throw new Error(vi ? 'BE chưa khai báo loại bước NAVIGATE.' : 'The backend does not provide the NAVIGATE step type.');
+      if (!navigation) throw new Error(vi ? 'Hệ thống chưa hỗ trợ loại bước di chuyển.' : 'The backend does not provide the NAVIGATE step type.');
 
       setNavigateStepType(navigation);
 
     } catch (error) {
 
-      setStepCatalogError(error instanceof Error ? error.message : (vi ? 'Không tải được danh mục loại bước từ BE.' : 'Could not load step types from the backend.'));
+      setStepCatalogError(error instanceof Error ? error.message : (vi ? 'Không tải được danh sách các loại bước.' : 'Could not load step types from the backend.'));
 
     } finally {
 
@@ -1129,7 +1189,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
       : houseMaps.loaded && houseMaps.error ? mappingApi.getMap(houseId).then(map => map.mapId) : null;
 
     if (!mapRequest) {
-      if (houseMaps.loaded) setResourceNotice(vi ? 'Nhà chưa có Active Map: kích hoạt một bản đồ trong Quản lý bản đồ trước khi chọn điểm đến.' : 'No Active Map: activate a map in Map Management first.');
+      if (houseMaps.loaded) setResourceNotice(vi ? 'Nhà chưa có bản đồ chính: kích hoạt một bản đồ trong Quản lý bản đồ trước khi chọn điểm đến.' : 'No Active Map: activate a map in Map Management first.');
       return () => { current = false; };
     }
 
@@ -1293,7 +1353,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
     try {
 
-      const existingSample = items.find(item => item.name.startsWith('Flow 1 v2 —'));
+      const existingSample = items.find(item => item.name.startsWith('Flow 1 v2 —') || item.name.startsWith('Tuần tra và ghi nhận người'));
 
       if (existingSample) {
 
@@ -1305,7 +1365,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
           text: vi
 
-            ? 'Bản nháp Flow 1 đã có sẵn trong nhà này; đã mở bản hiện có.'
+            ? 'Quy trình mẫu tuần tra người lạ đã có sẵn trong nhà này; đã mở lại bản hiện có.'
 
             : 'The Flow 1 draft already exists for this house; reopened it.'
 
@@ -1367,7 +1427,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
         text: vi
 
-          ? `Đã tạo bản nháp Flow 1 từ mẫu BE với 4 công việc và 7 bước.`
+          ? `Đã tạo quy trình mẫu với ${sampleTasks.length} công việc và ${sampleTasks.reduce((acc, t) => acc + t.steps.length, 0)} bước.`
 
           : `Created Flow 1 sample draft with 4 tasks and 7 steps.`
 
@@ -1467,7 +1527,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
           text: vi
 
-            ? 'Bản đồ nhà chưa có điểm đến (Endpoint). Hãy tạo ít nhất 1 Endpoint ở mục Bản đồ trước khi tạo mẫu chạy thật.'
+            ? 'Bản đồ nhà chưa có điểm đến nào. Hãy tạo ít nhất 1 điểm đến ở mục Quản lý bản đồ trước khi tạo quy trình mẫu.'
 
             : 'This house map has no endpoints yet. Add at least one endpoint on the map first.'
 
@@ -1479,11 +1539,11 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
       const workflow = await workflowApi.create(houseId, {
 
-        name: vi ? `Tuần tra Đa bước v2 (${targetEndpointKey})` : `Multi-Step v2 Patrol (${targetEndpointKey})`,
+        name: vi ? `Tuần tra đa bước (${targetEndpointKey})` : `Multi-Step v2 Patrol (${targetEndpointKey})`,
 
         description: vi
 
-          ? `Quy trình đa bước chuẩn MQTT v2 chạy thật trên Robot: Di chuyển tới ${targetEndpointKey} -> Chờ ổn định -> Đọc cảm biến môi trường -> Phân tích AI Camera -> Chụp ảnh Snapshot -> Phát giọng nói TTS -> Kiểm tra điều kiện -> Ghi nhận sự kiện.`
+          ? `Quy trình tuần tra nhiều bước cho Robot: Di chuyển tới ${targetEndpointKey} -> Chờ ổn định -> Đọc cảm biến môi trường -> Quan sát người qua camera -> Chụp ảnh -> Phát giọng nói qua loa -> Kiểm tra điều kiện -> Ghi nhận sự kiện.`
 
           : `Executable multi-step v2 workflow: Move to ${targetEndpointKey} -> Wait -> Read sensors -> AI Vision -> Capture snapshot -> Speak TTS -> Check condition -> Log event.`,
 
@@ -1633,7 +1693,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
         {
 
-          name: vi ? '3. Chụp bằng chứng, Phát loa & Ghi nhật ký' : '3. Capture media, TTS & Log event',
+          name: vi ? '3. Chụp ảnh, Phát loa & Ghi nhật ký' : '3. Capture media, TTS & Log event',
 
           taskType: 'INCIDENT_RESPONSE',
 
@@ -1669,7 +1729,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
             {
 
-              name: vi ? 'Phát thông báo giọng nói TTS' : 'Announce via TTS',
+              name: vi ? 'Phát thông báo qua loa' : 'Announce via TTS',
 
               stepType: 'EXECUTE_ACTION',
 
@@ -1747,7 +1807,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
                 title: vi ? 'Hoàn tất kiểm tra điểm tuần tra' : 'Checkpoint inspection completed',
 
-                description: vi ? `Đã kiểm tra cảm biến, AI, chụp ảnh và phát TTS tại ${targetEndpointKey}.` : `Completed sensor, AI, snapshot, and TTS check at ${targetEndpointKey}.`
+                description: vi ? `Đã kiểm tra cảm biến, nhận diện, chụp ảnh và phát loa tại ${targetEndpointKey}.` : `Completed sensor, AI, snapshot, and TTS check at ${targetEndpointKey}.`
 
               },
 
@@ -1795,7 +1855,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
         text: vi
 
-          ? 'Đã tạo quy trình Đa bước v2 (8 bước chuẩn) sẵn sàng kích hoạt và chạy thật!'
+          ? 'Đã tạo quy trình tuần tra mẫu (8 bước) sẵn sàng kích hoạt và chạy!'
 
           : 'Created runnable 8-step Multi-Step v2 workflow!'
 
@@ -1835,7 +1895,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
         ok: false,
 
-        text: e instanceof Error ? e.message : (vi ? 'Không thể tạo mẫu Đa bước v2.' : 'Could not create runnable v2 sample.')
+        text: e instanceof Error ? e.message : (vi ? 'Không thể tạo quy trình tuần tra mẫu.' : 'Could not create runnable v2 sample.')
 
       });
 
@@ -2203,7 +2263,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
       try { staticConfig = visionConfig(draft); }
 
-      catch (error) { setNotice({ ok: false, text: error instanceof Error ? error.message : 'Invalid vision config' }); return; }
+      catch (error) { setNotice({ ok: false, text: error instanceof Error ? error.message : (vi ? 'Cấu hình quan sát camera chưa hợp lệ.' : 'Invalid vision config') }); return; }
 
     } else if (draft.action === 'PLAY_AUDIO') {
 
@@ -2211,7 +2271,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
       if (!text || text.length > 200) {
 
-        setNotice({ ok: false, text: vi ? 'Nội dung phát giọng nói TTS phải từ 1–200 ký tự.' : 'TTS content must be 1–200 characters.' });
+        setNotice({ ok: false, text: vi ? 'Nội dung phát loa phải từ 1–200 ký tự.' : 'TTS content must be 1–200 characters.' });
 
         return;
 
@@ -2323,7 +2383,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
     const problems = validateStepWrite(body);
 
-    if (!action?.executable) problems.unshift(vi ? 'Backend chưa hỗ trợ thực thi thao tác này.' : 'Backend does not execute this action.');
+    if (!action?.executable) problems.unshift(vi ? 'Hệ thống chưa hỗ trợ thực thi thao tác này.' : 'Backend does not execute this action.');
 
     if (problems.length) { setNotice({ ok: false, text: problems[0] }); return; }
 
@@ -2720,7 +2780,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
           <span>
 
-            {vi ? 'Không thể tải danh mục Step Type từ BE; hãy thử làm mới trước khi thêm bước.' : 'Could not load the backend Step Type catalog. Refresh before adding a step.'}{' '}
+            {vi ? 'Không thể tải danh sách loại bước từ hệ thống; hãy thử làm mới trước khi thêm bước.' : 'Could not load the backend Step Type catalog. Refresh before adding a step.'}{' '}
 
             {stepCatalogError}
 
@@ -3295,7 +3355,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
                               <li key={i}>
 
-                                <span className="font-semibold">{x.path}:</span> {x.message} <span className="opacity-75">({x.code})</span>
+                                {!vi && <><span className="font-semibold">{x.path}:</span> </>}{vi ? (describeError(x.code, true)?.message || x.message) : x.message}{!vi && <> <span className="opacity-75">({x.code})</span></>}
 
                               </li>
 
@@ -4021,7 +4081,7 @@ export const WorkflowEventsPanel: React.FC<Props> = ({ lang, houseId }) => {
 
           setConnected(false);
 
-          setError(e instanceof Error ? e.message : 'Connection failed');
+          setError(e instanceof Error ? e.message : (vi ? 'Mất kết nối tới máy chủ.' : 'Connection failed'));
 
         }
 
@@ -4067,9 +4127,9 @@ export const WorkflowEventsPanel: React.FC<Props> = ({ lang, houseId }) => {
 
         lang={lang}
 
-        title={vi ? 'Sự kiện quy trình realtime' : 'Live workflow events'}
+        title={vi ? 'Sự kiện quy trình trực tiếp' : 'Live workflow events'}
 
-        subtitle={vi ? 'Theo dõi sự kiện và trạng thái Mission, cập nhật từ Backend mỗi 2 giây.' : 'Monitor Mission events and state changes polled from Backend every 2 seconds.'}
+        subtitle={vi ? 'Theo dõi sự kiện và trạng thái nhiệm vụ, cập nhật từ hệ thống mỗi 2 giây.' : 'Monitor Mission events and state changes polled from Backend every 2 seconds.'}
 
         onRefresh={() => setRetry(x => x + 1)}
 
@@ -4237,7 +4297,14 @@ export const WorkflowEventsPanel: React.FC<Props> = ({ lang, houseId }) => {
 
                       <Activity className="h-3.5 w-3.5 text-sky-600" />
 
-                      {event.event || 'workflow-event'}
+                      {vi
+                        ? ({
+                            'workflow-event': 'Sự kiện quy trình',
+                            'mission.status.changed': 'Đổi trạng thái nhiệm vụ',
+                            'mission.step.updated': 'Cập nhật bước thực hiện',
+                            'robot.environment.updated': 'Cập nhật cảm biến môi trường',
+                          }[event.event || ''] || event.event || 'Sự kiện quy trình')
+                        : (event.event || 'workflow-event')}
 
                     </span>
 
@@ -4261,7 +4328,7 @@ export const WorkflowEventsPanel: React.FC<Props> = ({ lang, houseId }) => {
 
                       <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
 
-                        Workflow #{String(parsedObj.workflowId)}
+                        {vi ? 'Quy trình' : 'Workflow'} #{String(parsedObj.workflowId)}
 
                       </span>
 
@@ -4271,7 +4338,7 @@ export const WorkflowEventsPanel: React.FC<Props> = ({ lang, houseId }) => {
 
                       <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
 
-                        Run #{String(parsedObj.runId)}
+                        {vi ? 'Lượt chạy' : 'Run'} #{String(parsedObj.runId)}
 
                       </span>
 
@@ -4283,11 +4350,40 @@ export const WorkflowEventsPanel: React.FC<Props> = ({ lang, houseId }) => {
 
                 </div>
 
-                <pre className="max-h-60 overflow-auto bg-slate-950 p-3.5 font-mono text-[11px] leading-relaxed text-slate-200">
-
-                  {formattedJson}
-
-                </pre>
+                {vi ? (
+                  <div className="bg-slate-50/70 p-3.5 text-xs text-slate-700">
+                    {parsedObj ? (
+                      <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+                        {Object.entries(parsedObj).map(([k, v]) => {
+                          const keyLabels: Record<string, string> = {
+                            status: 'Trạng thái',
+                            workflowId: 'Quy trình',
+                            runId: 'Lượt chạy',
+                            missionId: 'Nhiệm vụ',
+                            stepId: 'Bước',
+                            robotId: 'Robot',
+                            action: 'Thao tác',
+                            message: 'Nội dung',
+                            reason: 'Lý do',
+                            errorMessage: 'Lỗi',
+                          };
+                          return (
+                            <span key={k}>
+                              <span className="text-slate-500">{keyLabels[k] || k}:</span>{' '}
+                              <strong className="font-semibold text-slate-800">{typeof v === 'object' ? JSON.stringify(v) : String(v)}</strong>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <span>{formattedJson}</span>
+                    )}
+                  </div>
+                ) : (
+                  <pre className="max-h-60 overflow-auto bg-slate-950 p-3.5 font-mono text-[11px] leading-relaxed text-slate-200">
+                    {formattedJson}
+                  </pre>
+                )}
 
               </article>
 
@@ -4309,7 +4405,7 @@ export const WorkflowEventsPanel: React.FC<Props> = ({ lang, houseId }) => {
 
               ? (vi ? 'Không có sự kiện nào khớp với từ khóa tìm kiếm' : 'No events match your filter')
 
-              : (vi ? 'Đang lắng nghe sự kiện realtime từ Backend…' : 'Listening for live workflow events…')}
+              : (vi ? 'Đang lắng nghe sự kiện trực tiếp từ hệ thống…' : 'Listening for live workflow events…')}
 
           </p>
 
@@ -4453,8 +4549,6 @@ function WorkflowMetadataDialog({
 
               maxLength={255}
 
-              placeholder={vi ? 'Nhập tên quy trình' : 'Workflow name'}
-
               value={form.name}
 
               disabled={saving}
@@ -4478,8 +4572,6 @@ function WorkflowMetadataDialog({
               rows={3}
 
               maxLength={2000}
-
-              placeholder={vi ? 'Mô tả ngắn (tùy chọn)' : 'Short note (optional)'}
 
               className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-800 outline-none transition focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10"
 
@@ -4780,7 +4872,7 @@ function StepEditorDialog({
 
             <p className="mt-1 text-xs text-slate-500">
 
-              {vi ? 'Chọn thao tác được Backend hỗ trợ. Tự retry và input/output mapping chưa khả dụng.' : 'Choose an action supported by Backend. Automatic retry and input/output mapping are unavailable.'}
+              {vi ? 'Chọn thao tác được hệ thống hỗ trợ.' : 'Choose an action supported by Backend. Automatic retry and input/output mapping are unavailable.'}
 
             </p>
 
@@ -4820,8 +4912,6 @@ function StepEditorDialog({
 
               onChange={event => set('name', event.target.value)}
 
-              placeholder={vi ? 'Nhập tên bước' : 'Step name'}
-
             />
 
           </label>
@@ -4830,7 +4920,7 @@ function StepEditorDialog({
 
             <label className="block text-xs font-semibold text-slate-700">
 
-              {vi ? 'Nhóm bước (Step Type)' : 'Step type'}
+              {vi ? 'Nhóm bước' : 'Step type'}
 
               <select
 
@@ -4854,9 +4944,9 @@ function StepEditorDialog({
 
                     CONDITION: vi ? 'Điều kiện & Chờ' : 'Condition & Wait',
 
-                    SENSE_AND_DETECT: vi ? 'Cảm biến & AI Vision' : 'Sense & AI Vision',
+                    SENSE_AND_DETECT: vi ? 'Cảm biến & Camera' : 'Sense & AI Vision',
 
-                    EXECUTE_ACTION: vi ? 'Hành động Robot (Media/TTS)' : 'Execute Action (Media/TTS)',
+                    EXECUTE_ACTION: vi ? 'Hành động của Robot' : 'Execute Action (Media/TTS)',
 
                     NOTIFY: vi ? 'Sự kiện & Cảnh báo' : 'Notify & Alert'
 
@@ -4880,7 +4970,7 @@ function StepEditorDialog({
 
             <label className="block text-xs font-semibold text-slate-700">
 
-              {vi ? 'Thao tác hành động (Action)' : 'Action'}
+              {vi ? 'Thao tác thực hiện' : 'Action'}
 
               <select
 
@@ -4900,7 +4990,7 @@ function StepEditorDialog({
 
                     {actionNames[actCode] || actCode}
 
-                    {!executableActionsSet.has(actCode) ? (vi ? ' (Bản nháp)' : ' (Draft)') : ''}
+                    {!executableActionsSet.has(actCode) && !vi ? ' (Draft)' : ''}
 
                   </option>
 
@@ -4910,7 +5000,7 @@ function StepEditorDialog({
 
               <span className="mt-1 block text-[10px] leading-4 text-slate-500">
 
-                {selectedAction?.description || (vi ? 'Tác vụ đồng bộ từ danh mục Backend v2.' : 'Action synced from Backend v2 catalog.')}
+                {selectedAction?.description || (vi ? 'Thao tác được đồng bộ từ hệ thống.' : 'Action synced from Backend v2 catalog.')}
 
               </span>
 
@@ -4920,9 +5010,11 @@ function StepEditorDialog({
 
           <div className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-[11px]">
 
-            <span className="font-mono font-semibold text-slate-600">
+            <span className={vi ? 'font-semibold text-slate-600' : 'font-mono font-semibold text-slate-600'}>
 
-              {selectedAction?.owner || (['CHECK_IF', 'LOG_EVENT', 'PUSH_ALERT'].includes(draft.action) ? 'BACKEND' : 'ROBOT')}
+              {vi
+                ? ((selectedAction?.owner || (['CHECK_IF', 'LOG_EVENT', 'PUSH_ALERT'].includes(draft.action) ? 'BACKEND' : 'ROBOT')) === 'BACKEND' ? 'Hệ thống xử lý' : 'Robot thực hiện')
+                : (selectedAction?.owner || (['CHECK_IF', 'LOG_EVENT', 'PUSH_ALERT'].includes(draft.action) ? 'BACKEND' : 'ROBOT'))}
 
             </span>
 
@@ -4936,7 +5028,7 @@ function StepEditorDialog({
 
             >
 
-              {isExecutable ? (vi ? 'Thực thi được (Handler v2)' : 'Executable (Handler v2)') : (vi ? 'Chỉ lưu nháp (Chưa có handler)' : 'Draft only (No handler)')}
+              {isExecutable ? (vi ? 'Sẵn sàng chạy' : 'Executable (Handler v2)') : (vi ? 'Chỉ lưu nháp' : 'Draft only (No handler)')}
 
             </span>
 
@@ -4946,13 +5038,13 @@ function StepEditorDialog({
 
             <div className="rounded-xl border border-sky-100 bg-sky-50/70 p-3 text-[11px] leading-4 text-sky-800">
 
-              <p className="font-semibold">{vi ? 'Lưu ý về quy trình tuần tra (Patrol MVP):' : 'Patrol MVP guidelines:'}</p>
+              <p className="font-semibold">{vi ? 'Lưu ý khi thiết lập di chuyển:' : 'Patrol MVP guidelines:'}</p>
 
               <p className="mt-0.5">
 
                 {vi
 
-                  ? 'Chọn điểm đến hoặc Zone đã gán Endpoint theo thứ tự. Các thao tác chưa được hỗ trợ sẽ không xuất hiện trong danh sách.'
+                  ? 'Chọn điểm đến hoặc khu vực đã có thứ tự điểm tuần tra. Các thao tác chưa được hỗ trợ sẽ không xuất hiện trong danh sách.'
 
                   : 'Choose a destination or a Zone with ordered endpoints. Unsupported actions are omitted from the list.'}
 
@@ -4990,13 +5082,13 @@ function StepEditorDialog({
 
               </label>
 
-              <p className="text-xs text-slate-600">{vi ? 'Backend chốt danh sách Endpoint của Zone theo thứ tự khi Mission bắt đầu; Robot chỉ nhận toạ độ. Mỗi điểm đọc cảm biến và chụp/upload khi thấy người.' : 'Backend freezes the Zone endpoints in order when the Mission starts; the robot only receives coordinates. At every stop it reads sensors and captures/uploads on person detection.'}</p>
+              <p className="text-xs text-slate-600">{vi ? 'Hệ thống sẽ chốt danh sách điểm đến của khu vực theo thứ tự khi nhiệm vụ bắt đầu. Tại mỗi điểm, robot đo cảm biến và chụp ảnh khi thấy người.' : 'Backend freezes the Zone endpoints in order when the Mission starts; the robot only receives coordinates. At every stop it reads sensors and captures/uploads on person detection.'}</p>
 
               <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
 
                 <input type="checkbox" checked={draft.returnToStart} onChange={event => set('returnToStart', event.target.checked)} />
 
-                {vi ? 'Quay lại Endpoint đầu tiên sau khi đi hết (chỉ khi Zone có từ 2 điểm)' : 'Return to the first endpoint at the end (only when the Zone has 2+ endpoints)'}
+                {vi ? 'Quay lại điểm đến đầu tiên sau khi đi hết (chỉ khi khu vực có từ 2 điểm)' : 'Return to the first endpoint at the end (only when the Zone has 2+ endpoints)'}
 
               </label>
 
@@ -5004,7 +5096,12 @@ function StepEditorDialog({
 
               <fieldset className="space-y-2"><legend className="text-xs font-semibold">{vi ? 'Cảm biến tại mỗi điểm' : 'Sensors at every stop'}</legend>
 
-                {['SMOKE','TEMPERATURE','HUMIDITY','AIR_QUALITY'].map(sensor => <label key={sensor} className="mr-3 inline-flex items-center gap-1 text-xs"><input type="checkbox" checked={draft.sensors.includes(sensor)} onChange={event => set('sensors', event.target.checked ? [...draft.sensors, sensor] : draft.sensors.filter(s => s !== sensor))} />{sensor}</label>)}
+                {['SMOKE','TEMPERATURE','HUMIDITY','AIR_QUALITY'].map(sensor => (
+                  <label key={sensor} className="mr-3 inline-flex items-center gap-1 text-xs">
+                    <input type="checkbox" checked={draft.sensors.includes(sensor)} onChange={event => set('sensors', event.target.checked ? [...draft.sensors, sensor] : draft.sensors.filter(s => s !== sensor))} />
+                    {vi ? ({ SMOKE: 'Khói', TEMPERATURE: 'Nhiệt độ', HUMIDITY: 'Độ ẩm', AIR_QUALITY: 'Chất lượng không khí' }[sensor] || sensor) : sensor}
+                  </label>
+                ))}
 
               </fieldset>
 
@@ -5018,7 +5115,7 @@ function StepEditorDialog({
 
             <label className="block text-xs font-semibold text-slate-700">
 
-              {vi ? (draft.action === 'DOCK' ? 'Điểm đỗ (Endpoint)' : 'Điểm đến trên bản đồ (Endpoint)') : draft.action === 'DOCK' ? 'Dock destination' : 'Map destination'}
+              {vi ? (draft.action === 'DOCK' ? 'Điểm đỗ / trạm sạc' : 'Điểm đến trên bản đồ') : draft.action === 'DOCK' ? 'Dock destination' : 'Map destination'}
 
               <select className={`${field} mt-1.5`} value={draft.endpointKey} onChange={event => set('endpointKey', event.target.value)}>
 
@@ -5028,7 +5125,7 @@ function StepEditorDialog({
 
                   <option key={endpoint.endpointId} value={endpoint.endpointKey}>
 
-                    {endpoint.name || endpoint.endpointKey}{draft.action === 'DOCK' ? ` · ${endpoint.endpointType}` : ''}
+                    {endpoint.name || endpoint.endpointKey}{draft.action === 'DOCK' ? ` · ${vi ? (endpoint.endpointType === 'CHARGER' ? 'Trạm sạc' : endpoint.endpointType === 'PARK' ? 'Điểm đỗ' : endpoint.endpointType) : endpoint.endpointType}` : ''}
 
                   </option>
 
@@ -5042,9 +5139,9 @@ function StepEditorDialog({
 
                   {destinationEndpoints.length
 
-                    ? (vi ? 'Chỉ Endpoint loại CHARGER hoặc PARK. Robot báo đã tới nơi; trạng thái sạc chưa được xác minh.' : 'CHARGER or PARK endpoints only. The robot reports arrival; charging is not verified.')
+                    ? (vi ? 'Chỉ hỗ trợ điểm trạm sạc hoặc điểm đỗ. Robot báo đã tới nơi; trạng thái sạc chưa được xác minh.' : 'CHARGER or PARK endpoints only. The robot reports arrival; charging is not verified.')
 
-                    : (vi ? 'Map chưa có Endpoint loại CHARGER hoặc PARK. Hãy tạo trong Mapping Studio.' : 'This map has no CHARGER or PARK endpoint. Create one in Mapping Studio.')}
+                    : (vi ? 'Bản đồ chưa có trạm sạc hoặc điểm đỗ nào. Hãy tạo trong Quản lý bản đồ.' : 'This map has no CHARGER or PARK endpoint. Create one in Mapping Studio.')}
 
                 </span>
 
@@ -5216,8 +5313,6 @@ function StepEditorDialog({
 
                     onChange={e => set('leftOperand', e.target.value)}
 
-                    placeholder={vi ? 'Khói, nhiệt độ...' : 'smoke, temperature...'}
-
                   />
 
                 </label>
@@ -5298,25 +5393,27 @@ function StepEditorDialog({
 
                 <span className="text-slate-400">{vi ? 'Gợi ý biến từ bước trước:' : 'Suggested fields:'}</span>
 
-                {['detected', 'unknown_person', 'count', 'smoke', 'temperature', 'humidity', 'air_quality_raw'].map(key => (
-
-                  <button
-
-                    key={key}
-
-                    type="button"
-
-                    onClick={() => set('leftOperand', key)}
-
-                    className="rounded bg-white px-2 py-0.5 font-mono text-sky-700 ring-1 ring-slate-200 hover:bg-sky-50"
-
-                  >
-
-                    {key}
-
-                  </button>
-
-                ))}
+                {['detected', 'unknown_person', 'count', 'smoke', 'temperature', 'humidity', 'air_quality_raw'].map(key => {
+                  const chipLabelsVi: Record<string, string> = {
+                    detected: 'Phát hiện người/vật',
+                    unknown_person: 'Người lạ',
+                    count: 'Số lượng',
+                    smoke: 'Khói',
+                    temperature: 'Nhiệt độ',
+                    humidity: 'Độ ẩm',
+                    air_quality_raw: 'Chất lượng không khí',
+                  };
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => set('leftOperand', key)}
+                      className={`rounded bg-white px-2 py-0.5 text-sky-700 ring-1 ring-slate-200 hover:bg-sky-50 ${vi ? 'font-sans' : 'font-mono'}`}
+                    >
+                      {vi ? (chipLabelsVi[key] || key) : key}
+                    </button>
+                  );
+                })}
 
               </div>
 
@@ -5324,7 +5421,7 @@ function StepEditorDialog({
 
                 <label className="text-xs font-semibold text-slate-700">
 
-                  {vi ? 'Khi ĐÚNG (onTrue)' : 'When TRUE (onTrue)'}
+                  {vi ? 'Khi điều kiện ĐÚNG' : 'When TRUE (onTrue)'}
 
                   <input
 
@@ -5334,7 +5431,7 @@ function StepEditorDialog({
 
                     onChange={e => set('onTrue', e.target.value)}
 
-                    placeholder="CONTINUE, END, FAIL hoặc tên bước sau"
+                    placeholder={vi ? 'Tiếp tục, kết thúc hoặc tên bước sau' : 'CONTINUE, END, FAIL hoặc tên bước sau'}
 
                   />
 
@@ -5342,7 +5439,7 @@ function StepEditorDialog({
 
                 <label className="text-xs font-semibold text-slate-700">
 
-                  {vi ? 'Khi SAI (onFalse)' : 'When FALSE (onFalse)'}
+                  {vi ? 'Khi điều kiện SAI' : 'When FALSE (onFalse)'}
 
                   <input
 
@@ -5352,7 +5449,7 @@ function StepEditorDialog({
 
                     onChange={e => set('onFalse', e.target.value)}
 
-                    placeholder="CONTINUE, END, FAIL hoặc tên bước sau"
+                    placeholder={vi ? 'Tiếp tục, kết thúc hoặc tên bước sau' : 'CONTINUE, END, FAIL hoặc tên bước sau'}
 
                   />
 
@@ -5374,7 +5471,7 @@ function StepEditorDialog({
 
                 <p className="text-xs font-semibold text-slate-700">
 
-                  {vi ? 'Cảm biến cần đọc (sensors)' : 'Sensors to read'}
+                  {vi ? 'Cảm biến cần đọc' : 'Sensors to read'}
 
                 </p>
 
@@ -5410,7 +5507,7 @@ function StepEditorDialog({
 
                         />
 
-                        <span>{sensor}</span>
+                        <span>{vi ? ({ SMOKE: 'Khói', TEMPERATURE: 'Nhiệt độ', HUMIDITY: 'Độ ẩm', AIR_QUALITY: 'Chất lượng không khí' }[sensor] || sensor) : sensor}</span>
 
                       </label>
 
@@ -5508,7 +5605,7 @@ function StepEditorDialog({
 
                 <label className="text-xs font-semibold text-slate-700">
 
-                  {vi ? 'Chế độ phân tích AI (mode)' : 'Vision mode'}
+                  {vi ? 'Chế độ quan sát camera' : 'Vision mode'}
 
                   <select
 
@@ -5588,7 +5685,7 @@ function StepEditorDialog({
 
                 <label className="text-xs font-semibold text-slate-700">
 
-                  {vi ? 'Timeout (1–30 giây)' : 'Timeout (1–30s)'}
+                  {vi ? 'Thời gian chờ tối đa (1–30 giây)' : 'Timeout (1–30s)'}
 
                   <input
 
@@ -5622,13 +5719,13 @@ function StepEditorDialog({
 
                 <input type="checkbox" checked={draft.evidenceEnabled} onChange={e => set('evidenceEnabled', e.target.checked)} />
 
-                {vi ? 'Chụp và upload bằng chứng khi phát hiện người' : 'Capture and upload evidence on person detection'}
+                {vi ? 'Chụp và lưu ảnh bằng chứng khi phát hiện người' : 'Capture and upload evidence on person detection'}
 
               </label>
 
               {draft.evidenceEnabled && <>
 
-                <p className="text-xs text-slate-600">{vi ? 'BEST_SHOT · Chỉ chụp khi có người. Backend nhận diện từ ảnh trước khi CHECK_IF tiếp tục.' : 'BEST_SHOT · Capture only on detection. Backend analyzes identity before CHECK_IF continues.'}</p>
+                <p className="text-xs text-slate-600">{vi ? 'Chỉ tự động chụp ảnh đẹp nhất khi phát hiện có người. Hệ thống sẽ nhận diện khuôn mặt trước khi bước kiểm tra điều kiện chạy tiếp.' : 'BEST_SHOT · Capture only on detection. Backend analyzes identity before CHECK_IF continues.'}</p>
 
                 <div className="grid grid-cols-2 gap-3">
 
@@ -5662,7 +5759,7 @@ function StepEditorDialog({
 
                 <label className="text-xs font-semibold text-slate-700">
 
-                  {vi ? 'Chế độ ghi hình (mode)' : 'Capture mode'}
+                  {vi ? 'Chế độ ghi hình' : 'Capture mode'}
 
                   <select
 
@@ -5716,7 +5813,7 @@ function StepEditorDialog({
 
                 {vi
 
-                  ? 'Robot sẽ chụp/quay từ camera `/aurora/rgb/image_raw` và tự động tải lên kho lưu trữ riêng tư của Nhà.'
+                  ? 'Robot sẽ chụp ảnh hoặc quay video từ camera trên thân máy và tự động lưu vào kho lưu trữ riêng tư của Nhà.'
 
                   : 'Robot captures from `/aurora/rgb/image_raw` and uploads to private House storage.'}
 
@@ -5734,11 +5831,11 @@ function StepEditorDialog({
 
               <label className="block text-xs font-semibold text-slate-700">
 
-                {vi ? 'Chế độ âm thanh (Audio mode)' : 'Audio mode'}
+                {vi ? 'Chế độ âm thanh' : 'Audio mode'}
 
                 <div className="mt-1 flex items-center justify-between rounded-xl border border-slate-200 bg-slate-100 px-3 py-2 text-xs font-medium text-slate-700">
 
-                  <span>{vi ? 'Phát giọng nói (TTS — Text-to-Speech)' : 'Text-to-Speech (TTS)'}</span>
+                  <span>{vi ? 'Đọc văn bản thành giọng nói qua loa' : 'Text-to-Speech (TTS)'}</span>
 
                   <span className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
 
@@ -5763,8 +5860,6 @@ function StepEditorDialog({
                   value={draft.audioContent}
 
                   onChange={e => set('audioContent', e.target.value)}
-
-                  placeholder={vi ? 'Nội dung Robot sẽ đọc' : 'Text for the robot to speak'}
 
                 />
 
@@ -5794,7 +5889,7 @@ function StepEditorDialog({
 
                     onChange={e => set('eventType', e.target.value.toUpperCase())}
 
-                    placeholder="PATROL_CHECKPOINT"
+                    placeholder={vi ? undefined : 'PATROL_CHECKPOINT'}
 
                   />
 
@@ -5910,7 +6005,7 @@ function StepEditorDialog({
 
                     onChange={e => set('alertType', e.target.value.toUpperCase())}
 
-                    placeholder="SECURITY_INTRUSION"
+                    placeholder={vi ? undefined : 'SECURITY_INTRUSION'}
 
                   />
 
@@ -6030,7 +6125,7 @@ function StepEditorDialog({
 
               {vi
 
-                ? 'BE có thể lưu bản nháp với thao tác này, nhưng bộ thực thi Mission v2 hiện chưa hỗ trợ chạy action/mode này.'
+                ? 'Hệ thống có thể lưu bản nháp với thao tác này, nhưng Robot hiện chưa hỗ trợ thực hiện thao tác hoặc chế độ này.'
 
                 : 'The backend can save this in a draft, but the Mission v2 executor does not execute this action/mode yet.'}
 

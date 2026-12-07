@@ -105,13 +105,13 @@ export function EndpointGroupsPanel({ mapId, endpoints, isOwner, isDemoSelected,
         <div className={`flex items-center gap-2 rounded-xl border p-3 transition ${selectedId === group.groupId && isFormOpen ? 'border-sky-400 bg-sky-50' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
         <button type="button" onClick={() => { if (selectedId === group.groupId && isFormOpen) { closeForm(); } else { selectGroup(group); } }} className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer">
           <FolderKanban className="h-4 w-4 shrink-0 text-sky-600" />
-          <span className="min-w-0"><span className="block truncate text-xs font-semibold text-slate-800">{group.name}</span><span className="block text-[10px] text-slate-500">{group.endpointIds?.length || 0} endpoint</span></span>
+          <span className="min-w-0"><span className="block truncate text-xs font-semibold text-slate-800">{group.name}</span><span className="block text-[10px] text-slate-500">{group.endpointIds?.length || 0} {isVI ? 'điểm' : 'points'}</span></span>
         </button>
         {isOwner && <button type="button" onClick={() => pendingDeleteId === group.groupId ? void remove(group) : setPendingDeleteId(group.groupId)} disabled={saving} className={`rounded p-1.5 ${pendingDeleteId === group.groupId ? 'text-rose-700 hover:bg-rose-100' : 'text-slate-400 hover:bg-rose-50 hover:text-rose-600'}`} aria-label={pendingDeleteId === group.groupId ? `Xác nhận xóa nhóm ${group.name}` : `Xóa nhóm ${group.name}`} title={pendingDeleteId === group.groupId ? 'Xác nhận xóa nhóm' : 'Xóa nhóm'}><Trash2 className="h-3.5 w-3.5" /></button>}
         </div>
-        {pendingDeleteId === group.groupId && <div className="flex items-center justify-between gap-2 rounded-lg bg-rose-50 px-2 py-1.5 text-[10px] text-rose-800"><span>{isVI ? `Xóa nhóm “${group.name}”? Endpoint vẫn được giữ.` : `Delete group “${group.name}”? Endpoints will be retained.`}</span><button type="button" onClick={() => setPendingDeleteId(null)} className="shrink-0 font-semibold underline">{isVI ? 'Hủy' : 'Cancel'}</button></div>}
+        {pendingDeleteId === group.groupId && <div className="flex items-center justify-between gap-2 rounded-lg bg-rose-50 px-2 py-1.5 text-[10px] text-rose-800"><span>{isVI ? `Xóa nhóm “${group.name}”? Các điểm bên trong vẫn được giữ lại.` : `Delete group “${group.name}”? Points will be retained.`}</span><button type="button" onClick={() => setPendingDeleteId(null)} className="shrink-0 font-semibold underline">{isVI ? 'Hủy' : 'Cancel'}</button></div>}
       </div>)}
-      {!groups.length && !loading && <div className="rounded-xl border border-dashed border-slate-300 bg-white p-4 text-center text-xs text-slate-500">{isVI ? 'Chưa có nhóm endpoint nào.' : 'No endpoint groups yet.'}</div>}
+      {!groups.length && !loading && <div className="rounded-xl border border-dashed border-slate-300 bg-white p-4 text-center text-xs text-slate-500">{isVI ? 'Chưa có nhóm điểm nào.' : 'No point groups yet.'}</div>}
     </div>
     {isOwner && !isFormOpen && (
       <button
@@ -140,9 +140,9 @@ export function EndpointGroupsPanel({ mapId, endpoints, isOwner, isDemoSelected,
       </div>
       <label className="block text-[11px] font-medium text-slate-600">{isVI ? 'Tên nhóm' : 'Group name'}<input required maxLength={255} value={name} onChange={e => setName(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs text-slate-800 outline-none focus:border-sky-400" /></label>
       <label className="block text-[11px] font-medium text-slate-600">{isVI ? 'Mô tả (không bắt buộc)' : 'Description (optional)'}<textarea maxLength={2000} value={description} onChange={e => setDescription(e.target.value)} rows={2} className="mt-1 w-full resize-y rounded-lg border border-slate-200 px-2.5 py-2 text-xs text-slate-800 outline-none focus:border-sky-400" /></label>
-      <fieldset className="space-y-1.5"><legend className="mb-1 text-[11px] font-medium text-slate-600">{isVI ? 'Các endpoint theo thứ tự trong nhóm' : 'Endpoints ordered in this group'}</legend>
+      <fieldset className="space-y-1.5"><legend className="mb-1 text-[11px] font-medium text-slate-600">{isVI ? 'Chọn các điểm theo thứ tự' : 'Select points in order'}</legend>
         {endpoints.map((endpoint, index) => <label key={endpoint.endpointId} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs hover:bg-slate-50"><input type="checkbox" checked={endpointIds.includes(endpoint.endpointId)} onChange={e => setEndpointIds(ids => e.target.checked ? [...ids, endpoint.endpointId] : ids.filter(id => id !== endpoint.endpointId))} className="accent-sky-600" /><span className="min-w-0 flex-1 truncate text-slate-700">{endpoint.name}</span>{endpointIds.includes(endpoint.endpointId) && <span className="text-[10px] text-slate-400">#{endpointIds.indexOf(endpoint.endpointId) + 1 || index + 1}</span>}</label>)}
-        {!endpoints.length && <p className="text-[11px] text-slate-400">{isVI ? 'Thêm endpoint vào bản đồ trước khi gán nhóm.' : 'Add endpoints to map before assigning to a group.'}</p>}
+        {!endpoints.length && <p className="text-[11px] text-slate-400">{isVI ? 'Hãy thêm điểm trên bản đồ trước khi tạo nhóm.' : 'Add points on the map before creating a group.'}</p>}
       </fieldset>
       {endpointIds.length > 0 && <div className="space-y-1 border-t border-slate-100 pt-2"><p className="text-[10px] font-semibold text-slate-600">{isVI ? 'Thứ tự thực hiện' : 'Execution order'}</p>{endpointIds.map((id, index) => {
         const endpoint = endpoints.find(item => item.endpointId === id);

@@ -47,7 +47,7 @@ export const STEP_TYPE_METAS: Record<StepType, StepTypeMeta> = {
     labelEN: 'Environmental Sense',
     category: 'Environment',
     badgeClass: 'bg-[#FFF7ED] text-[#C2410C] border border-[#FFEDD5]',
-    descriptionVI: 'Đo nồng độ khí gas MQ-2 và camera nhiệt FLIR',
+    descriptionVI: 'Đo nồng độ khí gas và nhiệt độ môi trường',
     descriptionEN: 'Sample MQ-2 gas concentration and FLIR thermal sensor'
   },
   INTERACT_ALERT: {
@@ -74,16 +74,16 @@ export const STEP_TYPE_METAS: Record<StepType, StepTypeMeta> = {
     labelEN: 'Conditional Branch',
     category: 'Logic',
     badgeClass: 'bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A]',
-    descriptionVI: 'Cổng logic rẽ nhánh điều kiện: NẾU / THÌ / NGƯỢC LẠI',
+    descriptionVI: 'Kiểm tra điều kiện rẽ nhánh: NẾU / THÌ / NGƯỢC LẠI',
     descriptionEN: 'Decision logic gate evaluating real-time sensors'
   },
   DOCK_CHARGE: {
     type: 'DOCK_CHARGE',
-    labelVI: 'Cập cảng sạc pin',
+    labelVI: 'Về trạm sạc pin',
     labelEN: 'Dock & Charge',
     category: 'Robot',
     badgeClass: 'bg-[#ECFDF5] text-[#047857] border border-[#A7F3D0]',
-    descriptionVI: 'Cập cảng trạm sạc tự động, nạp pin và chẩn đoán ROS2',
+    descriptionVI: 'Tự động về trạm sạc pin và kiểm tra tình trạng thiết bị',
     descriptionEN: 'Auto-docking, battery recharge and ROS2 diagnostics'
   }
 };
@@ -103,7 +103,7 @@ export const PRESET_ENDPOINTS: WaypointEndpoint[] = [
   { id: 'ep_kitchen', nameVI: 'Phòng Bếp & Cảm Biến Gas (2m x 3m)', nameEN: 'Kitchen & Gas Range (2m x 3m)', x: 83.0, y: 38.0 },
   { id: 'ep_bed1', nameVI: 'Phòng Ngủ 1 Master (3m x 2m)', nameEN: 'Master Bedroom 1 (3m x 2m)', x: 33.0, y: 66.0 },
   { id: 'ep_bed2', nameVI: 'Phòng Ngủ 2 (2m x 2m)', nameEN: 'Bedroom 2 (2m x 2m)', x: 61.0, y: 66.0 },
-  { id: 'ep_dock', nameVI: 'Trạm Sạc Tự Động (Dock Base)', nameEN: 'Smart Charging Dock', x: 22.0, y: 28.0 },
+  { id: 'ep_dock', nameVI: 'Trạm Sạc Tự Động', nameEN: 'Smart Charging Dock', x: 22.0, y: 28.0 },
   // Legacy aliases
   { id: 'ep_entrance', nameVI: 'Cửa Chính Ra Vào', nameEN: 'Main Entrance Door', x: 12.0, y: 38.0 },
   { id: 'ep_balcony', nameVI: 'Ban Công / Sân Vườn', nameEN: 'Garden & Balcony', x: 12.0, y: 38.0 },

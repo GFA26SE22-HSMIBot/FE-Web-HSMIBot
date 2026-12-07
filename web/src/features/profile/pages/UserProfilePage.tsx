@@ -16,20 +16,29 @@ import {
   X, 
   Save, 
   CheckCircle2, 
-  Sparkles, 
   Lock, 
   RefreshCw,
   Calendar,
-  Layers,
   AlertCircle,
-  ExternalLink,
-  Loader2
+  Loader2,
+  CloudOff
 } from 'lucide-react';
 import { Language, UserProfile } from '../../../types';
 import { formatDateTime } from '../../../utils/dateTime';
 import { BackendAccount, authApi } from '../../../services/authApi';
 import { accountApi } from '../../../services/accountApi';
+import { BACKEND_RECOVERED_EVENT } from '../../../services/backendConnectivity';
 import { UserProfileSkeleton } from '../../../components/ui/SkeletonShimmer';
+
+/** Official 4-color Google emblem SVG shared by the Link Google card and modal. */
+const GoogleBrandIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
+    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+  </svg>
+);
 
 interface UserProfileViewProps {
   lang: Language;
@@ -48,6 +57,8 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
 
   // Loading & Error States
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isRetrying, setIsRetrying] = useState<boolean>(false);
+  const [hasLoadedProfile, setHasLoadedProfile] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   // Backend Account Data
@@ -96,23 +107,25 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
 
   // Google Link Identity State & Modal
   const [showGoogleLinkModal, setShowGoogleLinkModal] = useState(false);
-  const [googleIdToken, setGoogleIdToken] = useState('');
   const [googleConfirmPassword, setGoogleConfirmPassword] = useState('');
   const [showGooglePwd, setShowGooglePwd] = useState(false);
   const [isLinkingGoogle, setIsLinkingGoogle] = useState(false);
   const [googleLinkError, setGoogleLinkError] = useState<string | null>(null);
-  const [showManualToken, setShowManualToken] = useState(false);
+  const [googleBtnReady, setGoogleBtnReady] = useState(false);
   const googleLinkBtnRef = useRef<HTMLDivElement>(null);
   const passwordRef = useRef('');
   passwordRef.current = googleConfirmPassword;
 
   // Initialize Google Identity Services (GIS) button in link modal
   useEffect(() => {
-    if (!showGoogleLinkModal) return;
+    if (!showGoogleLinkModal) {
+      setGoogleBtnReady(false);
+      return;
+    }
     const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || '455548771884-06o15dmvpdcl6jb3s5e8gj16vlq84r6e.apps.googleusercontent.com';
 
-    const renderGsiLinkButton = () => {
-      if (!window.google?.accounts?.id || !googleLinkBtnRef.current) return;
+    const renderGsiLinkButton = (): boolean => {
+      if (!window.google?.accounts?.id || !googleLinkBtnRef.current) return false;
       try {
         window.google.accounts.id.initialize({
           client_id: clientId,
@@ -120,7 +133,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
             if (!response?.credential) return;
             const pwd = passwordRef.current;
             if (!pwd) {
-              setGoogleLinkError(isVI ? 'Vui lòng nhập mật khẩu hiện tại ở ô trên trước khi chọn tài khoản Google.' : 'Please enter current password above before selecting Google account.');
+              setGoogleLinkError(isVI ? 'Vui lòng nhập mật khẩu hiện tại trước khi chọn tài khoản Google.' : 'Please enter current password above before selecting Google account.');
               return;
             }
             setIsLinkingGoogle(true);
@@ -133,7 +146,6 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
               showToast(msg || t('user:googleLinkSuccess'));
               setShowGoogleLinkModal(false);
               setGoogleConfirmPassword('');
-              setGoogleIdToken('');
               fetchProfile();
             } catch (err: any) {
               setGoogleLinkError(err.message || (isVI ? 'Liên kết Google thất bại.' : 'Failed to link Google account.'));
@@ -157,13 +169,26 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
           width: Math.min(Math.max(containerWidth, 240), 400),
           locale: isVI ? 'vi' : 'en',
         });
+        setGoogleBtnReady(true);
+        return true;
       } catch (err) {
         console.warn('GIS link init error:', err);
+        return false;
       }
     };
 
-    const timer = setTimeout(renderGsiLinkButton, 150);
-    return () => clearTimeout(timer);
+    if (renderGsiLinkButton()) return;
+
+    const pollTimer = setInterval(() => {
+      if (renderGsiLinkButton()) {
+        clearInterval(pollTimer);
+      }
+    }, 200);
+    const stopPollTimer = setTimeout(() => clearInterval(pollTimer), 6000);
+    return () => {
+      clearInterval(pollTimer);
+      clearTimeout(stopPollTimer);
+    };
   }, [showGoogleLinkModal, isVI]);
 
   // Password Success Modal State
@@ -182,12 +207,18 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
   };
 
   // Fetch Current Account from Backend
-  const fetchProfile = async () => {
-    setIsLoading(true);
-    setLoadError(null);
+  const fetchProfile = async (retry = false) => {
+    if (retry) {
+      setIsRetrying(true);
+    } else {
+      setIsLoading(true);
+      setLoadError(null);
+    }
     try {
       const data = await accountApi.getProfile();
       setAccount(data);
+      setHasLoadedProfile(true);
+      setLoadError(null);
       setEditForm({
         fullName: data.fullName || '',
         phone: data.phone || '',
@@ -200,14 +231,24 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
         avatar: data.avatarUrl || currentUser.avatar,
       });
     } catch (err: any) {
-      setLoadError(err.message || t('user:loadProfileFailed'));
+      setLoadError(err?.message || t('user:loadProfileFailed'));
     } finally {
       setIsLoading(false);
+      setIsRetrying(false);
     }
   };
 
   useEffect(() => {
-    fetchProfile();
+    void fetchProfile(false);
+
+    const handleBackendRecovered = () => {
+      void fetchProfile(true);
+    };
+
+    window.addEventListener(BACKEND_RECOVERED_EVENT, handleBackendRecovered);
+    return () => {
+      window.removeEventListener(BACKEND_RECOVERED_EVENT, handleBackendRecovered);
+    };
   }, []);
 
   // Switch to edit mode with current profile data
@@ -375,39 +416,6 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
     }
   };
 
-  // Link Google Account Handler (POST /api/accounts/me/identities/google)
-  const handleLinkGoogle = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setGoogleLinkError(null);
-
-    if (!googleIdToken.trim()) {
-      setGoogleLinkError('Vui lòng nhập Google ID Token.');
-      return;
-    }
-    if (!googleConfirmPassword) {
-      setGoogleLinkError('Vui lòng nhập mật khẩu hiện tại để xác thực.');
-      return;
-    }
-
-    setIsLinkingGoogle(true);
-    try {
-      const msg = await accountApi.linkGoogle({
-        idToken: googleIdToken,
-        currentPassword: googleConfirmPassword,
-      });
-
-      showToast(msg || t('user:googleLinkSuccess'));
-      setShowGoogleLinkModal(false);
-      setGoogleIdToken('');
-      setGoogleConfirmPassword('');
-      fetchProfile();
-    } catch (err: any) {
-      setGoogleLinkError(err.message || 'Liên kết Google thất bại.');
-    } finally {
-      setIsLinkingGoogle(false);
-    }
-  };
-
   const toAbsoluteUrl = (path: string) => {
     if (path.startsWith('http://') || path.startsWith('https://')) return path;
     const origin = typeof window !== 'undefined' && window.location.origin ? window.location.origin : 'http://localhost:3000';
@@ -425,8 +433,51 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
   // Format UTC dates cleanly
   const formatDate = (isoString?: string | null) => formatDateTime(isoString, lang === 'vi');
 
-  if (isLoading) {
+  if (isLoading && !hasLoadedProfile && !isRetrying) {
     return <UserProfileSkeleton ariaLabel={t('user:loadingProfile')} />;
+  }
+
+  if (!hasLoadedProfile && loadError) {
+    const isVI = lang === 'vi';
+    return (
+      <div className="p-6 max-w-4xl mx-auto animate-in fade-in duration-300">
+        <div className="bg-white rounded-3xl border border-slate-200 shadow-2xs px-6 py-12 sm:px-10 text-center flex flex-col items-center">
+          <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200/80 text-amber-600 flex items-center justify-center mb-4">
+            <CloudOff className="w-7 h-7" />
+          </div>
+          <h2 className="text-lg font-bold text-slate-900">
+            {isVI ? 'Không thể tải thông tin tài khoản' : 'Unable to load account profile'}
+          </h2>
+          <p className="mt-2 text-sm text-slate-600 max-w-md leading-relaxed">
+            {loadError}
+          </p>
+          {(currentUser.name || currentUser.email) && (
+            <div className="mt-4 inline-flex flex-wrap items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-50 border border-slate-200 text-xs text-slate-600">
+              <span className="font-semibold text-slate-800">{currentUser.name || currentUser.email}</span>
+              {currentUser.name && currentUser.email && (
+                <>
+                  <span className="text-slate-300">•</span>
+                  <span className="font-mono text-slate-500">{currentUser.email}</span>
+                </>
+              )}
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => fetchProfile(true)}
+            disabled={isRetrying}
+            className="mt-6 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed transition shadow-sm"
+          >
+            <RefreshCw className={`w-4 h-4 ${isRetrying ? 'animate-spin' : ''}`} />
+            <span>
+              {isRetrying
+                ? (isVI ? 'Đang kết nối lại...' : 'Retrying...')
+                : (isVI ? 'Thử lại' : 'Retry')}
+            </span>
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -450,19 +501,21 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
         </div>
       )}
 
-      {/* ERROR BANNER IF LOAD FAILED */}
-      {loadError && (
-        <div className="p-4 bg-red-50 border border-red-200 rounded-2xl flex items-center justify-between text-xs text-red-700">
-          <div className="flex items-center space-x-2">
-            <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+      {/* WARNING BANNER IF REFRESH FAILED AFTER INITIAL LOAD */}
+      {loadError && hasLoadedProfile && (
+        <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900">
+          <div className="flex items-center space-x-2 min-w-0">
+            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
             <span>{loadError}</span>
           </div>
           <button
             type="button"
-            onClick={fetchProfile}
-            className="px-3 py-1 bg-red-600 text-white rounded-lg font-bold hover:bg-red-700 transition"
+            onClick={() => fetchProfile(true)}
+            disabled={isRetrying}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-amber-300 text-amber-900 rounded-lg font-bold hover:bg-amber-100/70 disabled:opacity-60 transition shrink-0"
           >
-            Thử lại
+            <RefreshCw className={`w-3.5 h-3.5 ${isRetrying ? 'animate-spin' : ''}`} />
+            <span>{lang === 'vi' ? 'Thử lại' : 'Retry'}</span>
           </button>
         </div>
       )}
@@ -747,7 +800,6 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
                     value={editForm.fullName}
                     onChange={(e) => setEditForm(prev => ({ ...prev, fullName: e.target.value }))}
                     className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 transition"
-                    placeholder="Nguyễn An"
                   />
                 </div>
               </div>
@@ -786,7 +838,6 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
                     value={editForm.phone}
                     onChange={(e) => setEditForm(prev => ({ ...prev, phone: e.target.value }))}
                     className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 transition"
-                    placeholder="0901234567"
                   />
                 </div>
               </div>
@@ -813,7 +864,6 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
                     value={editForm.avatarUrl}
                     onChange={(e) => setEditForm(prev => ({ ...prev, avatarUrl: e.target.value }))}
                     className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500 transition"
-                    placeholder="https://example.com/avatar.png"
                   />
                 </div>
               </div>
@@ -856,7 +906,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
       {/* =========================================================================
           SECTION 4: CHANGE PASSWORD (PUT /api/accounts/me/password) & GOOGLE LINK
          ========================================================================= */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         
         {/* Sub-Card 1: Change Password Form (7 Cols) */}
         <div className="lg:col-span-7 bg-white rounded-3xl border border-slate-200 shadow-2xs p-6 space-y-5">
@@ -890,7 +940,6 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
                   required
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
-                  placeholder="••••••••••••"
                   className="w-full pl-10 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                 />
                 <button
@@ -917,7 +966,6 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
                   maxLength={72}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="••••••••••••"
                   className="w-full pl-10 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                 />
                 <button
@@ -962,7 +1010,6 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
                   required
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="••••••••••••"
                   className={`w-full pl-10 pr-10 py-2.5 bg-slate-50 border rounded-xl text-xs font-mono text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 transition ${
                     confirmPassword.length > 0
                       ? passwordsMatch
@@ -1046,60 +1093,35 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
         </div>
 
         {/* Sub-Card 2: Google Identity Link (POST /api/accounts/me/identities/google) (5 Cols) */}
-        <div className="lg:col-span-5 bg-white rounded-3xl border border-slate-200 shadow-2xs p-6 space-y-5 flex flex-col justify-between">
-          
-          <div className="space-y-4">
-            <div className="border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-black text-slate-900 flex items-center space-x-2">
-                <ShieldCheck className="w-4 h-4 text-blue-600" />
-                <span>{t('user:googleIdentityTitle')}</span>
-              </h3>
-              <p className="text-xs text-slate-500 font-medium mt-0.5">
-                {t('user:googleIdentityDesc')}
+        <div className="lg:col-span-5 bg-white rounded-3xl border border-slate-200 shadow-2xs p-6 space-y-5">
+          <div className="border-b border-slate-100 pb-3.5 flex items-center justify-between gap-3">
+            <h3 className="text-sm font-black text-slate-900 flex items-center space-x-2.5">
+              <span className="w-8 h-8 rounded-xl bg-slate-50 border border-slate-200/90 flex items-center justify-center shrink-0 shadow-2xs">
+                <GoogleBrandIcon className="w-4 h-4" />
+              </span>
+              <span>{t('user:googleIdentityTitle')}</span>
+            </h3>
+          </div>
+
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              disabled={account.hasPassword === false}
+              onClick={() => {
+                setGoogleLinkError(null);
+                setShowGoogleLinkModal(true);
+              }}
+              className="w-full py-3 px-4 bg-white hover:bg-blue-50/70 text-slate-800 hover:text-blue-700 border border-slate-200 hover:border-blue-300 rounded-2xl text-xs font-extrabold transition-all flex items-center justify-center space-x-2.5 cursor-pointer shadow-xs hover:shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <GoogleBrandIcon className="w-4 h-4 shrink-0" />
+              <span>{t('user:btnLinkGoogle')}</span>
+            </button>
+            {account.hasPassword === false && (
+              <p className="text-[11px] text-slate-500 text-center">
+                {isVI ? 'Tài khoản này đang đăng nhập bằng Google.' : 'This account already signs in with Google.'}
               </p>
-            </div>
-
-            {/* Google Identity Info Box */}
-            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
-              <div className="flex items-center space-x-3">
-                <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center shrink-0 shadow-xs">
-                  {/* Google SVG Icon */}
-                  <svg className="w-5 h-5" viewBox="0 0 24 24">
-                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-                  </svg>
-                </div>
-                <div>
-                  <div className="text-xs font-extrabold text-slate-900">
-                    Google Sign-In Identity
-                  </div>
-                  <div className="text-[11px] text-slate-500">
-                    {isVI ? 'Đăng nhập bảo mật một chạm với Google' : 'One-tap secure Google sign-in'}
-                  </div>
-                </div>
-              </div>
-
-              <div className="text-[11px] text-slate-600 leading-relaxed">
-                Liên kết tài khoản Google để đăng nhập thuận tiện mà không cần gõ mật khẩu trên các thiết bị tin cậy. Yêu cầu nhập mật khẩu hiện tại để xác thực chủ tài khoản.
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowGoogleLinkModal(true)}
-                className="w-full py-2.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-xs font-extrabold transition flex items-center justify-center space-x-2 cursor-pointer shadow-xs"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                <span>{t('user:btnLinkGoogle')}</span>
-              </button>
-            </div>
+            )}
           </div>
-
-          <div className="text-[11px] text-slate-400 font-mono text-center pt-2 border-t border-slate-100">
-            HSMIBot Security • {isVI ? 'Bảo vệ tài khoản đa tầng' : 'Multi-layer Account Protection'}
-          </div>
-
         </div>
 
       </div>
@@ -1177,7 +1199,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
                   onClick={() => {
                     const trimmed = tempAvatarInput.trim();
                     if (!trimmed) {
-                      setAvatarInputError(isVI ? 'Vui lòng nhập đường dẫn URL ảnh.' : 'Please enter image URL.');
+                      setAvatarInputError(isVI ? 'Vui lòng nhập đường dẫn ảnh.' : 'Please enter image URL.');
                       return;
                     }
                     if (!/^https?:\/\/[^\s]+/i.test(trimmed)) {
@@ -1204,47 +1226,65 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
 
       {/* 2. Link Google Account Modal (POST /api/accounts/me/identities/google) */}
       {showGoogleLinkModal && (
-        <div 
-          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
           onClick={() => setShowGoogleLinkModal(false)}
         >
-          <div 
-            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4 animate-in zoom-in-95"
+          <div
+            className="bg-white rounded-3xl border border-slate-200/90 shadow-2xl max-w-[440px] w-full overflow-hidden animate-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-black text-slate-900 flex items-center space-x-2">
-                <ShieldCheck className="w-4 h-4 text-blue-600" />
-                <span>{t('user:googleIdentityTitle')}</span>
-              </h3>
+            {/* Modal Header */}
+            <div className="px-6 pt-6 pb-4 border-b border-slate-100 flex items-start justify-between gap-3">
+              <div className="flex items-center space-x-3">
+                <div className="w-11 h-11 rounded-2xl bg-slate-50 border border-slate-200/90 flex items-center justify-center shrink-0 shadow-2xs">
+                  <GoogleBrandIcon className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-900 tracking-tight">
+                    {t('user:googleIdentityTitle')}
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5 font-mono truncate max-w-[270px]">
+                    {account.email}
+                  </p>
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() => setShowGoogleLinkModal(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
+                className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+                aria-label={t.btnCancel}
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {googleLinkError && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-600 flex items-center space-x-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{googleLinkError}</span>
-              </div>
-            )}
+            {/* Modal Body */}
+            <div className="p-6 space-y-4">
+              {googleLinkError && (
+                <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs text-rose-700 flex items-center space-x-2.5">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                  <span>{googleLinkError}</span>
+                </div>
+              )}
 
-            <div className="space-y-4">
-              <p className="text-xs text-slate-500 leading-relaxed">
-                {isVI
-                  ? 'Để liên kết tài khoản Google an toàn, vui lòng nhập mật khẩu tài khoản hiện tại, sau đó chọn tài khoản Google cần liên kết.'
-                  : 'For security, please enter your current password, then choose the Google account you wish to link.'}
-              </p>
+              {/* Step 1: Current Password */}
+              <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-4 space-y-2.5">
+                <div className="flex items-center space-x-2">
+                  <span
+                    className={`w-5 h-5 rounded-full text-[11px] font-black flex items-center justify-center shrink-0 transition-colors ${
+                      googleConfirmPassword.trim()
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-blue-600 text-white'
+                    }`}
+                  >
+                    {googleConfirmPassword.trim() ? <Check className="w-3 h-3" /> : '1'}
+                  </span>
+                  <label className="text-xs font-bold text-slate-800">
+                    {t('user:googleCurrentPasswordLabel')} <span className="text-rose-500">*</span>
+                  </label>
+                </div>
 
-              {/* 1. Current Password Input */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-extrabold text-slate-700 uppercase tracking-wider">
-                  {t('user:googleCurrentPasswordLabel')} <span className="text-red-500">*</span>
-                </label>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
@@ -1255,8 +1295,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
                       setGoogleConfirmPassword(e.target.value);
                       if (googleLinkError) setGoogleLinkError(null);
                     }}
-                    placeholder={t('user:googleCurrentPasswordPlaceholder')}
-                    className="w-full pl-10 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                    className="w-full pl-10 pr-10 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-mono text-slate-900 shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500 transition"
                   />
                   <button
                     type="button"
@@ -1268,79 +1307,72 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
                 </div>
               </div>
 
-              {/* 2. Google Identity Services Sign-In Button */}
-              <div className="space-y-2 pt-2 border-t border-slate-100">
-                <label className="text-xs font-extrabold text-slate-700 uppercase tracking-wider block">
-                  {isVI ? 'Chọn Tài Khoản Google để Liên Kết' : 'Select Google Account to Link'} <span className="text-red-500">*</span>
-                </label>
+              {/* Step 2: Select Google Account */}
+              <div
+                className={`rounded-2xl border p-4 space-y-3 transition-colors ${
+                  googleConfirmPassword.trim()
+                    ? 'border-blue-200 bg-blue-50/30'
+                    : 'border-slate-200/80 bg-slate-50/40'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center space-x-2">
+                    <span
+                      className={`w-5 h-5 rounded-full text-[11px] font-black flex items-center justify-center shrink-0 transition-colors ${
+                        googleConfirmPassword.trim()
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-slate-200 text-slate-500'
+                      }`}
+                    >
+                      2
+                    </span>
+                    <span className="text-xs font-bold text-slate-800">
+                      {isVI ? 'Chọn tài khoản Google trùng email' : 'Select matching Google account'}
+                    </span>
+                  </div>
+                </div>
 
-                {!googleConfirmPassword && (
-                  <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 p-2.5 rounded-xl flex items-center space-x-1.5">
-                    <span>⚠️</span>
-                    <span>{isVI ? 'Vui lòng nhập mật khẩu hiện tại ở ô trên trước khi chọn tài khoản Google.' : 'Please enter your current password above before picking your Google account.'}</span>
-                  </p>
-                )}
-
-                {/* Google Button Container */}
-                <div className="flex justify-center py-2">
-                  <div ref={googleLinkBtnRef} className="min-h-[44px] flex items-center justify-center w-full" />
+                <div className="relative rounded-xl overflow-hidden min-h-[44px] flex items-center justify-center">
+                  <div
+                    ref={googleLinkBtnRef}
+                    className="min-h-[44px] flex items-center justify-center w-full"
+                  />
+                  {!googleBtnReady && (
+                    <span className="text-xs text-slate-400 py-2">
+                      {isVI ? 'Đang tải nút đăng nhập Google...' : 'Loading Google Sign-In...'}
+                    </span>
+                  )}
+                  {!googleConfirmPassword.trim() && (
+                    <div className="absolute inset-0 z-10 flex items-center justify-center space-x-2 bg-white/90 backdrop-blur-[1.5px] border border-dashed border-slate-300 rounded-xl px-3">
+                      <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span className="text-[11px] font-semibold text-slate-500">
+                        {isVI ? 'Nhập mật khẩu ở bước 1 để mở khóa' : 'Enter your password in step 1 to unlock'}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {isLinkingGoogle && (
-                  <div className="flex items-center justify-center space-x-2 text-xs font-bold text-blue-600 animate-pulse py-2">
+                  <div className="flex items-center justify-center space-x-2 text-xs font-bold text-blue-600 animate-pulse pt-1">
                     <Loader2 className="w-4 h-4 animate-spin" />
                     <span>{t('user:linkingGoogle')}</span>
                   </div>
                 )}
               </div>
+            </div>
 
-              {/* Optional Developer Manual Token Toggle */}
-              <div className="pt-2 border-t border-slate-100 text-center">
-                <button
-                  type="button"
-                  onClick={() => setShowManualToken(!showManualToken)}
-                  className="text-[10px] text-slate-400 hover:text-slate-600 underline cursor-pointer"
-                >
-                  {showManualToken
-                    ? (isVI ? 'Ẩn chế độ dán token thủ công' : 'Hide manual token paste')
-                    : (isVI ? 'Chế độ nhà phát triển (Dán token thủ công)' : 'Developer mode (Paste token manually)')}
-                </button>
-              </div>
-
-              {showManualToken && (
-                <form onSubmit={handleLinkGoogle} className="space-y-3 pt-2 bg-slate-50 p-3 rounded-2xl border border-slate-200">
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-bold text-slate-600">
-                      Google ID Token <span className="text-red-500">*</span>
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={googleIdToken}
-                      onChange={(e) => setGoogleIdToken(e.target.value)}
-                      placeholder="eyJhbGciOiJSUzI1NiIsImtpZCI6..."
-                      className="w-full p-2 bg-white border border-slate-200 rounded-xl text-[11px] font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500 resize-none"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={isLinkingGoogle || !googleIdToken.trim() || !googleConfirmPassword}
-                    className="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition disabled:opacity-50 cursor-pointer"
-                  >
-                    {isLinkingGoogle ? t('user:linkingGoogle') : 'Xác nhận bằng Token'}
-                  </button>
-                </form>
-              )}
-
-              {/* Cancel Button */}
-              <div className="flex items-center justify-end pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setShowGoogleLinkModal(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
-                >
-                  {t.btnCancel}
-                </button>
-              </div>
+            {/* Modal Footer */}
+            <div className="px-6 py-3.5 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between gap-3">
+              <span className="text-[11px] text-slate-500">
+                {isVI ? 'Chỉ liên kết Google dùng cùng email trên' : 'Matches your current account email'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowGoogleLinkModal(false)}
+                className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-xs font-bold text-slate-700 transition cursor-pointer shadow-2xs"
+              >
+                {t.btnCancel}
+              </button>
             </div>
           </div>
         </div>

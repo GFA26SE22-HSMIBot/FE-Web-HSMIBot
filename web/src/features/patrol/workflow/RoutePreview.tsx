@@ -118,8 +118,8 @@ export const RoutePreview: React.FC<RoutePreviewProps> = ({
 
             {/* Charging Dock Area */}
             <div className="absolute top-[24%] left-[19%] w-[7%] h-[7%] border border-amber-900/60 rounded bg-amber-950/40 flex items-center justify-center">
-              <span className="text-[6.5px] font-mono text-amber-400 font-bold">
-                ⚡ DOCK
+              <span className="text-[6.5px] font-bold text-amber-400">
+                ⚡ TRẠM SẠC
               </span>
             </div>
           </div>

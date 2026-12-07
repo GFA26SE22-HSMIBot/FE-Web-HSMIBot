@@ -1,4 +1,5 @@
 import React from 'react';
+import { Ban, DoorOpen, Zap } from 'lucide-react';
 import { MapView, ZoneView, EndpointView } from '../../../services/mappingApi';
 import { MAPS_CATALOG, MapCatalogItem, DEFAULT_MAP_KEY } from '../data/mapsCatalog';
 
@@ -12,6 +13,36 @@ import { cleanAndStraightenSlamRaster } from '../utils/blueprintGeometry';
 import type { MapPixelBuffer } from '../utils/mapOccupancy';
 import { CustomBlueprintSvgLayer } from './CustomBlueprintSvgLayer';
 
+/** Computes a balanced counter-scale so HTML map labels stay readable when zoomed out. */
+export function computeMapLabelScale(zoomLevel = 1): number {
+  if (!Number.isFinite(zoomLevel) || zoomLevel <= 0) return 1;
+  if (zoomLevel < 1) return Math.min(1.3, 1 / Math.max(0.65, zoomLevel));
+  if (zoomLevel > 1.35) return Math.max(0.85, 1 / Math.pow(zoomLevel, 0.25));
+  return 1;
+}
+
+/** Formats human-readable Endpoint type labels in Vietnamese or English. */
+export function formatEndpointTypeText(
+  endpointType?: EndpointView['endpointType'] | string,
+  navigationBlocked?: boolean,
+  vi = true,
+): string {
+  if (navigationBlocked) {
+    if (endpointType === 'EXIT') return vi ? 'Lối thoát (không khả dụng)' : 'Exit (blocked)';
+    return vi ? 'Không khả dụng' : 'Blocked';
+  }
+  switch (endpointType) {
+    case 'CHARGER':
+      return vi ? 'Trạm sạc' : 'Charger';
+    case 'PARK':
+      return vi ? 'Điểm đỗ' : 'Park';
+    case 'EXIT':
+      return vi ? 'Lối thoát' : 'Exit';
+    default:
+      return vi ? 'Điểm đến' : 'Waypoint';
+  }
+}
+
 interface ClassroomHumanCanvasLayerProps {
   backendMap: MapView | null;
   catalogItem?: MapCatalogItem;
@@ -23,15 +54,21 @@ interface ClassroomHumanCanvasLayerProps {
   selectedZoneId?: number | string | null;
   onSelectZone?: (zoneId: number | null) => void;
   selectedEndpointId?: number | string | null;
+  hoveredEndpointId?: number | string | null;
+  onHoverEndpoint?: (endpointId: number | null) => void;
   editingEndpointId?: number | null;
   onSelectEndpoint?: (endpointId: number) => void;
   showDimensions?: boolean;
   showFurniture?: boolean;
   showZones?: boolean;
+  showZoneLabels?: boolean;
   showEndpoints?: boolean;
+  showEndpointLabels?: boolean;
   isRobotModeOnly?: boolean;
   isOverlayMode?: boolean;
+  zoomLevel?: number;
   mapRotation?: number;
+  isVI?: boolean;
   isInteractive?: boolean;
 }
 
@@ -46,15 +83,21 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
   selectedZoneId = null,
   onSelectZone,
   selectedEndpointId = null,
+  hoveredEndpointId = null,
+  onHoverEndpoint,
   editingEndpointId = null,
   onSelectEndpoint,
   showDimensions = true,
   showFurniture = true,
   showZones = true,
+  showZoneLabels = true,
   showEndpoints = true,
+  showEndpointLabels = true,
   isRobotModeOnly = false,
   isOverlayMode = false,
+  zoomLevel = 1,
   mapRotation = 0,
+  isVI = true,
   isInteractive = true
 }) => {
   const activeCatalog = catalogItem || MAPS_CATALOG[DEFAULT_MAP_KEY];
@@ -113,12 +156,20 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
   );
   const cleanSlamWalls = activeCustomBlueprint?.editorPrefs?.cleanSlamWalls !== false;
   const interiorObstacleOpacity = activeCustomBlueprint?.editorPrefs?.interiorObstacleOpacity ?? 20;
+  const hiddenSlamWallIds = activeCustomBlueprint?.editorPrefs?.hiddenSlamWallIds;
+  const wallSpurTrimPx = activeCustomBlueprint?.editorPrefs?.wallSpurTrimPx ?? 0;
+  const erasedSlamPixels = activeCustomBlueprint?.editorPrefs?.erasedSlamPixels;
   const cleanedSlam = React.useMemo(
     () =>
       useCustomBlueprint && cleanSlamWalls
-        ? cleanAndStraightenSlamRaster(mapPixelBuffer ?? null, { interiorObstacleOpacity })
-        : { dataUrl: '', cleanedBuffer: null },
-    [useCustomBlueprint, cleanSlamWalls, interiorObstacleOpacity, mapPixelBuffer]
+        ? cleanAndStraightenSlamRaster(mapPixelBuffer ?? null, {
+            interiorObstacleOpacity,
+            hiddenWallIds: hiddenSlamWallIds,
+            spurTrimPx: wallSpurTrimPx,
+            erasedPixels: erasedSlamPixels,
+          })
+        : { dataUrl: '', cleanedBuffer: null, wallSegments: [], trimmedSpurCount: 0 },
+    [useCustomBlueprint, cleanSlamWalls, interiorObstacleOpacity, hiddenSlamWallIds, wallSpurTrimPx, erasedSlamPixels, mapPixelBuffer]
   );
   const resolvedRasterUrl = (cleanSlamWalls && cleanedSlam.dataUrl) || mapRasterUrl || null;
 
@@ -150,236 +201,371 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
     }
   };
 
+  const [hoveredZoneId, setHoveredZoneId] = React.useState<number | string | null>(null);
+  const labelScale = computeMapLabelScale(zoomLevel);
+  const labelTransform = `rotate(${-mapRotation}deg) scale(${labelScale.toFixed(3)})`;
+  const visibleEndpoints = backendEndpoints.filter(ep => ep.endpointId !== editingEndpointId);
+
   return (
-    <svg
-      className="absolute inset-0 w-full h-full pointer-events-none select-none z-15 overflow-visible"
-      viewBox="0 0 100 100"
-      preserveAspectRatio="none"
-    >
-      <defs>
-        {/* Subtle Architectural Tile Grid */}
-        <pattern id="clsFloorGridLight" width="5" height="5" patternUnits="userSpaceOnUse">
-          <path d="M 5 0 L 0 0 0 5" fill="none" stroke="#E2E8F0" strokeWidth="0.18" />
-        </pattern>
+    <>
+      <svg
+        className="absolute inset-0 w-full h-full pointer-events-none select-none z-15 overflow-visible"
+        viewBox="0 0 100 100"
+        preserveAspectRatio="none"
+      >
+        <defs>
+          {/* Subtle Architectural Tile Grid */}
+          <pattern id="clsFloorGridLight" width="5" height="5" patternUnits="userSpaceOnUse">
+            <path d="M 5 0 L 0 0 0 5" fill="none" stroke="#E2E8F0" strokeWidth="0.18" />
+          </pattern>
 
-        {/* Crisp Shadow for Cards & Badges */}
-        <filter id="clsCardShadowLight" x="-10%" y="-10%" width="120%" height="120%">
-          <feDropShadow dx="0" dy="0.35" stdDeviation="0.35" floodColor="#0F172A" floodOpacity="0.12" />
-        </filter>
-      </defs>
+          {/* Crisp Shadow for Cards & Badges */}
+          <filter id="clsCardShadowLight" x="-10%" y="-10%" width="120%" height="120%">
+            <feDropShadow dx="0" dy="0.35" stdDeviation="0.35" floodColor="#0F172A" floodOpacity="0.12" />
+          </filter>
+        </defs>
 
-      {!isRobotModeOnly && (
-        useCustomBlueprint && activeCustomBlueprint ? (
-          <g id="humanArchitecturalBlueprint">
-            {!isOverlayMode && (
-              <>
-                <rect
-                  x="0"
-                  y="0"
-                  width="100"
-                  height="100"
-                  fill="#FFFFFF"
-                  rx="2"
-                />
-                {resolvedRasterUrl && (activeCustomBlueprint.editorPrefs?.slamOpacity ?? 100) > 0 && (
-                  <image
-                    href={resolvedRasterUrl}
+        {!isRobotModeOnly && (
+          useCustomBlueprint && activeCustomBlueprint ? (
+            <g id="humanArchitecturalBlueprint">
+              {!isOverlayMode && (
+                <>
+                  <rect
                     x="0"
                     y="0"
                     width="100"
                     height="100"
-                    preserveAspectRatio="none"
-                    opacity={Math.max(
-                      0,
-                      Math.min(1, (activeCustomBlueprint.editorPrefs?.slamOpacity ?? 100) / 100)
-                    )}
-                    style={{ imageRendering: 'pixelated' }}
+                    fill="#FFFFFF"
+                    rx="2"
                   />
-                )}
-              </>
-            )}
-            <CustomBlueprintSvgLayer
-              blueprint={activeCustomBlueprint}
-              mapWidth={mapWidth}
-              mapHeight={mapHeight}
-              resolution={resolution}
-              showFurniture={showFurniture}
-              showRoomAreas={activeCustomBlueprint.editorPrefs?.showRoomAreas ?? true}
-              counterRotateLabelsDeg={mapRotation}
-            />
-          </g>
-        ) : null
-      )}
+                  {resolvedRasterUrl && (activeCustomBlueprint.editorPrefs?.slamOpacity ?? 100) > 0 && (
+                    <image
+                      href={resolvedRasterUrl}
+                      x="0"
+                      y="0"
+                      width="100"
+                      height="100"
+                      preserveAspectRatio="none"
+                      opacity={Math.max(
+                        0,
+                        Math.min(1, (activeCustomBlueprint.editorPrefs?.slamOpacity ?? 100) / 100)
+                      )}
+                      style={{ imageRendering: 'pixelated' }}
+                    />
+                  )}
+                </>
+              )}
+              <CustomBlueprintSvgLayer
+                blueprint={activeCustomBlueprint}
+                mapWidth={mapWidth}
+                mapHeight={mapHeight}
+                resolution={resolution}
+                showFurniture={showFurniture}
+                showRoomAreas={activeCustomBlueprint.editorPrefs?.showRoomAreas ?? true}
+                counterRotateLabelsDeg={mapRotation}
+                isVI={isVI}
+              />
+            </g>
+          ) : null
+        )}
 
-      {/* =========================================================================
-          5. BACKEND ZONES (POLYGONS + BADGES)
-          ========================================================================= */}
-      {showZones && backendZones.map((z) => {
-        const isSelected = selectedZoneId === z.zoneId || selectedZoneId === String(z.zoneId);
-        const col = getZoneColor(z.zoneType, z.zoneKey);
+        {/* =========================================================================
+            5. BACKEND ZONES (POLYGONS)
+            ========================================================================= */}
+        {showZones && backendZones.map((z) => {
+          const isSelected = selectedZoneId === z.zoneId || selectedZoneId === String(z.zoneId);
+          const col = getZoneColor(z.zoneType, z.zoneKey);
+          const ptsStr = z.polygon
+            .map(p => {
+              const pt = metricToPct(p.x, p.y);
+              return `${pt.x.toFixed(2)},${pt.y.toFixed(2)}`;
+            })
+            .join(' ');
 
-        const ptsStr = z.polygon
-          .map(p => {
-            const pt = metricToPct(p.x, p.y);
-            return `${pt.x.toFixed(2)},${pt.y.toFixed(2)}`;
-          })
-          .join(' ');
-
-        let cx = 0, cy = 0;
-        z.polygon.forEach(p => { cx += p.x; cy += p.y; });
-        cx /= z.polygon.length;
-        cy /= z.polygon.length;
-        const centerPt = metricToPct(cx, cy);
-
-        let area = 0;
-        for (let i = 0; i < z.polygon.length; i++) {
-          const j = (i + 1) % z.polygon.length;
-          area += z.polygon[i].x * z.polygon[j].y;
-          area -= z.polygon[j].x * z.polygon[i].y;
-        }
-        area = Math.abs(area) / 2;
-
-        return (
-          <g key={z.zoneId} className="pointer-events-none">
+          return (
             <polygon
+              key={z.zoneId}
               points={ptsStr}
               fill={col.fill}
               stroke={col.stroke}
-              strokeWidth={isSelected ? '0.6' : '0.35'}
+              strokeWidth={isSelected ? '0.6' : '0.38'}
               strokeDasharray={isSelected ? 'none' : '1.5 0.8'}
               className={`${isInteractive ? 'pointer-events-auto cursor-pointer hover:opacity-90' : 'pointer-events-none'} transition-all`}
+              onMouseEnter={isInteractive ? () => setHoveredZoneId(z.zoneId) : undefined}
+              onMouseLeave={isInteractive ? () => setHoveredZoneId(prev => prev === z.zoneId ? null : prev) : undefined}
               onClick={isInteractive ? (event) => {
                 event.stopPropagation();
                 onSelectZone?.(z.zoneId);
               } : undefined}
             />
-            <g transform={`translate(${centerPt.x}, ${centerPt.y})`} filter="url(#clsCardShadowLight)">
-              <rect
-                x="-6.5"
-                y="-2.2"
-                width="13"
-                height="4.4"
-                rx="0.8"
-                fill="#FFFFFF"
-                stroke={isSelected ? '#0284C7' : col.stroke}
-                strokeWidth={isSelected ? '0.35' : '0.2'}
-              />
-              <text x="0" y="-0.5" fill="#0F172A" fontSize="0.75" fontWeight="bold" textAnchor="middle" fontFamily="sans-serif">
-                {z.name}
-              </text>
-              <text x="0" y="1.2" fill={col.badgeColor} fontSize="0.58" fontWeight="bold" textAnchor="middle" fontFamily="sans-serif">
-                {z.zoneType === 'SPEED' ? 'Giới hạn tốc độ' : z.zoneType === 'FREE_SPEED' ? 'Không giới hạn tốc độ' : 'Cấm vào'} • {area.toFixed(1)} m²
-              </text>
+          );
+        })}
+
+        {/* =========================================================================
+            6. BACKEND ENDPOINTS HEADING VECTORS (SVG)
+            ========================================================================= */}
+        {showEndpoints && visibleEndpoints.map((ep) => {
+          const isSelected = selectedEndpointId === ep.endpointId || selectedEndpointId === String(ep.endpointId);
+          const isHovered = hoveredEndpointId === ep.endpointId || hoveredEndpointId === String(ep.endpointId);
+          const pt = metricToPct(ep.x, ep.y);
+          const markerSelectedColor = ep.navigationBlocked ? '#9F1239' : ep.endpointType === 'CHARGER' ? '#047857' : ep.endpointType === 'PARK' ? '#B45309' : ep.endpointType === 'EXIT' ? '#BE123C' : '#0369A1';
+          const angleRad = (ep.yaw || 0);
+          const arrowColor = isSelected ? '#E11D48' : markerSelectedColor;
+
+          return (
+            <g
+              key={`ep-vec-${ep.endpointId}`}
+              transform={`translate(${pt.x}, ${pt.y})`}
+            >
+              <g transform={`rotate(${-angleRad * (180 / Math.PI)})`}>
+                <line
+                  x1="1.2"
+                  y1="0"
+                  x2={isSelected || isHovered ? '4.0' : '3.4'}
+                  y2="0"
+                  stroke="#FFFFFF"
+                  strokeWidth="0.72"
+                  strokeLinecap="round"
+                  opacity="0.9"
+                />
+                <line
+                  x1="1.2"
+                  y1="0"
+                  x2={isSelected || isHovered ? '4.0' : '3.4'}
+                  y2="0"
+                  stroke={arrowColor}
+                  strokeWidth="0.4"
+                  strokeLinecap="round"
+                />
+                <polygon
+                  points={isSelected || isHovered ? '4.5,0 3.2,-0.7 3.2,0.7' : '3.9,0 2.8,-0.58 2.8,0.58'}
+                  fill={arrowColor}
+                  stroke="#FFFFFF"
+                  strokeWidth="0.16"
+                />
+              </g>
+            </g>
+          );
+        })}
+
+        {/* =========================================================================
+            7. ROOM INFORMATION & ARCHITECTURAL DIMENSIONS LINES (SVG)
+            ========================================================================= */}
+        {showDimensions && (
+          <g>
+            <g id="topDimensionScale" transform="translate(2.5, 98.0)">
+              <line x1="0" y1="0" x2="95" y2="0" stroke="#64748B" strokeWidth="0.28" strokeDasharray="1 0.5" />
+              <line x1="0" y1="-1" x2="0" y2="1" stroke="#0284C7" strokeWidth="0.32" />
+              <line x1="95" y1="-1" x2="95" y2="1" stroke="#0284C7" strokeWidth="0.32" />
+            </g>
+
+            <g id="leftDimensionScale" transform="translate(1.2, 6.5)">
+              <line x1="0" y1="0" x2="0" y2="89" stroke="#64748B" strokeWidth="0.28" strokeDasharray="1 0.5" />
+              <line x1="-1" y1="0" x2="1" y2="0" stroke="#0284C7" strokeWidth="0.32" />
+              <line x1="-1" y1="89" x2="1" y2="89" stroke="#0284C7" strokeWidth="0.32" />
             </g>
           </g>
-        );
-      })}
+        )}
+      </svg>
 
       {/* =========================================================================
-          6. BACKEND ENDPOINTS / WAYPOINTS
+          CRISP HTML OVERLAYS: ZONES, DIMENSION BADGES & ENDPOINT MARKERS
           ========================================================================= */}
-      {showEndpoints && backendEndpoints.filter(ep => ep.endpointId !== editingEndpointId).map((ep) => {
-        const isSelected = selectedEndpointId === ep.endpointId || selectedEndpointId === String(ep.endpointId);
-        const pt = metricToPct(ep.x, ep.y);
-        const markerColor = ep.navigationBlocked ? '#BE123C' : ep.endpointType === 'CHARGER' ? '#059669' : ep.endpointType === 'PARK' ? '#D97706' : ep.endpointType === 'EXIT' ? '#E11D48' : '#0284C7';
-        const markerSelectedColor = ep.navigationBlocked ? '#9F1239' : ep.endpointType === 'CHARGER' ? '#047857' : ep.endpointType === 'PARK' ? '#B45309' : ep.endpointType === 'EXIT' ? '#BE123C' : '#0369A1';
-        const endpointLabel = ep.navigationBlocked
-          ? (ep.endpointType === 'EXIT' ? 'Lối thoát (không khả dụng)' : 'Không khả dụng')
-          : ep.endpointType === 'CHARGER' ? 'Trạm sạc' : ep.endpointType === 'PARK' ? 'Điểm đỗ' : ep.endpointType === 'EXIT' ? 'Lối thoát' : 'Điểm đến';
+      {showZones && (
+        <div className="absolute inset-0 w-full h-full pointer-events-none select-none z-[17] overflow-visible">
+          {backendZones.map((z) => {
+            const isSelected = selectedZoneId === z.zoneId || selectedZoneId === String(z.zoneId);
+            const isHovered = hoveredZoneId === z.zoneId || hoveredZoneId === String(z.zoneId);
+            if (!showZoneLabels && !isSelected && !isHovered) {
+              return null;
+            }
+            const col = getZoneColor(z.zoneType, z.zoneKey);
+            let cx = 0;
+            let cy = 0;
+            z.polygon.forEach(p => { cx += p.x; cy += p.y; });
+            cx /= Math.max(1, z.polygon.length);
+            cy /= Math.max(1, z.polygon.length);
+            const centerPt = metricToPct(cx, cy);
+            let area = 0;
+            for (let i = 0; i < z.polygon.length; i++) {
+              const j = (i + 1) % z.polygon.length;
+              area += z.polygon[i].x * z.polygon[j].y;
+              area -= z.polygon[j].x * z.polygon[i].y;
+            }
+            area = Math.abs(area) / 2;
+            const zoneTypeText =
+              z.zoneType === 'SPEED'
+                ? (isVI ? 'Giới hạn tốc độ' : 'Speed Limit')
+                : z.zoneType === 'FREE_SPEED'
+                ? (isVI ? 'Không giới hạn' : 'Free Speed')
+                : (isVI ? 'Cấm vào' : 'Keep Out');
 
-        const angleRad = (ep.yaw || 0);
-
-        return (
-          <g
-            key={ep.endpointId}
-            className={isInteractive ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'}
-            onPointerDown={isInteractive ? (event) => event.stopPropagation() : undefined}
-            onMouseDown={isInteractive ? (event) => event.stopPropagation() : undefined}
-            onClick={isInteractive ? (event) => {
-              event.stopPropagation();
-              onSelectEndpoint?.(ep.endpointId);
-            } : undefined}
-            transform={`translate(${pt.x}, ${pt.y})`}
-          >
-            <title>{`${ep.name} · ${endpointLabel} (${((angleRad * 180 / Math.PI + 360) % 360).toFixed(0)}°)`}</title>
-
-            {/* Direction Arrow (Heading) */}
-            <g transform={`rotate(${-angleRad * (180 / Math.PI)})`}>
-              <line
-                x1="0.6"
-                y1="0"
-                x2="2.5"
-                y2="0"
-                stroke={isSelected ? '#E11D48' : markerSelectedColor}
-                strokeWidth="0.35"
-                strokeLinecap="round"
-              />
-              <polygon
-                points="2.8,0 1.8,-0.5 1.8,0.5"
-                fill={isSelected ? '#E11D48' : markerSelectedColor}
-              />
-            </g>
-
-            <circle
-              cx="0"
-              cy="0"
-              r={isSelected ? '1.0' : '0.8'}
-              fill={isSelected ? '#E11D48' : markerColor}
-              stroke="#FFFFFF"
-              strokeWidth="0.25"
-            />
-            <circle cx="0" cy="0" r="0.3" fill="#FFFFFF" />
-
-            <g filter="url(#clsCardShadowLight)">
-              <rect
-                x="-5"
-                y="1.3"
-                width="10"
-                height="2.8"
-                rx="0.5"
-                fill="#FFFFFF"
-                stroke={isSelected ? '#E11D48' : markerSelectedColor}
-                strokeWidth="0.2"
-              />
-              <text x="0" y="2.35" fill="#0F172A" fontSize="0.65" fontWeight="bold" textAnchor="middle" fontFamily="sans-serif">
-                {ep.name}
-              </text>
-              <text x="0" y="3.45" fill={markerSelectedColor} fontSize="0.48" fontWeight="bold" textAnchor="middle" fontFamily="sans-serif">
-                {endpointLabel}
-              </text>
-            </g>
-          </g>
-        );
-      })}
-
-      {/* =========================================================================
-          7. ROOM INFORMATION & ARCHITECTURAL DIMENSIONS
-          ========================================================================= */}
-      {showDimensions && (
-        <g>
-          <g id="topDimensionScale" transform="translate(2.5, 98.0)" filter="url(#clsCardShadowLight)">
-            <line x1="0" y1="0" x2="95" y2="0" stroke="#64748B" strokeWidth="0.25" strokeDasharray="1 0.5" />
-            <line x1="0" y1="-1" x2="0" y2="1" stroke="#0284C7" strokeWidth="0.3" />
-            <line x1="95" y1="-1" x2="95" y2="1" stroke="#0284C7" strokeWidth="0.3" />
-            <rect x="37.5" y="-1.2" width="20" height="2.4" rx="0.3" fill="#FFFFFF" stroke="#0284C7" strokeWidth="0.2" />
-            <text x="47.5" y="0.4" fill="#0369A1" fontSize="0.75" fontWeight="bold" textAnchor="middle" fontFamily="monospace">
-              {totalWidthM.toFixed(2)} m (Dài)
-            </text>
-          </g>
-
-          <g id="leftDimensionScale" transform="translate(1.0, 6.5)" filter="url(#clsCardShadowLight)">
-            <line x1="0" y1="0" x2="0" y2="89" stroke="#64748B" strokeWidth="0.25" strokeDasharray="1 0.5" />
-            <line x1="-1" y1="0" x2="1" y2="0" stroke="#0284C7" strokeWidth="0.3" />
-            <line x1="-1" y1="89" x2="1" y2="89" stroke="#0284C7" strokeWidth="0.3" />
-            <g transform="translate(0, 44.5) rotate(-90)">
-              <rect x="-10" y="-1.2" width="20" height="2.4" rx="0.3" fill="#FFFFFF" stroke="#0284C7" strokeWidth="0.2" />
-              <text x="0" y="0.4" fill="#0369A1" fontSize="0.75" fontWeight="bold" textAnchor="middle" fontFamily="monospace">
-                {totalHeightM.toFixed(2)} m (Rộng)
-              </text>
-            </g>
-          </g>
-        </g>
+            return (
+              <div
+                key={`zone-badge-${z.zoneId}`}
+                className={`absolute -translate-x-1/2 -translate-y-1/2 ${
+                  isSelected || isHovered ? 'z-[29]' : 'z-[17]'
+                } ${isInteractive ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'}`}
+                style={{ left: `${centerPt.x}%`, top: `${centerPt.y}%` }}
+                onMouseEnter={isInteractive ? () => setHoveredZoneId(z.zoneId) : undefined}
+                onMouseLeave={isInteractive ? () => setHoveredZoneId(prev => prev === z.zoneId ? null : prev) : undefined}
+                onClick={isInteractive ? (event) => {
+                  event.stopPropagation();
+                  onSelectZone?.(z.zoneId);
+                } : undefined}
+              >
+                <div
+                  className={`px-2 py-0.5 rounded-md border border-dashed backdrop-blur-[2px] text-center whitespace-nowrap transition-all ${
+                    isSelected
+                      ? 'bg-white/95 border-solid shadow-md ring-2 ring-sky-500/40'
+                      : isHovered
+                      ? 'bg-white/90 shadow-sm'
+                      : 'bg-white/70 shadow-2xs'
+                  }`}
+                  style={{
+                    borderColor: isSelected ? '#0284C7' : col.stroke,
+                    transform: labelTransform,
+                    transformOrigin: 'center center',
+                  }}
+                >
+                  <div className="flex items-center justify-center gap-1 text-[10px] font-extrabold leading-tight text-slate-900">
+                    <span className="truncate max-w-[115px]">{z.name}</span>
+                    <span className="text-[9px] font-semibold text-slate-500">· {area.toFixed(1)}m²</span>
+                  </div>
+                  {(isSelected || isHovered) && (
+                    <div className="text-[9px] font-bold leading-tight mt-0.5" style={{ color: col.badgeColor }}>
+                      {zoneTypeText}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       )}
-    </svg>
+
+      {showDimensions && (
+        <div className="absolute inset-0 w-full h-full pointer-events-none select-none z-[18] overflow-visible">
+          <div className="absolute left-1/2 bottom-0.5 -translate-x-1/2">
+            <div
+              className="px-1.5 py-0.5 rounded bg-white/95 border border-sky-300 text-[10px] font-mono font-bold text-sky-800 shadow-xs whitespace-nowrap"
+              style={{ transform: labelTransform, transformOrigin: 'center center' }}
+            >
+              {totalWidthM.toFixed(2)} m ({isVI ? 'Dài' : 'W'})
+            </div>
+          </div>
+          <div className="absolute left-1 top-1/2 -translate-y-1/2 -translate-x-1/2">
+            <div
+              className="px-1.5 py-0.5 rounded bg-white/95 border border-sky-300 text-[10px] font-mono font-bold text-sky-800 shadow-xs whitespace-nowrap"
+              style={{ transform: `rotate(${-mapRotation - 90}deg) scale(${labelScale.toFixed(3)})`, transformOrigin: 'center center' }}
+            >
+              {totalHeightM.toFixed(2)} m ({isVI ? 'Rộng' : 'H'})
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showEndpoints && (
+        <div className="absolute inset-0 w-full h-full pointer-events-none select-none z-[24] overflow-visible">
+          {visibleEndpoints.map((ep) => {
+            const isSelected = selectedEndpointId === ep.endpointId || selectedEndpointId === String(ep.endpointId);
+            const isHovered = hoveredEndpointId === ep.endpointId || hoveredEndpointId === String(ep.endpointId);
+            const isActive = isSelected || isHovered;
+            const pt = metricToPct(ep.x, ep.y);
+            const endpointLabel = formatEndpointTypeText(ep.endpointType, ep.navigationBlocked, isVI);
+            const deg = (((ep.yaw || 0) * 180 / Math.PI) % 360 + 360) % 360;
+
+            const circleClass = isSelected
+              ? 'bg-rose-600 ring-4 ring-rose-300/70'
+              : ep.navigationBlocked
+              ? 'bg-rose-700 ring-2 ring-rose-200'
+              : ep.endpointType === 'CHARGER'
+              ? 'bg-emerald-600'
+              : ep.endpointType === 'PARK'
+              ? 'bg-amber-500'
+              : ep.endpointType === 'EXIT'
+              ? 'bg-rose-600'
+              : 'bg-sky-600';
+
+            const dotToneClass = isSelected
+              ? 'bg-rose-500'
+              : ep.navigationBlocked
+              ? 'bg-rose-600'
+              : ep.endpointType === 'CHARGER'
+              ? 'bg-emerald-500'
+              : ep.endpointType === 'PARK'
+              ? 'bg-amber-500'
+              : ep.endpointType === 'EXIT'
+              ? 'bg-rose-500'
+              : 'bg-sky-500';
+
+            return (
+              <div
+                key={`ep-marker-${ep.endpointId}`}
+                className={`absolute -translate-x-1/2 -translate-y-1/2 ${
+                  isActive ? 'z-[38]' : 'z-[24]'
+                } ${isInteractive ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'}`}
+                style={{ left: `${pt.x}%`, top: `${pt.y}%` }}
+                title={`${ep.name} · ${endpointLabel} (${deg.toFixed(0)}°)`}
+                onPointerDown={isInteractive ? (event) => event.stopPropagation() : undefined}
+                onMouseDown={isInteractive ? (event) => event.stopPropagation() : undefined}
+                onMouseEnter={isInteractive ? () => onHoverEndpoint?.(ep.endpointId) : undefined}
+                onMouseLeave={isInteractive ? () => onHoverEndpoint?.(null) : undefined}
+                onClick={isInteractive ? (event) => {
+                  event.stopPropagation();
+                  onSelectEndpoint?.(ep.endpointId);
+                } : undefined}
+              >
+                <div
+                  className="relative flex flex-col items-center"
+                  style={{ transform: labelTransform, transformOrigin: 'center center' }}
+                >
+                  {/* Expanded Info Tooltip on Hover or Selection */}
+                  {isActive && (
+                    <div className="absolute bottom-full mb-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900/95 text-white px-2.5 py-1.5 shadow-xl border border-white/15 pointer-events-none">
+                      <div className="text-[11px] font-bold leading-tight text-white">
+                        {ep.name}
+                      </div>
+                      <div className={`text-[9.5px] font-mono leading-tight mt-0.5 ${ep.navigationBlocked ? 'text-rose-300' : 'text-slate-300'}`}>
+                        {endpointLabel} · {deg.toFixed(0)}°
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Distinct Marker Dot + Type Icon */}
+                  <div
+                    className={`flex items-center justify-center rounded-full border-2 border-white text-white shadow-md transition-transform ${
+                      isActive ? 'w-6 h-6 scale-110' : 'w-5 h-5'
+                    } ${circleClass}`}
+                  >
+                    {ep.navigationBlocked ? (
+                      <Ban className="w-3 h-3" />
+                    ) : ep.endpointType === 'CHARGER' ? (
+                      <Zap className="w-3 h-3 fill-white" />
+                    ) : ep.endpointType === 'PARK' ? (
+                      <span className="text-[10px] font-black leading-none">P</span>
+                    ) : ep.endpointType === 'EXIT' ? (
+                      <DoorOpen className="w-3 h-3" />
+                    ) : (
+                      <span className="w-1.5 h-1.5 rounded-full bg-white shadow-2xs" />
+                    )}
+                  </div>
+
+                  {/* Compact 1-Line Pill Label (when enabled and not expanded above) */}
+                  {showEndpointLabels && !isActive && (
+                    <div className="mt-0.5 px-1.5 py-0.5 rounded-md bg-white/95 border border-slate-300/90 shadow-xs flex items-center gap-1 whitespace-nowrap">
+                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotToneClass}`} />
+                      <span className="text-[10px] font-bold leading-none text-slate-900 max-w-[92px] truncate">
+                        {ep.name}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </>
   );
 };

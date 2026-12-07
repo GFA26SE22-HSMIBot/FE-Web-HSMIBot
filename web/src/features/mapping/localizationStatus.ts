@@ -16,11 +16,11 @@ export interface LocalizationSummary {
 }
 
 const LABELS: Record<LocalizationState, string> = {
-  NO_SOURCE: 'Robot chưa có nguồn trạng thái định vị',
-  NO_DATA: 'Chưa có trạng thái định vị mới',
-  STALE: 'Trạng thái định vị đã cũ',
-  READY: 'Đã xác nhận định vị (READY)',
-  UNVERIFIED: 'Chưa xác nhận định vị (UNVERIFIED)',
+  NO_SOURCE: 'Robot chưa gửi trạng thái vị trí',
+  NO_DATA: 'Chưa có dữ liệu vị trí mới',
+  STALE: 'Thông tin vị trí đã cũ',
+  READY: 'Đã xác nhận vị trí (Sẵn sàng)',
+  UNVERIFIED: 'Chưa xác nhận vị trí Robot',
 };
 
 /** `undefined` = key absent (no source), `null` = source but no fresh status. */
@@ -56,12 +56,12 @@ export function poseForStart(pose: RobotPose | null | undefined): { x: number; y
 }
 
 export const START_POSE_LABELS: Record<string, string> = {
-  CONFIGURED: 'Đã cấu hình',
-  UNCONFIGURED: 'Chưa cấu hình',
+  CONFIGURED: 'Đã đặt',
+  UNCONFIGURED: 'Chưa đặt',
   INVALID: 'Không hợp lệ',
 };
 
 export const AMCL_LABELS: Record<string, string> = {
   ACTIVE: 'Đang hoạt động',
-  INACTIVE: 'Không hoạt động',
+  INACTIVE: 'Tạm ngưng',
 };

@@ -360,7 +360,7 @@ export const FaceProfileModal: React.FC<FaceProfileModalProps> = ({
       setProfile(updated);
       setSuccessMsg(vi
         ? (updated.status === 'ACTIVE'
-          ? 'Đã lưu 5 ảnh và kích hoạt nhận diện. Robot sẽ dùng bộ ảnh này để nhận diện realtime.'
+          ? 'Đã lưu 5 ảnh và kích hoạt nhận diện. Robot sẽ dùng bộ ảnh này để nhận diện trực tiếp.'
           : 'Đã lưu 5 ảnh. Hãy kích hoạt nhận diện khi sẵn sàng.')
         : (updated.status === 'ACTIVE'
           ? 'Saved 5 photos and enabled recognition for realtime matching.'
@@ -492,13 +492,19 @@ export const FaceProfileModal: React.FC<FaceProfileModalProps> = ({
                 : 'The new five-photo set is safely queued for AI retry. The current recognition set remains active.'}</span>
             </div>
           )}
-          {profile?.enrollmentStatus === 'REJECTED' && (
-            <div className="mb-3 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
-              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-              <span>{vi ? 'Bộ ảnh chờ xử lý không đạt yêu cầu' : 'The queued photo set was rejected'}
-                {profile.enrollmentErrorCode ? ` (${profile.enrollmentErrorCode})` : ''}.</span>
-            </div>
-          )}
+          {profile?.enrollmentStatus === 'REJECTED' && (() => {
+            const tip = enrollmentErrorTip(profile.enrollmentErrorCode, vi);
+            return (
+              <div className="mb-3 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                <span>
+                  {vi
+                    ? (tip ? `Bộ ảnh chờ xử lý không đạt yêu cầu — ${tip}` : 'Bộ ảnh chờ xử lý không đạt yêu cầu. Vui lòng chụp lại rõ nét và đủ ánh sáng.')
+                    : `The queued photo set was rejected${profile.enrollmentErrorCode ? ` (${profile.enrollmentErrorCode})` : ''}.`}
+                </span>
+              </div>
+            );
+          })()}
           {errorMsg && (
             <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50/90 p-3 text-xs text-rose-700">
               <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
@@ -621,7 +627,7 @@ export const FaceProfileModal: React.FC<FaceProfileModalProps> = ({
                 {loadingImages ? (
                   <div className="flex items-center justify-center py-10 text-slate-400 gap-2">
                     <LoaderCircle className="h-5 w-5 animate-spin text-blue-500" />
-                    <span className="text-xs">{vi ? 'Đang giải mã ảnh bảo mật…' : 'Decrypting face photos…'}</span>
+                    <span className="text-xs">{vi ? 'Đang tải ảnh…' : 'Decrypting face photos…'}</span>
                   </div>
                 ) : !profile?.images || profile.images.length === 0 ? (
                   <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 p-8 text-center bg-slate-50/40">
@@ -689,9 +695,9 @@ export const FaceProfileModal: React.FC<FaceProfileModalProps> = ({
                           </div>
 
                           <div className="flex items-center justify-between px-2.5 py-1.5 text-[10px] text-slate-500 bg-white border-t border-slate-100">
-                            <span>#{idx + 1}</span>
-                            <span>{img.width}×{img.height}px</span>
-                            <span>{Math.round(img.sizeBytes / 1024)} KB</span>
+                            <span>{vi ? `Ảnh #${idx + 1}` : `#${idx + 1}`}</span>
+                            {!vi && <span>{img.width}×{img.height}px</span>}
+                            {!vi && <span>{Math.round(img.sizeBytes / 1024)} KB</span>}
                           </div>
                         </div>
                       );
@@ -720,7 +726,7 @@ export const FaceProfileModal: React.FC<FaceProfileModalProps> = ({
                               ) : (
                                 <span className="px-1.5 text-[10px] font-medium leading-4 text-slate-500">
                                   <ImagePlus className="mx-auto mb-1 h-4 w-4 text-slate-400" />
-                                  {vi ? `Ô ${index + 1}` : `Slot ${index + 1}`}
+                                  {vi ? `Ảnh ${index + 1}` : `Slot ${index + 1}`}
                                 </span>
                               )}
                             </button>

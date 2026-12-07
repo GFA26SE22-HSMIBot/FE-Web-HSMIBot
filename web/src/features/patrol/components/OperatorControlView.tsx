@@ -114,7 +114,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
         stepOrder: prev.currentStepIndex,
         resultVI: 'Robot chuyển sang chế độ tạm dừng tại chỗ',
         resultEN: 'Robot entered in-place pause state',
-        operatorId: 'Operator (Bảo Khang)',
+        operatorId: isVI ? 'Người dùng (Bảo Khang)' : 'Operator (Bảo Khang)',
         badgeType: 'warning'
       };
       return {
@@ -142,7 +142,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
         stepOrder: prev.currentStepIndex,
         resultVI: 'Robot tiếp tục lộ trình tuần tra',
         resultEN: 'Robot resumed waypoint trajectory',
-        operatorId: 'Operator (Bảo Khang)',
+        operatorId: isVI ? 'Người dùng (Bảo Khang)' : 'Operator (Bảo Khang)',
         badgeType: 'info'
       };
       return {
@@ -171,7 +171,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
         stepOrder: prev.currentStepIndex,
         resultVI: 'Đã thiết lập lại trạng thái bước hiện tại',
         resultEN: 'Reset and re-engaged current step',
-        operatorId: 'Operator (Bảo Khang)',
+        operatorId: isVI ? 'Người dùng (Bảo Khang)' : 'Operator (Bảo Khang)',
         badgeType: 'info'
       };
       return {
@@ -208,7 +208,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
         stepOrder: prev.currentStepIndex,
         resultVI: isFinished ? 'Đã hoàn tất tất cả bước' : `Chuyển sang Bước ${nextIndex}`,
         resultEN: isFinished ? 'All steps completed' : `Advanced to Step ${nextIndex}`,
-        operatorId: 'Operator (Bảo Khang)',
+        operatorId: isVI ? 'Người dùng (Bảo Khang)' : 'Operator (Bảo Khang)',
         badgeType: 'warning'
       };
       return {
@@ -236,7 +236,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
         stepOrder: prev.currentStepIndex,
         resultVI: 'Bộ đếm thời gian bước được làm mới',
         resultEN: 'Step timer and state re-initialized',
-        operatorId: 'Operator (Bảo Khang)',
+        operatorId: isVI ? 'Người dùng (Bảo Khang)' : 'Operator (Bảo Khang)',
         badgeType: 'info'
       };
       return {
@@ -282,7 +282,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
         parameter: 'ScanMode & Speed & Dwell',
         previousValue: `${prevScan}, ${prevDwell}s, ${prevSpeed}m/s`,
         newValue: `${overrideScanMode}, ${overrideDwellSeconds}s, ${overrideSpeedLimit}m/s`,
-        operatorId: 'Operator (Bảo Khang)',
+        operatorId: isVI ? 'Người dùng (Bảo Khang)' : 'Operator (Bảo Khang)',
         timestamp: ts
       };
 
@@ -294,9 +294,9 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
         stepOrder: prev.currentStepIndex,
         previousValue: `${prevScan} • ${prevDwell}s`,
         newValue: `${overrideScanMode} • ${overrideDwellSeconds}s`,
-        resultVI: 'Đã gửi tham số ghi đè trực tiếp tới ROS2',
+        resultVI: 'Đã gửi tham số cập nhật trực tiếp tới Robot',
         resultEN: 'Streamed parameters directly to ROS2 node',
-        operatorId: 'Operator (Bảo Khang)',
+        operatorId: isVI ? 'Người dùng (Bảo Khang)' : 'Operator (Bảo Khang)',
         badgeType: 'info'
       };
 
@@ -340,7 +340,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
         stepOrder: prev.currentStepIndex,
         resultVI: isFinished ? 'Hoàn thành phiên thực thi' : `Chuyển sang Bước ${nextIndex}`,
         resultEN: isFinished ? 'Execution finished' : `Moved to Step ${nextIndex}`,
-        operatorId: 'Operator (Bảo Khang)',
+        operatorId: isVI ? 'Người dùng (Bảo Khang)' : 'Operator (Bảo Khang)',
         badgeType: 'success'
       };
       return {
@@ -375,7 +375,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
         stepOrder: prev.currentStepIndex,
         resultVI: 'Yêu cầu kiểm tra cảm biến hoặc can thiệp vật lý',
         resultEN: 'Sensor check or physical review requested',
-        operatorId: 'Operator (Bảo Khang)',
+        operatorId: isVI ? 'Người dùng (Bảo Khang)' : 'Operator (Bảo Khang)',
         badgeType: 'danger'
       };
       return {
@@ -402,7 +402,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
         actionEN: `Dispatched to location: ${targetLocation}`,
         resultVI: 'Đã nạp mục tiêu tọa độ ưu tiên can thiệp vận hành',
         resultEN: 'Prioritized operator intervention waypoint queued',
-        operatorId: 'Operator (Bảo Khang)',
+        operatorId: isVI ? 'Người dùng (Bảo Khang)' : 'Operator (Bảo Khang)',
         badgeType: 'warning'
       };
       return {
@@ -456,7 +456,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
         stepOrder: insertIndex,
         resultVI: `Đã bổ sung ${inspectionType} (${inspectionDuration}s) vào phiên thực thi`,
         resultEN: `Inserted ${inspectionType} (${inspectionDuration}s) to execution`,
-        operatorId: 'Operator (Bảo Khang)',
+        operatorId: isVI ? 'Người dùng (Bảo Khang)' : 'Operator (Bảo Khang)',
         badgeType: 'info'
       };
 
@@ -480,11 +480,11 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
       const newLog: OperatorActivityLogItem = {
         id: `act_${Date.now()}`,
         timestamp: ts,
-        actionVI: 'Yêu cầu Robot quay về Trạm Sạc (Docking)',
+        actionVI: 'Yêu cầu Robot quay về Trạm Sạc',
         actionEN: 'Operator ordered Return to Dock',
-        resultVI: 'Hủy lộ trình thường, di chuyển thẳng về dock sạc',
+        resultVI: 'Hủy lộ trình thường, di chuyển thẳng về trạm sạc',
         resultEN: 'Diverted to home charging dock',
-        operatorId: 'Operator (Bảo Khang)',
+        operatorId: isVI ? 'Người dùng (Bảo Khang)' : 'Operator (Bảo Khang)',
         badgeType: 'warning'
       };
       return {
@@ -507,12 +507,12 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
       const newLog: OperatorActivityLogItem = {
         id: `act_${Date.now()}`,
         timestamp: ts,
-        actionVI: 'DỪNG KHẨN CẤP (EMERGENCY STOP)',
+        actionVI: 'DỪNG KHẨN CẤP',
         actionEN: 'EMERGENCY STOP ACTIVATED',
         stepOrder: prev.currentStepIndex,
         resultVI: 'Ngắt nguồn động cơ tức thì • Phanh điện từ kích hoạt',
         resultEN: 'Motors de-energized • Electromagnetic brake engaged',
-        operatorId: 'Operator (Bảo Khang)',
+        operatorId: isVI ? 'Người dùng (Bảo Khang)' : 'Operator (Bảo Khang)',
         badgeType: 'danger'
       };
       return {
@@ -541,11 +541,11 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
         const newLog: OperatorActivityLogItem = {
           id: `act_${Date.now()}`,
           timestamp: ts,
-          actionVI: 'Lấy mẫu lại cảm biến khí gas MQ-2 & nhiệt độ',
+          actionVI: 'Đo lại cảm biến khí gas & nhiệt độ',
           actionEN: 'Retried MQ-2 gas & temperature sensors',
           resultVI: 'Gas: 84 ppm • Nhiệt độ: 31.4°C (Bình thường)',
           resultEN: 'Gas: 84 ppm • Temp: 31.4°C (Normal)',
-          operatorId: 'Operator (Bảo Khang)',
+          operatorId: isVI ? 'Người dùng (Bảo Khang)' : 'Operator (Bảo Khang)',
           badgeType: 'info'
         };
         return {
@@ -569,14 +569,14 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
       const newLog: OperatorActivityLogItem = {
         id: `act_${Date.now()}`,
         timestamp: ts,
-        actionVI: `Ghi đè rẽ nhánh điều kiện: ${mode === 'safe' ? 'AN TOÀN (SAFE)' : 'CẢNH BÁO (ALERT)'}`,
+        actionVI: `Thay đổi nhánh điều kiện: ${mode === 'safe' ? 'AN TOÀN' : 'CẢNH BÁO'}`,
         actionEN: `Branch override: ${mode === 'safe' ? 'SAFE' : 'ALERT'}`,
         stepOrder: 4,
         previousValue: prev.sensorData?.condition || 'NORMAL',
         newValue: mode === 'safe' ? 'NORMAL' : 'ALERT',
         resultVI: mode === 'safe' ? 'Bỏ qua kích hoạt còi báo động' : 'Kích hoạt kịch bản ứng cứu cháy nổ',
         resultEN: mode === 'safe' ? 'Bypassed alarm siren' : 'Triggered emergency alert sequence',
-        operatorId: 'Operator (Bảo Khang)',
+        operatorId: isVI ? 'Người dùng (Bảo Khang)' : 'Operator (Bảo Khang)',
         badgeType: mode === 'safe' ? 'info' : 'danger'
       };
       return {
@@ -619,7 +619,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
 
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200 flex items-center space-x-1.5">
                 <Bot className="w-3.5 h-3.5 text-[#0284C7]" />
-                <span>{execution.robotId || 'OTTO-AMR-01'}</span>
+                <span>{execution.robotId || 'HSMIBot Alpha'}</span>
               </span>
 
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono text-slate-600 bg-slate-50 border border-slate-200 flex items-center space-x-1">
@@ -824,7 +824,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                         <span>{lang === 'vi' ? st.endpointVI : st.endpointEN}</span>
                       </span>
                       <span>•</span>
-                      <span>{st.type}</span>
+                      <span>{isVI ? translateStepType(st.type) : st.type}</span>
                       {st.scanMode && (
                         <>
                           <span>•</span>
@@ -868,17 +868,31 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                         : 'bg-slate-100 text-slate-500 border-slate-200'
                     }`}
                   >
-                    {isCompletedStep
-                      ? 'COMPLETED'
-                      : isRunningStep
-                      ? 'RUNNING'
-                      : isPausedStep
-                      ? 'PAUSED'
-                      : isFailedStep
-                      ? 'FAILED'
-                      : isSkippedStep
-                      ? 'SKIPPED'
-                      : 'PENDING'}
+                    {isVI
+                      ? translateStatus(
+                          isCompletedStep
+                            ? 'completed'
+                            : isRunningStep
+                            ? 'running'
+                            : isPausedStep
+                            ? 'paused'
+                            : isFailedStep
+                            ? 'failed'
+                            : isSkippedStep
+                            ? 'skipped'
+                            : 'pending'
+                        )
+                      : (isCompletedStep
+                          ? 'COMPLETED'
+                          : isRunningStep
+                          ? 'RUNNING'
+                          : isPausedStep
+                          ? 'PAUSED'
+                          : isFailedStep
+                          ? 'FAILED'
+                          : isSkippedStep
+                          ? 'SKIPPED'
+                          : 'PENDING')}
                   </span>
                 </div>
               </div>
@@ -1108,7 +1122,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                 </h3>
               </div>
               <span className="px-2 py-0.5 rounded bg-sky-50 text-[#0284C7] font-mono text-[10px] font-bold border border-sky-200">
-                Step {execution.currentStepIndex}
+                {isVI ? 'Bước' : 'Step'} {execution.currentStepIndex}
               </span>
             </div>
 
@@ -1147,10 +1161,10 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                   onChange={(e) => setOverrideScanMode(e.target.value)}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:outline-none focus:border-[#0284C7]"
                 >
-                  <option value="360°">360° Full Sweep (Quét Toàn Cảnh)</option>
-                  <option value="180°">180° Front Arc (Quét Vòng Cung Phía Trước)</option>
-                  <option value="90°">90° Narrow Sector (Quét Trực Diện Góc Hẹp)</option>
-                  <option value="Targeted IR">Targeted Thermal IR (Quét Cảm Biến Hồng Ngoại FLIR)</option>
+                  <option value="360°">{isVI ? 'Quét toàn cảnh 360°' : '360° Full Sweep (Quét Toàn Cảnh)'}</option>
+                  <option value="180°">{isVI ? 'Quét vòng cung phía trước 180°' : '180° Front Arc (Quét Vòng Cung Phía Trước)'}</option>
+                  <option value="90°">{isVI ? 'Quét góc hẹp 90°' : '90° Narrow Sector (Quét Trực Diện Góc Hẹp)'}</option>
+                  <option value="Targeted IR">{isVI ? 'Quét cảm biến nhiệt hồng ngoại' : 'Targeted Thermal IR (Quét Cảm Biến Hồng Ngoại FLIR)'}</option>
                 </select>
               </div>
 
@@ -1169,7 +1183,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                       onChange={(e) => setOverrideDwellSeconds(Number(e.target.value))}
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-900 focus:bg-white focus:outline-none focus:border-[#0284C7]"
                     />
-                    <span className="text-xs text-slate-500 font-mono">sec</span>
+                    <span className="text-xs text-slate-500 font-mono">{isVI ? 'giây' : 'sec'}</span>
                   </div>
                 </div>
 
@@ -1219,7 +1233,9 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                 </h3>
               </div>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                {execution.sensorData?.condition || 'NORMAL'}
+                {isVI
+                  ? ({ NORMAL: 'BÌNH THƯỜNG', ALERT: 'CẢNH BÁO', UNKNOWN: 'CHƯA RÕ' }[execution.sensorData?.condition || 'NORMAL'] || execution.sensorData?.condition)
+                  : (execution.sensorData?.condition || 'NORMAL')}
               </span>
             </div>
 
@@ -1231,7 +1247,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                   <span>{t('scheduler:gasMq2')}</span>
                 </div>
                 <div className="text-sm font-black font-mono text-slate-900">
-                  {execution.sensorData?.gasPpm || 85} ppm <span className="text-[10px] text-emerald-600 font-normal">(&lt; 300 safe)</span>
+                  {execution.sensorData?.gasPpm || 85} ppm <span className="text-[10px] text-emerald-600 font-normal">(&lt; 300 {isVI ? 'an toàn' : 'safe'})</span>
                 </div>
               </div>
 
@@ -1241,7 +1257,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                   <span>{t('scheduler:flirTemp')}</span>
                 </div>
                 <div className="text-sm font-black font-mono text-slate-900">
-                  {execution.sensorData?.tempCelsius || 31.5}°C <span className="text-[10px] text-emerald-600 font-normal">(&lt; 50° safe)</span>
+                  {execution.sensorData?.tempCelsius || 31.5}°C <span className="text-[10px] text-emerald-600 font-normal">(&lt; 50° {isVI ? 'an toàn' : 'safe'})</span>
                 </div>
               </div>
             </div>
@@ -1357,7 +1373,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                   {t('scheduler:applyRuntimeOverrideTitle', { missionId: execution.missionId })}
                 </h4>
                 <p className="text-[11px] text-slate-500">
-                  Step {execution.currentStepIndex} • {currentStep?.nameEN}
+                  {isVI ? 'Bước' : 'Step'} {execution.currentStepIndex} • {isVI ? currentStep?.nameVI : currentStep?.nameEN}
                 </p>
               </div>
             </div>
@@ -1367,10 +1383,10 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
             </p>
 
             <div className="text-xs space-y-1.5 font-mono bg-sky-50/50 p-3 rounded-xl border border-sky-100">
-              <div>Scan Mode: <strong>{overrideScanMode}</strong></div>
-              <div>Dwell Time: <strong>{overrideDwellSeconds}s</strong></div>
-              <div>Max Speed: <strong>{overrideSpeedLimit} m/s</strong></div>
-              <div>Destination: <strong>{overrideDestination}</strong></div>
+              <div>{t('scheduler:scanMode')}: <strong>{overrideScanMode}</strong></div>
+              <div>{t('scheduler:dwellTime')}: <strong>{overrideDwellSeconds}{isVI ? ' giây' : 's'}</strong></div>
+              <div>{t('scheduler:maxSpeed')}: <strong>{overrideSpeedLimit} m/s</strong></div>
+              <div>{t('scheduler:destination')}: <strong>{overrideDestination}</strong></div>
             </div>
 
             <div className="flex items-center justify-end space-x-2 pt-2">
@@ -1406,7 +1422,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                   {t('scheduler:markStepComplete_1')}
                 </h4>
                 <p className="text-[11px] text-slate-500">
-                  {t('scheduler:step')} {execution.currentStepIndex}: {currentStep?.nameEN}
+                  {t('scheduler:step')} {execution.currentStepIndex}: {isVI ? currentStep?.nameVI : currentStep?.nameEN}
                 </p>
               </div>
             </div>
@@ -1448,7 +1464,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                   {t('scheduler:markStepFailed_1')}
                 </h4>
                 <p className="text-[11px] text-slate-500">
-                  {t('scheduler:step')} {execution.currentStepIndex}: {currentStep?.nameEN}
+                  {t('scheduler:step')} {execution.currentStepIndex}: {isVI ? currentStep?.nameVI : currentStep?.nameEN}
                 </p>
               </div>
             </div>
@@ -1504,11 +1520,11 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                 onChange={(e) => setTargetLocation(e.target.value)}
                 className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:border-[#0284C7]"
               >
-                <option value="Main Entrance Door">Cửa Chính (Main Entrance Door • 8.2m • Sẵn sàng)</option>
-                <option value="Living Room">Phòng Khách (Living Room • 3.5m • Trống)</option>
-                <option value="Kitchen">Khu Bếp (Kitchen • 12.0m • Trống)</option>
-                <option value="Balcony">Ban Công (Balcony • 15.4m • Sẵn sàng)</option>
-                <option value="Auto-Docking Station">Trạm Sạc (Auto-Docking Station • 18.2m)</option>
+                <option value="Main Entrance Door">{isVI ? 'Cửa Chính (8.2m • Sẵn sàng)' : 'Main Entrance Door (8.2m • Ready)'}</option>
+                <option value="Living Room">{isVI ? 'Phòng Khách (3.5m • Trống)' : 'Living Room (3.5m • Clear)'}</option>
+                <option value="Kitchen">{isVI ? 'Khu Bếp (12.0m • Trống)' : 'Kitchen (12.0m • Clear)'}</option>
+                <option value="Balcony">{isVI ? 'Ban Công (15.4m • Sẵn sàng)' : 'Balcony (15.4m • Ready)'}</option>
+                <option value="Auto-Docking Station">{isVI ? 'Trạm Sạc (18.2m)' : 'Auto-Docking Station (18.2m)'}</option>
               </select>
             </div>
 
@@ -1580,10 +1596,10 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                   onChange={(e) => setInspectionType(e.target.value)}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:outline-none"
                 >
-                  <option value="Camera 360° Scan">Camera 360° Optical Scan</option>
-                  <option value="FLIR Thermal Check">FLIR Thermal Hazard Check</option>
-                  <option value="Gas MQ-2 Sampling">MQ-2 Gas Air Quality Sampling</option>
-                  <option value="FaceNet Verification">FaceNet Homeowner Verification</option>
+                  <option value="Camera 360° Scan">{isVI ? 'Quét camera 360°' : 'Camera 360° Optical Scan'}</option>
+                  <option value="FLIR Thermal Check">{isVI ? 'Kiểm tra nhiệt độ bất thường' : 'FLIR Thermal Hazard Check'}</option>
+                  <option value="Gas MQ-2 Sampling">{isVI ? 'Đo nồng độ khí gas' : 'MQ-2 Gas Air Quality Sampling'}</option>
+                  <option value="FaceNet Verification">{isVI ? 'Nhận diện thành viên gia đình' : 'FaceNet Homeowner Verification'}</option>
                 </select>
               </div>
 
@@ -1686,7 +1702,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
                   {t('scheduler:overrideBranchConditionTitle', { mode: isBranchOverrideModalOpen === 'safe' ? t('scheduler:safe') : t('scheduler:alertMode') })}
                 </h4>
                 <p className="text-[11px] text-slate-500">
-                  Execution {execution.missionId} • Step 4
+                  {isVI ? `Phiên chạy ${execution.missionId} • Bước 4` : `Execution ${execution.missionId} • Step 4`}
                 </p>
               </div>
             </div>

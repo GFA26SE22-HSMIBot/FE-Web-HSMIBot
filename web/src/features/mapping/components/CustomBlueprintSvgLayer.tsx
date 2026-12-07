@@ -28,6 +28,7 @@ interface CustomBlueprintSvgLayerProps {
   selectedRef?: SelectedObjectRef | null;
   onSelectObject?: (ref: SelectedObjectRef, event: React.MouseEvent | React.PointerEvent) => void;
   counterRotateLabelsDeg?: number;
+  isVI?: boolean;
 }
 
 export interface FurnitureCatalogItem {
@@ -365,6 +366,7 @@ export const CustomBlueprintSvgLayer: React.FC<CustomBlueprintSvgLayerProps> = (
   selectedRef = null,
   onSelectObject,
   counterRotateLabelsDeg = 0,
+  isVI = true,
 }) => {
   const safeW = Math.max(1, mapWidth || 100);
   const safeH = Math.max(1, mapHeight || 100);
@@ -597,7 +599,7 @@ export const CustomBlueprintSvgLayer: React.FC<CustomBlueprintSvgLayerProps> = (
                     transform={`rotate(${-counterRotateLabelsDeg - (sym.rotationDeg || 0)} 0 ${hh + 1.15})`}
                     className="pointer-events-none select-none"
                   >
-                    {sym.name || SYMBOL_SHORT_LABELS[sym.symbolType] || sym.symbolType}
+                    {sym.name || SYMBOL_SHORT_LABELS[sym.symbolType] || (isVI ? 'Nội thất' : sym.symbolType)}
                   </text>
                 )}
               </g>

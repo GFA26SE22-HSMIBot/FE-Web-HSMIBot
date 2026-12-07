@@ -24,13 +24,13 @@ export const RegisterHero: React.FC<RegisterHeroProps> = () => {
       title: t.featLidarPatrol,
       desc: t.featLidarPatrolDesc,
       icon: <Radar className="w-5 h-5 text-blue-600" />,
-      tag: 'LiDAR • Nav2'
+      tag: isVI ? 'Điều hướng 2D' : 'LiDAR • Nav2'
     },
     {
       title: t.featFacePrivacy,
       desc: t.featFacePrivacyDesc,
       icon: <Fingerprint className="w-5 h-5 text-emerald-600" />,
-      tag: 'Face AI'
+      tag: isVI ? 'Nhận diện khuôn mặt' : 'Face AI'
     },
     {
       title: t.featThermalAlert,
@@ -78,7 +78,7 @@ export const RegisterHero: React.FC<RegisterHeroProps> = () => {
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
             <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
           </span>
-          <span className="text-xs font-semibold text-slate-700">ROS2 Robot System</span>
+          <span className="text-xs font-semibold text-slate-700">{isVI ? 'Hệ thống Robot thông minh' : 'ROS2 Robot System'}</span>
         </div>
       </motion.div>
 
@@ -93,7 +93,7 @@ export const RegisterHero: React.FC<RegisterHeroProps> = () => {
         >
           <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-blue-100/80 border border-blue-200 text-blue-700 text-xs font-bold shadow-2xs">
             <ShieldCheck className="w-3.5 h-3.5" />
-            <span>Smart Home Security Robot</span>
+            <span>{isVI ? 'Robot An Ninh Nhà Thông Minh' : 'Smart Home Security Robot'}</span>
           </div>
 
           <h1 className="text-2xl xl:text-3xl font-extrabold text-slate-900 tracking-tight leading-tight">
@@ -151,11 +151,11 @@ export const RegisterHero: React.FC<RegisterHeroProps> = () => {
               <span className="relative inline-flex rounded-full h-3 w-3 bg-blue-600"></span>
             </div>
             <span className="font-semibold">
-              {isVI ? 'Kết nối đồng bộ Web · Cloud · Robot' : 'Synced Web · Cloud · Robot Platform'}
+              {isVI ? 'Kết nối đồng bộ Web · Máy chủ · Robot' : 'Synced Web · Cloud · Robot Platform'}
             </span>
           </div>
           <span className="text-[10px] font-mono font-bold bg-blue-50 text-blue-700 px-2 py-0.5 rounded border border-blue-200">
-            MQTT · WS
+            {isVI ? 'Thời gian thực' : 'MQTT · WS'}
           </span>
         </motion.div>
       </div>

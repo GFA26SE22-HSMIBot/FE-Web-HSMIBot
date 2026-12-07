@@ -9,15 +9,33 @@ import {
 } from 'lucide-react';
 
 import { Language } from '../../../types';
-import { KpiCardsSkeleton, MissionDetailSkeleton, MissionStepListSkeleton, MissionTableSkeleton } from '../../../components/ui/SkeletonShimmer';
+import { KpiCardsSkeleton, MissionDetailSkeleton, MissionStepListSkeleton, MissionTableSkeleton, ShimmerBlock } from '../../../components/ui/SkeletonShimmer';
 import { PaginationBar } from '../../../components/ui/PaginationBar';
 import { parseBackendDate } from '../../../utils/dateTime';
 
 import { HouseDetail } from '../../../services/houseApi';
 
 import { alertApi, MediaResponse } from '../../../services/alertApi';
+import {
+  getCachedMissionFirstPage,
+  invalidateCachedMissionPages,
+  prefetchHouseMissionsData,
+  setCachedMissionFirstPage,
+} from '../../../services/houseDataCaches';
 
-import { SimulationWorkspacePanel } from './SimulationWorkspacePanel';
+let simulationChunkPromise: Promise<{ default: React.ComponentType<any> }> | null = null;
+export function preloadSimulationWorkspaceChunk() {
+  if (!simulationChunkPromise) {
+    simulationChunkPromise = import('./SimulationWorkspacePanel')
+      .then((m) => ({ default: m.SimulationWorkspacePanel }))
+      .catch((err) => {
+        simulationChunkPromise = null;
+        throw err;
+      });
+  }
+  return simulationChunkPromise;
+}
+const SimulationWorkspacePanel = React.lazy(() => preloadSimulationWorkspaceChunk());
 
 import {
 
@@ -33,7 +51,7 @@ import { WorkflowDefinition, workflowApi } from '../../../services/workflowApi';
 
 import { REALTIME_EVENT, REALTIME_RESYNC } from '../../../services/realtimeClient';
 
-import { WorkflowSchedulesPanel } from './WorkflowSchedulesPanel';
+import { WorkflowSchedulesPanel, prefetchWorkflowSchedules } from './WorkflowSchedulesPanel';
 
 import { QuickNavigationMissionModal } from '../components/QuickNavigationMissionModal';
 
@@ -47,7 +65,7 @@ import {
 
   ToastViewport, useNotice,
 
-  WorkflowDefinitionsPanel,
+  WorkflowDefinitionsPanel, prefetchWorkflowDefinitions,
 
 } from './WorkflowPanels';
 
@@ -87,7 +105,7 @@ const statusLabels: Record<string, { vi: string; en: string }> = {
 
   CANCEL_REQUESTED: { vi: 'Đang yêu cầu hủy', en: 'Cancel requested' },
 
-  RECONCILING: { vi: 'Đang đối soát', en: 'Reconciling' },
+  RECONCILING: { vi: 'Đang xác minh kết quả', en: 'Reconciling' },
 
   COMPLETED: { vi: 'Hoàn thành', en: 'Completed' },
 
@@ -247,7 +265,112 @@ function PriorityBadge({ priority, vi }: { priority?: number | null; vi: boolean
 
 }
 
-function parseDetails(details?: string | null) {
+function translateEventType(value: string, vi: boolean): string {
+  if (!vi) return value;
+  const map: Record<string, string> = {
+    MEDIA_CAPTURED: 'Đã chụp ảnh / quay video',
+    OPERATOR_NOTE: 'Ghi chú người dùng',
+    ALL_ZONES_COMPLETE: 'Hoàn tất tuần tra',
+    FIRE_OR_INTRUDER: 'Cảnh báo cháy / đột nhập',
+    PATROL_CHECKPOINT_DONE: 'Hoàn tất kiểm tra điểm',
+    PERSON_DETECTED: 'Phát hiện người',
+    UNKNOWN_PERSON: 'Phát hiện người lạ',
+    SMOKE_DETECTED: 'Phát hiện khói',
+    GAS_DETECTED: 'Phát hiện khí gas',
+  };
+  return map[value] || value;
+}
+
+function translateSeverity(value: string, vi: boolean): string {
+  if (!vi) return value;
+  const map: Record<string, string> = {
+    CRITICAL: 'Nghiêm trọng',
+    HIGH: 'Cao',
+    ERROR: 'Lỗi',
+    WARNING: 'Cảnh báo',
+    WARN: 'Cảnh báo',
+    MEDIUM: 'Trung bình',
+    LOW: 'Thấp',
+    INFO: 'Thông tin',
+  };
+  return map[value.toUpperCase()] || value;
+}
+
+function translateSource(value: string, vi: boolean): string {
+  if (!vi) return value;
+  const map: Record<string, string> = {
+    ROBOT: 'Robot',
+    BACKEND: 'Hệ thống',
+    SYSTEM: 'Hệ thống',
+    USER: 'Người dùng',
+    OPERATOR: 'Người dùng',
+    SCHEDULE: 'Lịch trình',
+  };
+  return map[value.toUpperCase()] || value;
+}
+
+function translateMediaStatus(value: string, vi: boolean): string {
+  if (!vi) return value;
+  const map: Record<string, string> = {
+    AVAILABLE: 'Sẵn sàng',
+    LOCAL_READY: 'Đã lưu trên Robot',
+    PENDING: 'Đang tải lên',
+    UPLOADING: 'Đang tải lên',
+    FAILED: 'Tải lên lỗi',
+    IMAGE: 'Ảnh',
+    SNAPSHOT: 'Ảnh chụp',
+    VIDEO: 'Video',
+  };
+  return map[value.toUpperCase()] || value;
+}
+
+function translateRecognitionStatus(value: string, vi: boolean): string {
+  if (!vi) return value;
+  const map: Record<string, string> = {
+    KNOWN: 'Đã nhận diện thành viên',
+    UNKNOWN: 'Người lạ',
+    UNVERIFIED: 'Chưa xác minh',
+    NONE: 'Không có',
+  };
+  return map[value.toUpperCase()] || value;
+}
+
+function translateJournalKind(value: string, vi: boolean): string {
+  if (!vi) return value;
+  const map: Record<string, string> = {
+    MISSION_CREATED: 'Tạo nhiệm vụ',
+    MISSION_STARTED: 'Bắt đầu nhiệm vụ',
+    MISSION_COMPLETED: 'Hoàn thành nhiệm vụ',
+    MISSION_FAILED: 'Nhiệm vụ thất bại',
+    MISSION_CANCELLED: 'Đã hủy nhiệm vụ',
+    STEP_STARTED: 'Bắt đầu bước',
+    STEP_COMPLETED: 'Hoàn thành bước',
+    STEP_FAILED: 'Bước thất bại',
+    STEP_DISPATCHED: 'Đã gửi lệnh bước tới Robot',
+    COMMAND_ACK: 'Robot xác nhận nhận lệnh',
+    STEP_RESULT: 'Kết quả từ Robot',
+  };
+  return map[value.toUpperCase()] || value;
+}
+
+const OUTPUT_FIELD_LABELS_VI: Record<string, string> = {
+  endpoint_key: 'Điểm đến',
+  zone_key: 'Khu vực',
+  duration_seconds: 'Thời lượng (giây)',
+  status: 'Trạng thái',
+  message: 'Thông báo',
+  reason: 'Lý do',
+  text: 'Nội dung',
+  reached: 'Đã tới nơi',
+  count: 'Số lượng',
+  detected: 'Phát hiện',
+  temperature: 'Nhiệt độ',
+  humidity: 'Độ ẩm',
+  result: 'Kết quả',
+  mode: 'Chế độ',
+};
+
+function parseDetails(details: string | null | undefined, vi = false) {
 
   if (!details) return '';
 
@@ -255,7 +378,12 @@ function parseDetails(details?: string | null) {
 
     const parsed = JSON.parse(details);
 
-    return Object.entries(parsed).map(([key, value]) => `${key}: ${String(value)}`).join(' · ');
+    return Object.entries(parsed).map(([key, value]) => {
+      if (!vi) return `${key}: ${String(value)}`;
+      const label = OUTPUT_FIELD_LABELS_VI[key] || key;
+      const valStr = typeof value === 'boolean' ? (value ? 'Có' : 'Không') : String(value);
+      return `${label}: ${valStr}`;
+    }).join(' · ');
 
   } catch {
 
@@ -265,7 +393,7 @@ function parseDetails(details?: string | null) {
 
 }
 
-const LIST_CACHE_TTL_MS = 10_000;
+const LIST_CACHE_TTL_MS = 30_000;
 const DETAIL_CACHE_TTL_MS = 5_000;
 
 interface MissionListCacheEntry {
@@ -284,6 +412,69 @@ interface MissionDetailCacheEntry {
 const missionPageCache = new Map<string, MissionListCacheEntry>();
 const missionDetailCache = new Map<number, MissionDetailCacheEntry>();
 const eventPageCache = new Map<string, MissionPage<MissionEventView>>();
+const historyPrefetchInFlight = new Map<number, Promise<void>>();
+const eventsPrefetchInFlight = new Map<number, Promise<void>>();
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('hsmibot:session-expired', () => {
+    missionPageCache.clear();
+    missionDetailCache.clear();
+    eventPageCache.clear();
+    historyPrefetchInFlight.clear();
+    eventsPrefetchInFlight.clear();
+  });
+}
+
+async function prefetchMissionHistoryFirstPage(houseId: number): Promise<void> {
+  if (!houseId) return;
+  const key = `${houseId}_history_0_____`;
+  const existing = missionPageCache.get(key) ?? getCachedMissionFirstPage(key);
+  if (existing && Date.now() - existing.fetchedAt < LIST_CACHE_TTL_MS) return;
+
+  const inflight = historyPrefetchInFlight.get(houseId);
+  if (inflight) return inflight;
+
+  const task = missionApi
+    .list(houseId, { page: 0, size: PAGE_SIZE })
+    .then((data) => {
+      const entry = { data, fetchedAt: Date.now() };
+      missionPageCache.set(key, entry);
+      setCachedMissionFirstPage(key, entry);
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      if (historyPrefetchInFlight.get(houseId) === task) {
+        historyPrefetchInFlight.delete(houseId);
+      }
+    });
+
+  historyPrefetchInFlight.set(houseId, task);
+  return task;
+}
+
+async function prefetchMissionEventsFirstPage(houseId: number): Promise<void> {
+  if (!houseId) return;
+  const key = `${houseId}_0__`;
+  if (eventPageCache.has(key)) return;
+
+  const inflight = eventsPrefetchInFlight.get(houseId);
+  if (inflight) return inflight;
+
+  const task = missionApi
+    .listEvents(houseId, 0, 30)
+    .then((data) => {
+      eventPageCache.set(key, data);
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      if (eventsPrefetchInFlight.get(houseId) === task) {
+        eventsPrefetchInFlight.delete(houseId);
+      }
+    });
+
+  eventsPrefetchInFlight.set(houseId, task);
+  return task;
+}
 
 const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, selectedHouse, activeSection, onSectionChange, subNav }) => {
 
@@ -300,7 +491,9 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
   const { toasts, dismiss, setNotice } = useNotice();
 
   const initialCacheKey = houseId ? `${houseId}_${activeSection}_0_____` : '';
-  const cachedPage = initialCacheKey ? missionPageCache.get(initialCacheKey)?.data : undefined;
+  const cachedPage = initialCacheKey
+    ? (missionPageCache.get(initialCacheKey)?.data ?? getCachedMissionFirstPage(initialCacheKey)?.data)
+    : undefined;
   const initialEventKey = houseId ? `${houseId}_0__` : '';
   const cachedEventPage = initialEventKey ? eventPageCache.get(initialEventKey) : undefined;
 
@@ -310,7 +503,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
     subtitle: activeSection === 'history'
 
-      ? (vi ? 'Tra cứu kết quả kiểm toán, phân tích nhật ký lỗi và đối soát dòng sự kiện của các nhiệm vụ đã kết thúc.' : 'Audit completed mission records, review error logs, and analyze terminal outcomes.')
+      ? (vi ? 'Tra cứu kết quả thực hiện, phân tích nhật ký lỗi và theo dõi các sự kiện của các nhiệm vụ đã kết thúc.' : 'Audit completed mission records, review error logs, and analyze terminal outcomes.')
 
       : activeSection === 'events'
 
@@ -504,6 +697,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
       for (const key of missionPageCache.keys()) {
         if (key.startsWith(prefix)) missionPageCache.delete(key);
       }
+      invalidateCachedMissionPages(targetHouseId);
     }
     if (targetMissionId) missionDetailCache.delete(targetMissionId);
   }, []);
@@ -608,8 +802,9 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
     const cacheKey = `${houseId}_${activeSection}_${page}_${statusFilter}_${historyClientStatus}_${query}_${fromDate}_${toDate}`;
     const isForced = handledListReloadRef.current !== reloadToken;
     handledListReloadRef.current = reloadToken;
-    const cached = missionPageCache.get(cacheKey);
+    const cached = missionPageCache.get(cacheKey) ?? getCachedMissionFirstPage(cacheKey);
     if (cached) {
+      missionPageCache.set(cacheKey, cached);
       setMissionPage(cached.data);
       setLoading(false);
       if (!isForced && Date.now() - cached.fetchedAt < LIST_CACHE_TTL_MS) {
@@ -636,7 +831,11 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
     }).then((result) => {
       if (!current) return;
       setMissionPage(result);
-      missionPageCache.set(cacheKey, { data: result, fetchedAt: Date.now() });
+      const entry = { data: result, fetchedAt: Date.now() };
+      missionPageCache.set(cacheKey, entry);
+      if (cacheKey === `${houseId}_missions_0_____`) {
+        setCachedMissionFirstPage(cacheKey, entry);
+      }
       for (const m of result.content || []) {
         const prev = missionDetailCache.get(m.id);
         if (prev && prev.mission.status !== m.status) missionDetailCache.delete(m.id);
@@ -1130,7 +1329,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
         { key: 'PAUSED', vi: 'Tạm dừng', en: 'Paused' },
 
-        { key: 'RECONCILING', vi: 'Đang đồng bộ', en: 'Reconciling' },
+        { key: 'RECONCILING', vi: 'Đang xác minh kết quả', en: 'Reconciling' },
 
       ];
 
@@ -1175,7 +1374,9 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
         ) : activeSection === 'test' ? (
 
-          <SimulationWorkspacePanel houseId={houseId} lang={lang} isOwner={isOwner} />
+          <React.Suspense fallback={<ShimmerBlock className="h-96 rounded-2xl" />}>
+            <SimulationWorkspacePanel houseId={houseId} lang={lang} isOwner={isOwner} />
+          </React.Suspense>
 
         ) : activeSection === 'events' ? (
 
@@ -1239,7 +1440,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
                     <p className="mt-1.5 text-2xl font-bold text-slate-900">{kpiStats.total}</p>
 
-                    <p className="mt-0.5 text-[10px] text-slate-400">{vi ? 'Đã lưu trong lịch sử kiểm toán' : 'Archived in history audit'}</p>
+                    <p className="mt-0.5 text-[10px] text-slate-400">{vi ? 'Đã lưu trong nhật ký lịch sử' : 'Archived in history audit'}</p>
 
                   </div>
 
@@ -1759,12 +1960,50 @@ export const MissionCoordinationView: React.FC<MissionCoordinationViewProps> = (
   const vi = props.lang === 'vi';
   const activeSection = props.activeSection;
   const onSectionChange = props.onSectionChange;
+  const houseId = props.selectedHouse?.house.houseId;
+
+  useEffect(() => {
+    if (!houseId) return;
+    const wave1 = window.setTimeout(() => {
+      if (activeSection !== 'workflows') {
+        void prefetchWorkflowDefinitions(houseId);
+      }
+      if (activeSection !== 'schedules') {
+        void prefetchWorkflowSchedules(houseId);
+      }
+    }, 350);
+    const wave2 = window.setTimeout(() => {
+      if (activeSection !== 'missions') {
+        void prefetchHouseMissionsData(houseId);
+      }
+      if (activeSection !== 'history') {
+        void prefetchMissionHistoryFirstPage(houseId);
+      }
+      if (activeSection !== 'events') {
+        void prefetchMissionEventsFirstPage(houseId);
+      }
+    }, 700);
+    return () => {
+      window.clearTimeout(wave1);
+      window.clearTimeout(wave2);
+    };
+  }, [houseId, activeSection]);
 
   const subNavTabs = (
     <div className="flex flex-wrap items-center bg-slate-100 p-1.5 rounded-2xl border border-slate-200 shadow-inner">
       <button
         type="button"
         onClick={() => onSectionChange?.('missions')}
+        onMouseEnter={() => {
+          if (!houseId) return;
+          void prefetchHouseMissionsData(houseId);
+          void prefetchMissionHistoryFirstPage(houseId);
+        }}
+        onFocus={() => {
+          if (!houseId) return;
+          void prefetchHouseMissionsData(houseId);
+          void prefetchMissionHistoryFirstPage(houseId);
+        }}
         className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
           activeSection === 'missions' || activeSection === 'history'
             ? 'bg-white text-blue-700 shadow-sm border border-slate-200'
@@ -1778,6 +2017,8 @@ export const MissionCoordinationView: React.FC<MissionCoordinationViewProps> = (
       <button
         type="button"
         onClick={() => onSectionChange?.('workflows')}
+        onMouseEnter={() => { if (houseId) void prefetchWorkflowDefinitions(houseId); }}
+        onFocus={() => { if (houseId) void prefetchWorkflowDefinitions(houseId); }}
         className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
           activeSection === 'workflows'
             ? 'bg-white text-blue-700 shadow-sm border border-slate-200'
@@ -1791,6 +2032,8 @@ export const MissionCoordinationView: React.FC<MissionCoordinationViewProps> = (
       <button
         type="button"
         onClick={() => onSectionChange?.('schedules')}
+        onMouseEnter={() => { if (houseId) void prefetchWorkflowSchedules(houseId); }}
+        onFocus={() => { if (houseId) void prefetchWorkflowSchedules(houseId); }}
         className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
           activeSection === 'schedules'
             ? 'bg-white text-blue-700 shadow-sm border border-slate-200'
@@ -1804,6 +2047,8 @@ export const MissionCoordinationView: React.FC<MissionCoordinationViewProps> = (
       <button
         type="button"
         onClick={() => onSectionChange?.('test')}
+        onMouseEnter={() => { void preloadSimulationWorkspaceChunk(); }}
+        onFocus={() => { void preloadSimulationWorkspaceChunk(); }}
         className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
           activeSection === 'test'
             ? 'bg-white text-blue-700 shadow-sm border border-slate-200'
@@ -2003,7 +2248,7 @@ function EventsPanel({ page, loading, error, eventTypeFilter, setEventTypeFilter
 
         ...prev,
 
-        [eventId]: { loading: false, items: [], error: e instanceof Error ? e.message : 'Không tải được media.' }
+        [eventId]: { loading: false, items: [], error: e instanceof Error ? e.message : 'Không tải được ảnh hoặc video.' }
 
       }));
 
@@ -2205,19 +2450,25 @@ function EventsPanel({ page, loading, error, eventTypeFilter, setEventTypeFilter
 
                     <div className="flex flex-wrap items-center gap-2">
 
-                      <h3 className="truncate text-sm font-bold text-slate-800">{event.title || event.eventType}</h3>
+                      <h3 className="truncate text-sm font-bold text-slate-800">{event.title || translateEventType(event.eventType, vi)}</h3>
 
-                      <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                      {!vi && (
+                        <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                          {event.eventType}
+                        </span>
+                      )}
 
-                        {event.eventType}
-
-                      </span>
+                      {vi && event.title && (
+                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                          {translateEventType(event.eventType, true)}
+                        </span>
+                      )}
 
                       {event.severity && (
 
                         <span className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${sevStyle}`}>
 
-                          {event.severity}
+                          {translateSeverity(event.severity, vi)}
 
                         </span>
 
@@ -2253,7 +2504,7 @@ function EventsPanel({ page, loading, error, eventTypeFilter, setEventTypeFilter
 
                         <span className="rounded bg-slate-100 px-2 py-0.5">
 
-                          {vi ? 'Nguồn' : 'Source'}: {event.source}
+                          {vi ? 'Nguồn' : 'Source'}: {translateSource(event.source, vi)}
 
                         </span>
 
@@ -2271,7 +2522,7 @@ function EventsPanel({ page, loading, error, eventTypeFilter, setEventTypeFilter
 
                         <Camera className="h-3 w-3" />
 
-                        {mediaState?.loading ? (vi ? 'Đang tải…' : 'Loading…') : (vi ? 'Xem Media' : 'View Media')}
+                        {mediaState?.loading ? (vi ? 'Đang tải…' : 'Loading…') : (vi ? 'Xem ảnh/video' : 'View Media')}
 
                       </button>
 
@@ -2287,7 +2538,7 @@ function EventsPanel({ page, loading, error, eventTypeFilter, setEventTypeFilter
 
                         ) : mediaState.items.length === 0 ? (
 
-                          <p className="text-[11px] text-slate-400">{vi ? 'Sự kiện này không có tệp media đính kèm.' : 'No media attached to this event.'}</p>
+                          <p className="text-[11px] text-slate-400">{vi ? 'Sự kiện này không có ảnh hoặc video đính kèm.' : 'No media attached to this event.'}</p>
 
                         ) : (
 
@@ -2301,9 +2552,9 @@ function EventsPanel({ page, loading, error, eventTypeFilter, setEventTypeFilter
 
                                   <span className="truncate font-semibold text-slate-700">{m.fileName}</span>
 
-                                  <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-500 ring-1 ring-slate-200">
+                                  <span className={`rounded bg-white px-1.5 py-0.5 text-[10px] text-slate-500 ring-1 ring-slate-200 ${vi ? '' : 'font-mono'}`}>
 
-                                    {m.uploadStatus || m.mediaType}
+                                    {translateMediaStatus(m.uploadStatus || m.mediaType, vi)}
 
                                   </span>
 
@@ -2333,7 +2584,7 @@ function EventsPanel({ page, loading, error, eventTypeFilter, setEventTypeFilter
 
                                       ? (vi ? 'Đang chờ robot tải file lên…' : 'Waiting for robot upload…')
 
-                                      : (vi ? 'Tệp media chưa sẵn sàng.' : 'Media not available.')}
+                                      : (vi ? 'Ảnh hoặc video chưa sẵn sàng.' : 'Media not available.')}
 
                                   </p>
 
@@ -2443,7 +2694,7 @@ function StepOutputPreview({ action, outputData, vi }: { action: string; outputD
 
     } catch (e) {
 
-      setMediaError(e instanceof Error ? e.message : (vi ? 'Không tải được media.' : 'Could not load media.'));
+      setMediaError(e instanceof Error ? e.message : (vi ? 'Không tải được ảnh hoặc video.' : 'Could not load media.'));
 
     } finally {
 
@@ -2613,13 +2864,13 @@ function StepOutputPreview({ action, outputData, vi }: { action: string; outputD
 
         {parsed.max_confidence != null && (
 
-          <span className="text-slate-600">Conf: <strong>{(Number(parsed.max_confidence) * 100).toFixed(0)}%</strong></span>
+          <span className="text-slate-600">{vi ? 'Độ tin cậy:' : 'Conf:'} <strong>{(Number(parsed.max_confidence) * 100).toFixed(0)}%</strong></span>
 
         )}
 
         {parsed.recognition_status && (
 
-          <span className="font-mono text-[10px] text-slate-500">{String(parsed.recognition_status)}</span>
+          <span className={vi ? 'text-[10px] text-slate-500' : 'font-mono text-[10px] text-slate-500'}>{translateRecognitionStatus(String(parsed.recognition_status), vi)}</span>
 
         )}
 
@@ -2643,7 +2894,7 @@ function StepOutputPreview({ action, outputData, vi }: { action: string; outputD
 
           <span className="font-semibold text-slate-700">
 
-            {isVideo ? '🎬 Video' : '📷 Snapshot'} {mediaId ? `#${mediaId}` : ''} · {parsed.upload_status || 'AVAILABLE'}
+            {isVideo ? '🎬 Video' : (vi ? '📷 Ảnh chụp' : '📷 Snapshot')} {mediaId ? `#${mediaId}` : ''} · {translateMediaStatus(String(parsed.upload_status || 'AVAILABLE'), vi)}
 
           </span>
 
@@ -2663,7 +2914,7 @@ function StepOutputPreview({ action, outputData, vi }: { action: string; outputD
 
               <Eye className="h-3 w-3" />
 
-              {mediaLoading ? (vi ? 'Đang tải…' : 'Loading…') : (vi ? 'Xem Media' : 'Preview')}
+              {mediaLoading ? (vi ? 'Đang tải…' : 'Loading…') : (vi ? 'Xem ảnh/video' : 'Preview')}
 
             </button>
 
@@ -2699,17 +2950,17 @@ function StepOutputPreview({ action, outputData, vi }: { action: string; outputD
 
   return (
 
-    <div className="mt-1.5 flex flex-wrap gap-1.5 rounded-lg bg-white px-2.5 py-1.5 font-mono text-[10px] text-slate-600 ring-1 ring-slate-200/80">
+    <div className={`mt-1.5 flex flex-wrap gap-1.5 rounded-lg bg-white px-2.5 py-1.5 text-[10px] text-slate-600 ring-1 ring-slate-200/80 ${vi ? '' : 'font-mono'}`}>
 
-      {Object.entries(parsed).map(([k, v]) => (
-
-        <span key={k} className="mr-2">
-
-          <span className="text-slate-400">{k}:</span> <strong className="text-slate-800">{typeof v === 'object' ? JSON.stringify(v) : String(v)}</strong>
-
-        </span>
-
-      ))}
+      {Object.entries(parsed).map(([k, v]) => {
+        const displayKey = vi ? (OUTPUT_FIELD_LABELS_VI[k] || k) : k;
+        const displayVal = typeof v === 'boolean' && vi ? (v ? 'Có' : 'Không') : typeof v === 'object' ? (vi ? 'Đã ghi nhận dữ liệu' : JSON.stringify(v)) : String(v);
+        return (
+          <span key={k} className="mr-2">
+            <span className="text-slate-400">{displayKey}:</span> <strong className="text-slate-800">{displayVal}</strong>
+          </span>
+        );
+      })}
 
     </div>
 
@@ -2857,7 +3108,7 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
             <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs leading-5 text-rose-700">
 
-              {missionError?.message}{missionError?.code && <span className="ml-1 font-mono text-[10px] text-rose-500">({missionError.code})</span>}
+              {missionError?.message}{!vi && missionError?.code && <span className="ml-1 font-mono text-[10px] text-rose-500">({missionError.code})</span>}
 
             </p>
 
@@ -2949,7 +3200,7 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
             <p className="mt-3 rounded-xl border border-violet-200 bg-violet-50 px-3 py-2.5 text-[11px] leading-5 text-violet-800">
 
-              {vi ? 'Chưa rõ kết quả thực tế trên Robot (đang đối soát). Không coi là thành công hay đã dừng; hãy kiểm tra Robot trực tiếp.' : 'The physical outcome on the robot is unknown (reconciling). Do not treat it as success or stopped; check the robot.'}
+              {vi ? 'Chưa rõ kết quả thực tế trên Robot (đang xác minh kết quả). Không coi là thành công hay đã dừng; hãy kiểm tra Robot trực tiếp.' : 'The physical outcome on the robot is unknown (reconciling). Do not treat it as success or stopped; check the robot.'}
 
             </p>
 
@@ -3033,7 +3284,7 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
                     { key: 'route' as const, vi: 'Lộ trình', en: 'Route' },
 
-                    { key: 'logs' as const, vi: 'Lịch sử & Log', en: 'History' },
+                    { key: 'logs' as const, vi: 'Lịch sử & Nhật ký', en: 'History' },
 
                   ]),
 
@@ -3189,23 +3440,25 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
                               </span>
 
-                              <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600 ring-1 ring-slate-200">
+                              <span className={`rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 ring-1 ring-slate-200 ${vi ? '' : 'font-mono'}`}>
 
-                                {stepStatusLabel(step.status, vi)} <span className="text-slate-400">· {step.status}</span>
+                                {stepStatusLabel(step.status, vi)}{!vi && <span className="text-slate-400"> · {step.status}</span>}
 
                               </span>
 
                             </div>
 
-                            <div className="mt-0.5 flex flex-wrap gap-2 font-mono text-[10px] text-slate-400">
+                            {!vi && (
+                              <div className="mt-0.5 flex flex-wrap gap-2 font-mono text-[10px] text-slate-400">
 
-                              <span>{step.type}</span>
+                                <span>{step.type}</span>
 
-                              <span>·</span>
+                                <span>·</span>
 
-                              <span>{step.action}</span>
+                                <span>{step.action}</span>
 
-                            </div>
+                              </div>
+                            )}
 
                             <StepOutputPreview action={step.action} outputData={step.outputData} vi={vi} />
 
@@ -3258,9 +3511,11 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
                   id: item.id,
 
-                  title: item.fromStatus ? `${item.fromStatus} → ${item.toStatus}` : item.toStatus,
+                  title: item.fromStatus
+                    ? `${vi ? (statusLabels[item.fromStatus]?.vi || item.fromStatus) : item.fromStatus} → ${vi ? (statusLabels[item.toStatus]?.vi || item.toStatus) : item.toStatus}`
+                    : (vi ? (statusLabels[item.toStatus]?.vi || item.toStatus) : item.toStatus),
 
-                  detail: item.reason || item.source || '',
+                  detail: item.reason || (item.source ? translateSource(item.source, vi) : ''),
 
                   time: item.occurredAt,
 
@@ -3280,9 +3535,9 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
                   id: item.id,
 
-                  title: item.kind,
+                  title: translateJournalKind(item.kind, vi),
 
-                  detail: parseDetails(item.details),
+                  detail: parseDetails(item.details, vi),
 
                   time: item.occurredAt,
 
@@ -3492,8 +3747,6 @@ function CreateMissionModal({ form, setForm, workflows, houseRobots, bindingsLoa
 
               maxLength={255}
 
-              placeholder={vi ? 'Nhập tên nhiệm vụ' : 'Mission name'}
-
               value={form.name}
 
               onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
@@ -3597,7 +3850,7 @@ function CreateMissionModal({ form, setForm, workflows, houseRobots, bindingsLoa
             )}
 
             {mapName && !mapBlock && (
-              <p className="text-[11px] text-sky-700 mt-1">{vi ? `Bản đồ của quy trình: ${mapName} (Active Map)` : `Workflow map: ${mapName} (Active Map)`}</p>
+              <p className="text-[11px] text-sky-700 mt-1">{vi ? `Bản đồ của quy trình: ${mapName} (Bản đồ chính)` : `Workflow map: ${mapName} (Active Map)`}</p>
             )}
 
             {mapBlock && (

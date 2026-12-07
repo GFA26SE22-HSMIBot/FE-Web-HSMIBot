@@ -43,7 +43,7 @@ const baseCtx = (overrides: Partial<ActivateContext> = {}): ActivateContext => (
 
 test('multiMap.activateBlock enforces OWNER, readiness, hash, pending, mode, and busy gates', () => {
   assert.equal(activateBlock(readyMap(), baseCtx()), null);
-  assert.match(activateBlock(readyMap(), baseCtx({ isOwner: false })) || '', /OWNER/);
+  assert.match(activateBlock(readyMap(), baseCtx({ isOwner: false })) || '', /Chỉ chủ nhà/);
   assert.ok(activateBlock(readyMap({ status: 'BUILDING' }), baseCtx()));
   assert.ok(activateBlock(readyMap({ imageSha256: null }), baseCtx()));
   assert.ok(activateBlock(readyMap(), baseCtx({ busyReason: 'Robot đang tuần tra' })));
@@ -63,7 +63,7 @@ test('multiMap.activateBlock enforces OWNER, readiness, hash, pending, mode, and
 
 test('multiMap.rollbackBlock validates OWNER, previous map, and pending activation', () => {
   assert.equal(rollbackBlock(baseCtx()), null);
-  assert.match(rollbackBlock(baseCtx({ isOwner: false })) || '', /OWNER/);
+  assert.match(rollbackBlock(baseCtx({ isOwner: false })) || '', /Chỉ chủ nhà/);
   assert.ok(
     rollbackBlock(
       baseCtx({

@@ -86,8 +86,12 @@ interface RealisticMappingSidebarProps {
   setShowMetricGrid: (show: boolean) => void;
   showZones?: boolean;
   setShowZones?: (show: boolean) => void;
+  showZoneLabels?: boolean;
+  setShowZoneLabels?: (show: boolean) => void;
   showEndpoints?: boolean;
   setShowEndpoints?: (show: boolean) => void;
+  showEndpointLabels?: boolean;
+  setShowEndpointLabels?: (show: boolean) => void;
   showCoordinateHud?: boolean;
   setShowCoordinateHud?: (show: boolean) => void;
   navigationOps?: NavigationOpsPanelProps;
@@ -125,7 +129,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
   isSafeAreaEnabled = false,
   onToggleSafeArea,
   catalogItem = MAPS_CATALOG[DEFAULT_MAP_KEY],
-  houseName = 'House A',
+  houseName = 'Ngôi nhà',
   onSwitchMap,
   isDemoSelected = false,
   backendZones,
@@ -159,8 +163,12 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
   setShowMetricGrid,
   showZones = true,
   setShowZones,
+  showZoneLabels = true,
+  setShowZoneLabels,
   showEndpoints = true,
   setShowEndpoints,
+  showEndpointLabels = true,
+  setShowEndpointLabels,
   showCoordinateHud = true,
   setShowCoordinateHud,
   navigationOps,
@@ -517,7 +525,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
       if (mapGeometry) {
         const val = validateEndpointPlacement(mapGeometry, mapPixelBuffer ?? null, activeClearance, x, y, isVI);
         if (!val.valid) {
-          onToast(val.message || (isVI ? '❌ Điểm phải nằm trong khu vực màu trắng của bản đồ!' : '❌ Waypoint must be in white area!'));
+          onToast(val.message || (isVI ? '❌ Điểm phải nằm trong khu vực thông thoáng của bản đồ!' : '❌ Waypoint must be in white area!'));
           return;
         }
       }
@@ -842,8 +850,8 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                   <p className="mt-0.5 truncate text-sm font-semibold text-slate-900">
                     {selectedZone?.name || editingEndpoint?.name}
                   </p>
-                  {selectedZone && <p className="mt-1 text-[10px] text-slate-500">{selectedZone.polygon.length} {isVI ? 'đỉnh vùng' : 'polygon points'} · {selectedZone.wallFollowingEnabled ? (isVI ? 'Bám tường' : 'Wall following') : (isVI ? 'Di chuyển tự do' : 'Free movement')}</p>}
-                  {editingEndpoint && <p className="mt-1 font-mono text-[10px] text-slate-500">[{editingEndpoint.x.toFixed(2)}m, {editingEndpoint.y.toFixed(2)}m] · {editingEndpoint.yaw.toFixed(2)} rad</p>}
+                  {selectedZone && <p className="mt-1 text-[10px] text-slate-500">{selectedZone.polygon.length} {isVI ? 'điểm góc' : 'corners'} · {selectedZone.wallFollowingEnabled ? (isVI ? 'Bám tường' : 'Wall following') : (isVI ? 'Di chuyển tự do' : 'Free movement')}</p>}
+                  {editingEndpoint && <p className="mt-1 font-mono text-[10px] text-slate-500">[{editingEndpoint.x.toFixed(2)}m, {editingEndpoint.y.toFixed(2)}m] · {isVI ? 'Hướng' : 'Heading'} {((editingEndpoint.yaw * 180 / Math.PI + 360) % 360).toFixed(0)}°</p>}
                 </div>
               </div>
               <button type="button" onClick={() => onViewModeChange?.('configure')} className="mt-3 w-full rounded-xl bg-sky-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-sky-700">
@@ -925,18 +933,16 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
             {(isCreatingZone || editingZone) && (
               <form onSubmit={handleSubmitZone} className="bg-white border border-sky-400/80 rounded-xl p-3 space-y-2.5 shadow-md animate-in fade-in duration-200">
                 <div className="text-[11px] font-bold text-sky-700 uppercase font-mono border-b border-slate-100 pb-1.5 flex items-center justify-between">
-                  <span>{editingZone ? 'Chỉnh Sửa Vùng Robot' : '+ Tạo Vùng Mới Cho Robot'}</span>
-                  <span className="text-[9px] text-slate-400">Khung: map</span>
+                  <span>{editingZone ? (isVI ? 'Chỉnh sửa khu vực' : 'Edit zone') : (isVI ? '+ Thêm khu vực mới' : '+ Add new zone')}</span>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-slate-600">Tên Hiển Thị</label>
+                  <label className="text-[10px] uppercase font-bold text-slate-600">{isVI ? 'Tên khu vực' : 'Zone name'}</label>
                   <input
                     type="text"
                     value={formZoneName}
                     onChange={(e) => setFormZoneName(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-300 rounded px-2.5 py-1 text-xs text-slate-900 focus:border-sky-500 focus:bg-white outline-none"
-                    placeholder="Nhập tên khu vực (VD: Phòng khách, Sân...)"
                     required
                   />
                 </div>
@@ -1115,7 +1121,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                     <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-500/60" />{isVI ? 'Đặt được' : 'Allowed'}</span>
                     <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-rose-500/60" />{isVI ? `Quá sát (< ${SAFE_CLEARANCE_M} m)` : `Too close (< ${SAFE_CLEARANCE_M} m)`}</span>
                     {!clearanceField && <span className="text-amber-700">{isVI ? 'Đang chờ ảnh bản đồ…' : 'Waiting for the map image…'}</span>}
-                    <span className="basis-full text-slate-400">{isVI ? 'Lớp màu hiện ở chế độ Map Robot.' : 'Shown in Robot SLAM view.'}</span>
+                    <span className="basis-full text-slate-400">{isVI ? 'Lớp màu hiện ở chế độ Bản đồ quét.' : 'Shown in Robot Map view.'}</span>
                   </div>
                 )}
               </div>
@@ -1125,19 +1131,18 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
             {(isCreatingEndpoint || editingEndpoint) && (
               <form onSubmit={handleSubmitEndpoint} className="bg-white border border-sky-400/80 rounded-xl p-3 space-y-2.5 shadow-md animate-in fade-in duration-200">
                 <div className="text-[11px] font-bold text-sky-700 uppercase font-mono border-b border-slate-100 pb-1.5">
-                  {editingEndpoint ? 'Chỉnh Sửa Điểm Điều Hướng' : '+ Thêm Điểm Điều Hướng Mới'}
+                  {editingEndpoint ? (isVI ? 'Chỉnh sửa điểm dừng' : 'Edit waypoint') : (isVI ? '+ Thêm điểm dừng mới' : '+ Add new waypoint')}
                 </div>
 
                 <div className="space-y-1">
                   <label className="text-[10px] uppercase font-bold text-slate-600">
-                    {isVI ? 'Tên Điểm' : 'Point Name'}
+                    {isVI ? 'Tên điểm' : 'Point Name'}
                   </label>
                   <input
                     type="text"
                     value={formEpName}
                     onChange={(e) => setFormEpName(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-300 rounded px-2.5 py-1 text-xs text-slate-900 focus:border-sky-500 focus:bg-white outline-none"
-                    placeholder={isVI ? 'Nhập tên điểm' : 'Enter point name'}
                     required
                   />
                 </div>
@@ -1154,7 +1159,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                     <option value="WAYPOINT">{isVI ? 'Điểm đến' : 'Waypoint'}</option>
                     <option value="CHARGER">{isVI ? 'Trạm sạc' : 'Charging Station'}</option>
                     <option value="PARK">{isVI ? 'Điểm đỗ / chờ' : 'Parking / Standby'}</option>
-                    <option value="EXIT">{isVI ? 'Lối thoát (EXIT)' : 'Emergency exit'}</option>
+                    <option value="EXIT">{isVI ? 'Lối thoát / Cửa ra vào' : 'Exit / Doorway'}</option>
                   </select>
                 </div>
 
@@ -1176,12 +1181,19 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                     }} className="w-full bg-transparent text-slate-900 font-bold outline-none" />
                   </div>
                   <div className="bg-slate-50 p-1.5 rounded border border-slate-200">
-                    <span className="text-slate-500 block">Yaw (rad):</span>
-                    <input type="number" step="0.1" value={formEpYaw} onChange={(e) => {
-                      const val = Number(e.target.value);
-                      setFormEpYaw(val);
-                      onDraftEndpointYawChange?.(val);
-                    }} className="w-full bg-transparent text-slate-900 font-bold outline-none" />
+                    <span className="text-slate-500 block">{isVI ? 'Hướng (°):' : 'Angle (°):'}</span>
+                    <input
+                      type="number"
+                      step="1"
+                      value={Math.round(((formEpYaw * 180 / Math.PI) % 360 + 360) % 360)}
+                      onChange={(e) => {
+                        const deg = Number(e.target.value);
+                        const rad = Math.atan2(Math.sin((deg * Math.PI) / 180), Math.cos((deg * Math.PI) / 180));
+                        setFormEpYaw(rad);
+                        onDraftEndpointYawChange?.(rad);
+                      }}
+                      className="w-full bg-transparent text-slate-900 font-bold outline-none"
+                    />
                   </div>
                 </div>
 
@@ -1199,7 +1211,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                             <span>
                               {activeClearance
                                 ? (isVI ? `✓ Vị trí hợp lệ (trong vùng an toàn ≥ ${SAFE_CLEARANCE_M} m)` : `✓ Valid position (inside the ≥ ${SAFE_CLEARANCE_M} m safe area)`)
-                                : (isVI ? '✓ Vị trí hợp lệ (vùng trắng bản đồ)' : '✓ Valid position (white area)')}
+                                : (isVI ? '✓ Vị trí hợp lệ (bên trong bản đồ)' : '✓ Valid position (white area)')}
                             </span>
                           </div>
                         );
@@ -1243,7 +1255,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                             ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
                             : 'bg-sky-600 hover:bg-sky-500 text-white cursor-pointer'
                         }`}
-                        title={!isPointValid ? (pointCheck?.message || (isVI ? 'Điểm phải nằm trong khu vực màu trắng của bản đồ' : 'Waypoint must be placed in white area')) : undefined}
+                        title={!isPointValid ? (pointCheck?.message || (isVI ? 'Điểm phải nằm trong khu vực thông thoáng của bản đồ' : 'Waypoint must be placed in white area')) : undefined}
                       >
                         {isSaving ? 'Đang lưu...' : editingEndpoint ? 'Lưu thay đổi' : 'Lưu điểm'}
                       </button>
@@ -1276,7 +1288,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                       </div>
                       <div className="flex items-center gap-2 text-[10px] font-mono text-slate-500">
                         <span className={`px-1.5 py-0.5 rounded font-bold ${ep.endpointType === 'CHARGER' ? 'bg-emerald-50 text-emerald-700' : ep.endpointType === 'PARK' ? 'bg-amber-50 text-amber-700' : ep.endpointType === 'EXIT' ? 'bg-rose-50 text-rose-700' : 'bg-sky-50 text-sky-700'}`}>{ep.endpointType === 'CHARGER' ? (isVI ? 'Trạm sạc' : 'Charger') : ep.endpointType === 'PARK' ? (isVI ? 'Điểm đỗ' : 'Park') : ep.endpointType === 'EXIT' ? (isVI ? 'Lối thoát' : 'Exit') : (isVI ? 'Điểm đến' : 'Waypoint')}</span>
-                        {ep.navigationBlocked ? <span className="px-1.5 py-0.5 rounded font-bold bg-rose-100 text-rose-800">{isVI ? 'Không khả dụng (KEEP_OUT)' : 'Unavailable (KEEP_OUT)'}</span> : null}
+                        {ep.navigationBlocked ? <span className="px-1.5 py-0.5 rounded font-bold bg-rose-100 text-rose-800">{isVI ? 'Nằm trong vùng cấm' : 'Inside keep-out area'}</span> : null}
                         <span className="text-slate-800 font-medium">[{ep.x.toFixed(2)}m, {ep.y.toFixed(2)}m]</span>
                       </div>
                       {isTooClose && (
@@ -1342,7 +1354,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
               </label>
 
               <label className="flex items-center justify-between p-2.5 rounded-lg bg-white border border-slate-200 cursor-pointer shadow-sm hover:bg-slate-50 transition">
-                <span className="text-xs text-slate-800 font-medium">Lưới toạ độ hệ mét ROS 2</span>
+                <span className="text-xs text-slate-800 font-medium">{isVI ? 'Lưới đo khoảng cách (mét)' : 'Metric distance grid'}</span>
                 <input
                   type="checkbox"
                   checked={showMetricGrid}
@@ -1353,8 +1365,8 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
 
               <label className="flex items-center justify-between p-2.5 rounded-lg bg-white border border-slate-200 cursor-pointer shadow-sm hover:bg-slate-50 transition">
                 <div>
-                  <span className="text-xs text-slate-800 font-medium block">Khu vực & Phân vùng (Zones)</span>
-                  <span className="text-[10px] text-slate-400">Hiển thị đa giác ranh giới và nhãn phòng ({backendZones.length})</span>
+                  <span className="text-xs text-slate-800 font-medium block">{isVI ? 'Khu vực trong nhà' : 'Rooms & Zones'}</span>
+                  <span className="text-[10px] text-slate-400">{isVI ? `Hiển thị ranh giới các vùng (${backendZones.length})` : `Show room and zone boundaries (${backendZones.length})`}</span>
                 </div>
                 <input
                   type="checkbox"
@@ -1364,10 +1376,25 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                 />
               </label>
 
+              {setShowZoneLabels && (
+                <label className="flex items-center justify-between p-2.5 rounded-lg bg-white border border-slate-200 cursor-pointer shadow-sm hover:bg-slate-50 transition">
+                  <div>
+                    <span className="text-xs text-slate-800 font-medium block">{isVI ? 'Tên khu vực' : 'Zone names'}</span>
+                    <span className="text-[10px] text-slate-400">{isVI ? 'Hiện tên và diện tích; tắt để chỉ giữ viền vùng' : 'Show zone name & area; hover or click to preview'}</span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={showZoneLabels}
+                    onChange={(e) => setShowZoneLabels(e.target.checked)}
+                    className="w-4 h-4 accent-sky-600 rounded cursor-pointer"
+                  />
+                </label>
+              )}
+
               <label className="flex items-center justify-between p-2.5 rounded-lg bg-white border border-slate-200 cursor-pointer shadow-sm hover:bg-slate-50 transition">
                 <div>
-                  <span className="text-xs text-slate-800 font-medium block">Điểm đến & Trạm sạc (Endpoints)</span>
-                  <span className="text-[10px] text-slate-400">Hiển thị mốc đích và hướng góc quay Yaw ({backendEndpoints.length})</span>
+                  <span className="text-xs text-slate-800 font-medium block">{isVI ? 'Điểm đến & Trạm sạc' : 'Waypoints & Chargers'}</span>
+                  <span className="text-[10px] text-slate-400">{isVI ? `Hiển thị điểm dừng và hướng mặt Robot (${backendEndpoints.length})` : `Show stop points and robot heading (${backendEndpoints.length})`}</span>
                 </div>
                 <input
                   type="checkbox"
@@ -1377,6 +1404,21 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                 />
               </label>
 
+              {setShowEndpointLabels && (
+                <label className="flex items-center justify-between p-2.5 rounded-lg bg-white border border-slate-200 cursor-pointer shadow-sm hover:bg-slate-50 transition">
+                  <div>
+                    <span className="text-xs text-slate-800 font-medium block">{isVI ? 'Tên điểm đến' : 'Point names'}</span>
+                    <span className="text-[10px] text-slate-400">{isVI ? 'Hiện tên gọn dưới mỗi điểm; tắt để chỉ giữ biểu tượng' : 'Show compact name pill; hover always previews'}</span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={showEndpointLabels}
+                    onChange={(e) => setShowEndpointLabels(e.target.checked)}
+                    className="w-4 h-4 accent-sky-600 rounded cursor-pointer"
+                  />
+                </label>
+              )}
+
               {onToggleSafeArea && (
                 <label className={`flex items-center justify-between p-2.5 rounded-lg border cursor-pointer shadow-sm transition ${isSafeAreaEnabled ? 'border-emerald-300 bg-emerald-50/60 hover:bg-emerald-50' : 'bg-white border-slate-200 hover:bg-slate-50'}`}>
                   <div className="flex items-start gap-2">
@@ -1385,8 +1427,8 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                       <span className="text-xs text-slate-800 font-medium block">{isVI ? `Vùng an toàn đặt điểm (≥ ${SAFE_CLEARANCE_M} m)` : `Safe area (≥ ${SAFE_CLEARANCE_M} m)`}</span>
                       <span className="text-[10px] text-slate-400">
                         {isVI
-                          ? 'Tô xanh/đỏ trên Map Robot, chặn điểm đến và "Đi tới điểm" quá sát tường'
-                          : 'Green/red overlay on Robot map; blocks endpoints and goals too close to walls'}
+                          ? 'Tô xanh/đỏ trên bản đồ quét; tránh đặt điểm quá sát tường'
+                          : 'Green/red overlay on Robot map; prevents points too close to walls'}
                       </span>
                       {isSafeAreaEnabled && !clearanceField && (
                         <span className="block text-[10px] text-amber-700">{isVI ? 'Đang chờ ảnh bản đồ…' : 'Waiting for the map image…'}</span>
@@ -1407,8 +1449,8 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
               {setShowCoordinateHud && (
                 <label className="flex items-center justify-between p-2.5 rounded-lg bg-white border border-slate-200 cursor-pointer shadow-sm hover:bg-slate-50 transition">
                   <div>
-                    <span className="text-xs text-slate-800 font-medium block">{isVI ? 'Thanh toạ độ (Coordinate HUD)' : 'Coordinate HUD'}</span>
-                    <span className="text-[10px] text-slate-400">{isVI ? 'Hiển thị vị trí Pose và trạng thái ở góc dưới' : 'Show robot pose and status HUD at bottom'}</span>
+                    <span className="text-xs text-slate-800 font-medium block">{isVI ? 'Thanh thông tin Robot' : 'Robot status bar'}</span>
+                    <span className="text-[10px] text-slate-400">{isVI ? 'Hiển thị vị trí và trạng thái Robot ở góc dưới' : 'Show robot position and status bar at bottom'}</span>
                   </div>
                   <input
                     type="checkbox"

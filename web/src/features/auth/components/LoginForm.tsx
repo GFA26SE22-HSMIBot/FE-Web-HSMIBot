@@ -111,7 +111,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({
 
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail) {
-      setErrorMessage(t('auth:pleaseEnterEmailOrUsername', 'Vui lòng nhập Email hoặc Tên người dùng.'));
+      setErrorMessage(t('auth:pleaseEnterEmailOrUsername', 'Vui lòng nhập Email.'));
       return;
     }
     if (!password) {
@@ -132,7 +132,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({
           await authApi.logout();
           throw new Error(
             lang === 'vi'
-              ? 'Tài khoản thành viên (Member) chỉ được đăng nhập trên ứng dụng Mobile.'
+              ? 'Tài khoản thành viên chỉ được đăng nhập trên ứng dụng điện thoại.'
               : 'Member accounts can only sign in on the Mobile app.'
           );
         }
@@ -165,7 +165,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({
           await authApi.logout();
           throw new Error(
             lang === 'vi'
-              ? 'Tài khoản thành viên (Member) chỉ được đăng nhập trên ứng dụng Mobile.'
+              ? 'Tài khoản thành viên chỉ được đăng nhập trên ứng dụng điện thoại.'
               : 'Member accounts can only sign in on the Mobile app.'
           );
         }
@@ -322,7 +322,6 @@ export const LoginForm: React.FC<LoginFormProps> = ({
                   type="text"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder={t.emailPlaceholder}
                   className="w-full pl-10 pr-9 py-2.5 bg-white rounded-xl border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-blue-600 focus:ring-3 focus:ring-blue-500/15 transition shadow-2xs font-medium"
                 />
                 {email && (
@@ -357,7 +356,6 @@ export const LoginForm: React.FC<LoginFormProps> = ({
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder={t.passwordPlaceholder}
                   className="w-full pl-10 pr-10 py-2.5 bg-white rounded-xl border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-blue-600 focus:ring-3 focus:ring-blue-500/15 transition shadow-2xs font-medium"
                 />
                 <button
@@ -425,7 +423,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({
                     } else {
                       setErrorMessage(
                         lang === 'vi'
-                          ? 'Không thể tải dịch vụ Google Sign-In. Vui lòng thử lại hoặc đăng nhập bằng email.'
+                          ? 'Không thể tải dịch vụ đăng nhập Google. Vui lòng thử lại hoặc đăng nhập bằng email.'
                           : 'Could not load Google Sign-In. Please try again or sign in with email.'
                       );
                     }

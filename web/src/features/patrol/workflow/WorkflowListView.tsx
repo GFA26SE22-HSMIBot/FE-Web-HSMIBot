@@ -299,14 +299,13 @@ export const WorkflowListView: React.FC<WorkflowListViewProps> = ({
                             {lang === 'vi' ? (wf.descriptionVI || wf.description) : (wf.descriptionEN || wf.description)}
                           </div>
                         )}
-                        <div className="text-[10px] font-mono text-slate-400 flex items-center space-x-2">
-                          <span>ID: {wf.id}</span>
-                          {isSelected && (
+                        {isSelected && (
+                          <div className="text-[10px] text-slate-400 flex items-center space-x-2">
                             <span className="px-1.5 py-0.2 rounded bg-sky-100 text-[#0284C7] text-[9px] font-bold">
                               {t('workflow:viewing')}
                             </span>
-                          )}
-                        </div>
+                          </div>
+                        )}
                       </div>
                     </td>
 

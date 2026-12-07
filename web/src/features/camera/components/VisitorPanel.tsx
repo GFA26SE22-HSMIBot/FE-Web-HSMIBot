@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Loader2, UserPlus, Ban, ScanFace, Upload, X, CheckCircle2, UserCheck } from 'lucide-react';
 import { FaceVisitorView, liveRecognitionApi } from '../../../services/liveRecognitionApi';
+import {
+  getCachedHouseVisitors,
+  invalidateCachedHouseVisitors,
+  setCachedHouseVisitors,
+} from '../../../services/houseDataCaches';
 import { REALTIME_EVENT, RealtimeEvent } from '../../../services/realtimeClient';
 import {
   resizeEnrollmentImage,
@@ -14,7 +19,8 @@ export const VisitorPanel: React.FC<{
   isOwner: boolean;
   vi?: boolean;
 }> = ({ houseId, isOwner, vi }) => {
-  const [visitors, setVisitors] = useState<FaceVisitorView[]>([]);
+  const cached = houseId ? getCachedHouseVisitors(houseId) : undefined;
+  const [visitors, setVisitors] = useState<FaceVisitorView[]>(() => cached?.visitors || []);
   const [name, setName] = useState('');
   const [photos, setPhotos] = useState<(File | null)[]>(() => Array(VISITOR_PHOTO_COUNT).fill(null));
   const [photoInputKey, setPhotoInputKey] = useState(0);
@@ -39,8 +45,11 @@ export const VisitorPanel: React.FC<{
   const reload = () => {
     if (!houseId) return;
     liveRecognitionApi.listVisitors(houseId)
-      .then(setVisitors)
-      .catch(err => setError(err.message || 'Failed'));
+      .then((list) => {
+        setVisitors(list);
+        setCachedHouseVisitors(houseId, { visitors: list, cachedAt: Date.now() });
+      })
+      .catch(err => setError(err.message || (vi ? 'Không tải được danh sách khách.' : 'Failed')));
   };
 
   useEffect(() => {
@@ -48,11 +57,18 @@ export const VisitorPanel: React.FC<{
       setVisitors([]);
       return;
     }
+    const entry = getCachedHouseVisitors(houseId);
+    if (entry) {
+      setVisitors(entry.visitors);
+    }
     reload();
     const onEvent = (ev: Event) => {
       const detail = (ev as CustomEvent<RealtimeEvent>).detail;
       if (!detail || detail.houseId !== houseId) return;
-      if (detail.eventType === 'visitor.registered' || detail.eventType === 'visitor.revoked') reload();
+      if (detail.eventType === 'visitor.registered' || detail.eventType === 'visitor.revoked') {
+        invalidateCachedHouseVisitors(houseId);
+        reload();
+      }
     };
     window.addEventListener(REALTIME_EVENT, onEvent);
     return () => window.removeEventListener(REALTIME_EVENT, onEvent);
@@ -84,9 +100,10 @@ export const VisitorPanel: React.FC<{
       setName('');
       setPhotos(Array(VISITOR_PHOTO_COUNT).fill(null));
       setPhotoInputKey(key => key + 1);
+      invalidateCachedHouseVisitors(houseId);
       reload();
     } catch (err: any) {
-      setError(err?.message || 'Register failed');
+      setError(err?.message || (vi ? 'Đăng ký khuôn mặt khách thất bại.' : 'Register failed'));
     } finally {
       setBusy(false);
     }
@@ -98,9 +115,10 @@ export const VisitorPanel: React.FC<{
     setError('');
     try {
       await liveRecognitionApi.revokeVisitor(houseId, id);
+      invalidateCachedHouseVisitors(houseId);
       reload();
     } catch (err: any) {
-      setError(err?.message || 'Revoke failed');
+      setError(err?.message || (vi ? 'Không thể hủy đăng ký khách.' : 'Revoke failed'));
     } finally {
       setBusy(false);
     }
@@ -116,11 +134,11 @@ export const VisitorPanel: React.FC<{
             </div>
             <div>
               <h2 className="text-sm font-bold text-slate-900">
-                {vi ? 'Đăng ký khuôn mặt khách thăm (Visitor)' : 'Register guest face (Visitor)'}
+                {vi ? 'Đăng ký khuôn mặt khách thăm' : 'Register guest face (Visitor)'}
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
                 {vi
-                  ? 'Khách đã đăng ký sẽ hiện nhãn VISITOR trên camera. Khi hủy đăng ký, lần nhận diện sau không còn là Visitor.'
+                  ? 'Khách đã đăng ký sẽ hiển thị nhãn Khách quen trên camera. Khi hủy đăng ký, hệ thống sẽ không còn nhận diện là khách quen nữa.'
                   : 'Registered visitors show as VISITOR on the live camera. After revoke, subsequent matches will no longer be marked Visitor.'}
               </p>
             </div>
@@ -137,7 +155,6 @@ export const VisitorPanel: React.FC<{
               {vi ? 'Tên khách hiển thị' : 'Guest display name'}
               <input
                 className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-medium text-slate-900 outline-none focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100 transition"
-                placeholder={vi ? 'Ví dụ: Anh Minh (bạn gia đình)...' : 'e.g., Alex (family friend)...'}
                 value={name}
                 onChange={e => setName(e.target.value)}
                 maxLength={120}
@@ -175,7 +192,7 @@ export const VisitorPanel: React.FC<{
                       ) : (
                         <div className="flex flex-col items-center justify-center rounded-xl border border-slate-200/80 bg-white py-4 px-2 text-center text-[11px] font-semibold text-slate-600">
                           <Upload className="h-4 w-4 text-blue-500 mb-1" />
-                          <span>{vi ? 'Chọn ảnh JPG/PNG' : 'Select JPG/PNG'}</span>
+                          <span>{vi ? 'Chọn ảnh khuôn mặt' : 'Select JPG/PNG'}</span>
                         </div>
                       )}
 

@@ -245,7 +245,7 @@ test('AiAssistantView renders 5 sessions initially, shows one-time +10 button co
     assert.doesNotMatch(viHtml, /Phiên lệnh 6/);
     assert.match(viHtml, /Hiển thị thêm \(21\)/);
     // First entry defaults to Draft New Chat even when history exists
-    assert.match(viHtml, /Phiên lệnh mới/);
+    assert.match(viHtml, /Cuộc trò chuyện mới/);
     assert.match(viHtml, /Sẵn sàng nhận lệnh điều khiển/);
 
     const enHtml = renderToStaticMarkup(
@@ -305,7 +305,7 @@ test('AiAssistantView omits sender label on user bubbles, honors remembered sele
     const draftHtml = renderToStaticMarkup(
       React.createElement(AiAssistantView, { lang: 'vi', selectedHouse: houseStub }),
     );
-    assert.match(draftHtml, /Phiên lệnh mới/);
+    assert.match(draftHtml, /Cuộc trò chuyện mới/);
     assert.match(draftHtml, /Sẵn sàng nhận lệnh điều khiển/);
     assert.doesNotMatch(draftHtml, />Hệ thống Robot<\/span>/);
 
@@ -347,8 +347,8 @@ test('IncidentsPage uses 12 cards per page for balanced 2/3/4-column grids and l
   assert.equal(formatAlertTypeLabel('AIR_QUALITY_POOR', true), 'Không khí xấu');
   assert.equal(formatAlertTypeLabel('AIR_QUALITY_POOR', false), 'Poor Air Quality');
   assert.equal(formatAlertTypeLabel('SMOKE', true), 'Khói');
-  assert.equal(formatAlertTypeLabel('SMOKE_PPM_HIGH', true), 'Khí MQ-2 (ppm) cao');
-  assert.equal(formatAlertTypeLabel('AIR_QUALITY_PPM_HIGH', true), 'Khí MQ-135 (ppm) cao');
+  assert.equal(formatAlertTypeLabel('SMOKE_PPM_HIGH', true), 'Khói & Khí gas cao');
+  assert.equal(formatAlertTypeLabel('AIR_QUALITY_PPM_HIGH', true), 'Chất lượng không khí kém');
   assert.equal(formatAlertTypeLabel('TEMPERATURE_HIGH', true), 'Nhiệt độ cao');
   assert.equal(formatAlertTypeLabel('HUMIDITY_HIGH', true), 'Độ ẩm cao');
   assert.equal(formatAlertTypeLabel('FIRE_RISK_DETECTED', true), 'Nguy cơ cháy');
@@ -356,7 +356,7 @@ test('IncidentsPage uses 12 cards per page for balanced 2/3/4-column grids and l
   assert.equal(formatAlertTypeLabel('PATROL_ALL_BLOCKED', true), 'Tuần tra bị chặn');
   assert.equal(formatAlertTypeLabel('PATH_BLOCKED', true), 'Đường tới đích bị chặn');
   assert.equal(formatAlertTypeLabel('STUCK_NO_ESCAPE', true), 'Robot bị kẹt');
-  assert.equal(formatAlertTypeLabel('NAVIGATION_EXECUTION_TIMEOUT', true), 'Hết hạn điều hướng');
+  assert.equal(formatAlertTypeLabel('NAVIGATION_EXECUTION_TIMEOUT', true), 'Quá thời gian di chuyển');
 
   assert.equal(isOpenAlertStatus('OPEN'), true);
   assert.equal(isOpenAlertStatus('ACTIVE'), true);
@@ -373,7 +373,7 @@ test('IncidentsPage uses 12 cards per page for balanced 2/3/4-column grids and l
     type: 'UNKNOWN_PERSON',
     evidence: [{ mediaId: 2497, mediaType: 'IMAGE', evidenceRole: 'PRIMARY', sortOrder: 0, uploadStatus: 'PENDING' }],
   }, true);
-  assert.match(pendingUnknown.label, /PENDING/);
+  assert.match(pendingUnknown.label, /Ảnh đang được tải lên hệ thống/);
   assert.doesNotMatch(pendingUnknown.label, /cảm biến môi trường/i);
 
   const patrolBlocked = resolveCardPlaceholderMeta({

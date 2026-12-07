@@ -4,6 +4,10 @@ import {
   Check, AlertCircle, RefreshCw, LoaderCircle, Lock, Info, CheckCircle2,
 } from 'lucide-react';
 import { HouseAccessPolicy, MemberView, houseApi } from '../../../services';
+import {
+  getCachedHouseAccessPolicy,
+  setCachedHouseAccessPolicy,
+} from '../../../services/houseDataCaches';
 import { Language } from '../../../types';
 import { PermissionsSkeleton } from '../../../components/ui/SkeletonShimmer';
 
@@ -22,21 +26,25 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
 }) => {
   const isVI = lang === 'vi';
 
-  const [policy, setPolicy] = useState<HouseAccessPolicy | null>(null);
-  const [initialPolicy, setInitialPolicy] = useState<HouseAccessPolicy | null>(null);
-  const [loading, setLoading] = useState(true);
+  const cached = houseId ? getCachedHouseAccessPolicy(houseId) : undefined;
+  const [policy, setPolicy] = useState<HouseAccessPolicy | null>(() => cached?.policy ?? null);
+  const [initialPolicy, setInitialPolicy] = useState<HouseAccessPolicy | null>(() => cached?.policy ?? null);
+  const [loading, setLoading] = useState(() => !cached);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   // Load House Access Policy from BE
-  const fetchPolicy = async () => {
-    setLoading(true);
+  const fetchPolicy = async (silent = false) => {
+    if (!silent && !getCachedHouseAccessPolicy(houseId)) {
+      setLoading(true);
+    }
     setError(null);
     try {
       const data = await houseApi.getAccessPolicy(houseId);
       setPolicy(data);
       setInitialPolicy(data);
+      setCachedHouseAccessPolicy(houseId, { policy: data, cachedAt: Date.now() });
     } catch (err: any) {
       setError(err?.message || (isVI ? 'Không thể tải chính sách phân quyền.' : 'Failed to load access policy.'));
     } finally {
@@ -45,9 +53,18 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
   };
 
   useEffect(() => {
-    if (houseId) {
-      void fetchPolicy();
+    if (!houseId) return;
+    const entry = getCachedHouseAccessPolicy(houseId);
+    if (entry) {
+      setPolicy(entry.policy);
+      setInitialPolicy(entry.policy);
+      setLoading(false);
+      if (Date.now() - entry.cachedAt >= 30_000) {
+        void fetchPolicy(true);
+      }
+      return;
     }
+    void fetchPolicy(false);
   }, [houseId]);
 
   // Handle Toggle
@@ -79,11 +96,12 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
       const updated = await houseApi.updateAccessPolicy(houseId, policy);
       setPolicy(updated);
       setInitialPolicy(updated);
+      setCachedHouseAccessPolicy(houseId, { policy: updated, cachedAt: Date.now() });
       setSuccessMsg(isVI ? 'Đã lưu cấu hình phân quyền thành công!' : 'Access policy updated successfully!');
     } catch (err: any) {
       setError(err?.message || (isVI ? 'Lưu chính sách thất bại.' : 'Failed to update access policy.'));
       // Nếu có conflict revision thì nạp lại
-      void fetchPolicy();
+      void fetchPolicy(false);
     } finally {
       setSaving(false);
     }
@@ -107,7 +125,7 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
               </h2>
               <p className="mt-1 text-xs text-slate-500 leading-relaxed max-w-2xl">
                 {isVI
-                  ? 'Quản lý phạm vi truy cập các tính năng nhạy cảm (Camera trực tiếp, Nhật ký cảnh báo và Kho bằng chứng media) của các thành viên trong ngôi nhà.'
+                  ? 'Quản lý phạm vi truy cập các tính năng quan trọng (Camera trực tiếp, Nhật ký cảnh báo và Kho ảnh/video) của các thành viên trong ngôi nhà.'
                   : 'Manage member access privileges for sensitive capabilities such as live camera feeds, audit logs, and media captures.'}
               </p>
             </div>
@@ -115,7 +133,7 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
 
           <button
             type="button"
-            onClick={() => void fetchPolicy()}
+            onClick={() => void fetchPolicy(false)}
             disabled={loading}
             className="inline-flex items-center gap-2 self-start sm:self-center rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 transition cursor-pointer disabled:opacity-50"
           >
@@ -152,15 +170,17 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
             <div className="border-b border-slate-100 p-5 flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  {isVI ? 'Quyền Hạn Chung Cho MEMBER' : 'General Privileges for Members'}
+                  {isVI ? 'Quyền Hạn Chung Cho Thành Viên' : 'General Privileges for Members'}
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  {isVI ? 'Áp dụng tức thời cho mọi thành viên có vai trò MEMBER trong nhà.' : 'Applied immediately to all household accounts with MEMBER role.'}
+                  {isVI ? 'Áp dụng tức thời cho mọi thành viên trong ngôi nhà.' : 'Applied immediately to all household accounts with MEMBER role.'}
                 </p>
               </div>
-              <span className="rounded-full bg-slate-100 px-3 py-1 text-[11px] font-bold text-slate-700">
-                {isVI ? `Phiên bản: v${policy?.revision ?? 0}` : `Revision: v${policy?.revision ?? 0}`}
-              </span>
+              {!isVI && (
+                <span className="rounded-full bg-slate-100 px-3 py-1 text-[11px] font-bold text-slate-700">
+                  {`Revision: v${policy?.revision ?? 0}`}
+                </span>
+              )}
             </div>
 
             {loading ? (
@@ -188,7 +208,7 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
                       </div>
                       <p className="mt-1 text-xs text-slate-500 leading-normal">
                         {isVI
-                          ? 'Cho phép thành viên xem dòng video MJPEG trực tiếp từ camera của Robot và theo dõi tọa độ trên bản đồ.'
+                          ? 'Cho phép thành viên xem hình ảnh trực tiếp từ camera của robot và theo dõi vị trí robot trên bản đồ.'
                           : 'Allows members to stream live MJPEG feeds from the robot camera and monitor real-time map positions.'}
                       </p>
                     </div>
@@ -266,7 +286,7 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-bold text-slate-900">
-                          {isVI ? 'Xem Lịch Sử Kịch Bản & Cảnh Báo' : 'Mission History & Incident Alerts'}
+                          {isVI ? 'Xem Lịch Sử Tuần Tra & Cảnh Báo' : 'Mission History & Incident Alerts'}
                         </span>
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${policy.memberHistoryEnabled ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>
                           {policy.memberHistoryEnabled ? (isVI ? 'Cho phép' : 'Enabled') : (isVI ? 'Tắt' : 'Disabled')}
@@ -309,7 +329,7 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
                 <span>
                   {isOwner
                     ? (isVI ? 'Thay đổi sẽ được áp dụng cho toàn bộ thiết bị của các thành viên.' : 'Changes apply immediately across all member devices.')
-                    : (isVI ? 'Chỉ chủ sở hữu (OWNER) mới có quyền chỉnh sửa các mục này.' : 'Only the house OWNER can modify these permissions.')}
+                    : (isVI ? 'Chỉ Chủ nhà mới có quyền chỉnh sửa các mục này.' : 'Only the house OWNER can modify these permissions.')}
                 </span>
               </div>
 
@@ -355,7 +375,7 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
                   <ShieldCheck className="h-3.5 w-3.5 text-amber-600" />
-                  CHỦ NHÀ (OWNER)
+                  {isVI ? 'Chủ nhà' : 'CHỦ NHÀ (OWNER)'}
                 </span>
                 <span className="rounded-full bg-amber-200/80 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
                   {ownerMembers.length} {isVI ? 'người' : 'user'}
@@ -363,7 +383,7 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
               </div>
               <ul className="text-[11px] text-amber-900/90 space-y-1 list-disc pl-4">
                 <li>{isVI ? 'Toàn quyền cấu hình và điều khiển Robot' : 'Full robot command & teleoperation authority'}</li>
-                <li>{isVI ? 'Kích hoạt bản đồ, tạo Endpoint & Zone' : 'Map activation, Endpoints & Zones creation'}</li>
+                <li>{isVI ? 'Kích hoạt bản đồ, tạo khu vực và điểm đến' : 'Map activation, Endpoints & Zones creation'}</li>
                 <li>{isVI ? 'Mời, đổi tên và gỡ thành viên khỏi nhà' : 'Invite, rename and remove household members'}</li>
                 <li>{isVI ? 'Toàn quyền cấu hình chính sách truy cập' : 'Full authority to configure access policy'}</li>
               </ul>
@@ -374,7 +394,7 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                   <UserRound className="h-3.5 w-3.5 text-slate-600" />
-                  THÀNH VIÊN (MEMBER)
+                  {isVI ? 'Thành viên' : 'THÀNH VIÊN (MEMBER)'}
                 </span>
                 <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-extrabold text-slate-700">
                   {regularMembers.length} {isVI ? 'người' : 'users'}
@@ -382,7 +402,7 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
               </div>
               <ul className="text-[11px] text-slate-600 space-y-1 list-disc pl-4">
                 <li>{isVI ? 'Xem camera (nếu chủ nhà cấp quyền)' : 'View camera (if granted by owner)'}</li>
-                <li>{isVI ? 'Xem media (nếu chủ nhà cấp quyền)' : 'View media (if granted by owner)'}</li>
+                <li>{isVI ? 'Xem ảnh và video (nếu chủ nhà cấp quyền)' : 'View media (if granted by owner)'}</li>
                 <li>{isVI ? 'Xem lịch sử (nếu chủ nhà cấp quyền)' : 'View history (if granted by owner)'}</li>
                 <li>{isVI ? 'Không thể đổi cấu hình hay xóa bản đồ' : 'Cannot alter configuration or delete maps'}</li>
               </ul>

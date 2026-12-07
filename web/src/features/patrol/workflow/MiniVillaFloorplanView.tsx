@@ -53,7 +53,7 @@ export const MiniVillaFloorplanView: React.FC<MiniVillaFloorplanViewProps> = ({
               }`}
             >
               <Layers className="w-3.5 h-3.5 text-sky-600" />
-              <span>BẢN ĐỒ 2D (FE)</span>
+              <span>SƠ ĐỒ NHÀ 2D</span>
             </button>
 
             <button
@@ -66,7 +66,7 @@ export const MiniVillaFloorplanView: React.FC<MiniVillaFloorplanViewProps> = ({
               }`}
             >
               <Eye className="w-3.5 h-3.5 text-sky-400" />
-              <span>SLAM / OCCUPANCY</span>
+              <span>BẢN ĐỒ ROBOT QUÉT</span>
             </button>
           </div>
 
@@ -294,7 +294,7 @@ export const MiniVillaFloorplanView: React.FC<MiniVillaFloorplanViewProps> = ({
                   <g transform="translate(0, 8.5)">
                     <rect x="-8" y="-1.5" width="16" height="3" rx="0.6" fill="#FEE2E2" stroke="#FDA4AF" strokeWidth="0.3" />
                     <text x="0" y="0.6" fill="#9F1239" fontSize="1.3" fontFamily="sans-serif" fontWeight="bold" textAnchor="middle">
-                      ⛔ CẤM VÀO (NO ENTRY)
+                      ⛔ CẤM VÀO
                     </text>
                   </g>
                 </g>
@@ -422,11 +422,8 @@ export const MiniVillaFloorplanView: React.FC<MiniVillaFloorplanViewProps> = ({
                   filter="drop-shadow(0px 2px 4px rgba(0,0,0,0.15))"
                 />
                 <g transform="translate(2.5, 3)">
-                  <rect x="0" y="-1.6" width="5" height="2.2" rx="0.5" fill="#E2E8F0" />
-                  <text x="2.5" y="0.1" fill="#475569" fontSize="1.3" fontFamily="sans-serif" fontWeight="bold" textAnchor="middle">
-                    NAV
-                  </text>
-                  <text x="6.5" y="0.1" fill="#64748B" fontSize="1.3" fontFamily="sans-serif" fontWeight="bold">
+                  <circle cx="1.2" cy="-0.4" r="0.9" fill="#0284C7" />
+                  <text x="3.5" y="0.1" fill="#64748B" fontSize="1.3" fontFamily="sans-serif" fontWeight="bold">
                     ĐIỀU HƯỚNG
                   </text>
                 </g>
@@ -461,19 +458,18 @@ export const MiniVillaFloorplanView: React.FC<MiniVillaFloorplanViewProps> = ({
           {/* 2. CHÚ THÍCH KÝ HIỆU (OR SLAM LEGEND) */}
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
             <h4 className="text-xs font-black text-slate-900 uppercase tracking-wider mb-2.5 pb-2 border-b border-slate-100 flex items-center justify-between">
-              <span>{viewStyle === 'slam' ? 'CHÚ THÍCH SLAM GRID' : 'CHÚ THÍCH KÝ HIỆU'}</span>
-              <span className="text-[10px] font-mono text-slate-400">CAD v1</span>
+              <span>{viewStyle === 'slam' ? 'CHÚ THÍCH BẢN ĐỒ' : 'CHÚ THÍCH KÝ HIỆU'}</span>
             </h4>
 
             {viewStyle === 'slam' ? (
               <div className="space-y-2 text-xs">
                 <div className="flex items-center space-x-2.5">
                   <span className="w-4 h-4 rounded bg-black border border-slate-800" />
-                  <span className="text-slate-700 font-medium">Tường (Occupied)</span>
+                  <span className="text-slate-700 font-medium">Tường chắn</span>
                 </div>
                 <div className="flex items-center space-x-2.5">
                   <span className="w-4 h-4 rounded bg-white border border-slate-300" />
-                  <span className="text-slate-700 font-medium">Vùng trống (Free Space)</span>
+                  <span className="text-slate-700 font-medium">Khu vực đi được</span>
                 </div>
                 <div className="flex items-center space-x-2.5">
                   <span className="w-4 h-4 rounded bg-slate-500" />
@@ -481,7 +477,7 @@ export const MiniVillaFloorplanView: React.FC<MiniVillaFloorplanViewProps> = ({
                 </div>
                 <div className="flex items-center space-x-2.5">
                   <span className="text-blue-600 font-black text-sm">▲</span>
-                  <span className="text-slate-700 font-medium">Robot Pose</span>
+                  <span className="text-slate-700 font-medium">Vị trí robot</span>
                 </div>
               </div>
             ) : (
@@ -496,7 +492,7 @@ export const MiniVillaFloorplanView: React.FC<MiniVillaFloorplanViewProps> = ({
                 </div>
                 <div className="flex items-center space-x-2.5">
                   <span className="w-5 h-4 border-l border-t border-slate-800 rounded-tl-full border-dashed" />
-                  <span className="text-slate-700 font-medium">Cửa đi (Swing Arc)</span>
+                  <span className="text-slate-700 font-medium">Cửa đi</span>
                 </div>
                 <div className="flex items-center space-x-2.5">
                   <span className="text-sky-600 font-black text-xs">▲</span>

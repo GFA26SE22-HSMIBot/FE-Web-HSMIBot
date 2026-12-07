@@ -46,7 +46,7 @@ test('releasing a control or losing focus does not stop a session the Gateway ha
 });
 
 test('the pad is four directions and a centre stop, with no diagonal or camera buttons', () => {
-  const dpad = pad.slice(pad.indexOf('aria-label="Teleop D-Pad"'), pad.indexOf('Tốc độ tiến'));
+  const dpad = pad.slice(pad.indexOf('Bảng điều khiển hướng di chuyển'), pad.indexOf('Tốc độ di chuyển'));
   assert.match(dpad, /aria-label=\{vi \? 'Dừng' : 'Stop'\}/);
   assert.match(dpad, /onClick=\{emergencyStop\}/);
   for (const axis of ['forward', 'left', 'right', 'back']) {
@@ -65,8 +65,8 @@ test('the stop control is labelled as the software stop it actually is', () => {
     'a network zero-velocity request must not be presented as a hardware E-stop');
   assert.equal(/EMERGENCY STOP|DỪNG KHẨN CẤP/.test(page), false);
   assert.match(pad, /DỪNG \(SPACE\)/);
-  assert.match(pad, /Không phải nút dừng khẩn cấp cứng/);
-  assert.match(page, /không phải E-Stop cứng/);
+  assert.match(pad, /Dừng tạm thời từ ứng dụng.*nút dừng trực tiếp trên thân robot/);
+  assert.match(page, /tạm dừng robot từ ứng dụng.*nút dừng trên thân robot/);
 });
 
 test('POST queued is not treated as Gateway acceptance', () => {

@@ -33,9 +33,9 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
   const [detectedSerial, setDetectedSerial] = useState<string | null>(null);
 
   const sampleSerials = [
-    { code: 'HSMI-8924-A7X9', name: 'HSMIBot Alpha Sentry (LiDAR 3D)' },
-    { code: 'HSMI-5520-PRO2', name: 'HSMIBot Pro Executive (Dual RealSense)' },
-    { code: 'HSMI-3301-SNTX', name: 'HSMIBot Patrol Nano (Compact Dock)' }
+    { code: 'HSMI-8924-A7X9', name: isVI ? 'HSMIBot Alpha (Quét bản đồ 3D)' : 'HSMIBot Alpha Sentry (LiDAR 3D)' },
+    { code: 'HSMI-5520-PRO2', name: isVI ? 'HSMIBot Pro (Camera kép góc rộng)' : 'HSMIBot Pro Executive (Dual RealSense)' },
+    { code: 'HSMI-3301-SNTX', name: isVI ? 'HSMIBot Nano (Trạm sạc nhỏ gọn)' : 'HSMIBot Patrol Nano (Compact Dock)' }
   ];
 
   useEffect(() => {
@@ -152,7 +152,7 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
             <div className="pt-2 border-t border-slate-100">
               <div className="text-[11px] font-bold text-slate-700 mb-2 flex items-center justify-between">
                 <span>{t('auth:orTapADemoHardware')}</span>
-                <span className="text-[10px] text-slate-500">Click to autofill</span>
+                <span className="text-[10px] text-slate-500">{isVI ? 'Nhấn để điền tự động' : 'Click to autofill'}</span>
               </div>
               <div className="space-y-1.5">
                 {sampleSerials.map((s, idx) => (

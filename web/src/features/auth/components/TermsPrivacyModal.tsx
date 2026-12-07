@@ -76,7 +76,7 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
                 <div className="p-3.5 bg-blue-50 border border-blue-200 rounded-2xl flex items-start space-x-3 text-blue-900">
                   <Lock className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
                   <div>
-                    <div className="font-bold text-xs">Zero-Knowledge Local Storage</div>
+                    <div className="font-bold text-xs">{isVI ? 'Lưu trữ an toàn ngay trên thiết bị' : 'Zero-Knowledge Local Storage'}</div>
                     <p className="text-[11px] text-blue-700 mt-0.5">
                       {t('auth:cameraStreams3dLidarPoint')}
                     </p>
@@ -86,14 +86,14 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
                 <div className="space-y-2">
                   <h4 className="font-bold text-slate-900">1. Thu thập & Xử lý Dữ liệu Cảm biến</h4>
                   <p>
-                    Robot sử dụng cảm biến LiDAR 360°, Camera RGB-D và cảm biến môi trường MQ-2 chỉ nhằm mục đích điều hướng tự động và phát hiện sự cố nguy hiểm trong khuôn viên nhà bạn.
+                    Robot sử dụng cảm biến quét không gian 360°, camera thông minh và cảm biến môi trường chỉ nhằm mục đích di chuyển tự động và phát hiện sự cố nguy hiểm trong khuôn viên nhà bạn.
                   </p>
                 </div>
 
                 <div className="space-y-2">
                   <h4 className="font-bold text-slate-900">2. Quyền Kiểm soát của Chủ sở hữu</h4>
                   <p>
-                    Bạn có toàn quyền vô hiệu hóa camera, đặt vùng cấm tuần tra (No-Go Zones) hoặc xóa hoàn toàn bộ nhớ nhận diện khuôn mặt bất cứ lúc nào từ Bảng điều khiển.
+                    Bạn có toàn quyền vô hiệu hóa camera, thiết lập vùng hạn chế đi vào hoặc xóa hoàn toàn dữ liệu nhận diện khuôn mặt bất cứ lúc nào từ Bảng điều khiển.
                   </p>
                 </div>
               </>
@@ -102,14 +102,14 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
                 <div className="space-y-2">
                   <h4 className="font-bold text-slate-900">1. Trách nhiệm Vận hành Robot</h4>
                   <p>
-                    Chủ sở hữu cần đảm bảo đường đi trong nhà không có các vật cản dây điện trôi nổi hoặc chất lỏng nguy hại vượt quá khả năng chống nước IP54 của robot.
+                    Chủ sở hữu cần đảm bảo đường đi trong nhà không có dây điện vướng víu hoặc chất lỏng gây hại cho thiết bị.
                   </p>
                 </div>
 
                 <div className="space-y-2">
-                  <h4 className="font-bold text-slate-900">2. Cập nhật Phần mềm & ROS2 Firmware</h4>
+                  <h4 className="font-bold text-slate-900">2. Cập nhật Phần mềm & Hệ thống Robot</h4>
                   <p>
-                    Các bản vá bảo mật và thuật toán điều hướng Nav2 sẽ được tải về tự động qua kênh mã hóa DDS an toàn khi robot đang ở trạm sạc.
+                    Các bản cập nhật bảo mật và tính năng di chuyển thông minh sẽ được tải về tự động qua kênh truyền mã hóa an toàn khi robot đang ở trạm sạc.
                   </p>
                 </div>
               </>

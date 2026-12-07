@@ -55,10 +55,10 @@ const goalTone: Record<string, string> = {
   CANCELED: 'bg-slate-100 text-slate-700 border-slate-200',
 };
 
-const ErrorBox: React.FC<{ error: Failure | null }> = ({ error }) => error ? (
+const ErrorBox: React.FC<{ error: Failure | null; isVI: boolean }> = ({ error, isVI }) => error ? (
   <p role="alert" className="flex items-start gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-[11px] leading-4 text-rose-700">
     <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-    <span>{error.message}{error.code && <span className="ml-1 font-mono text-[10px] text-rose-500">({error.code})</span>}</span>
+    <span>{error.message}{!isVI && error.code && <span className="ml-1 font-mono text-[10px] text-rose-500">({error.code})</span>}</span>
   </p>
 ) : null;
 
@@ -168,16 +168,16 @@ export const NavigationOpsPanel: React.FC<NavigationOpsPanelProps> = ({
   const goalProblem = tool === 'goal' ? goalClearanceProblem(clearanceField, geometry, draftPose, isVI) : null;
   // The Robot queues a goal until localization is READY and then drives off on its own: never send one before.
   const goalNotLocalized = !summarizeLocalization(robot?.localization).ready
-    ? (isVI ? 'Cần xác nhận định vị (READY) trước khi gửi mục tiêu.' : 'Confirm localization (READY) before sending a goal.')
+    ? (isVI ? 'Cần xác nhận vị trí Robot trước khi gửi điểm đến.' : 'Confirm robot location before sending a goal.')
     : null;
   const modeBlock = navigationModeBlock(robot?.mode);
   const blockedReason = !robot ? (isVI ? 'Nhà chưa có Robot.' : 'No robot in this house.')
-    : !robotOnline ? (isVI ? 'Robot đang offline.' : 'Robot is offline.')
+    : !robotOnline ? (isVI ? 'Robot đang ngoại tuyến.' : 'Robot is offline.')
     : modeBlock ? modeBlock
     : !map ? codeMessage('ACTIVE_MAP_NOT_SET')
     : mapBlockReason ? mapBlockReason
-    : goalActive ? (isVI ? 'Đang có mục tiêu điều hướng chưa kết thúc.' : 'A navigation goal is still active.')
-    : missionActive ? (isVI ? `Robot đang có Mission #${otherMission!.id} chưa kết thúc.` : `Robot has unfinished mission #${otherMission!.id}.`)
+    : goalActive ? (isVI ? 'Đang có mục tiêu di chuyển chưa hoàn tất.' : 'A navigation goal is still active.')
+    : missionActive ? (isVI ? `Robot đang thực hiện Nhiệm vụ #${otherMission!.id}.` : `Robot has unfinished mission #${otherMission!.id}.`)
     : null;
 
   const selectTool = (next: PoseTool) => {
@@ -327,7 +327,7 @@ export const NavigationOpsPanel: React.FC<NavigationOpsPanelProps> = ({
             {toolButton('goal', <Crosshair className="h-3.5 w-3.5" />, isVI ? 'Đi tới điểm' : 'Go to point', !geometry)}
             {toolButton('initialPose', <LocateFixed className="h-3.5 w-3.5" />, isVI ? 'Đặt vị trí ban đầu' : 'Set initial pose', !geometry || isMember)}
           </div>
-          {isMember && <p className="text-[10px] text-slate-500">{isVI ? 'Chỉ Chủ nhà (Owner) mới có quyền đặt vị trí ban đầu và xác nhận định vị.' : 'Only the OWNER can set the initial pose or confirm localization.'}</p>}
+          {isMember && <p className="text-[10px] text-slate-500">{isVI ? 'Chỉ chủ nhà mới có quyền đặt vị trí ban đầu và xác nhận vị trí Robot.' : 'Only the OWNER can set the initial pose or confirm localization.'}</p>}
           {blockedReason && <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800">{blockedReason}</p>}
 
           {tool !== 'none' && (
@@ -336,7 +336,7 @@ export const NavigationOpsPanel: React.FC<NavigationOpsPanelProps> = ({
               <dl className="grid grid-cols-3 gap-1 font-mono text-[11px]">
                 <div><dt className="text-slate-400">x (m)</dt><dd className="font-bold">{draftPose ? draftPose.x.toFixed(3) : '—'}</dd></div>
                 <div><dt className="text-slate-400">y (m)</dt><dd className="font-bold">{draftPose ? draftPose.y.toFixed(3) : '—'}</dd></div>
-                <div><dt className="text-slate-400">yaw</dt><dd className="font-bold">{draftPose ? `${draftPose.yaw.toFixed(2)} rad · ${(draftPose.yaw * 180 / Math.PI).toFixed(0)}°` : '—'}</dd></div>
+                <div><dt className="text-slate-400">{isVI ? 'Hướng' : 'Heading'}</dt><dd className="font-bold">{draftPose ? `${((draftPose.yaw * 180 / Math.PI + 360) % 360).toFixed(0)}°` : '—'}</dd></div>
               </dl>
               <label className="block text-[10px] text-slate-500">
                 {isVI ? 'Hướng (độ)' : 'Heading (deg)'}
@@ -359,7 +359,7 @@ export const NavigationOpsPanel: React.FC<NavigationOpsPanelProps> = ({
                 <>
                   <label className="flex items-start gap-2 text-[11px] text-slate-700">
                     <input type="checkbox" checked={saveAsStart} onChange={event => setSaveAsStart(event.target.checked)} className="mt-0.5 accent-violet-600" />
-                    <span>{isVI ? 'Lưu làm điểm xuất phát ban đầu (START pose của bản đồ)' : 'Save as START pose (overwrites the START of the active robot map)'}</span>
+                    <span>{isVI ? 'Lưu làm điểm xuất phát mặc định của bản đồ' : 'Save as START pose (overwrites the START of the active robot map)'}</span>
                   </label>
                   <button type="button" onClick={sendInitialPose} disabled={!!problem || !!blockedReason || locBusy || locPending || isMember}
                     className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-bold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-40">
@@ -371,20 +371,20 @@ export const NavigationOpsPanel: React.FC<NavigationOpsPanelProps> = ({
             </div>
           )}
 
-          <ErrorBox error={goalError} />
+          <ErrorBox error={goalError} isVI={isVI} />
 
           {goal && (
             <section className="space-y-1.5 rounded-lg border border-slate-200 p-2.5">
               <div className="flex items-center justify-between">
                 <span className="font-bold text-slate-800">{isVI ? 'Mục tiêu điều hướng' : 'Navigation goal'}</span>
                 <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${goalTone[goal.goalStatus] ?? goalTone.PENDING}`}>
-                  {GOAL_STATUS_LABELS[goal.goalStatus] ?? goal.goalStatus}
+                  {isVI ? (GOAL_STATUS_LABELS[goal.goalStatus] ?? 'Đang cập nhật') : goal.goalStatus}
                 </span>
               </div>
-              <p className="font-mono text-[10px] text-slate-500">[{Number(goal.x).toFixed(2)}, {Number(goal.y).toFixed(2)}] · {Number(goal.yaw).toFixed(2)} rad</p>
+              <p className="font-mono text-[10px] text-slate-500">[{Number(goal.x).toFixed(2)}, {Number(goal.y).toFixed(2)}] · {isVI ? 'Hướng' : 'Heading'} {((Number(goal.yaw) * 180 / Math.PI + 360) % 360).toFixed(0)}°</p>
               {goalStatus === 'CANCELING' && <p className="text-[11px] text-orange-700">{isVI ? 'Đã gửi yêu cầu hủy. Chưa coi là đã dừng cho tới khi trạng thái là "Đã hủy".' : 'Cancel requested. Not stopped until the status is Canceled.'}</p>}
               {goalStatus === 'RECONCILING' && <p className="text-[11px] text-violet-700">{isVI ? 'Không rõ Robot đã dừng hay tới đích. Hãy kiểm tra Robot trực tiếp.' : 'Unknown whether the robot stopped or arrived. Check the robot.'}</p>}
-              {goalErrorText && <p className="text-[11px] text-rose-700">{goalErrorText}{goal.errorCode && <span className="ml-1 font-mono text-[10px] text-rose-500">({goal.errorCode})</span>}</p>}
+              {goalErrorText && <p className="text-[11px] text-rose-700">{goalErrorText}{!isVI && goal.errorCode && <span className="ml-1 font-mono text-[10px] text-rose-500">({goal.errorCode})</span>}</p>}
               {goalActive && goalStatus !== 'CANCELING' && (
                 <button type="button" onClick={cancelGoal} disabled={goalBusy !== null}
                   className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-40">
@@ -397,50 +397,55 @@ export const NavigationOpsPanel: React.FC<NavigationOpsPanelProps> = ({
 
           <section className="space-y-1.5 rounded-lg border border-slate-200 p-2.5">
             <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 font-bold text-slate-800"><ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />{isVI ? 'Định vị Robot' : 'Robot localization'}</span>
+              <span className="flex items-center gap-1.5 font-bold text-slate-800"><ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />{isVI ? 'Vị trí hiện tại của Robot' : 'Robot localization'}</span>
               <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${loc.ready ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
-                {loc.ready ? 'READY' : loc.state === 'UNVERIFIED' ? 'UNVERIFIED' : '—'}
+                {isVI ? (loc.ready ? 'Sẵn sàng' : loc.state === 'UNVERIFIED' ? 'Chưa xác nhận' : '—') : (loc.ready ? 'READY' : loc.state === 'UNVERIFIED' ? 'UNVERIFIED' : '—')}
               </span>
             </div>
             <p className="text-[11px] text-slate-600">{loc.label}</p>
             {locDetail && (
               <dl className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[11px]">
-                <dt className="text-slate-400">START pose</dt><dd className="font-semibold">{START_POSE_LABELS[locDetail.startPose] ?? locDetail.startPose}</dd>
-                <dt className="text-slate-400">AMCL</dt><dd className="font-semibold">{AMCL_LABELS[locDetail.amcl] ?? locDetail.amcl}</dd>
-                <dt className="text-slate-400">{isVI ? 'Độ mới' : 'Age'}</dt><dd className="font-semibold">{(locDetail.ageMs / 1000).toFixed(1)} s{locDetail.live === false ? (isVI ? ' (cũ)' : ' (stale)') : ''}</dd>
-                <dt className="text-slate-400">σx / σy (m)</dt>
+                <dt className="text-slate-400">{isVI ? 'Điểm xuất phát' : 'START pose'}</dt><dd className="font-semibold">{START_POSE_LABELS[locDetail.startPose] ?? (isVI ? 'Đang cập nhật' : locDetail.startPose)}</dd>
+                <dt className="text-slate-400">{isVI ? 'Tự dò vị trí' : 'AMCL'}</dt><dd className="font-semibold">{AMCL_LABELS[locDetail.amcl] ?? (isVI ? 'Đang cập nhật' : locDetail.amcl)}</dd>
+                <dt className="text-slate-400">{isVI ? 'Cập nhật' : 'Age'}</dt><dd className="font-semibold">{(locDetail.ageMs / 1000).toFixed(1)} s{locDetail.live === false ? (isVI ? ' (cũ)' : ' (stale)') : ''}</dd>
+                <dt className="text-slate-400">{isVI ? 'Sai số X / Y (m)' : 'σx / σy (m)'}</dt>
                 <dd className="font-mono font-semibold">{loc.covariance ? <>{sigma(loc.covariance.x, SIGMA_XY_LIMIT_M)} / {sigma(loc.covariance.y, SIGMA_XY_LIMIT_M)}</> : '—'} <span className="text-slate-400">≤ {SIGMA_XY_LIMIT_M}</span></dd>
-                <dt className="text-slate-400">σyaw (rad)</dt>
-                <dd className="font-mono font-semibold">{loc.covariance ? sigma(loc.covariance.yaw, SIGMA_YAW_LIMIT_RAD) : '—'} <span className="text-slate-400">≤ {SIGMA_YAW_LIMIT_RAD}</span></dd>
+                <dt className="text-slate-400">{isVI ? 'Độ lệch góc quay (°)' : 'σyaw (rad)'}</dt>
+                <dd className="font-mono font-semibold">
+                  {isVI
+                    ? (loc.covariance ? <span className={loc.covariance.yaw <= SIGMA_YAW_LIMIT_RAD ? 'text-emerald-700' : 'text-rose-600'}>{(loc.covariance.yaw * 180 / Math.PI).toFixed(1)}°</span> : '—')
+                    : (loc.covariance ? sigma(loc.covariance.yaw, SIGMA_YAW_LIMIT_RAD) : '—')}
+                  {' '}<span className="text-slate-400">≤ {isVI ? `${Math.round(SIGMA_YAW_LIMIT_RAD * 180 / Math.PI)}°` : SIGMA_YAW_LIMIT_RAD}</span>
+                </dd>
               </dl>
             )}
             {!isMember && (
               <button type="button" onClick={autoLocalize} disabled={!!blockedReason || locBusy || locPending}
                 className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-40">
                 {locBusy ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <ScanSearch className="h-3.5 w-3.5" />}
-                {isVI ? 'Tự định vị' : 'Auto-localize'}
+                {isVI ? 'Tự xác định vị trí' : 'Auto-localize'}
               </button>
             )}
             {converging && (
               <p className="flex items-center gap-1.5 rounded-lg bg-sky-50 px-2.5 py-1.5 text-[11px] text-sky-800">
                 <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
-                {isVI ? 'Đang hội tụ… Robot đứng yên, chờ σ xuống dưới ngưỡng.' : 'Converging… keep the robot still until σ is within limits.'}
+                {isVI ? 'Đang tự dò vị trí… Giữ Robot đứng yên cho đến khi sai số đạt chuẩn.' : 'Converging… keep the robot still until σ is within limits.'}
               </p>
             )}
             {!converged && !converging && loc.covariance && !isMember && (
               <p className="text-[10px] leading-4 text-slate-500">
-                {isVI ? 'σ chưa đạt ngưỡng. Bấm "Tự định vị" để Robot tự tìm vị trí và hội tụ.' : 'σ is above the limits. Press "Auto-localize" to let the robot find itself and converge.'}
+                {isVI ? 'Độ chính xác chưa đạt chuẩn. Bấm "Tự xác định vị trí" để Robot tự dò lại.' : 'σ is above the limits. Press "Auto-localize" to let the robot find itself and converge.'}
               </p>
             )}
             <p className="text-[10px] leading-4 text-slate-500">
               {isVI
-                ? 'Trước khi xác nhận hoặc lưu START, hãy so vị trí và hướng của Robot trên bản đồ với Robot thực tế.'
+                ? 'Trước khi xác nhận hoặc lưu điểm xuất phát, hãy đối chiếu vị trí và hướng của Robot trên bản đồ với Robot thực tế.'
                 : 'Before confirming or saving START, compare the robot marker and heading on the map with the real robot.'}
             </p>
             {!isMember && (
               confirmStartOverwrite ? (
                 <div className="space-y-1.5 rounded-lg border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-900">
-                  <p>{isVI ? 'Thay START hiện tại của bản đồ bằng vị trí Robot đang đứng?' : 'Replace the current START of this map with the robot\'s current pose?'}</p>
+                  <p>{isVI ? 'Thay điểm xuất phát hiện tại của bản đồ bằng vị trí Robot đang đứng?' : 'Replace the current START of this map with the robot\'s current pose?'}</p>
                   <div className="flex gap-1.5">
                     <button type="button" onClick={saveCurrentAsStart} className="flex-1 rounded-md bg-amber-600 px-2 py-1 font-bold text-white hover:bg-amber-700">{isVI ? 'Lưu' : 'Save'}</button>
                     <button type="button" onClick={() => setConfirmStartOverwrite(false)} className="flex-1 rounded-md border border-amber-300 bg-white px-2 py-1 font-bold text-amber-800 hover:bg-amber-100">{isVI ? 'Hủy' : 'Cancel'}</button>
@@ -451,7 +456,7 @@ export const NavigationOpsPanel: React.FC<NavigationOpsPanelProps> = ({
                   disabled={!!blockedReason || locBusy || locPending || !converged || !startPose}
                   className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-violet-300 bg-violet-50 px-3 py-1.5 text-xs font-bold text-violet-800 hover:bg-violet-100 disabled:cursor-not-allowed disabled:opacity-40">
                   <Flag className="h-3.5 w-3.5" />
-                  {isVI ? 'Lưu vị trí hiện tại làm START' : 'Save current pose as START'}
+                  {isVI ? 'Lưu vị trí hiện tại làm điểm xuất phát' : 'Save current pose as START'}
                 </button>
               )
             )}
@@ -459,7 +464,7 @@ export const NavigationOpsPanel: React.FC<NavigationOpsPanelProps> = ({
               <button type="button" onClick={confirmLocalization} disabled={!!blockedReason || locBusy || locPending || !converged}
                 className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-40">
                 {locBusy ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
-                {isVI ? 'Xác nhận định vị' : 'Confirm localization'}
+                {isVI ? 'Xác nhận vị trí Robot' : 'Confirm localization'}
               </button>
             )}
             {locRequest && (
@@ -468,11 +473,11 @@ export const NavigationOpsPanel: React.FC<NavigationOpsPanelProps> = ({
                   : locRequest.operation === 'AUTO_LOCALIZE' ? (isVI ? 'Tự định vị' : 'Auto-localize')
                   : locRequest.operation === 'RESTART_GATEWAY' ? (isVI ? 'Khởi động lại kết nối' : 'Restart connection')
                   : (isVI ? 'Vị trí ban đầu' : 'Initial pose')}: </span>
-                {LOCALIZATION_REQUEST_LABELS[locRequest.status] ?? locRequest.status}
-                {locRequest.code && <> — {codeMessage(locRequest.code) ?? locRequest.code} <span className="font-mono text-[10px] opacity-70">({locRequest.code})</span></>}
+                {isVI ? (LOCALIZATION_REQUEST_LABELS[locRequest.status] ?? 'Đang cập nhật') : locRequest.status}
+                {locRequest.code && <> — {codeMessage(locRequest.code) ?? (isVI ? 'Đã xử lý' : locRequest.code)}{!isVI && <> <span className="font-mono text-[10px] opacity-70">({locRequest.code})</span></>}</>}
               </p>
             )}
-            <ErrorBox error={locError} />
+            <ErrorBox error={locError} isVI={isVI} />
             {!isMember && (
               confirmRestart ? (
                 <div className="space-y-1.5 rounded-lg border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-900">

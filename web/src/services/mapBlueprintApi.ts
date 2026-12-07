@@ -116,6 +116,9 @@ export interface BlueprintEditorPrefs {
   snapEnabled: boolean;
   cleanSlamWalls?: boolean;
   interiorObstacleOpacity?: number;
+  hiddenSlamWallIds?: string[];
+  wallSpurTrimPx?: number;
+  erasedSlamPixels?: string[];
   showEndpoints: boolean;
   showZones: boolean;
   showRoomAreas: boolean;
@@ -180,6 +183,9 @@ export function createEmptyBlueprintDocument(
       snapEnabled: true,
       cleanSlamWalls: true,
       interiorObstacleOpacity: 20,
+      hiddenSlamWallIds: [],
+      wallSpurTrimPx: 0,
+      erasedSlamPixels: [],
       showEndpoints: false,
       showZones: false,
       showRoomAreas: true,
@@ -207,12 +213,39 @@ export function parseBlueprintDocument(raw: string | null | undefined): Blueprin
       typeof rawPrefs.interiorObstacleOpacity === 'number' && Number.isFinite(rawPrefs.interiorObstacleOpacity)
         ? Math.max(0, Math.min(100, rawPrefs.interiorObstacleOpacity))
         : 20;
+    const parsedHiddenWallIds = Array.isArray(rawPrefs.hiddenSlamWallIds)
+      ? Array.from(
+          new Set(
+            rawPrefs.hiddenSlamWallIds
+              .filter((id): id is string => typeof id === 'string')
+              .map((id) => id.trim())
+              .filter(Boolean)
+          )
+        )
+      : [];
+    const parsedSpurTrimPx =
+      typeof rawPrefs.wallSpurTrimPx === 'number' && Number.isFinite(rawPrefs.wallSpurTrimPx)
+        ? Math.max(0, Math.min(12, Math.round(rawPrefs.wallSpurTrimPx)))
+        : 0;
+    const parsedErasedPixels = Array.isArray(rawPrefs.erasedSlamPixels)
+      ? Array.from(
+          new Set(
+            rawPrefs.erasedSlamPixels
+              .filter((p): p is string => typeof p === 'string')
+              .map((p) => p.trim())
+              .filter((p) => /^\d+,\d+$/.test(p))
+          )
+        )
+      : [];
     return {
       version: 1,
       editorPrefs: {
         ...defaults.editorPrefs,
         ...rawPrefs,
         interiorObstacleOpacity: parsedObsOpacity,
+        hiddenSlamWallIds: parsedHiddenWallIds,
+        wallSpurTrimPx: parsedSpurTrimPx,
+        erasedSlamPixels: parsedErasedPixels,
       },
       rooms: Array.isArray(parsed.rooms) ? parsed.rooms : [],
       walls: Array.isArray(parsed.walls) ? parsed.walls : [],

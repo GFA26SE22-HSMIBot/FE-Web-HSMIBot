@@ -178,11 +178,11 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
                             <span className="font-bold text-[#B45309]">
                               {t('workflow:if')}
                             </span>
-                            <span>{step.conditionalConfig?.ifCondition || 'Gas > 400 ppm'}</span>
+                            <span>{step.conditionalConfig?.ifCondition || 'Khí gas > 400 ppm'}</span>
                             <span className="text-[#94A3B8]">
                               {t('workflow:or')}
                             </span>
-                            <span>{step.conditionalConfig?.secondCondition || 'Temperature > 60°C'}</span>
+                            <span>{step.conditionalConfig?.secondCondition || 'Nhiệt độ > 60°C'}</span>
                           </div>
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
@@ -192,7 +192,7 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
                                 {t('workflow:true')}
                               </span>
                               <span className="truncate font-sans font-semibold text-[11px]">
-                                {step.conditionalConfig?.thenAction || 'Fire Alert & SOS'}
+                                {step.conditionalConfig?.thenAction || 'Báo cháy & gửi SOS'}
                               </span>
                             </div>
 
@@ -202,7 +202,7 @@ export const WorkflowBuilder: React.FC<WorkflowBuilderProps> = ({
                                 {t('workflow:false')}
                               </span>
                               <span className="truncate font-sans font-semibold text-[11px]">
-                                {step.conditionalConfig?.elseAction || 'Continue Workflow'}
+                                {step.conditionalConfig?.elseAction || 'Tiếp tục lộ trình'}
                               </span>
                             </div>
                           </div>

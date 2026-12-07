@@ -560,7 +560,6 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
                   required
                   value={houseName}
                   onChange={(e) => setHouseName(e.target.value)}
-                  placeholder="Nhập tên nhà..."
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-xs font-medium text-slate-900 outline-none"
                 />
               </div>
@@ -573,7 +572,6 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
                   type="text"
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
-                  placeholder="Nhập địa chỉ nhà..."
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-xs font-medium text-slate-900 outline-none"
                 />
               </div>
@@ -586,7 +584,6 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
                   rows={2}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Mô tả số phòng, diện tích hoặc khu vực cần robot bảo vệ..."
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-xs font-medium text-slate-900 outline-none resize-none"
                 />
               </div>
@@ -1207,7 +1204,6 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
                   type="text"
                   value={newRobotName}
                   onChange={(e) => setNewRobotName(e.target.value)}
-                  placeholder="VD: HSMIBot Phòng Khách"
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-900 outline-none focus:border-sky-500"
                 />
               </div>
@@ -1217,7 +1213,6 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
                   type="text"
                   value={newRobotSerial}
                   onChange={(e) => setNewRobotSerial(e.target.value)}
-                  placeholder="VD: HSMI-ROS2-001"
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-mono font-semibold text-slate-900 outline-none focus:border-sky-500"
                 />
               </div>
@@ -1228,7 +1223,6 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
                     type="text"
                     value={newRobotModel}
                     onChange={(e) => setNewRobotModel(e.target.value)}
-                    placeholder="HSMIBot-ROS2"
                     className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-900 outline-none focus:border-sky-500"
                   />
                   <button

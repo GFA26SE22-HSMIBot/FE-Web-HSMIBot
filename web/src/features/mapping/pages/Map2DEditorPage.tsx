@@ -79,6 +79,7 @@ import { Map2DVersionHistoryModal } from '../components/Map2DVersionHistoryModal
 export type EditorTool =
   | 'select'
   | 'pan'
+  | 'trim_wall'
   | 'room'
   | 'corridor'
   | 'polygon'
@@ -97,6 +98,7 @@ interface Map2DEditorPageProps {
     selectedMapId: number | null
   ) => void;
   onNavigateTab?: (tab: 'mapping_studio' | 'slam_studio' | 'map_management' | 'navigation') => void;
+  onDirtyStateChange?: (dirty: boolean, saveDraft?: () => Promise<boolean>) => void;
 }
 
 function nextId(prefix: string): string {
@@ -124,26 +126,26 @@ async function decodePgmFileToRaster(file: File): Promise<{ url: string; buffer:
     skipWsAndComments();
     const start = idx;
     while (idx < bytes.length && !isWs(bytes[idx]) && bytes[idx] !== 35) idx++;
-    if (start === idx) throw new Error('Tệp PGM thiếu thông tin header.');
+    if (start === idx) throw new Error('Tệp ảnh bản đồ thiếu thông tin kích thước.');
     return new TextDecoder('ascii').decode(bytes.subarray(start, idx));
   };
 
   const format = nextToken();
   if (format !== 'P2' && format !== 'P5') {
-    throw new Error('Chỉ hỗ trợ định dạng PGM P2 (ASCII) hoặc P5 (nhị phân).');
+    throw new Error('Định dạng tệp ảnh bản đồ (.pgm) chưa được hỗ trợ.');
   }
   const width = Number.parseInt(nextToken(), 10);
   const height = Number.parseInt(nextToken(), 10);
   const maxVal = Number.parseInt(nextToken(), 10);
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0 || maxVal < 1 || maxVal > 65535) {
-    throw new Error('Kích thước hoặc giá trị mức xám PGM không hợp lệ.');
+    throw new Error('Kích thước hoặc dữ liệu màu của tệp ảnh bản đồ không hợp lệ.');
   }
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Không khởi tạo được canvas đọc ảnh PGM.');
+  if (!ctx) throw new Error('Không thể xử lý tệp ảnh bản đồ trên trình duyệt.');
 
   const imgData = ctx.createImageData(width, height);
   const count = width * height;
@@ -182,7 +184,7 @@ async function decodePgmFileToRaster(file: File): Promise<{ url: string; buffer:
   ctx.putImageData(imgData, 0, 0);
 
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-  if (!blob) throw new Error('Không chuyển được PGM sang ảnh PNG.');
+  if (!blob) throw new Error('Không thể chuyển đổi ảnh bản đồ để hiển thị.');
   const url = URL.createObjectURL(blob);
   return { url, buffer: { data: imgData.data, width, height } };
 }
@@ -221,7 +223,8 @@ type DragInteraction =
       snapshotRoomPoints: BlueprintPoint[];
     }
   | { kind: 'move_wall_end'; wallId: string; end: 'start' | 'end'; snapshot: BlueprintDocumentV1 }
-  | { kind: 'resize_symbol'; symbolId: string; axis: 'both' | 'x' | 'y'; snapshot: BlueprintDocumentV1 };
+  | { kind: 'resize_symbol'; symbolId: string; axis: 'both' | 'x' | 'y'; snapshot: BlueprintDocumentV1 }
+  | { kind: 'erase_slam_pixels'; snapshot: BlueprintDocumentV1 };
 
 export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
   lang = 'vi',
@@ -229,20 +232,22 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
   externalSelectedMapId,
   onSyncHeaderMaps,
   onNavigateTab,
+  onDirtyStateChange,
 }) => {
   const vi = lang === 'vi';
 
   const toolButtons = useMemo(
     () => [
       { id: 'select' as const, label: vi ? 'Chọn' : 'Select', keyHint: 'V', icon: MousePointer2 },
-      { id: 'pan' as const, label: vi ? 'Kéo map' : 'Pan', keyHint: 'H', icon: Hand },
+      { id: 'pan' as const, label: vi ? 'Di chuyển góc nhìn' : 'Pan', keyHint: 'H', icon: Hand },
+      { id: 'trim_wall' as const, label: vi ? 'Gọn tường' : 'Trim Walls', keyHint: 'E', icon: Eraser },
       { id: 'room' as const, label: vi ? 'Phòng' : 'Room', keyHint: 'R', icon: Square },
       { id: 'corridor' as const, label: vi ? 'Hành lang' : 'Corridor', keyHint: 'B', icon: RectangleHorizontal },
       { id: 'polygon' as const, label: vi ? 'Đa giác' : 'Polygon', keyHint: 'P', icon: Hexagon },
       { id: 'wall' as const, label: vi ? 'Tường' : 'Wall', keyHint: 'W', icon: PenLine },
       { id: 'door' as const, label: vi ? 'Cửa' : 'Door', keyHint: 'D', icon: DoorOpen },
       { id: 'label' as const, label: vi ? 'Nhãn' : 'Label', keyHint: 'T', icon: Type },
-      { id: 'symbol' as const, label: vi ? 'Nội thất & Icon' : 'Furniture & Icons', keyHint: 'L', icon: TagIcon },
+      { id: 'symbol' as const, label: vi ? 'Nội thất' : 'Furniture & Icons', keyHint: 'L', icon: TagIcon },
     ],
     [vi]
   );
@@ -263,7 +268,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
     selectedHouse?.house?.houseId ??
     (selectedHouse as { houseId?: number } | null)?.houseId ??
     null;
-  const { maps, activeMapId, loading: mapsLoading } = useHouseMaps(houseId, true);
+  const { maps, activeMapId, loading: mapsLoading, loaded: mapsLoaded } = useHouseMaps(houseId, true);
 
   const [selectedMapId, setSelectedMapId] = useState<number | null>(null);
   useEffect(() => {
@@ -331,9 +336,19 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
   const [blueprintMeta, setBlueprintMeta] = useState<BlueprintView | null>(null);
 
   const interiorObstacleOpacity = doc.editorPrefs.interiorObstacleOpacity ?? 20;
+  const hiddenSlamWallIds = doc.editorPrefs.hiddenSlamWallIds ?? [];
+  const wallSpurTrimPx = doc.editorPrefs.wallSpurTrimPx ?? 0;
+  const erasedSlamPixels = doc.editorPrefs.erasedSlamPixels ?? [];
+  const trimEditCount = hiddenSlamWallIds.length + erasedSlamPixels.length;
   const cleanedSlam = useMemo(
-    () => cleanAndStraightenSlamRaster(pixelBuffer, { interiorObstacleOpacity }),
-    [pixelBuffer, interiorObstacleOpacity]
+    () =>
+      cleanAndStraightenSlamRaster(pixelBuffer, {
+        interiorObstacleOpacity,
+        hiddenWallIds: hiddenSlamWallIds,
+        spurTrimPx: wallSpurTrimPx,
+        erasedPixels: erasedSlamPixels,
+      }),
+    [pixelBuffer, interiorObstacleOpacity, hiddenSlamWallIds, wallSpurTrimPx, erasedSlamPixels]
   );
   const detectedAlignDeg = useMemo(
     () => estimateDominantWallAngleDeg(cleanedSlam.cleanedBuffer ?? pixelBuffer),
@@ -368,6 +383,10 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
   const [drag, setDrag] = useState<DragInteraction | null>(null);
   const [polygonDraft, setPolygonDraft] = useState<BlueprintPoint[]>([]);
   const [hoverPt, setHoverPt] = useState<BlueprintPoint | null>(null);
+  const [trimMode, setTrimMode] = useState<'pixel' | 'segment'>('pixel');
+  const [trimBrushPx, setTrimBrushPx] = useState<1 | 2>(1);
+  const [hoveredTrimPixel, setHoveredTrimPixel] = useState<{ x: number; y: number } | null>(null);
+  const [hoveredSlamWallId, setHoveredSlamWallId] = useState<string | null>(null);
   const [snapIndicator, setSnapIndicator] = useState<BlueprintPoint | null>(null);
   const [alignPoints, setAlignPoints] = useState<BlueprintPoint[]>([]);
   const [spacePressed, setSpacePressed] = useState(false);
@@ -380,6 +399,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
   const exportLayerRef = useRef<SVGGElement>(null);
   const rasterFileInputRef = useRef<HTMLInputElement>(null);
   const localRasterBlobRef = useRef<string | null>(null);
+  const saveDraftRef = useRef<() => void>(() => {});
 
   const currentJson = useMemo(() => JSON.stringify(doc), [doc]);
   const isDirty = savedJsonSnapshot !== '' && currentJson !== savedJsonSnapshot;
@@ -488,11 +508,10 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
           return;
         }
         activeBlob = url;
-        setMapRasterUrl(url);
         const buf = await loadMapImageData(url);
-        if (!cancelled) {
-          setPixelBuffer(buf);
-        }
+        if (cancelled) return;
+        setPixelBuffer(buf);
+        setMapRasterUrl(url);
       })
       .catch(() => {
         if (!cancelled) {
@@ -533,7 +552,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
         localRasterBlobRef.current = url;
         setMapRasterUrl(url);
         setPixelBuffer(buffer);
-        pushToast('ok', vi ? `Đã nạp ảnh nền "${file.name}" làm mẫu 1:1.` : `Loaded background "${file.name}" as 1:1 template.`);
+        pushToast('ok', vi ? `Đã nạp ảnh nền "${file.name}" làm mẫu theo đúng tỷ lệ.` : `Loaded background "${file.name}" as 1:1 template.`);
       } catch (err) {
         pushToast('err', err instanceof Error ? err.message : (vi ? 'Không thể đọc tệp ảnh bản đồ.' : 'Cannot read map image file.'));
       } finally {
@@ -606,6 +625,11 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
 
       if (inInput) return;
 
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        saveDraftRef.current();
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) handleRedo();
@@ -658,6 +682,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
       const keyMap: Record<string, EditorTool> = {
         v: 'select',
         h: 'pan',
+        e: 'trim_wall',
         r: 'room',
         b: 'corridor',
         p: 'polygon',
@@ -670,6 +695,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
       if (nextTool && !e.ctrlKey && !e.metaKey) {
         setPolygonDraft([]);
         setAlignPoints([]);
+        setHoveredSlamWallId(null);
         setActiveTool(nextTool);
       }
     };
@@ -720,8 +746,8 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
 
   // Commit Save Draft / Apply Map to Backend
   const handleSave = useCallback(
-    async (targetStatus: 'DRAFT' | 'APPLIED') => {
-      if (!houseId || !selectedMapId) return;
+    async (targetStatus: 'DRAFT' | 'APPLIED'): Promise<boolean> => {
+      if (!houseId || !selectedMapId) return false;
       setSavingStatus(targetStatus);
       try {
         const jsonString = JSON.stringify(doc);
@@ -748,18 +774,132 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
           'ok',
           targetStatus === 'APPLIED'
             ? (vi
-                ? 'Đã áp dụng bản đồ 2D lên toàn hệ thống (1:1 với bản đồ SLAM).'
+                ? 'Đã áp dụng sơ đồ 2D lên toàn hệ thống theo đúng tỷ lệ bản đồ của robot.'
                 : 'Applied 2D floorplan system-wide (1:1 with SLAM).')
             : (vi ? 'Đã lưu nháp bản vẽ 2D vào máy chủ.' : 'Saved 2D floorplan draft to server.')
         );
+        return true;
       } catch (err) {
         const apiErr = err instanceof Error ? err.message : (vi ? 'Không thể lưu bản vẽ 2D.' : 'Could not save 2D floorplan.');
         pushToast('err', apiErr);
+        return false;
       } finally {
         setSavingStatus(null);
       }
     },
     [houseId, selectedMapId, doc, pushToast, vi]
+  );
+
+  useEffect(() => {
+    onDirtyStateChange?.(isDirty, () => handleSave('DRAFT'));
+  }, [isDirty, handleSave, onDirtyStateChange]);
+
+  useEffect(() => {
+    return () => {
+      onDirtyStateChange?.(false);
+    };
+  }, [onDirtyStateChange]);
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isDirty]);
+
+  saveDraftRef.current = () => {
+    if (savingStatus === null) void handleSave('DRAFT');
+  };
+
+  const handleHideSlamWallSegment = useCallback(
+    (segmentId: string) => {
+      updateDoc(
+        (prev) => {
+          const prevIds = prev.editorPrefs.hiddenSlamWallIds ?? [];
+          if (prevIds.includes(segmentId)) return prev;
+          return {
+            ...prev,
+            editorPrefs: {
+              ...prev.editorPrefs,
+              cleanSlamWalls: true,
+              hiddenSlamWallIds: [...prevIds, segmentId],
+            },
+          };
+        },
+        true
+      );
+      setHoveredSlamWallId(null);
+    },
+    [updateDoc]
+  );
+
+  const handleResetSlamWallTrims = useCallback(() => {
+    updateDoc(
+      (prev) => ({
+        ...prev,
+        editorPrefs: {
+          ...prev.editorPrefs,
+          hiddenSlamWallIds: [],
+          wallSpurTrimPx: 0,
+          erasedSlamPixels: [],
+        },
+      }),
+      true
+    );
+    setHoveredSlamWallId(null);
+    setHoveredTrimPixel(null);
+    pushToast('ok', vi ? 'Đã khôi phục toàn bộ nét tường gốc.' : 'Restored all original straightened walls.');
+  }, [pushToast, updateDoc, vi]);
+
+  const brushOriginFromPct = useCallback(
+    (pt: BlueprintPoint): { x: number; y: number } => {
+      if (trimBrushPx === 2 && geometry.width >= 2 && geometry.height >= 2) {
+        return {
+          x: Math.min(geometry.width - 2, Math.max(0, Math.round((pt.x / 100) * geometry.width - 1))),
+          y: Math.min(geometry.height - 2, Math.max(0, Math.round((pt.y / 100) * geometry.height - 1))),
+        };
+      }
+      return {
+        x: Math.min(geometry.width - 1, Math.max(0, Math.floor((pt.x / 100) * geometry.width))),
+        y: Math.min(geometry.height - 1, Math.max(0, Math.floor((pt.y / 100) * geometry.height))),
+      };
+    },
+    [geometry.height, geometry.width, trimBrushPx]
+  );
+
+  const eraseSlamPixelsAt = useCallback(
+    (pt: BlueprintPoint) => {
+      const origin = brushOriginFromPct(pt);
+      const additions: string[] = [];
+      for (let dy = 0; dy < trimBrushPx; dy++) {
+        for (let dx = 0; dx < trimBrushPx; dx++) {
+          const px = origin.x + dx;
+          const py = origin.y + dy;
+          if (px >= 0 && px < geometry.width && py >= 0 && py < geometry.height) {
+            additions.push(`${px},${py}`);
+          }
+        }
+      }
+      if (!additions.length) return;
+      setDoc((prev) => {
+        const existing = prev.editorPrefs.erasedSlamPixels ?? [];
+        const existingSet = new Set(existing);
+        const newKeys = additions.filter((k) => !existingSet.has(k));
+        if (newKeys.length === 0) return prev;
+        return {
+          ...prev,
+          editorPrefs: {
+            ...prev.editorPrefs,
+            cleanSlamWalls: true,
+            erasedSlamPixels: [...existing, ...newKeys],
+          },
+        };
+      });
+    },
+    [brushOriginFromPct, geometry.height, geometry.width, trimBrushPx]
   );
 
   const openVersionHistory = useCallback(async () => {
@@ -780,7 +920,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
     (ver: BlueprintVersionView) => {
       const parsed = parseBlueprintDocument(ver.blueprintJson);
       if (!parsed) {
-        pushToast('err', vi ? 'Phiên bản này không có dữ liệu JSON hợp lệ.' : 'This version does not contain valid JSON data.');
+        pushToast('err', vi ? 'Phiên bản này không có dữ liệu bản vẽ hợp lệ.' : 'This version does not contain valid JSON data.');
         return;
       }
       updateDoc(() => parsed);
@@ -880,7 +1020,25 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
     if (e.button !== 0) return;
     const rawPt = clientToSlamPct(e.clientX, e.clientY);
     if (!rawPt) return;
+
+    if (activeTool === 'trim_wall' && !previewMode && trimMode === 'pixel' && !spacePressed) {
+      setHoveredTrimPixel(brushOriginFromPct(rawPt));
+    }
+
+    if (drag?.kind === 'erase_slam_pixels') {
+      eraseSlamPixelsAt(rawPt);
+      return;
+    }
     const pt = resolveSnappedPoint(rawPt);
+
+    if (activeTool === 'trim_wall') {
+      if (trimMode === 'pixel') {
+        const snapshot = doc;
+        eraseSlamPixelsAt(rawPt);
+        setDrag({ kind: 'erase_slam_pixels', snapshot });
+      }
+      return;
+    }
 
     if (activeTool === 'align_wall') {
       const next = [...alignPoints, rawPt];
@@ -1016,6 +1174,15 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
 
     const rawPt = clientToSlamPct(e.clientX, e.clientY);
     if (!rawPt) return;
+
+    if (activeTool === 'trim_wall' && !previewMode && trimMode === 'pixel' && !spacePressed) {
+      setHoveredTrimPixel(brushOriginFromPct(rawPt));
+    }
+
+    if (drag?.kind === 'erase_slam_pixels') {
+      eraseSlamPixelsAt(rawPt);
+      return;
+    }
 
     if (drag?.kind === 'move_object') {
       const dx = rawPt.x - drag.lastPt.x;
@@ -1161,7 +1328,8 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
       drag.kind === 'move_room_vertex' ||
       drag.kind === 'move_room_edge' ||
       drag.kind === 'move_wall_end' ||
-      drag.kind === 'resize_symbol'
+      drag.kind === 'resize_symbol' ||
+      drag.kind === 'erase_slam_pixels'
     ) {
       const snapshotJson = JSON.stringify(drag.snapshot);
       if (snapshotJson !== JSON.stringify(doc)) {
@@ -1351,12 +1519,12 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
       file.text().then((txt) => {
         const parsed = parseBlueprintDocument(txt);
         if (!parsed) {
-          pushToast('err', vi ? 'Tệp JSON không đúng định dạng bản vẽ 2D.' : 'Invalid 2D floorplan JSON format.');
+          pushToast('err', vi ? 'Tệp đã chọn không đúng định dạng sơ đồ 2D.' : 'Invalid 2D floorplan JSON format.');
           return;
         }
         updateDoc(() => parsed);
         setSelected(null);
-        pushToast('ok', vi ? 'Đã nhập bản vẽ 2D từ tệp JSON.' : 'Imported 2D floorplan from JSON file.');
+        pushToast('ok', vi ? 'Đã nạp sơ đồ 2D từ tệp bản vẽ.' : 'Imported 2D floorplan from JSON file.');
       });
     },
     [pushToast, updateDoc, vi]
@@ -1381,8 +1549,11 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
 
   const isInitialMapDataLoading =
     mapsLoading ||
+    !mapsLoaded ||
     (maps.length > 0 &&
       (selectedMapId === null ||
+        loadingBlueprint ||
+        rasterLoading ||
         loadedBlueprintMapId !== selectedMapId ||
         settledRasterMapId !== selectedMapId));
 
@@ -1519,11 +1690,11 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
       <div className="p-10 flex flex-col items-center justify-center text-center bg-white rounded-2xl border border-slate-200 m-6">
         <Hexagon className="w-10 h-10 text-slate-300 mb-3" />
         <h2 className="text-base font-bold text-slate-900">
-          {vi ? 'Ngôi nhà chưa có bản đồ SLAM nào' : 'No SLAM maps found for this house'}
+          {vi ? 'Ngôi nhà chưa có bản đồ nào' : 'No SLAM maps found for this house'}
         </h2>
         <p className="text-xs text-slate-500 mt-1 max-w-md">
           {vi
-            ? 'Hãy quét bản đồ SLAM từ Robot ở Mapping Studio hoặc tải bản đồ lên trước khi vẽ giao diện 2D 1:1.'
+            ? 'Hãy quét bản đồ mới bằng Robot ở mục Quét bản đồ hoặc tải bản đồ lên trước khi vẽ giao diện 2D.'
             : 'Scan a SLAM map using your Robot in Mapping Studio or upload a map before drawing 1:1 floorplans.'}
         </p>
         {onNavigateTab && (
@@ -1532,7 +1703,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
             onClick={() => onNavigateTab('mapping_studio')}
             className="mt-4 px-4 py-2 rounded-lg bg-sky-600 text-white text-xs font-semibold hover:bg-sky-700 cursor-pointer"
           >
-            {vi ? 'Đi tới Mapping Studio' : 'Go to Mapping Studio'}
+            {vi ? 'Đi tới Quét bản đồ' : 'Go to Mapping Studio'}
           </button>
         )}
       </div>
@@ -1547,7 +1718,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
           {/* Mobile fallback SLAM selector (desktop uses top Header) */}
           <div className="flex md:hidden items-center gap-2">
             <span className="text-[11px] font-semibold text-slate-500">
-              {vi ? 'Bản đồ SLAM gốc:' : 'Source SLAM Map:'}
+              {vi ? 'Bản đồ nền:' : 'Source SLAM Map:'}
             </span>
             <select
               value={selectedMapId ?? ''}
@@ -1581,7 +1752,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
               : blueprintMeta?.draftStatus === 'DRAFT'
               ? (vi ? 'Đang mở bản nháp' : 'Editing draft')
               : blueprintMeta?.blueprintJson
-              ? (vi ? 'Đã áp dụng 1:1' : '1:1 Applied')
+              ? (vi ? 'Đã áp dụng' : '1:1 Applied')
               : (vi ? 'Chưa có bản vẽ' : 'No floorplan')}
           </span>
 
@@ -1646,6 +1817,16 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
                   setPreviewMode(false);
                   setPolygonDraft([]);
                   setAlignPoints([]);
+                  setHoveredSlamWallId(null);
+                  if (tool.id === 'trim_wall' && doc.editorPrefs.cleanSlamWalls === false) {
+                    updateDoc(
+                      (prev) => ({
+                        ...prev,
+                        editorPrefs: { ...prev.editorPrefs, cleanSlamWalls: true },
+                      }),
+                      false
+                    );
+                  }
                   setActiveTool(tool.id);
                 }}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
@@ -1656,6 +1837,11 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
               >
                 <Icon className={`w-3.5 h-3.5 ${active ? 'text-sky-600' : 'text-slate-500'}`} />
                 <span>{tool.label}</span>
+                {tool.id === 'trim_wall' && trimEditCount > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                    -{trimEditCount}
+                  </span>
+                )}
                 <kbd className="text-[10px] font-mono text-slate-400">{tool.keyHint}</kbd>
               </button>
             );
@@ -1670,7 +1856,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
               className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-xs font-semibold text-sky-800 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              {vi ? 'Xuất PNG 1:1' : 'Export 1:1 PNG'}
+              {vi ? 'Tải ảnh mặt bằng' : 'Export 1:1 PNG'}
             </button>
           )}
           <button
@@ -1694,7 +1880,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className="text-[11px] font-bold text-sky-900 mr-1">
-                {vi ? 'Chọn mẫu nội thất / Icon để đặt lên map:' : 'Choose a furniture item or icon to place on the map:'}
+                {vi ? 'Chọn mẫu nội thất để đặt lên bản đồ:' : 'Choose a furniture item or icon to place on the map:'}
               </span>
               {furnitureCategories.map((cat) => (
                 <button
@@ -1713,7 +1899,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
             </div>
             <span className="text-[11px] text-sky-700 font-medium">
               {vi
-                ? 'Bấm chọn icon rồi nhấp lên vị trí bất kỳ trên bản đồ (tự lưu vào BE cùng bản vẽ 2D)'
+                ? 'Chọn một mẫu nội thất rồi nhấp lên vị trí bất kỳ trên bản đồ (sẽ được lưu cùng sơ đồ 2D)'
                 : 'Select an icon, then click anywhere on the map to place it (persisted to backend)'}
             </span>
           </div>
@@ -1770,7 +1956,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
 
           {/* Rotation + Wall Alignment */}
           <div className="flex items-center gap-1.5 text-xs">
-            <span className="font-semibold text-slate-600">{vi ? 'Xoay map' : 'Rotate map'}</span>
+            <span className="font-semibold text-slate-600">{vi ? 'Xoay bản đồ' : 'Rotate map'}</span>
             <button
               type="button"
               onClick={() => setMapRotation(doc.editorPrefs.mapRotationDeg - 1)}
@@ -1831,7 +2017,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
               type="button"
               onClick={() => setMapRotation(detectedAlignDeg)}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-[11px] font-bold cursor-pointer"
-              title={vi ? 'Tự động tính góc tường chính từ ảnh SLAM để xoay thẳng' : 'Automatically detect dominant wall angle from SLAM to straighten'}
+              title={vi ? 'Tự động nhận diện hướng tường chính từ bản đồ để xoay thẳng' : 'Automatically detect dominant wall angle from SLAM to straighten'}
             >
               <Sparkles className="w-3 h-3" />
               {vi ? `Căn thẳng (${detectedAlignDeg}°)` : `Align (${detectedAlignDeg}°)`}
@@ -1925,7 +2111,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
       <div className="flex-1 min-h-0 flex overflow-hidden">
         <div className="flex-1 min-w-0 flex flex-col">
           {/* Sub-hint bar over canvas */}
-          <div className="px-4 py-1.5 bg-slate-100/80 border-b border-slate-200/80 flex items-center justify-between text-[11px] text-slate-500">
+          <div className="px-4 py-1.5 bg-slate-100/80 border-b border-slate-200/80 flex items-center justify-between gap-3 flex-wrap text-[11px] text-slate-500">
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1 font-semibold text-sky-700">
                 <span className="w-1.5 h-1.5 rounded-full bg-sky-600" />
@@ -1936,20 +2122,131 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
               <span>·</span>
               <span>
                 {previewMode
-                  ? (vi ? 'Bản đồ sạch dành cho người dùng cuối (tọa độ 1:1 với robot)' : 'Clean floorplan for end users (1:1 coordinates with robot)')
+                  ? (vi ? 'Bản đồ mặt bằng sạch dễ nhìn (tỷ lệ khớp với Robot)' : 'Clean floorplan for end users (1:1 coordinates with robot)')
+                  : activeTool === 'trim_wall'
+                  ? trimMode === 'pixel'
+                    ? (vi
+                        ? 'Bấm hoặc kéo lên đúng mẩu nhô nhỏ để tẩy (không ảnh hưởng tường chính) · Ctrl+Z để hoàn tác · Nhấn Lưu nháp hoặc Áp dụng bản đồ'
+                        : 'Click or drag over tiny protruding nubs to erase only those pixels · Ctrl+Z to undo · Save Draft or Apply Map')
+                    : (vi
+                        ? 'Rê chuột vào đoạn tường nhô ra (viền cam) và bấm để xóa cả đoạn · Ctrl+Z để hoàn tác · Nhấn Lưu nháp hoặc Áp dụng bản đồ'
+                        : 'Hover highlighted wall segments (amber) and click to remove · Ctrl+Z to undo · Save Draft or Apply Map')
                   : activeTool === 'polygon'
-                  ? (vi ? 'Nhấp đặt từng đỉnh đa giác · Bấm lại điểm đầu hoặc Enter để đóng phòng' : 'Click to place polygon vertices · Click first vertex or Enter to close room')
+                  ? (vi ? 'Nhấp đặt từng đỉnh vùng · Bấm lại điểm đầu hoặc Enter để hoàn tất' : 'Click to place polygon vertices · Click first vertex or Enter to close room')
                   : activeTool === 'wall'
-                  ? (vi ? 'Kéo vẽ đoạn tường theo map gốc · Giữ Shift để khóa ngang/dọc' : 'Drag to draw wall along raw map · Hold Shift to lock ortho axis')
+                  ? (vi ? 'Kéo vẽ đoạn tường theo bản đồ gốc · Giữ Shift để vẽ thẳng hàng' : 'Drag to draw wall along raw map · Hold Shift to lock ortho axis')
                   : activeTool === 'door'
                   ? (vi ? 'Nhấp hoặc kéo đặt bản lề cửa & hướng mở' : 'Click or drag to place door hinge & swing direction')
                   : activeTool === 'symbol'
-                  ? (vi ? 'Chọn icon bàn ghế / sofa phía trên rồi nhấp đặt lên vị trí cần mô tả' : 'Select furniture/sofa above, then click to place on map')
+                  ? (vi ? 'Chọn đồ nội thất phía trên rồi nhấp đặt lên vị trí cần vẽ' : 'Select furniture/sofa above, then click to place on map')
                   : activeTool === 'align_wall'
-                  ? (vi ? 'Chấm 2 điểm dọc một bức tường nghiêng trên map SLAM để xoay thẳng' : 'Click 2 points along a tilted wall on SLAM map to straighten')
-                  : (vi ? 'Chọn, kéo di chuyển hoặc kéo điểm neo góc đối tượng' : 'Select, drag to move or drag corner resize handles')}
+                  ? (vi ? 'Chấm 2 điểm dọc theo một bức tường nghiêng trên bản đồ để xoay thẳng' : 'Click 2 points along a tilted wall on SLAM map to straighten')
+                  : (vi ? 'Chọn, kéo di chuyển hoặc kéo góc để thay đổi kích thước' : 'Select, drag to move or drag corner resize handles')}
               </span>
             </div>
+
+            {activeTool === 'trim_wall' && !previewMode && (
+              <div className="flex items-center gap-2 flex-wrap">
+                <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTrimMode('pixel');
+                      setHoveredSlamWallId(null);
+                    }}
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer transition ${
+                      trimMode === 'pixel' ? 'bg-sky-600 text-white' : 'text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {vi ? 'Tẩy mẩu nhỏ' : 'Erase nubs'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTrimMode('segment');
+                      setHoveredTrimPixel(null);
+                    }}
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer transition ${
+                      trimMode === 'segment' ? 'bg-sky-600 text-white' : 'text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {vi ? 'Xóa cả đoạn' : 'Remove segment'}
+                  </button>
+                </div>
+
+                {trimMode === 'pixel' && (
+                  <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-0.5">
+                    <span className="pl-1.5 text-[10px] font-semibold text-slate-500">{vi ? 'Cỡ tẩy:' : 'Size:'}</span>
+                    {([1, 2] as const).map((sz) => (
+                      <button
+                        key={sz}
+                        type="button"
+                        onClick={() => setTrimBrushPx(sz)}
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold cursor-pointer ${
+                          trimBrushPx === sz ? 'bg-rose-600 text-white' : 'text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        {sz}px
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-lg px-2 py-0.5">
+                  <span className="font-semibold text-slate-600">{vi ? 'Cắt mẩu ngắn:' : 'Auto-trim:'}</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={8}
+                    step={1}
+                    value={wallSpurTrimPx}
+                    onChange={(e) =>
+                      updateDoc(
+                        (prev) => ({
+                          ...prev,
+                          editorPrefs: {
+                            ...prev.editorPrefs,
+                            cleanSlamWalls: true,
+                            wallSpurTrimPx: Number(e.target.value),
+                          },
+                        }),
+                        true
+                      )
+                    }
+                    className="w-20 accent-sky-600 cursor-pointer"
+                  />
+                  <span className="font-mono font-semibold text-slate-700 min-w-[68px]">
+                    {wallSpurTrimPx === 0
+                      ? (vi ? 'Tắt' : 'Off')
+                      : `${wallSpurTrimPx}px (~${(wallSpurTrimPx * geometry.resolution).toFixed(2)}m)`}
+                  </span>
+                </div>
+
+                {(trimEditCount > 0 || wallSpurTrimPx > 0) && (
+                  <button
+                    type="button"
+                    onClick={handleResetSlamWallTrims}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    {vi ? 'Khôi phục tường gốc' : 'Restore walls'}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHoveredSlamWallId(null);
+                    setHoveredTrimPixel(null);
+                    setActiveTool('select');
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold cursor-pointer"
+                >
+                  <Check className="w-3 h-3" />
+                  {vi ? 'Xong' : 'Done'}
+                </button>
+              </div>
+            )}
 
             {polygonDraft.length > 0 && (
               <button
@@ -1971,7 +2268,9 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
             onMouseMove={handleViewportMouseMove}
             onMouseUp={handleViewportMouseUp}
             onMouseLeave={() => {
+              setHoveredTrimPixel(null);
               if (drag?.kind === 'pan') setDrag(null);
+              else if (drag?.kind === 'erase_slam_pixels') handleViewportMouseUp();
             }}
             className={`relative flex-1 overflow-hidden select-none bg-[#f1f5f9] ${
               spacePressed || activeTool === 'pan'
@@ -2001,7 +2300,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
                 {displayedRasterUrl && (
                   <img
                     src={displayedRasterUrl}
-                    alt={selectedMap?.mapName || 'SLAM raster'}
+                    alt={selectedMap?.mapName || (vi ? 'Bản đồ nền' : 'SLAM raster')}
                     draggable={false}
                     className="absolute inset-0 w-full h-full object-fill pointer-events-none"
                     style={{
@@ -2056,6 +2355,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
                       selectedRef={previewMode ? null : selected}
                       onSelectObject={handleObjectSelect}
                       counterRotateLabelsDeg={doc.editorPrefs.mapRotationDeg}
+                      isVI={vi}
                     />
                   </g>
 
@@ -2317,6 +2617,77 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
                     <circle key={`al-${i}`} cx={p.x} cy={p.y} r={1.1} fill="#ef4444" stroke="#ffffff" strokeWidth={0.3} />
                   ))}
 
+                  {/* Pinpoint Pixel Eraser Preview Square */}
+                  {!previewMode &&
+                    activeTool === 'trim_wall' &&
+                    trimMode === 'pixel' &&
+                    hoveredTrimPixel &&
+                    doc.editorPrefs.cleanSlamWalls !== false && (
+                      <rect
+                        data-testid="trim-pixel-cursor"
+                        x={(hoveredTrimPixel.x / geometry.width) * 100}
+                        y={(hoveredTrimPixel.y / geometry.height) * 100}
+                        width={(trimBrushPx / geometry.width) * 100}
+                        height={(trimBrushPx / geometry.height) * 100}
+                        fill="rgba(239, 68, 68, 0.38)"
+                        stroke="#ef4444"
+                        strokeWidth={0.22}
+                        className="pointer-events-none"
+                      />
+                    )}
+
+                  {/* Interactive Click-to-Remove Protruding SLAM Wall Overlay */}
+                  {!previewMode &&
+                    activeTool === 'trim_wall' &&
+                    trimMode === 'segment' &&
+                    doc.editorPrefs.cleanSlamWalls !== false &&
+                    cleanedSlam.wallSegments.length > 0 && (
+                      <g data-testid="trim-wall-overlay">
+                        {cleanedSlam.wallSegments.map((seg) => {
+                          const isHovered = hoveredSlamWallId === seg.id;
+                          return (
+                            <g key={seg.id}>
+                              {(isHovered || seg.isSpur) && (
+                                <line
+                                  x1={seg.x1Pct}
+                                  y1={seg.y1Pct}
+                                  x2={seg.x2Pct}
+                                  y2={seg.y2Pct}
+                                  stroke={isHovered ? '#ef4444' : 'rgba(245, 158, 11, 0.72)'}
+                                  strokeWidth={isHovered ? 1.8 : 1.2}
+                                  strokeLinecap="round"
+                                  strokeDasharray={!isHovered && seg.isSpur ? '1.2 0.8' : undefined}
+                                  className="pointer-events-none"
+                                />
+                              )}
+                              <line
+                                x1={seg.x1Pct}
+                                y1={seg.y1Pct}
+                                x2={seg.x2Pct}
+                                y2={seg.y2Pct}
+                                stroke="transparent"
+                                strokeWidth={2.6}
+                                strokeLinecap="round"
+                                className="cursor-pointer"
+                                onMouseEnter={() => setHoveredSlamWallId(seg.id)}
+                                onMouseLeave={() =>
+                                  setHoveredSlamWallId((cur) => (cur === seg.id ? null : cur))
+                                }
+                                onMouseDown={(e) => {
+                                  if (e.button === 0 && !spacePressed) e.stopPropagation();
+                                }}
+                                onClick={(e) => {
+                                  if (spacePressed) return;
+                                  e.stopPropagation();
+                                  handleHideSlamWallSegment(seg.id);
+                                }}
+                              />
+                            </g>
+                          );
+                        })}
+                      </g>
+                    )}
+
                   {/* Vertex Snap Ring */}
                   {!previewMode && snapIndicator && (
                     <circle
@@ -2339,11 +2710,11 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
                       onMouseDown={(e) => e.stopPropagation()}
                     >
                       <p className="text-[11px] font-semibold text-slate-700">
-                        {vi ? 'Chưa tải được ảnh nền SLAM từ máy chủ cục bộ' : 'Could not load SLAM background from local server'}
+                        {vi ? 'Chưa tải được ảnh bản đồ nền từ hệ thống' : 'Could not load SLAM background from local server'}
                       </p>
                       <p className="text-[10px] text-slate-500 mt-0.5 mb-2.5">
                         {vi
-                          ? 'Bạn có thể chọn trực tiếp file .pgm hoặc .png để lót nền vẽ 1:1.'
+                          ? 'Bạn có thể chọn trực tiếp tệp ảnh bản đồ (.pgm hoặc .png) để lót nền vẽ.'
                           : 'You can load a local .pgm or .png file as a 1:1 reference background.'}
                       </p>
                       <button
@@ -2352,7 +2723,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-semibold cursor-pointer shadow-2xs"
                       >
                         <Upload className="w-3.5 h-3.5" />
-                        {vi ? 'Nạp file .pgm/.png' : 'Load .pgm/.png'}
+                        {vi ? 'Tải ảnh bản đồ' : 'Load .pgm/.png'}
                       </button>
                     </div>
                   </div>
@@ -2366,7 +2737,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
             <div className="flex items-center justify-between flex-wrap gap-4 text-xs">
               <div className="flex items-center gap-5 flex-wrap">
                 <div className="flex items-center gap-2">
-                  <span className="font-semibold text-slate-600">{vi ? 'Map gốc' : 'Raw map'}</span>
+                  <span className="font-semibold text-slate-600">{vi ? 'Bản đồ gốc' : 'Raw map'}</span>
                   <input
                     type="range"
                     min={0}
@@ -2395,10 +2766,10 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
                     type="button"
                     onClick={() => rasterFileInputRef.current?.click()}
                     className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 cursor-pointer"
-                    title={vi ? 'Nạp tệp ảnh SLAM .pgm hoặc .png từ máy tính để lót nền 1:1' : 'Load .pgm or .png file from your computer as 1:1 background'}
+                    title={vi ? 'Tải ảnh bản đồ (.pgm hoặc .png) từ máy tính để lót nền' : 'Load .pgm or .png file from your computer as 1:1 background'}
                   >
                     <Upload className="w-3 h-3 text-sky-600" />
-                    {vi ? 'Nạp file .pgm/.png' : 'Load .pgm/.png'}
+                    {vi ? 'Tải ảnh bản đồ' : 'Load .pgm/.png'}
                   </button>
                 </div>
 
@@ -2435,12 +2806,12 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
                     }
                     className="accent-sky-600"
                   />
-                  {vi ? 'Vuông góc & nối tường 1:1' : 'Orthogonal 90° & 1:1 walls'}
+                  {vi ? 'Làm thẳng & nối vuông góc tường' : 'Orthogonal 90° & 1:1 walls'}
                 </label>
 
                 {doc.editorPrefs.cleanSlamWalls !== false && (
                   <div className="flex items-center gap-1.5">
-                    <span className="font-semibold text-slate-600">{vi ? 'Độ mờ vật cản đen' : 'Obstacle opacity'}</span>
+                    <span className="font-semibold text-slate-600">{vi ? 'Độ rõ chi tiết nền' : 'Obstacle opacity'}</span>
                     <input
                       type="range"
                       min={0}
@@ -2469,18 +2840,20 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
 
               <div className="font-mono text-xs text-slate-500">
                 {metricDimensions.widthM.toFixed(2)} × {metricDimensions.heightM.toFixed(2)} m
-                <span className="ml-2 text-slate-400">
-                  ({geometry.width}×{geometry.height} px · {geometry.resolution} m/px)
-                </span>
+                {!vi && (
+                  <span className="ml-2 text-slate-400">
+                    ({geometry.width}×{geometry.height} px · {geometry.resolution} m/px)
+                  </span>
+                )}
               </div>
             </div>
 
             <div className="flex items-center justify-center gap-4 text-[10px] text-slate-400 pt-0.5 border-t border-slate-100">
-              <span>{vi ? 'Cuộn chuột để zoom' : 'Scroll to zoom'}</span>
-              <span>{vi ? 'Space + kéo map' : 'Space + drag to pan'}</span>
-              <span>{vi ? 'Shift: khóa ngang/dọc' : 'Shift: lock ortho'}</span>
-              <span>{vi ? 'Alt: bỏ bắt dính' : 'Alt: disable snap'}</span>
-              <span>{vi ? 'Esc: thoát nét vẽ' : 'Esc: cancel drawing'}</span>
+              <span>{vi ? 'Cuộn chuột để thu/phóng' : 'Scroll to zoom'}</span>
+              <span>{vi ? 'Giữ Space + kéo bản đồ' : 'Space + drag to pan'}</span>
+              <span>{vi ? 'Giữ Shift: vẽ thẳng hàng' : 'Shift: lock ortho'}</span>
+              <span>{vi ? 'Giữ Alt: tắt bắt dính' : 'Alt: disable snap'}</span>
+              <span>{vi ? 'Esc: hủy nét đang vẽ' : 'Esc: cancel drawing'}</span>
             </div>
           </div>
         </div>
@@ -2500,6 +2873,21 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
             setPreviewMode(false);
             setActiveTool('room');
           }}
+          onOpenTrimWalls={() => {
+            setPreviewMode(false);
+            setSelected(null);
+            setHoveredSlamWallId(null);
+            updateDoc(
+              (prev) =>
+                prev.editorPrefs.cleanSlamWalls === false
+                  ? { ...prev, editorPrefs: { ...prev.editorPrefs, cleanSlamWalls: true } }
+                  : prev,
+              false
+            );
+            setActiveTool('trim_wall');
+          }}
+          trimmedSpurCount={cleanedSlam.trimmedSpurCount}
+          onResetTrimWalls={handleResetSlamWallTrims}
           onUpdateDoc={updateDoc}
           onDeleteSelected={handleDeleteSelected}
           onExportPng={handleExportPng}
@@ -2526,6 +2914,10 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
         loading={historyLoading}
         versions={versions}
         busyId={restoringVersionId}
+        geometry={geometry}
+        mapRasterUrl={mapRasterUrl}
+        pixelBuffer={pixelBuffer}
+        mapName={selectedMap?.mapName}
         onClose={() => setHistoryOpen(false)}
         onLoadIntoEditor={handleLoadVersionIntoEditor}
         onRestoreAndApply={handleRestoreVersion}

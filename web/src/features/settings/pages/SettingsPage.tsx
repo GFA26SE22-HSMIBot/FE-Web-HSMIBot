@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Bot,
   Cpu,
@@ -37,12 +37,22 @@ import { SettingsRobotSkeleton, SettingsRowsSkeleton, ShimmerBlock } from '../..
 import { formatDateOnly, formatTimeOnly } from '../../../utils/dateTime';
 import { personDetectionApi, type PersonDetectionConfig, type PersonWorkerStatus } from '../../../services/personDetectionApi';
 import {
+  getCachedFamilyMembers,
+  getCachedFireSensors,
+  getCachedHouseRobotsSettings,
+  invalidateCachedFamilyMembers,
+  prefetchFamilyMembersData,
+  prefetchFireSensorsData,
+  prefetchHouseRobotsSettingsData,
+  setCachedFamilyMembers,
+  setCachedFireSensors,
+  setCachedHouseRobotsSettings,
+} from '../../../services/houseDataCaches';
+import {
   HouseDetail,
   houseApi,
   MemberView,
   HouseInvitationView,
-  AwayModeView,
-  UpdateAwayModeRequest,
   SensorThresholdView,
   SensorMetric,
   SensorThresholdWrite,
@@ -64,7 +74,45 @@ interface SettingsViewProps {
   defaultSubTab?: string;
 }
 
-type SettingsCategory = 'robot' | 'house' | 'away' | 'sensors' | 'members' | 'language' | 'account' | null;
+type SettingsCategory = 'robot' | 'house' | 'sensors' | 'members' | 'language' | 'account' | null;
+
+const SENSOR_METRIC_LABELS_VI: Record<string, string> = {
+  TEMPERATURE: 'Cảm biến Nhiệt độ',
+  HUMIDITY: 'Cảm biến Độ ẩm',
+  SMOKE: 'Cảm biến Khói & Khí ga (MQ-2)',
+  SMOKE_PPM: 'Cảm biến Khói & Khí ga (ppm)',
+  AIR_QUALITY: 'Cảm biến Không khí (MQ-135)',
+  AIR_QUALITY_PPM: 'Cảm biến Không khí (ppm)',
+  GAS: 'Cảm biến Khí Ga',
+  GAS_LPG: 'Cảm biến Khí Ga (LPG)',
+  CO: 'Cảm biến Khí CO',
+  FLAME: 'Cảm biến Ngọn lửa',
+};
+
+const formatSensorMetricLabel = (metricType: string, vi: boolean): string =>
+  vi ? (SENSOR_METRIC_LABELS_VI[metricType] || metricType) : metricType;
+
+const formatSensorUnitLabel = (unit: string, vi: boolean): string => {
+  if (!vi) return unit;
+  if (unit === 'CELSIUS') return '°C';
+  if (unit === 'PERCENT') return '%';
+  if (unit === 'PPM') return 'ppm';
+  if (unit === 'ADC_COUNT') return 'chỉ số cảm biến';
+  return unit;
+};
+
+const buildThresholdEdits = (list: SensorThresholdView[]): Record<string, SensorThresholdWrite> => {
+  const initialEdits: Record<string, SensorThresholdWrite> = {};
+  list.forEach(t => {
+    initialEdits[t.metricType] = {
+      warningThreshold: t.configuration.warningThreshold,
+      criticalThreshold: t.configuration.criticalThreshold,
+      unit: t.configuration.unit,
+      enabled: t.configuration.enabled,
+    };
+  });
+  return initialEdits;
+};
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   lang,
@@ -91,7 +139,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   // Active category: null shows Overview Directory (Windows 11 horizontal cards),
   // a string value shows the dedicated sub-page for that category.
   const [activeCategory, setActiveCategory] = useState<SettingsCategory>(
-    defaultSubTab && ['robot', 'house', 'away', 'sensors', 'members', 'language', 'account'].includes(defaultSubTab)
+    defaultSubTab && ['robot', 'house', 'sensors', 'members', 'language', 'account'].includes(defaultSubTab)
       ? (defaultSubTab as SettingsCategory)
       : null
   );
@@ -106,23 +154,47 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   // =========================================================================
   // 1. ROBOT & TELEMETRY STATE (REAL)
   // =========================================================================
-  const [robots, setRobots] = useState<RobotView[]>([]);
-  const [robotStatuses, setRobotStatuses] = useState<RobotStatus[]>([]);
-  const [isLoadingRobots, setIsLoadingRobots] = useState(() => Boolean(houseId));
-  const [personConfig, setPersonConfig] = useState<PersonDetectionConfig | null>(null);
-  const [personLoading, setPersonLoading] = useState(() => Boolean(houseId));
+  const cachedRobots = houseId ? getCachedHouseRobotsSettings(houseId) : undefined;
+  const [robots, setRobots] = useState<RobotView[]>(() => cachedRobots?.robots || []);
+  const [robotStatuses, setRobotStatuses] = useState<RobotStatus[]>(() => cachedRobots?.statuses || []);
+  const [isLoadingRobots, setIsLoadingRobots] = useState(() => Boolean(houseId && !cachedRobots));
+  const [personConfig, setPersonConfig] = useState<PersonDetectionConfig | null>(() => cachedRobots?.personConfig ?? null);
+  const [personLoading, setPersonLoading] = useState(() => Boolean(houseId && !cachedRobots));
   const [personSaving, setPersonSaving] = useState(false);
   const [personWorker, setPersonWorker] = useState<PersonWorkerStatus | null>(null);
+  const latestRobotsRef = useRef<RobotView[]>(robots);
+  latestRobotsRef.current = robots;
+  const latestStatusesRef = useRef<RobotStatus[]>(robotStatuses);
+  latestStatusesRef.current = robotStatuses;
+  const latestPersonConfigRef = useRef<PersonDetectionConfig | null>(personConfig);
+  latestPersonConfigRef.current = personConfig;
   const primaryRobot = robots[0] || null;
   const primaryStatus = robotStatuses.find(s => s.robotId === primaryRobot?.robotId) || robotStatuses[0] || null;
 
   useEffect(() => {
-    setPersonConfig(null);
-    if (!houseId) return;
+    if (!houseId) {
+      setPersonConfig(null);
+      setPersonLoading(false);
+      return;
+    }
+    const entry = getCachedHouseRobotsSettings(houseId);
+    if (entry) {
+      setPersonConfig(entry.personConfig);
+      setPersonLoading(false);
+    } else {
+      setPersonConfig(null);
+      setPersonLoading(true);
+    }
     let active = true;
-    setPersonLoading(true);
     personDetectionApi.get(houseId).then(value => {
-      if (active) setPersonConfig(value);
+      if (!active) return;
+      setPersonConfig(value);
+      setCachedHouseRobotsSettings(houseId, {
+        robots: latestRobotsRef.current,
+        statuses: latestStatusesRef.current,
+        personConfig: value,
+        cachedAt: Date.now(),
+      });
     }).catch(() => {
       if (active) showToast(vi ? 'Không thể tải trạng thái giám sát người.' : 'Could not load person monitoring status.', false);
     }).finally(() => { if (active) setPersonLoading(false); });
@@ -147,7 +219,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (!houseId || !isOwner || !personConfig || personSaving) return;
     setPersonSaving(true);
     try {
-      setPersonConfig(await personDetectionApi.setEnabled(houseId, !personConfig.enabled));
+      const updatedConfig = await personDetectionApi.setEnabled(houseId, !personConfig.enabled);
+      setPersonConfig(updatedConfig);
+      setCachedHouseRobotsSettings(houseId, {
+        robots: latestRobotsRef.current,
+        statuses: latestStatusesRef.current,
+        personConfig: updatedConfig,
+        cachedAt: Date.now(),
+      });
       showToast(vi ? 'Đã cập nhật giám sát người.' : 'Person monitoring updated.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : (vi ? 'Không thể cập nhật giám sát người.' : 'Could not update person monitoring.'), false);
@@ -156,7 +235,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const loadRobots = useCallback(async () => {
     if (!houseId) return;
-    setIsLoadingRobots(true);
+    const entry = getCachedHouseRobotsSettings(houseId);
+    if (entry) {
+      setRobots(entry.robots);
+      setRobotStatuses(entry.statuses);
+      setIsLoadingRobots(false);
+    } else {
+      setIsLoadingRobots(true);
+    }
     try {
       const [robotList, statusList] = await Promise.all([
         robotApi.listHouseRobots(houseId).catch(() => []),
@@ -164,6 +250,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       ]);
       setRobots(robotList);
       setRobotStatuses(statusList);
+      setCachedHouseRobotsSettings(houseId, {
+        robots: robotList,
+        statuses: statusList,
+        personConfig: latestPersonConfigRef.current,
+        cachedAt: Date.now(),
+      });
     } catch {
       // ignore
     } finally {
@@ -216,77 +308,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   // =========================================================================
-  // 3. AWAY MODE STATE (REAL)
-  // =========================================================================
-  const [awayMode, setAwayMode] = useState<AwayModeView | null>(null);
-  const [isLoadingAway, setIsLoadingAway] = useState(() => Boolean(houseId));
-  const [isSavingAway, setIsSavingAway] = useState(false);
-  const [awayEnabled, setAwayEnabled] = useState(false);
-  const [awayStartTime, setAwayStartTime] = useState('08:00');
-  const [awayEndTime, setAwayEndTime] = useState('18:00');
-  const [awayMoveDetect, setAwayMoveDetect] = useState(true);
-  const [awayIntrusionDetect, setAwayIntrusionDetect] = useState(true);
-  const [awayFireDetect, setAwayFireDetect] = useState(true);
-  const [awayNotification, setAwayNotification] = useState(true);
-
-  const loadAwayMode = useCallback(async () => {
-    if (!houseId) return;
-    setIsLoadingAway(true);
-    try {
-      const data = await houseApi.getAwayMode(houseId);
-      setAwayMode(data);
-      if (data?.configuration) {
-        setAwayEnabled(data.configuration.enabled);
-        setAwayStartTime(data.configuration.startTime || '08:00');
-        setAwayEndTime(data.configuration.endTime || '18:00');
-        setAwayMoveDetect(data.configuration.movementDetectionEnabled ?? true);
-        setAwayIntrusionDetect(data.configuration.intrusionDetectionEnabled ?? true);
-        setAwayFireDetect(data.configuration.fireDetectionEnabled ?? true);
-        setAwayNotification(data.configuration.notificationEnabled ?? true);
-      }
-    } catch {
-      // AwayMode might not exist yet for this house
-    } finally {
-      setIsLoadingAway(false);
-    }
-  }, [houseId]);
-
-  const handleSaveAwayMode = async () => {
-    if (!houseId || !isOwner) return;
-    setIsSavingAway(true);
-    try {
-      const payload: UpdateAwayModeRequest = {
-        enabled: awayEnabled,
-        startTime: awayStartTime || null,
-        endTime: awayEndTime || null,
-        timezone: 'Asia/Ho_Chi_Minh',
-        movementDetectionEnabled: awayMoveDetect,
-        intrusionDetectionEnabled: awayIntrusionDetect,
-        fireDetectionEnabled: awayFireDetect,
-        notificationEnabled: awayNotification,
-      };
-      const saved = await houseApi.updateAwayMode(houseId, payload);
-      setAwayMode(saved);
-      showToast(vi ? 'Đã cập nhật chế độ Vắng nhà (Away Mode)!' : 'Away Mode updated successfully!');
-    } catch (err: any) {
-      showToast(err.message || (vi ? 'Lỗi lưu Away Mode.' : 'Failed to update Away Mode.'), false);
-    } finally {
-      setIsSavingAway(false);
-    }
-  };
-
-  // =========================================================================
   // 4. SENSOR THRESHOLDS STATE (REAL)
   // =========================================================================
-  const [thresholds, setThresholds] = useState<SensorThresholdView[]>([]);
-  const [metrics, setMetrics] = useState<Record<string, SensorMetric>>({});
-  const [isLoadingSensors, setIsLoadingSensors] = useState(() => Boolean(houseId));
+  const cachedSensors = houseId ? getCachedFireSensors(houseId) : undefined;
+  const [thresholds, setThresholds] = useState<SensorThresholdView[]>(() => cachedSensors?.thresholds || []);
+  const [metrics, setMetrics] = useState<Record<string, SensorMetric>>(() => cachedSensors?.metrics || {});
+  const [isLoadingSensors, setIsLoadingSensors] = useState(() => Boolean(houseId && !cachedSensors));
   const [savingMetric, setSavingMetric] = useState<string | null>(null);
-  const [thresholdEdits, setThresholdEdits] = useState<Record<string, SensorThresholdWrite>>({});
+  const [thresholdEdits, setThresholdEdits] = useState<Record<string, SensorThresholdWrite>>(() =>
+    buildThresholdEdits(cachedSensors?.thresholds || [])
+  );
+  const latestMetricsRef = useRef<Record<string, SensorMetric>>(metrics);
+  latestMetricsRef.current = metrics;
 
   const loadSensors = useCallback(async () => {
     if (!houseId) return;
-    setIsLoadingSensors(true);
+    const entry = getCachedFireSensors(houseId);
+    if (entry) {
+      setMetrics(entry.metrics);
+      setThresholds(entry.thresholds);
+      setThresholdEdits(buildThresholdEdits(entry.thresholds));
+      setIsLoadingSensors(false);
+    } else {
+      setIsLoadingSensors(true);
+    }
     try {
       const [metricData, threshData] = await Promise.all([
         houseApi.getSensorMetrics(houseId).catch(() => ({})),
@@ -294,17 +339,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       ]);
       setMetrics(metricData);
       setThresholds(threshData);
-
-      const initialEdits: Record<string, SensorThresholdWrite> = {};
-      threshData.forEach(t => {
-        initialEdits[t.metricType] = {
-          warningThreshold: t.configuration.warningThreshold,
-          criticalThreshold: t.configuration.criticalThreshold,
-          unit: t.configuration.unit,
-          enabled: t.configuration.enabled,
-        };
+      setThresholdEdits(buildThresholdEdits(threshData));
+      setCachedFireSensors(houseId, {
+        metrics: metricData,
+        thresholds: threshData,
+        cachedAt: Date.now(),
       });
-      setThresholdEdits(initialEdits);
     } catch {
       // ignore
     } finally {
@@ -317,8 +357,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setSavingMetric(metricType);
     try {
       const saved = await houseApi.updateSensorThreshold(houseId, metricType, thresholdEdits[metricType]);
-      setThresholds(prev => prev.map(t => (t.metricType === metricType ? saved : t)));
-      showToast(vi ? `Đã lưu ngưỡng cảm biến ${metricType}!` : `Threshold for ${metricType} saved!`);
+      setThresholds(prev => {
+        const next = prev.map(t => (t.metricType === metricType ? saved : t));
+        setCachedFireSensors(houseId, {
+          metrics: latestMetricsRef.current,
+          thresholds: next,
+          cachedAt: Date.now(),
+        });
+        return next;
+      });
+      showToast(vi ? `Đã lưu ngưỡng ${formatSensorMetricLabel(metricType, true)}!` : `Threshold for ${metricType} saved!`);
     } catch (err: any) {
       showToast(err.message || (vi ? 'Lỗi lưu ngưỡng cảm biến.' : 'Failed to save threshold.'), false);
     } finally {
@@ -332,11 +380,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (!houseId || !isOwner) return;
     setIsSavingAllSensors(true);
     try {
-      const metrics = Object.keys(thresholdEdits);
-      for (const m of metrics) {
+      const metricKeys = Object.keys(thresholdEdits);
+      const updatedMap = new Map<string, SensorThresholdView>();
+      for (const m of metricKeys) {
         const saved = await houseApi.updateSensorThreshold(houseId, m, thresholdEdits[m]);
-        setThresholds(prev => prev.map(t => (t.metricType === m ? saved : t)));
+        updatedMap.set(m, saved);
       }
+      setThresholds(prev => {
+        const next = prev.map(t => updatedMap.get(t.metricType) || t);
+        setCachedFireSensors(houseId, {
+          metrics: latestMetricsRef.current,
+          thresholds: next,
+          cachedAt: Date.now(),
+        });
+        return next;
+      });
       showToast(vi ? 'Đã lưu toàn bộ ngưỡng cảm biến!' : 'All sensor thresholds saved!');
     } catch (err: any) {
       showToast(err.message || (vi ? 'Lỗi lưu ngưỡng cảm biến.' : 'Failed to save thresholds.'), false);
@@ -348,28 +406,45 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   // =========================================================================
   // 5. MEMBERS & INVITATIONS STATE (REAL)
   // =========================================================================
-  const [members, setMembers] = useState<MemberView[]>([]);
-  const [invitations, setInvitations] = useState<HouseInvitationView[]>([]);
+  const cachedMembers = houseId ? getCachedFamilyMembers(houseId) : undefined;
+  const [members, setMembers] = useState<MemberView[]>(() => cachedMembers?.members || []);
+  const [invitations, setInvitations] = useState<HouseInvitationView[]>(() => cachedMembers?.invitations || []);
   const [inviteEmail, setInviteEmail] = useState('');
   const [isInviting, setIsInviting] = useState(false);
-  const [isLoadingMembers, setIsLoadingMembers] = useState(() => Boolean(houseId));
+  const [isLoadingMembers, setIsLoadingMembers] = useState(() => Boolean(houseId && !cachedMembers));
 
   const loadMembers = useCallback(async () => {
     if (!houseId) return;
-    setIsLoadingMembers(true);
+    const entry = getCachedFamilyMembers(houseId);
+    if (entry) {
+      setMembers(entry.members);
+      setInvitations(entry.invitations);
+      setIsLoadingMembers(false);
+    } else {
+      setIsLoadingMembers(true);
+    }
     try {
       const [memPage, invPage] = await Promise.all([
-        houseApi.listHouseMembers(houseId).catch(() => ({ items: [] })),
-        houseApi.listHouseInvitations(houseId).catch(() => ({ items: [] })),
+        houseApi.listHouseMembers(houseId, 'ACTIVE', 0, 100).catch(() => ({ items: [] as MemberView[] })),
+        isOwner
+          ? houseApi.listHouseInvitations(houseId, 'PENDING', 0, 100).catch(() => ({ items: [] as HouseInvitationView[] }))
+          : Promise.resolve({ items: [] as HouseInvitationView[] }),
       ]);
-      setMembers(memPage.items || []);
-      setInvitations(invPage.items || []);
+      const activeMembers = (memPage.items || []).filter(m => m.status === 'ACTIVE');
+      const pendingInvites = invPage.items || [];
+      setMembers(activeMembers);
+      setInvitations(pendingInvites);
+      setCachedFamilyMembers(houseId, {
+        members: activeMembers,
+        invitations: pendingInvites,
+        cachedAt: Date.now(),
+      });
     } catch {
       // ignore
     } finally {
       setIsLoadingMembers(false);
     }
-  }, [houseId]);
+  }, [houseId, isOwner]);
 
   const handleInviteMember = async () => {
     if (!houseId || !isOwner || !inviteEmail.trim()) return;
@@ -377,6 +452,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     try {
       await houseApi.inviteMember(houseId, { email: inviteEmail.trim() });
       setInviteEmail('');
+      invalidateCachedFamilyMembers(houseId);
       showToast(vi ? 'Đã gửi lời mời tham gia qua email!' : 'Invitation sent via email!');
       await loadMembers();
     } catch (err: any) {
@@ -390,6 +466,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (!houseId || !isOwner) return;
     try {
       await houseApi.revokeInvitation(houseId, invitationId);
+      invalidateCachedFamilyMembers(houseId);
       showToast(vi ? 'Đã thu hồi lời mời thành công.' : 'Invitation revoked.');
       await loadMembers();
     } catch (err: any) {
@@ -400,10 +477,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   // Load all data on mount or when houseId changes
   useEffect(() => {
     void loadRobots();
-    void loadAwayMode();
     void loadSensors();
     void loadMembers();
-  }, [loadRobots, loadAwayMode, loadSensors, loadMembers]);
+  }, [loadRobots, loadSensors, loadMembers]);
 
   // Periodic poll for robot status (every 4 seconds while on Settings tab)
   useEffect(() => {
@@ -423,8 +499,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         id: 'robot',
         label: vi ? 'Robot & Phần cứng' : 'Robot & Hardware',
         icon: '🤖',
-        badge: primaryStatus?.online ? (vi ? 'Online' : 'Online') : (vi ? 'Offline' : 'Offline'),
-        desc: vi ? 'Trạng thái MQTT, pin, định vị map, sync' : 'MQTT status, battery, pose, sync',
+        badge: primaryStatus?.online ? (vi ? 'Trực tuyến' : 'Online') : (vi ? 'Ngoại tuyến' : 'Offline'),
+        desc: vi ? 'Trạng thái kết nối, pin, vị trí trên bản đồ' : 'MQTT status, battery, pose, sync',
       },
       {
         id: 'house',
@@ -432,13 +508,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         icon: '🏡',
         badge: isOwner ? (vi ? 'Chủ nhà' : 'Owner') : (vi ? 'Thành viên' : 'Member'),
         desc: vi ? 'Tên nhà, địa chỉ, chuyển đổi không gian' : 'House name, address, switch spaces',
-      },
-      {
-        id: 'away',
-        label: vi ? 'Chế độ Vắng nhà' : 'Away Mode',
-        icon: '🛡️',
-        badge: awayEnabled ? (vi ? 'Đang bật' : 'Enabled') : (vi ? 'Tắt' : 'Disabled'),
-        desc: vi ? 'Lịch tự động tuần tra & cảnh báo đột nhập' : 'Auto patrol schedule & intrusion alert',
       },
       {
         id: 'sensors',
@@ -472,7 +541,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (!searchQuery.trim()) return list;
     const q = searchQuery.toLowerCase();
     return list.filter(item => item.label.toLowerCase().includes(q) || item.desc.toLowerCase().includes(q));
-  }, [vi, primaryStatus?.online, isOwner, awayEnabled, thresholds.length, members.length, lang, currentLang, searchQuery]);
+  }, [vi, primaryStatus?.online, isOwner, thresholds.length, members.length, lang, currentLang, searchQuery]);
 
   const handleSelectLanguage = (newLang: Language) => {
     setLanguage(newLang);
@@ -521,7 +590,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   type="text"
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
-                  placeholder={vi ? 'Tìm kiếm danh mục cài đặt (vd: Robot, Cảm biến, Vắng nhà...)' : 'Find a setting (e.g. Robot, Sensors, Away mode...)'}
+                  placeholder={vi ? 'Tìm kiếm danh mục cài đặt (vd: Robot, Cảm biến, Thành viên...)' : 'Find a setting (e.g. Robot, Sensors, Members...)'}
                   className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200/90 rounded-2xl text-xs font-semibold text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition shadow-2xs"
                 />
                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
@@ -537,10 +606,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             {/* List of Horizontal Bars / Rows (Windows 11 List Style) */}
             <div className="space-y-2.5">
-              {filteredCategories.map(item => (
+              {filteredCategories.map(item => {
+                const prefetchCategory = () => {
+                  if (!houseId) return;
+                  if (item.id === 'robot') void prefetchHouseRobotsSettingsData(houseId);
+                  else if (item.id === 'sensors') void prefetchFireSensorsData(houseId);
+                  else if (item.id === 'members') void prefetchFamilyMembersData(houseId, isOwner);
+                };
+                return (
                 <div
                   key={item.id}
                   onClick={() => setActiveCategory(item.id as SettingsCategory)}
+                  onMouseEnter={prefetchCategory}
+                  onFocus={prefetchCategory}
                   className="w-full bg-white hover:bg-slate-50 border border-slate-200/90 hover:border-blue-400/80 rounded-2xl p-4 sm:p-5 flex items-center justify-between transition cursor-pointer shadow-2xs group"
                 >
                   <div className="flex items-center space-x-4 min-w-0">
@@ -571,7 +649,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <ChevronRight className="w-5 h-5 text-slate-400 group-hover:text-blue-600 group-hover:translate-x-1 transition" />
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         ) : (
@@ -618,18 +697,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </button>
                 )}
 
-                {activeCategory === 'away' && isOwner && (
-                  <button
-                    type="button"
-                    onClick={handleSaveAwayMode}
-                    disabled={isSavingAway}
-                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition flex items-center space-x-1.5 shadow-xs cursor-pointer disabled:opacity-50"
-                  >
-                    {isSavingAway ? <LoaderCircle className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                    <span>{isSavingAway ? (vi ? 'Đang lưu...' : 'Saving...') : (vi ? 'Lưu Cài Đặt Vắng Nhà' : 'Save Away Settings')}</span>
-                  </button>
-                )}
-
                 {activeCategory === 'sensors' && isOwner && (
                   <button
                     type="button"
@@ -646,7 +713,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   type="button"
                   onClick={() => {
                     void loadRobots();
-                    void loadAwayMode();
                     void loadSensors();
                     void loadMembers();
                     showToast(vi ? 'Đã làm mới dữ liệu!' : 'Refreshed!');
@@ -732,19 +798,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         </div>
 
                         <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80">
-                          <span className="text-[11px] font-semibold text-slate-400 block">{vi ? 'Trạng thái MQTT' : 'MQTT Status'}</span>
+                          <span className="text-[11px] font-semibold text-slate-400 block">{vi ? 'Trạng thái kết nối' : 'MQTT Status'}</span>
                           <span className={`text-xs font-extrabold mt-1 inline-flex items-center space-x-1 ${
                             primaryStatus?.online ? 'text-emerald-600' : 'text-rose-600'
                           }`}>
                             <span className={`w-2 h-2 rounded-full ${primaryStatus?.online ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`} />
-                            <span>{primaryStatus?.online ? (vi ? 'ONLINE (Trực tuyến)' : 'ONLINE') : (vi ? 'OFFLINE (Mất kết nối)' : 'OFFLINE')}</span>
+                            <span>{primaryStatus?.online ? (vi ? 'Trực tuyến' : 'ONLINE') : (vi ? 'Ngoại tuyến' : 'OFFLINE')}</span>
                           </span>
                         </div>
 
                         <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80">
                           <span className="text-[11px] font-semibold text-slate-400 block">{vi ? 'Nguồn dữ liệu' : 'Data Source'}</span>
                           <span className="text-xs font-extrabold text-slate-800 font-mono mt-1 block">
-                            {primaryStatus?.source || 'DATABASE'}
+                            {vi
+                              ? (primaryStatus?.source === 'MQTT'
+                                  ? 'Trực tiếp từ Robot'
+                                  : primaryStatus?.source === 'DATABASE' || !primaryStatus?.source
+                                  ? 'Dữ liệu đã lưu'
+                                  : primaryStatus.source)
+                              : (primaryStatus?.source || 'DATABASE')}
                           </span>
                         </div>
                       </div>
@@ -755,7 +827,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           <div className="flex items-center space-x-2">
                             <Battery className="w-4 h-4 text-blue-600" />
                             <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                              {vi ? 'Điện Áp & Tỷ Lệ Pin Thực Tế' : 'Live Battery Telemetry'}
+                              {vi ? 'Tình Trạng Pin & Nguồn Điện' : 'Live Battery Telemetry'}
                             </h3>
                           </div>
                           <span className="font-mono text-sm font-extrabold text-blue-600 bg-white px-2.5 py-0.5 rounded-lg border border-slate-200 shadow-2xs">
@@ -779,13 +851,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs pt-1">
                           <div>
-                            <span className="text-[11px] text-slate-400 block">{vi ? 'Điện áp đo được' : 'Voltage'}</span>
+                            <span className="text-[11px] text-slate-400 block">{vi ? 'Điện áp pin' : 'Voltage'}</span>
                             <span className="font-bold font-mono text-slate-800">
                               {primaryStatus?.batteryVoltage != null ? `${primaryStatus.batteryVoltage} V` : '—'}
                             </span>
                           </div>
                           <div>
-                            <span className="text-[11px] text-slate-400 block">{vi ? 'Điện áp thô' : 'Raw Millivolts'}</span>
+                            <span className="text-[11px] text-slate-400 block">{vi ? 'Điện áp chi tiết (mV)' : 'Raw Millivolts'}</span>
                             <span className="font-bold font-mono text-slate-800">
                               {primaryStatus?.batteryMillivolts != null ? `${primaryStatus.batteryMillivolts} mV` : '—'}
                             </span>
@@ -806,33 +878,35 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         <div className="flex items-center space-x-2">
                           <Compass className="w-4 h-4 text-indigo-600" />
                           <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                            {vi ? 'Tọa Độ Định Vị SLAM (Frame Map)' : 'SLAM Map-Frame Pose'}
+                            {vi ? 'Vị Trí Hiện Tại Trên Bản Đồ' : 'SLAM Map-Frame Pose'}
                           </h3>
                         </div>
 
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                           <div className="p-2.5 bg-white rounded-xl border border-slate-200">
-                            <span className="text-[11px] text-slate-400 block">Tọa độ X</span>
+                            <span className="text-[11px] text-slate-400 block">{vi ? 'Tọa độ X' : 'X Position'}</span>
                             <span className="font-extrabold font-mono text-slate-900 mt-0.5 block">
                               {primaryStatus?.pose?.x != null ? `${primaryStatus.pose.x.toFixed(3)} m` : '—'}
                             </span>
                           </div>
                           <div className="p-2.5 bg-white rounded-xl border border-slate-200">
-                            <span className="text-[11px] text-slate-400 block">Tọa độ Y</span>
+                            <span className="text-[11px] text-slate-400 block">{vi ? 'Tọa độ Y' : 'Y Position'}</span>
                             <span className="font-extrabold font-mono text-slate-900 mt-0.5 block">
                               {primaryStatus?.pose?.y != null ? `${primaryStatus.pose.y.toFixed(3)} m` : '—'}
                             </span>
                           </div>
                           <div className="p-2.5 bg-white rounded-xl border border-slate-200">
-                            <span className="text-[11px] text-slate-400 block">Góc quay Yaw</span>
+                            <span className="text-[11px] text-slate-400 block">{vi ? 'Hướng quay' : 'Yaw Angle'}</span>
                             <span className="font-extrabold font-mono text-slate-900 mt-0.5 block">
                               {primaryStatus?.pose?.yaw != null
-                                ? `${(primaryStatus.pose.yaw * (180 / Math.PI)).toFixed(1)}°`
+                                ? (vi
+                                    ? `${Math.round((primaryStatus.pose.yaw * 180) / Math.PI) || 0}°`
+                                    : `${(primaryStatus.pose.yaw * (180 / Math.PI)).toFixed(1)}°`)
                                 : '—'}
                             </span>
                           </div>
                           <div className="p-2.5 bg-white rounded-xl border border-slate-200">
-                            <span className="text-[11px] text-slate-400 block">Độ trễ gói tin</span>
+                            <span className="text-[11px] text-slate-400 block">{vi ? 'Độ trễ tín hiệu' : 'Packet Age'}</span>
                             <span className="font-extrabold font-mono text-slate-900 mt-0.5 block">
                               {primaryStatus?.pose?.ageMs != null ? `${primaryStatus.pose.ageMs} ms` : '—'}
                             </span>
@@ -845,29 +919,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         <div className="flex items-center space-x-2">
                           <Activity className="w-4 h-4 text-emerald-600" />
                           <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                            {vi ? 'Trạng Thái Động Cơ & Đồ Thị ROS 2' : 'ROS 2 Graph & Motor State'}
+                            {vi ? 'Trạng Thái Vận Hành & Di Chuyển' : 'ROS 2 Graph & Motor State'}
                           </h3>
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                           <div className="p-3 bg-white rounded-xl border border-slate-200 flex items-center justify-between">
-                            <span className="text-slate-600 font-semibold">ROS2 Graph Ready:</span>
+                            <span className="text-slate-600 font-semibold">{vi ? 'Hệ thống dẫn đường:' : 'ROS2 Graph Ready:'}</span>
                             <span className={`font-mono font-bold ${primaryStatus?.navigation?.graphReady ? 'text-emerald-600' : 'text-slate-400'}`}>
-                              {primaryStatus?.navigation?.graphReady ? 'SẴN SÀNG' : 'CHỜ'}
+                              {primaryStatus?.navigation?.graphReady ? (vi ? 'Sẵn sàng' : 'READY') : (vi ? 'Đang chờ' : 'WAITING')}
                             </span>
                           </div>
 
                           <div className="p-3 bg-white rounded-xl border border-slate-200 flex items-center justify-between">
-                            <span className="text-slate-600 font-semibold">Motor Armed:</span>
+                            <span className="text-slate-600 font-semibold">{vi ? 'Trạng thái động cơ:' : 'Motor Armed:'}</span>
                             <span className="font-mono font-bold text-slate-700">
-                              {primaryStatus?.navigation?.armed ? 'ARMED' : 'IDLE'}
+                              {primaryStatus?.navigation?.armed ? (vi ? 'Đang hoạt động' : 'ARMED') : (vi ? 'Đang nghỉ' : 'IDLE')}
                             </span>
                           </div>
 
                           <div className="p-3 bg-white rounded-xl border border-slate-200 flex items-center justify-between">
-                            <span className="text-slate-600 font-semibold">Motor Faulted:</span>
+                            <span className="text-slate-600 font-semibold">{vi ? 'Cảnh báo lỗi động cơ:' : 'Motor Faulted:'}</span>
                             <span className={`font-mono font-bold ${primaryStatus?.navigation?.faulted ? 'text-rose-600' : 'text-emerald-600'}`}>
-                              {primaryStatus?.navigation?.faulted ? 'LỖI' : 'OK'}
+                              {primaryStatus?.navigation?.faulted ? (vi ? 'Có lỗi' : 'FAULT') : (vi ? 'Bình thường' : 'OK')}
                             </span>
                           </div>
                         </div>
@@ -895,7 +969,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         value={houseName}
                         disabled={!isOwner}
                         onChange={e => setHouseName(e.target.value)}
-                        placeholder={vi ? 'Nhập tên ngôi nhà...' : 'Enter house name...'}
                         className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition disabled:opacity-60"
                       />
                     </div>
@@ -909,7 +982,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         value={address}
                         disabled={!isOwner}
                         onChange={e => setAddress(e.target.value)}
-                        placeholder={vi ? 'Nhập địa chỉ nhà...' : 'Enter house address...'}
                         className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition disabled:opacity-60"
                       />
                     </div>
@@ -923,7 +995,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         value={description}
                         disabled={!isOwner}
                         onChange={e => setDescription(e.target.value)}
-                        placeholder={vi ? 'Mô tả ngắn gọn về căn hộ hoặc biệt thự...' : 'Brief description of the space...'}
                         className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition disabled:opacity-60"
                       />
                     </div>
@@ -979,159 +1050,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             )}
 
             {/* --------------------------------------------------------- */}
-            {/* 3. AWAY MODE (REAL)                                       */}
-            {/* --------------------------------------------------------- */}
-            {activeCategory === 'away' && (
-              <div className="space-y-5 animate-in fade-in duration-150">
-                <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-6">
-                  {isLoadingAway && !awayMode ? (
-                    <SettingsRowsSkeleton rows={5} ariaLabel={vi ? 'Đang tải cấu hình vắng nhà...' : 'Loading away mode settings...'} />
-                  ) : (
-                    <>
-                  {/* Master Toggle */}
-                  <div className="p-4 bg-amber-50 rounded-2xl border border-amber-200/80 flex items-center justify-between">
-                    <div>
-                      <h3 className="text-xs font-bold text-amber-950">
-                        {vi ? 'Kích hoạt Chế độ Vắng Nhà' : 'Enable Away Mode'}
-                      </h3>
-                      <p className="text-[11px] text-amber-800 mt-0.5">
-                        {vi
-                          ? 'Khi bật, hệ thống sẽ thực thi các kiểm tra an ninh nghiêm ngặt'
-                          : 'When enabled, high-priority intrusion sensors are armed'}
-                      </p>
-                    </div>
-                    <label className="relative inline-flex items-center cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={awayEnabled}
-                        disabled={!isOwner}
-                        onChange={e => setAwayEnabled(e.target.checked)}
-                        className="sr-only peer"
-                      />
-                      <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-600"></div>
-                    </label>
-                  </div>
-
-                  {/* Active Hours */}
-                  <div className="space-y-3">
-                    <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                      {vi ? 'Khung Giờ Kích Hoạt Tự Động' : 'Active Time Window'}
-                    </h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-600 mb-1">
-                          {vi ? 'Giờ bắt đầu' : 'Start Time'}
-                        </label>
-                        <input
-                          type="time"
-                          value={awayStartTime}
-                          disabled={!isOwner}
-                          onChange={e => setAwayStartTime(e.target.value)}
-                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold font-mono text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-600 mb-1">
-                          {vi ? 'Giờ kết thúc' : 'End Time'}
-                        </label>
-                        <input
-                          type="time"
-                          value={awayEndTime}
-                          disabled={!isOwner}
-                          onChange={e => setAwayEndTime(e.target.value)}
-                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold font-mono text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 4 Security Triggers */}
-                  <div className="space-y-3 pt-3 border-t border-slate-100">
-                    <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                      {vi ? 'Các Loại Cảnh Báo Kích Hoạt' : 'Armed Alert Triggers'}
-                    </h3>
-
-                    <div className="space-y-2.5">
-                      <label className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200/80 cursor-pointer">
-                        <div>
-                          <span className="text-xs font-bold text-slate-800 block">
-                            {vi ? 'Cảnh báo phát hiện chuyển động' : 'Movement Detection'}
-                          </span>
-                          <span className="text-[11px] text-slate-500 block">
-                            {vi ? 'Phát hiện đối tượng di chuyển bất thường trong các phòng' : 'Alert on unusual movement inside rooms'}
-                          </span>
-                        </div>
-                        <input
-                          type="checkbox"
-                          checked={awayMoveDetect}
-                          disabled={!isOwner}
-                          onChange={e => setAwayMoveDetect(e.target.checked)}
-                          className="rounded text-blue-600 focus:ring-blue-500 h-4 w-4"
-                        />
-                      </label>
-
-                      <label className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200/80 cursor-pointer">
-                        <div>
-                          <span className="text-xs font-bold text-slate-800 block">
-                            {vi ? 'Cảnh báo xâm nhập vùng cấm' : 'Intrusion Detection'}
-                          </span>
-                          <span className="text-[11px] text-slate-500 block">
-                            {vi ? 'Cảnh báo tức thì khi có người bước vào các phân vùng KEEP_OUT' : 'Immediate alert on KEEP_OUT zone entry'}
-                          </span>
-                        </div>
-                        <input
-                          type="checkbox"
-                          checked={awayIntrusionDetect}
-                          disabled={!isOwner}
-                          onChange={e => setAwayIntrusionDetect(e.target.checked)}
-                          className="rounded text-blue-600 focus:ring-blue-500 h-4 w-4"
-                        />
-                      </label>
-
-                      <label className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200/80 cursor-pointer">
-                        <div>
-                          <span className="text-xs font-bold text-slate-800 block">
-                            {vi ? 'Cảnh báo cháy & rò rỉ khí độc' : 'Fire & Smoke Detection'}
-                          </span>
-                          <span className="text-[11px] text-slate-500 block">
-                            {vi ? 'Ưu tiên cao nhất khi cảm biến khói/nhiệt/gas vượt ngưỡng' : 'Highest priority alarm on thermal/smoke breach'}
-                          </span>
-                        </div>
-                        <input
-                          type="checkbox"
-                          checked={awayFireDetect}
-                          disabled={!isOwner}
-                          onChange={e => setAwayFireDetect(e.target.checked)}
-                          className="rounded text-blue-600 focus:ring-blue-500 h-4 w-4"
-                        />
-                      </label>
-
-                      <label className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200/80 cursor-pointer">
-                        <div>
-                          <span className="text-xs font-bold text-slate-800 block">
-                            {vi ? 'Gửi thông báo đẩy đến điện thoại thành viên' : 'Push Notifications to Members'}
-                          </span>
-                          <span className="text-[11px] text-slate-500 block">
-                            {vi ? 'Gửi thông báo tức thì đến ứng dụng di động của tất cả thành viên' : 'Deliver notifications to all member devices'}
-                          </span>
-                        </div>
-                        <input
-                          type="checkbox"
-                          checked={awayNotification}
-                          disabled={!isOwner}
-                          onChange={e => setAwayNotification(e.target.checked)}
-                          className="rounded text-blue-600 focus:ring-blue-500 h-4 w-4"
-                        />
-                      </label>
-                    </div>
-                  </div>
-                    </>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* --------------------------------------------------------- */}
             {/* 4. SENSOR THRESHOLDS (REAL)                                */}
             {/* --------------------------------------------------------- */}
             {activeCategory === 'sensors' && (
@@ -1161,8 +1079,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   {m.includes('GAS') ? '⛽' : m.includes('SMOKE') ? '💨' : m.includes('CO') ? '☣️' : m.includes('TEMP') ? '🌡️' : '💧'}
                                 </span>
                                 <div>
-                                  <h3 className="text-xs font-extrabold text-slate-900 font-mono">{m}</h3>
-                                  <span className="text-[10px] text-slate-500">{vi ? 'Đơn vị đo:' : 'Unit:'} {edit.unit}</span>
+                                  <h3 className="text-xs font-extrabold text-slate-900">{formatSensorMetricLabel(m, vi)}</h3>
+                                  <span className="text-[10px] text-slate-500">{vi ? 'Đơn vị đo:' : 'Unit:'} {formatSensorUnitLabel(edit.unit, vi)}</span>
                                 </div>
                               </div>
 
@@ -1200,7 +1118,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-1">
                               <div>
                                 <label className="block text-[11px] font-semibold text-amber-700 mb-1">
-                                  {vi ? 'Ngưỡng cảnh báo (Warning)' : 'Warning Threshold'}
+                                  {vi ? 'Ngưỡng cảnh báo sớm' : 'Warning Threshold'}
                                 </label>
                                 <div className="flex items-center space-x-2">
                                   <input
@@ -1216,13 +1134,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                     }}
                                     className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg font-mono font-bold text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
                                   />
-                                  <span className="font-mono text-xs text-slate-500 font-bold shrink-0">{edit.unit}</span>
+                                  <span className="font-mono text-xs text-slate-500 font-bold shrink-0">{formatSensorUnitLabel(edit.unit, vi)}</span>
                                 </div>
                               </div>
 
                               <div>
                                 <label className="block text-[11px] font-semibold text-rose-700 mb-1">
-                                  {vi ? 'Ngưỡng nguy hiểm (Critical)' : 'Critical Threshold'}
+                                  {vi ? 'Ngưỡng báo động khẩn cấp' : 'Critical Threshold'}
                                 </label>
                                 <div className="flex items-center space-x-2">
                                   <input
@@ -1238,7 +1156,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                     }}
                                     className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg font-mono font-bold text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
                                   />
-                                  <span className="font-mono text-xs text-slate-500 font-bold shrink-0">{edit.unit}</span>
+                                  <span className="font-mono text-xs text-slate-500 font-bold shrink-0">{formatSensorUnitLabel(edit.unit, vi)}</span>
                                 </div>
                               </div>
                             </div>
@@ -1451,7 +1369,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <span className="text-base shrink-0">💡</span>
                     <p className="leading-relaxed">
                       {vi
-                        ? 'Cài đặt ngôn ngữ được ghi nhớ vào bộ nhớ trình duyệt (localStorage: hsmibot_lang) và áp dụng đồng bộ ngay lập tức cho thanh điều hướng, bản đồ SLAM, các thẻ sự kiện và thông báo.'
+                        ? 'Cài đặt ngôn ngữ được lưu tự động trên trình duyệt và áp dụng ngay cho thanh điều hướng, bản đồ ngôi nhà, các sự kiện và thông báo.'
                         : 'Language preference is stored in local storage and applied across sidebar, SLAM maps, events and notifications.'}
                     </p>
                   </div>
@@ -1494,7 +1412,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <h4 className="font-extrabold text-slate-800">{vi ? 'Thông tin phiên làm việc' : 'Session & System Info'}</h4>
                     <p className="text-[11px] leading-relaxed">
                       {vi
-                        ? 'Hệ thống tuân thủ xác thực phân quyền nghiêm ngặt theo mô hình House. Mọi thao tác đều được bảo vệ qua JWT và phiên làm việc an toàn.'
+                        ? 'Quyền truy cập được kiểm soát chặt chẽ theo từng ngôi nhà. Mọi thao tác của bạn đều được xác thực và bảo vệ an toàn.'
                         : 'Authenticated via scoped House tokens with zero client-side mock persistence.'}
                     </p>
                   </div>

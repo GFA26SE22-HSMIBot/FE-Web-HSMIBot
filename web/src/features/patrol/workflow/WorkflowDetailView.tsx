@@ -237,7 +237,7 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
             </span>
           </div>
           <div className="text-[11px] text-slate-500 mt-1">
-            {isVI ? 'Quy trình thực thi ROS2 tuần tự' : 'Ordered ROS2 Pipeline'}
+            {isVI ? 'Các bước thực hiện lần lượt' : 'Ordered pipeline'}
           </div>
         </div>
 
@@ -316,7 +316,7 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
               className="px-3 py-1.5 bg-sky-50 hover:bg-sky-100 text-[#0284C7] rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer border border-sky-200"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>{isVI ? '+ Tạo lịch trình mới' : '+ Create Schedule'}</span>
+              <span>{isVI ? 'Tạo lịch trình mới' : 'Create Schedule'}</span>
             </button>
           )}
         </div>

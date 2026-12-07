@@ -335,7 +335,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
       setRosStatus('connected');
       addLog(
         'info',
-        `Đã kết nối thành công tới ROS 2 Gazebo Bridge (${rosWsUrl}). Đang lắng nghe /odom...`,
+        'Đã kết nối với bộ mô phỏng robot. Đang theo dõi vị trí...',
         `Successfully connected to ROS 2 Gazebo Bridge (${rosWsUrl}). Listening to /odom...`
       );
       // Subscribe to /odom (nav_msgs/msg/Odometry)
@@ -679,25 +679,25 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
 
           addLog(
             'condition',
-            `[Bước ${stepIdx + 1} - Rẽ nhánh điều kiện]: ${formula} | Thực tế: ${actualStr} -> Kết quả: ${isFireRisk ? 'ĐÚNG (TRUE)' : 'SAI (FALSE)'}. ${branchDesc}`,
+            `[Bước ${stepIdx + 1} - Kiểm tra điều kiện]: ${formula} | Thực tế: ${actualStr} -> Kết quả: ${isFireRisk ? 'Đúng' : 'Sai'}. ${branchDesc}`,
             `[Step ${stepIdx + 1} - Conditional Branch]: ${formula} | Actual: ${actualStr} -> Result: ${isFireRisk ? 'TRUE' : 'FALSE'}. ${branchDesc}`
           );
         } else if (currentStep.type === 'ENVIRONMENT_SENSE') {
           addLog(
             'info',
-            `[Bước ${stepIdx + 1} - Đọc cảm biến]: Gas = ${sensors.gasPpm} ppm, Nhiệt độ = ${sensors.temperatureCelsius}°C tại ${currentStep.endpointName}.`,
+            `[Bước ${stepIdx + 1} - Đọc cảm biến]: Khí gas = ${sensors.gasPpm} ppm, Nhiệt độ = ${sensors.temperatureCelsius}°C tại ${currentStep.endpointName}.`,
             `[Step ${stepIdx + 1} - Sense]: Gas = ${sensors.gasPpm} ppm, Temp = ${sensors.temperatureCelsius}°C at ${currentStep.endpointName}.`
           );
         } else if (currentStep.type === 'SECURITY_SCAN') {
           addLog(
             'info',
-            `[Bước ${stepIdx + 1} - Quét an ninh]: Hoàn thành nhận diện FaceNet 360° tại ${currentStep.endpointName}. Không phát hiện đối tượng lạ.`,
+            `[Bước ${stepIdx + 1} - Quét an ninh]: Hoàn thành quét khuôn mặt 360° tại ${currentStep.endpointName}. Không phát hiện người lạ.`,
             `[Step ${stepIdx + 1} - Security]: Completed FaceNet 360° scan at ${currentStep.endpointName}. No unauthorized person detected.`
           );
         } else if (currentStep.type === 'DOCK_CHARGE') {
           addLog(
             'info',
-            `[Bước ${stepIdx + 1} - Về trạm sạc]: Robot đã cập cảng trạm sạc an toàn. Bắt đầu nạp điện và chẩn đoán hệ thống.`,
+            `[Bước ${stepIdx + 1} - Về trạm sạc]: Robot đã về trạm sạc an toàn. Bắt đầu sạc pin và kiểm tra hệ thống.`,
             `[Step ${stepIdx + 1} - Dock]: Robot safely docked at home base. Battery charging initialized.`
           );
         } else {
@@ -738,7 +738,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
       });
       addLog(
         'info',
-        'Áp dụng preset: [Môi trường bình thường] (Gas: 85 ppm, Temp: 31.5°C).',
+        'Áp dụng tình huống thử: [Môi trường bình thường] (Khí gas: 85 ppm, Nhiệt độ: 31.5°C).',
         'Applied preset: [Normal Environment] (Gas: 85 ppm, Temp: 31.5°C).'
       );
     } else if (preset === 'fire') {
@@ -751,7 +751,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
       });
       addLog(
         'warn',
-        'Áp dụng preset: [Nguy cơ cháy nổ] (Gas: 500 ppm > 400, Temp: 75°C > 60). Sẽ kích hoạt nhánh cảnh báo!',
+        'Áp dụng tình huống thử: [Nguy cơ cháy nổ] (Khí gas: 500 ppm > 400, Nhiệt độ: 75°C > 60). Sẽ kích hoạt nhánh cảnh báo!',
         'Applied preset: [Fire Risk] (Gas: 500 ppm > 400, Temp: 75°C > 60). Will trigger warning branch!'
       );
     } else if (preset === 'low_battery') {
@@ -761,7 +761,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
       }));
       addLog(
         'warn',
-        'Áp dụng preset: [Cảnh báo nguồn]. Pre-flight check sẽ từ chối chạy thực tế!',
+        'Áp dụng tình huống thử: [Pin yếu]. Hệ thống sẽ chặn chạy thực tế để đảm bảo an toàn!',
         'Applied preset: [Power Warning]. Pre-flight check will block Real Run!'
       );
     } else if (preset === 'sensor_fail') {
@@ -771,7 +771,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
       }));
       addLog(
         'error',
-        'Áp dụng preset: [Lỗi cảm biến] (Sensor Status: Không khả dụng). Bước đo môi trường sẽ thất bại!',
+        'Áp dụng tình huống thử: [Lỗi cảm biến] (Không khả dụng). Bước đo môi trường sẽ thất bại!',
         'Applied preset: [Sensor Failure] (Sensor Status: Unavailable). Environmental step will fail!'
       );
     }
@@ -835,14 +835,14 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-lg font-bold text-slate-900 tracking-tight">
-              Quản Lý Chu Trình Nhiệm Vụ Robot (Step Workflows)
+              Kiểm Thử Kịch Bản Tuần Tra Robot
             </h1>
             <span className="px-2 py-0.5 rounded-md bg-sky-100 border border-sky-300 text-sky-800 text-[11px] font-bold uppercase tracking-wider">
               BIỆT THỰ MINI 5M X 6M (CÓ SÂN VƯỜN)
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Mô phỏng chu trình nhiệm vụ robot tuần tra, báo cháy và tiếp đón khách theo mô hình thực tế (Ảnh 1 &amp; 2)
+            Chạy thử chu trình robot tuần tra, báo cháy và tiếp đón khách trên mặt bằng ngôi nhà mẫu
           </p>
         </div>
 
@@ -869,10 +869,10 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                 ? 'bg-sky-50 text-[#0284C7] border border-[#0284C7] ring-2 ring-sky-500/20 shadow-xs'
                 : 'bg-white hover:bg-slate-50 text-slate-700 border border-slate-300'
             }`}
-            title="Mở khung cửa sổ Phòng giả lập Gazebo 3D để quan sát song song với Bản đồ 2D"
+            title="Mở khung cửa sổ mô phỏng 3D để quan sát song song với sơ đồ 2D"
           >
             <span className={`w-2 h-2 rounded-full ${isGazeboSimOpen ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
-            <span>[•] Phòng giả lập gazebo</span>
+            <span>Xem mô phỏng 3D</span>
           </button>
 
           {/* Play / Pause (Green) */}
@@ -954,7 +954,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
               }`}
             >
               <Zap className="w-3.5 h-3.5 text-amber-500" />
-              <span>GIẢ LẬP WEB</span>
+              <span>MÔ PHỎNG TRÊN WEB</span>
             </button>
 
             <button
@@ -967,7 +967,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
               }`}
             >
               <span className={`w-2 h-2 rounded-full ${rosStatus === 'connected' ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`} />
-              <span>BẬT ROS</span>
+              <span>KẾT NỐI ROBOT THẬT</span>
             </button>
           </div>
 
@@ -1020,9 +1020,9 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
 
         {/* ROS Connection Status Info */}
         {simEngineMode === 'ros' && (
-          <div className="flex items-center space-x-2 text-xs font-mono bg-emerald-50 text-emerald-800 px-3 py-1 rounded-xl border border-emerald-200 shadow-2xs">
+          <div className="flex items-center space-x-2 text-xs bg-emerald-50 text-emerald-800 px-3 py-1 rounded-xl border border-emerald-200 shadow-2xs">
             <span className={`w-2 h-2 rounded-full ${rosStatus === 'connected' ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
-            <span>ROSBridge: {rosStatus === 'connected' ? `Đã kết nối (${rosWsUrl})` : `Đang kết nối... (${rosWsUrl})`}</span>
+            <span>Kết nối Robot: {rosStatus === 'connected' ? 'Đã kết nối trực tiếp' : 'Đang kết nối...'}</span>
           </div>
         )}
       </div>
@@ -1075,7 +1075,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                     }`}
                   >
                     <Bot className="w-3.5 h-3.5" />
-                    <span>MÔI TRƯỜNG 3D (GAZEBO)</span>
+                    <span>GÓC NHÌN 3D</span>
                   </button>
 
                   <button
@@ -1088,20 +1088,20 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                     }`}
                   >
                     <Layers className="w-3.5 h-3.5" />
-                    <span>BẢN ĐỒ 2D (FE)</span>
+                    <span>SƠ ĐỒ 2D</span>
                   </button>
                 </div>
               </div>
             </div>
 
             {/* Sub-bar hint */}
-            <div className="px-5 py-1.5 bg-slate-100/70 border-b border-slate-200/80 flex items-center justify-between text-[11px] text-slate-500 font-mono">
+            <div className="px-5 py-1.5 bg-slate-100/70 border-b border-slate-200/80 flex items-center justify-between text-[11px] text-slate-500">
               {simulationViewMode === '3d' ? (
-                <span>Kéo chuột xoay góc nhìn 3D • Cuộn chuột để phóng to/thu nhỏ • Robot LiDAR phản hồi thời gian thực</span>
+                <span>Kéo chuột xoay góc nhìn 3D • Cuộn chuột để phóng to/thu nhỏ</span>
               ) : (
                 <span>Nhấp chuột vào bất kỳ vị trí trên sàn hoặc điểm mốc để điều hướng robot tới mục tiêu</span>
               )}
-              <span className="text-[10px] text-slate-400">Gốc tọa độ (0,0,0) tại góc Tây Nam (Sân vườn)</span>
+              <span className="text-[10px] text-slate-400">Gốc tham chiếu tại góc Tây Nam (Sân vườn)</span>
             </div>
 
             {/* Simulation Canvas Body */}
@@ -1216,7 +1216,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
             <div>
               <div className="flex items-center space-x-2">
                 <h3 className="text-xs font-black text-[#0F172A] uppercase tracking-wider">
-                  NHẬT KÝ MÔ PHỎNG & GIÁM SÁT TELEMETRY
+                  NHẬT KÝ & THÔNG SỐ CHẠY THỬ
                 </h3>
                 <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
                   status === 'RUNNING' 
@@ -1228,11 +1228,17 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                     : 'bg-slate-100 text-slate-700'
                 }`}>
                   <span className={`w-1.5 h-1.5 rounded-full mr-1.5 ${status === 'RUNNING' ? 'bg-emerald-500 animate-ping' : 'bg-slate-400'}`} />
-                  {status}
+                  {({
+                    READY: 'Sẵn sàng',
+                    RUNNING: 'Đang chạy',
+                    PAUSED: 'Tạm dừng',
+                    PASSED: 'Hoàn tất',
+                    FAILED: 'Thất bại',
+                  } as Record<string, string>)[status] ?? status}
                 </span>
               </div>
               <p className="text-[11px] text-[#64748B]">
-                Hệ thống ghi nhận sự kiện điều hướng, chấp hành viên và telemetry thời gian thực
+                Ghi nhận toàn bộ quá trình di chuyển, thao tác và thông số của robot theo thời gian thực
               </p>
             </div>
           </div>
@@ -1293,7 +1299,13 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                     ? 'bg-purple-950 text-purple-400 border border-purple-800'
                     : 'bg-sky-950 text-sky-400 border border-sky-800'
                 }`}>
-                  {log.type.toUpperCase()}
+                  {({
+                    info: 'THÔNG TIN',
+                    warn: 'CẢNH BÁO',
+                    error: 'LỖI',
+                    success: 'THÀNH CÔNG',
+                    condition: 'ĐIỀU KIỆN',
+                  } as Record<string, string>)[log.type] ?? log.type.toUpperCase()}
                 </span>
                 <span className="text-slate-300 flex-1">
                   {lang === 'vi' ? log.messageVI : log.messageEN}
@@ -1355,33 +1367,33 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
                   <strong className="text-slate-900">{workflow.nameVI || workflow.name}</strong>
                 </div>
                 <div>
-                  <span className="text-slate-500 font-mono">{t('workflow:assignedAmr')}</span>{' '}
-                  <strong className="text-[#0284C7]">OTTO-AMR-01 (IP: 192.168.1.120)</strong>
+                  <span className="text-slate-500">{t('workflow:assignedAmr')}</span>{' '}
+                  <strong className="text-[#0284C7]">HSMIBot Alpha</strong>
                 </div>
                 <div>
-                  <span className="text-slate-500 font-mono">{t('workflow:waypoints_1')}</span>{' '}
+                  <span className="text-slate-500">{t('workflow:waypoints_1')}</span>{' '}
                   <strong className="text-slate-900">{workflow.steps?.length} {t('workflow:nodes')}</strong>
                 </div>
                 <div>
-                  <span className="text-slate-500 font-mono">{t('workflow:simulation')}</span>{' '}
-                  <strong className="text-emerald-600 font-bold">✓ PASSED ({simulationId})</strong>
+                  <span className="text-slate-500">{t('workflow:simulation')}</span>{' '}
+                  <strong className="text-emerald-600 font-bold">✓ Đạt kiểm thử</strong>
                 </div>
               </div>
 
               {/* Progressive Checklist */}
               <div className="space-y-2">
-                <label className="block text-[10px] font-mono font-bold text-[#64748B] uppercase tracking-wider">
+                <label className="block text-[10px] font-bold text-[#64748B] uppercase tracking-wider">
                   {t('workflow:systemPreflightChecklist')}
                 </label>
 
                 <div className="space-y-1.5 font-medium">
                   {/* Item 1 */}
                   <div className="p-2.5 rounded-xl border border-slate-200 bg-white flex items-center justify-between">
-                    <span className="text-slate-700">1. Kết nối Robot OTTO-AMR-01 (Heartbeat ping)</span>
+                    <span className="text-slate-700">1. Kết nối tới robot HSMIBot Alpha</span>
                     {preflightStep >= 1 ? (
                       <span className="text-emerald-600 font-bold text-[11px] flex items-center space-x-1">
                         <Check className="w-3.5 h-3.5" />
-                        <span>Online (8ms)</span>
+                        <span>Đã kết nối</span>
                       </span>
                     ) : (
                       <span className="text-slate-400 text-[11px] animate-pulse">Đang kiểm tra...</span>
@@ -1390,11 +1402,11 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
 
                   {/* Item 2 */}
                   <div className="p-2.5 rounded-xl border border-slate-200 bg-white flex items-center justify-between">
-                    <span className="text-slate-700">2. ROS2 Task Engine Daemon (/otto/task_queue)</span>
+                    <span className="text-slate-700">2. Bộ điều khiển nhiệm vụ trên robot</span>
                     {preflightStep >= 2 ? (
                       <span className="text-emerald-600 font-bold text-[11px] flex items-center space-x-1">
                         <Check className="w-3.5 h-3.5" />
-                        <span>Connected</span>
+                        <span>Sẵn sàng</span>
                       </span>
                     ) : (
                       <span className="text-slate-400 text-[11px] animate-pulse">Đang kiểm tra...</span>
@@ -1403,11 +1415,11 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
 
                   {/* Item 3 */}
                   <div className="p-2.5 rounded-xl border border-slate-200 bg-white flex items-center justify-between">
-                    <span className="text-slate-700">3. Bản đồ LiDAR 2D Tầng 1 (Floor 1 Map)</span>
+                    <span className="text-slate-700">3. Bản đồ ngôi nhà (Tầng 1)</span>
                     {preflightStep >= 3 ? (
                       <span className="text-emerald-600 font-bold text-[11px] flex items-center space-x-1">
                         <Check className="w-3.5 h-3.5" />
-                        <span>Đã nạp 100%</span>
+                        <span>Đã tải 100%</span>
                       </span>
                     ) : (
                       <span className="text-slate-400 text-[11px] animate-pulse">Đang kiểm tra...</span>
@@ -1429,7 +1441,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
 
                   {/* Item 5 */}
                   <div className="p-2.5 rounded-xl border border-slate-200 bg-white flex items-center justify-between">
-                    <span className="text-slate-700">5. Nút dừng khẩn cấp phần cứng (E-Stop)</span>
+                    <span className="text-slate-700">5. Nút dừng khẩn cấp trên robot</span>
                     {preflightStep >= 5 ? (
                       <span className="text-emerald-600 font-bold text-[11px] flex items-center space-x-1">
                         <Check className="w-3.5 h-3.5" />

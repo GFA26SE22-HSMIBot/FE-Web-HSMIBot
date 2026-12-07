@@ -135,7 +135,7 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
     setExecutionState(prev => ({
       ...prev,
       status: 'returning',
-      currentStepNameVI: 'Điều hướng khẩn cấp về Trạm Sạc Tự Động (Docking)',
+      currentStepNameVI: 'Điều hướng khẩn cấp về Trạm Sạc Tự Động',
       currentStepNameEN: 'Navigating to Auto-Docking Station'
     }));
     onExecutionControl?.('dock');
@@ -223,7 +223,7 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
                   id="btn-inspect-running-workflow"
                   onClick={() => onNavigateToWorkflow?.(executionState.workflowId, executionState.workflowName)}
                   className="inline-flex items-center space-x-1.5 px-2.5 py-1 bg-sky-50 hover:bg-sky-100 text-[#0284C7] rounded-lg border border-sky-200 font-bold text-[11px] transition cursor-pointer"
-                  title="Xem chi tiết định nghĩa Workflow (View Mode)"
+                  title={isVI ? 'Xem chi tiết kịch bản' : 'Inspect Workflow Definition'}
                 >
                   <Layers className="w-3.5 h-3.5" />
                   <span>{executionState.workflowName}</span>
@@ -592,7 +592,7 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
                               onNavigateToWorkflow?.(sch.workflowId, sch.workflowName);
                             }}
                             className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-[#0284C7] bg-sky-50 hover:bg-sky-100 border border-sky-200 transition cursor-pointer group/wf"
-                            title="Bấm để mở trang Chi Tiết Workflow (View Mode)"
+                            title={isVI ? 'Bấm để xem chi tiết kịch bản' : 'Click to inspect Workflow details'}
                           >
                             <Layers className="w-3 h-3 text-[#0284C7]" />
                             <span className="truncate max-w-[150px]">{sch.workflowName}</span>
@@ -644,7 +644,7 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
                       <td className="py-4 px-4">
                         <div className="text-xs font-semibold text-slate-900">{frequency}</div>
                         <div className="text-[10px] font-mono text-slate-500 mt-0.5">
-                          Next: <strong className="text-slate-800">{sch.nextRun || '—'}</strong>
+                          {isVI ? 'Kế tiếp:' : 'Next:'} <strong className="text-slate-800">{sch.nextRun || '—'}</strong>
                         </div>
                       </td>
 
@@ -698,7 +698,7 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
                                 titleVI: sch.nameVI,
                                 titleEN: sch.nameEN,
                                 workflowName: sch.workflowName || sch.nameEN,
-                                robotId: 'OTTO-AMR-01',
+                                robotId: 'HSMIBot Alpha',
                                 status: 'running',
                                 currentStepIndex: 1,
                                 totalSteps: sch.waypoints?.length || sch.waypointsCount || 4,

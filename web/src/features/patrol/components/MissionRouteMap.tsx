@@ -3,9 +3,10 @@ import { mappingApi, type MapView } from '../../../services/mappingApi';
 import type { MissionRouteView, RouteIssue, RoutePlan, RoutePolicy, RouteTarget } from '../../../services/routePlanApi';
 import { isRotatedMap } from '../../mapping/mapGeometry';
 import {
-  enforcementLabel, evidenceLabel, routeFrame, RULE_COLORS, ruleLabel, stepSummaries, svgPoints, TARGET_STATUS_COLORS,
+  enforcementLabel, evidenceLabel, routeActionLabel, routeFrame, RULE_COLORS, ruleLabel, ruleTypeLabel, stepSummaries, svgPoints, TARGET_STATUS_COLORS,
   targetLabel, targetStatuses, targetStatusLabel, toSvg, uniqueIssues,
 } from '../routePlanView';
+import { stepStatusLabel } from '../missionLabels';
 
 interface Props {
   plan: RoutePlan;
@@ -67,15 +68,15 @@ export const MissionRouteMap: React.FC<Props> = ({ plan, view, issues, vi }) => 
         </span>
         <span className={`rounded-md px-2 py-0.5 font-semibold ${frozen ? 'bg-slate-100 text-slate-700' : 'bg-sky-50 text-sky-700'}`}>
           {frozen
-            ? (vi ? `Đã chốt khi bắt đầu (v${plan.planVersion})` : `Frozen at start (v${plan.planVersion})`)
+            ? (vi ? 'Đã chốt khi bắt đầu' : `Frozen at start (v${plan.planVersion})`)
             : (vi ? 'Xem trước theo dữ liệu hiện tại' : 'Preview from current data')}
         </span>
       </div>
 
       {allIssues.length > 0 && (
         <ul className="space-y-1 rounded-xl border border-rose-200 bg-rose-50 p-3 text-[11px] text-rose-800">
-          <li className="font-bold">{vi ? 'Mission sẽ bị từ chối khi bắt đầu:' : 'The Mission will be refused at start:'}</li>
-          {allIssues.map(issue => <li key={`${issue.code}|${issue.message}`}><span className="font-mono">{issue.code}</span> — {issue.message}</li>)}
+          <li className="font-bold">{vi ? 'Nhiệm vụ sẽ không thể bắt đầu do các lỗi sau:' : 'The Mission will be refused at start:'}</li>
+          {allIssues.map(issue => <li key={`${issue.code}|${issue.message}`}>{!vi && <><span className="font-mono">{issue.code}</span> — </>}{issue.message}</li>)}
         </ul>
       )}
 
@@ -147,7 +148,7 @@ export const MissionRouteMap: React.FC<Props> = ({ plan, view, issues, vi }) => 
         <span><span className="mr-1 inline-block h-0.5 w-4 bg-sky-500 align-middle" />{vi ? 'Đường đi hiện tại của Robot' : 'Current robot path'}</span>
         <span><span className="mr-1 inline-block h-0.5 w-4 bg-slate-700 align-middle" />{vi ? 'Vị trí đã ghi nhận' : 'Recorded positions'}</span>
         {Object.entries(RULE_COLORS).map(([rule, color]) => (
-          <span key={rule}><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm align-middle" style={{ background: color, opacity: 0.6 }} />{rule}</span>
+          <span key={rule}><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm align-middle" style={{ background: color, opacity: 0.6 }} />{ruleTypeLabel(rule, vi)}</span>
         ))}
       </div>
 
@@ -171,12 +172,12 @@ export const MissionRouteMap: React.FC<Props> = ({ plan, view, issues, vi }) => 
       {live && (
         <div className="rounded-xl border border-sky-100 bg-sky-50/60 p-3 text-[11px] text-sky-900">
           <p className="font-semibold">
-            {vi ? 'Robot' : 'Robot'}: ({live.pose.x.toFixed(2)}, {live.pose.y.toFixed(2)}) · {vi ? 'giới hạn hiện tại' : 'current limit'} ≤ {live.effectiveMaxLinearVelocity.toFixed(2)} m/s, ≤ {live.effectiveMaxAngularVelocity.toFixed(2)} rad/s
+            {vi ? 'Robot' : 'Robot'}: ({live.pose.x.toFixed(2)}, {live.pose.y.toFixed(2)}) · {vi ? 'giới hạn hiện tại' : 'current limit'} ≤ {live.effectiveMaxLinearVelocity.toFixed(2)} m/s{!vi ? `, ≤ ${live.effectiveMaxAngularVelocity.toFixed(2)} rad/s` : ''}
           </p>
           <p className="mt-0.5">
             {live.activePolicyIds.length
               ? `${vi ? 'Đang trong' : 'Inside'}: ${live.activePolicyIds.map(id => { const p = policyById.get(id); return p ? `${p.zoneName || p.zoneKey} (${ruleLabel(p, vi)})` : id; }).join('; ')}`
-              : (vi ? 'Không nằm trong Zone có luật.' : 'Not inside a rule zone.')}
+              : (vi ? 'Không nằm trong khu vực có giới hạn.' : 'Not inside a rule zone.')}
           </p>
           {!live.velocityReported && (
             <p className="mt-0.5 text-sky-700">{vi ? 'Robot chưa gửi vận tốc thực tế; giới hạn trên được suy ra từ kế hoạch và vị trí.' : 'The robot does not report velocity; the limit above is derived from the plan and position.'}</p>
@@ -189,11 +190,11 @@ export const MissionRouteMap: React.FC<Props> = ({ plan, view, issues, vi }) => 
           <li key={step.workflowStepId} className="rounded-xl border border-slate-200 bg-white p-2.5 text-[11px]">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-semibold text-slate-800">
-                {step.name} <span className="font-mono text-slate-500">{step.action}{step.zoneKey ? ` · ${step.zoneKey}` : ''}</span>
+                {step.name} <span className={vi ? 'font-normal text-slate-500' : 'font-mono text-slate-500'}>· {routeActionLabel(step.action, vi)}{!vi && step.zoneKey ? ` · ${step.zoneKey}` : ''}</span>
                 {step.conditional && <span className="ml-1 rounded bg-amber-100 px-1 text-amber-800">{vi ? 'có thể bỏ qua theo điều kiện' : 'conditional step'}</span>}
                 {step.returnToStart && <span className="ml-1 rounded bg-slate-100 px-1 text-slate-700">{vi ? 'quay lại điểm đầu' : 'returns to start'}</span>}
               </span>
-              <span className="text-slate-600">{view ? `${step.reached}/${step.targets.length} ${vi ? 'điểm đã tới' : 'reached'}` : `${step.targets.length} ${vi ? 'điểm' : 'targets'}`}{step.status ? ` · ${step.status}` : ''}</span>
+              <span className="text-slate-600">{view ? `${step.reached}/${step.targets.length} ${vi ? 'điểm đã tới' : 'reached'}` : `${step.targets.length} ${vi ? 'điểm' : 'targets'}`}{step.status ? ` · ${stepStatusLabel(step.status, vi)}` : ''}</span>
             </div>
             <ul className="mt-1.5 flex flex-wrap gap-1.5">
               {step.targets.map(target => {
@@ -204,7 +205,7 @@ export const MissionRouteMap: React.FC<Props> = ({ plan, view, issues, vi }) => 
                     title={s?.source ? `${targetStatusLabel(status, vi)} — ${evidenceLabel(s.source, vi)}` : targetStatusLabel(status, vi)}>
                     {target.seq}. {targetLabel(target, vi)}
                     {view && <span className="ml-1 text-slate-500">· {targetStatusLabel(status, vi)}</span>}
-                    {target.policyIds.length > 0 && <span className="ml-1 text-slate-500">· {target.policyIds.map(id => policyById.get(id)?.ruleType ?? id).join(', ')}</span>}
+                    {target.policyIds.length > 0 && <span className="ml-1 text-slate-500">· {target.policyIds.map(id => { const rt = policyById.get(id)?.ruleType; return rt ? ruleTypeLabel(rt, vi) : id; }).join(', ')}</span>}
                   </li>
                 );
               })}
@@ -227,7 +228,7 @@ export const MissionRouteMap: React.FC<Props> = ({ plan, view, issues, vi }) => 
       {warnings.length > 0 && (
         <ul className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-900">
           <li className="font-bold">{vi ? 'Lưu ý về lộ trình' : 'Route notes'}</li>
-          {warnings.map(issue => <li key={`${issue.code}|${issue.message}`}><span className="font-mono">{issue.code}</span> — {issue.message}</li>)}
+          {warnings.map(issue => <li key={`${issue.code}|${issue.message}`}>{!vi && <><span className="font-mono">{issue.code}</span> — </>}{issue.message}</li>)}
         </ul>
       )}
     </div>

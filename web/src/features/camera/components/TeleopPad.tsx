@@ -35,9 +35,9 @@ interface Props {
 }
 
 const STATE_TEXT: Record<TeleopState, { vi: string; en: string; tone: string }> = {
-  OFFLINE: { vi: 'Mất kết nối', en: 'Offline', tone: 'bg-slate-100 text-slate-600' },
+  OFFLINE: { vi: 'Robot ngoại tuyến', en: 'Offline', tone: 'bg-slate-100 text-slate-600' },
   REJECTED: { vi: 'Bị từ chối', en: 'Rejected', tone: 'bg-rose-50 text-rose-700' },
-  BUSY: { vi: 'Đang bị chiếm quyền', en: 'Busy', tone: 'bg-amber-50 text-amber-800' },
+  BUSY: { vi: 'Robot đang bận', en: 'Busy', tone: 'bg-amber-50 text-amber-800' },
   // A Gateway ACK means the Robot took the velocity command, not that the wheels turned (motor power may be off).
   MOVING: { vi: 'Robot đã nhận lệnh', en: 'Command accepted', tone: 'bg-emerald-50 text-emerald-700' },
   SENDING: { vi: 'Đang gửi tín hiệu…', en: 'Sending command…', tone: 'bg-sky-50 text-sky-700' },
@@ -86,7 +86,7 @@ export const TeleopPad: React.FC<Props> = ({
   const angular = clampToMax(angularSpeed, angularMax, ANGULAR_MIN);
 
   const block = refusedByRobot
-    ? (vi ? 'Robot không cho phép Teleop (trần vận tốc cấu hình bằng 0).'
+    ? (vi ? 'Robot hiện không cho phép điều khiển di chuyển (tốc độ tối đa đang là 0).'
           : 'The Robot admits no Teleop (its configured ceiling is 0).')
     : disabledReason;
 
@@ -100,7 +100,7 @@ export const TeleopPad: React.FC<Props> = ({
   const queue = sharedTeleopQueue(async command => {
     const current = robot.current;
     if (!current.houseId) throw new TeleopError(vi ? 'Vui lòng chọn một ngôi nhà để điều khiển Robot.' : 'Please select a house to control the Robot.', 0);
-    if (!current.online || !current.robotId) throw new TeleopError(vi ? 'Robot đang offline; lệnh Teleop không được gửi.' : 'Robot is offline; Teleop was not sent.', 0);
+    if (!current.online || !current.robotId) throw new TeleopError(vi ? 'Robot đang ngoại tuyến; chưa thể gửi lệnh điều khiển.' : 'Robot is offline; Teleop was not sent.', 0);
     await sendTeleopCommand(current.houseId, { ...command, robotId: current.robotId });
   });
 
@@ -249,7 +249,7 @@ export const TeleopPad: React.FC<Props> = ({
 
   const roomy = density === 'comfortable';
   const driveButtonClass = (pressed: boolean) =>
-    `flex ${roomy ? 'min-h-14 sm:min-h-16 gap-1' : 'h-12'} flex-col items-center justify-center rounded-2xl border transition-all duration-75 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer select-none ${
+    `flex ${roomy ? 'min-h-14 sm:min-h-16 gap-1 rounded-2xl' : 'h-11 gap-0.5 rounded-xl'} flex-col items-center justify-center border transition-all duration-75 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer select-none ${
       pressed
         ? 'border-slate-400 bg-slate-200 text-slate-900 shadow-inner ring-2 ring-blue-500/40 scale-[0.97]'
         : 'border-slate-200 bg-white text-slate-800 shadow-2xs hover:border-blue-400 hover:bg-slate-100 active:bg-slate-200'
@@ -260,7 +260,7 @@ export const TeleopPad: React.FC<Props> = ({
   const stopLabel = vi ? 'DỪNG (SPACE)' : 'STOP (SPACE)';
 
   return (
-    <div className="space-y-3" data-testid="teleop-pad">
+    <div className={roomy ? 'space-y-3' : 'space-y-2.5'} data-testid="teleop-pad">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span data-testid="teleop-state" className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${label.tone}`}>
           {vi ? label.vi : label.en}
@@ -268,14 +268,14 @@ export const TeleopPad: React.FC<Props> = ({
         {showStopButton && (
           <button type="button" onClick={emergencyStop}
             title={vi
-              ? 'Dừng mềm qua mạng: yêu cầu vận tốc 0. Không phải nút dừng khẩn cấp cứng.'
+              ? 'Dừng tạm thời từ ứng dụng (đưa tốc độ về 0). Để ngắt ngay lập tức, hãy dùng nút dừng trực tiếp trên thân robot.'
               : 'Software stop over the network: requests zero velocity. Not a hardware E-stop.'}
-            className="flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-[11px] font-black text-white shadow-md shadow-red-500/20 hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-red-600 active:scale-95">
+            className="flex items-center gap-1.5 rounded-lg bg-red-600 px-2.5 py-1.5 text-[11px] font-black text-white shadow-sm shadow-red-500/20 hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-red-600 active:scale-95 cursor-pointer">
             <Square className="h-3 w-3 fill-current" />{stopLabel}
           </button>
         )}
       </div>
-      {state === 'READY' && (
+      {roomy && state === 'READY' && (
         <p className="text-[10px] leading-4 text-slate-500">
           {vi ? 'Giữ nút bấm hoặc phím W/A/S/D để đi; thả là dừng.' : 'Hold a button or W/A/S/D to drive; release to stop.'}
         </p>
@@ -283,37 +283,37 @@ export const TeleopPad: React.FC<Props> = ({
       {block && <p role="status" className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800">{block}</p>}
       {notice && <p className="rounded-lg bg-blue-50 px-2.5 py-1.5 text-[11px] text-blue-800">{notice}</p>}
 
-      <div role="group" aria-label="Teleop D-Pad"
-        className={`mx-auto grid ${roomy ? 'max-w-[240px] gap-2.5' : 'max-w-[200px] gap-2'} grid-cols-3`}>
+      <div role="group" aria-label={vi ? 'Bảng điều khiển hướng di chuyển' : 'Teleop D-Pad'}
+        className={`mx-auto grid ${roomy ? 'max-w-[240px] gap-2.5' : 'max-w-[180px] gap-1.5'} grid-cols-3`}>
         <span />
         <button type="button" className={driveButtonClass(activeAxes.forward)} data-active={activeAxes.forward ? 'true' : 'false'} disabled={blocked} aria-pressed={activeAxes.forward} aria-label={vi ? 'Tiến (W)' : 'Forward (W)'} {...pad('pad:forward')}>
-          <ArrowUp className={`h-5 w-5 ${activeAxes.forward ? 'text-blue-700' : 'text-blue-600'}`} />
-          {roomy && <span className={`font-mono text-xs font-bold ${activeAxes.forward ? 'text-slate-900' : 'text-slate-700'}`}>W</span>}
+          <ArrowUp className={`${roomy ? 'h-5 w-5' : 'h-4 w-4'} ${activeAxes.forward ? 'text-blue-700' : 'text-blue-600'}`} />
+          <span className={`font-mono ${roomy ? 'text-xs' : 'text-[10px] leading-none'} font-bold ${activeAxes.forward ? 'text-slate-900' : 'text-slate-600'}`}>W</span>
         </button>
         <span />
         <button type="button" className={driveButtonClass(activeAxes.left)} data-active={activeAxes.left ? 'true' : 'false'} disabled={blocked} aria-pressed={activeAxes.left} aria-label={vi ? 'Rẽ trái (A)' : 'Turn left (A)'} {...pad('pad:left')}>
-          <ArrowLeft className={`h-5 w-5 ${activeAxes.left ? 'text-blue-700' : 'text-blue-600'}`} />
-          {roomy && <span className={`font-mono text-xs font-bold ${activeAxes.left ? 'text-slate-900' : 'text-slate-700'}`}>A</span>}
+          <ArrowLeft className={`${roomy ? 'h-5 w-5' : 'h-4 w-4'} ${activeAxes.left ? 'text-blue-700' : 'text-blue-600'}`} />
+          <span className={`font-mono ${roomy ? 'text-xs' : 'text-[10px] leading-none'} font-bold ${activeAxes.left ? 'text-slate-900' : 'text-slate-600'}`}>A</span>
         </button>
         <button type="button" onClick={emergencyStop} aria-label={vi ? 'Dừng' : 'Stop'}
-          title={vi ? 'Yêu cầu vận tốc 0 (dừng mềm)' : 'Request zero velocity (software stop)'}
-          className={`flex ${roomy ? 'min-h-14 sm:min-h-16 flex-col gap-1' : 'h-12'} items-center justify-center rounded-2xl border border-blue-200 bg-blue-50 text-blue-600 transition hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-blue-600 active:scale-95 cursor-pointer`}>
+          title={vi ? 'Dừng di chuyển (đưa tốc độ về 0)' : 'Request zero velocity (software stop)'}
+          className={`flex ${roomy ? 'min-h-14 sm:min-h-16 flex-col gap-1 rounded-2xl' : 'h-11 rounded-xl'} items-center justify-center border border-blue-200 bg-blue-50 text-blue-600 transition hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-blue-600 active:scale-95 cursor-pointer`}>
           <Square className={`${roomy ? 'h-5 w-5' : 'h-4 w-4'} fill-current`} />
           {roomy && <span className="font-mono text-xs font-bold">{vi ? 'Dừng' : 'Stop'}</span>}
         </button>
         <button type="button" className={driveButtonClass(activeAxes.right)} data-active={activeAxes.right ? 'true' : 'false'} disabled={blocked} aria-pressed={activeAxes.right} aria-label={vi ? 'Rẽ phải (D)' : 'Turn right (D)'} {...pad('pad:right')}>
-          <ArrowRight className={`h-5 w-5 ${activeAxes.right ? 'text-blue-700' : 'text-blue-600'}`} />
-          {roomy && <span className={`font-mono text-xs font-bold ${activeAxes.right ? 'text-slate-900' : 'text-slate-700'}`}>D</span>}
+          <ArrowRight className={`${roomy ? 'h-5 w-5' : 'h-4 w-4'} ${activeAxes.right ? 'text-blue-700' : 'text-blue-600'}`} />
+          <span className={`font-mono ${roomy ? 'text-xs' : 'text-[10px] leading-none'} font-bold ${activeAxes.right ? 'text-slate-900' : 'text-slate-600'}`}>D</span>
         </button>
         <span />
         <button type="button" className={driveButtonClass(activeAxes.back)} data-active={activeAxes.back ? 'true' : 'false'} disabled={blocked} aria-pressed={activeAxes.back} aria-label={vi ? 'Lùi (S)' : 'Backward (S)'} {...pad('pad:back')}>
-          <ArrowDown className={`h-5 w-5 ${activeAxes.back ? 'text-blue-700' : 'text-blue-600'}`} />
-          {roomy && <span className={`font-mono text-xs font-bold ${activeAxes.back ? 'text-slate-900' : 'text-slate-700'}`}>S</span>}
+          <ArrowDown className={`${roomy ? 'h-5 w-5' : 'h-4 w-4'} ${activeAxes.back ? 'text-blue-700' : 'text-blue-600'}`} />
+          <span className={`font-mono ${roomy ? 'text-xs' : 'text-[10px] leading-none'} font-bold ${activeAxes.back ? 'text-slate-900' : 'text-slate-600'}`}>S</span>
         </button>
         <span />
       </div>
 
-      <div className={`grid gap-3 text-[10px] text-slate-500 ${roomy ? 'sm:grid-cols-2' : 'grid-cols-2'}`}>
+      <div className={`grid ${roomy ? 'gap-3 sm:grid-cols-2' : 'gap-2.5 grid-cols-2'} text-[10px] text-slate-500`}>
         <label className="space-y-1">
           <span className="flex justify-between font-bold text-slate-700">
             <span>{vi ? 'Tốc độ di chuyển' : 'Move Speed'}</span>
@@ -324,19 +324,21 @@ export const TeleopPad: React.FC<Props> = ({
             onChange={e => setLinearSpeed(Number(e.target.value))} className="w-full accent-blue-600 disabled:opacity-40" />
           <span className="flex justify-between font-mono text-[10px] text-slate-400">
             <span>{SPEED_MIN.toFixed(2)}</span>
-            <span data-testid="teleop-linear-max">{linearMax.toFixed(2)} m/s {vi ? '(trần Robot)' : '(Robot ceiling)'}</span>
+            <span data-testid="teleop-linear-max">{linearMax.toFixed(2)} m/s {vi ? '(tối đa)' : '(Robot ceiling)'}</span>
           </span>
         </label>
         <label className="space-y-1">
           <span className="flex justify-between font-bold text-slate-700">
             <span>{vi ? 'Tốc độ quay' : 'Turn Speed'}</span>
-            <span className="font-mono text-indigo-600">{angular.toFixed(2)} rad/s</span>
+            <span className="font-mono text-indigo-600">
+              {vi ? `${Math.round(angular * 180 / Math.PI)}°/giây` : `${angular.toFixed(2)} rad/s`}
+            </span>
           </span>
           <input id="teleop-angular-speed" type="range" min={ANGULAR_MIN} max={angularMax} step="0.05" value={angular}
             onChange={e => setAngularSpeed(Number(e.target.value))} className="w-full accent-indigo-600" />
           <span className="flex justify-between font-mono text-[10px] text-slate-400">
-            <span>{ANGULAR_MIN.toFixed(2)}</span>
-            <span>{angularMax.toFixed(2)} rad/s</span>
+            <span>{vi ? `${Math.round(ANGULAR_MIN * 180 / Math.PI)}°/giây` : ANGULAR_MIN.toFixed(2)}</span>
+            <span>{vi ? `${Math.round(angularMax * 180 / Math.PI)}°/giây` : `${angularMax.toFixed(2)} rad/s`}</span>
           </span>
         </label>
       </div>

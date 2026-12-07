@@ -130,7 +130,7 @@ export const HouseSelector: React.FC<HouseSelectorProps> = ({
                       <div className="truncate text-left">
                         <p className="truncate font-bold leading-tight">{item.house.houseName}</p>
                         <p className="text-[10px] text-slate-400 truncate">
-                          {itemIsOwner ? (isVI ? 'Chủ sở hữu (OWNER)' : 'Owner (OWNER)') : (isVI ? 'Thành viên (MEMBER)' : 'Member (MEMBER)')}
+                          {itemIsOwner ? (isVI ? 'Chủ sở hữu' : 'Owner (OWNER)') : (isVI ? 'Thành viên' : 'Member (MEMBER)')}
                         </p>
                       </div>
                     </div>

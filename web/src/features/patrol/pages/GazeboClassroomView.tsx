@@ -471,8 +471,8 @@ export const GazeboClassroomView: React.FC<{
       </Canvas>
       <div className="pointer-events-none absolute left-3 top-3 hidden rounded-lg border border-slate-200/90 bg-white/90 px-2.5 py-1 text-[11px] font-medium text-slate-600 shadow-2xs backdrop-blur-xs sm:block">
         {vi
-          ? 'Gazebo Sim 3D (9m × 14m): WC 2×3 · 2 Phòng ngủ · Bếp · Phòng khách · Sân 2×14'
-          : 'Gazebo Sim 3D (9m × 14m): WC 2×3 · 2 Bedrooms · Kitchen · Living Room · Yard 2×14'}
+          ? 'Mô phỏng nhà 3D (9m × 14m): WC 2×3 · 2 Phòng ngủ · Bếp · Phòng khách · Sân 2×14'
+          : '3D Home Simulation (9m × 14m): Bath 2×3 · 2 Bedrooms · Kitchen · Living Room · Yard 2×14'}
       </div>
       <div className="absolute right-3 top-3 flex items-center gap-1.5">
         <button
@@ -505,7 +505,7 @@ export const GazeboClassroomView: React.FC<{
           }}
           className="rounded-lg border border-slate-200 bg-white/95 px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50"
         >
-          {vi ? 'Reset' : 'Reset'}
+          {vi ? 'Đặt lại' : 'Reset'}
         </button>
       </div>
     </div>

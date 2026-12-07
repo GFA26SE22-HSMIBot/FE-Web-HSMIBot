@@ -226,7 +226,7 @@ export class TeleopCommandQueue {
   /** 100 ms sampler. Repeats the held vector without stacking older samples. */
   tick() {
     if (!this.accepted && this.ackWaitSince !== null && this.now() - this.ackWaitSince > ACK_TIMEOUT_MS) {
-      this.noteError(this.latestStarted, 'TELEOP_ACK_TIMEOUT', 'Robot không xác nhận lệnh Teleop (không có ACK sau 1,5 s).');
+      this.noteError(this.latestStarted, 'TELEOP_ACK_TIMEOUT', 'Robot không phản hồi lệnh điều khiển (quá 1,5 giây). Vui lòng thử lại.');
       return;
     }
     if (this.pending?.stop || this.inFlight?.stop) return;
@@ -277,7 +277,7 @@ export class TeleopCommandQueue {
     this.desired = ZERO;
     this.pending = null;
     this.phase = 'ERROR';
-    this.errorMessage = message || 'Teleop unavailable.';
+    this.errorMessage = message || 'Không thể điều khiển robot lúc này.';
   }
 
   private armStop() {
@@ -328,7 +328,7 @@ export class TeleopCommandQueue {
       this.desired = ZERO;
       this.pending = null;
       this.phase = 'ERROR';
-      this.errorMessage = error instanceof Error ? error.message : 'Teleop unavailable.';
+      this.errorMessage = error instanceof Error ? error.message : 'Không thể điều khiển robot lúc này.';
       return;
     }
     if (wasStop) {

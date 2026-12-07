@@ -58,21 +58,24 @@ export interface LiveEnvironmentView {
 
 /** Display metadata only. Unit and metric always come from the payload. */
 export const SENSOR_DESCRIPTORS: Record<LiveSensorKey, { metric: string; unit: string; vi: string; en: string }> = {
-  mq2RawAdc: { metric: 'SMOKE', unit: 'ADC_COUNT', vi: 'Khói (MQ-2)', en: 'Smoke (MQ-2)' },
-  mq135RawAdc: { metric: 'AIR_QUALITY', unit: 'ADC_COUNT', vi: 'Không khí (MQ-135)', en: 'Air quality (MQ-135)' },
+  mq2RawAdc: { metric: 'SMOKE', unit: 'ADC_COUNT', vi: 'Khói & Khí gas', en: 'Smoke (MQ-2)' },
+  mq135RawAdc: { metric: 'AIR_QUALITY', unit: 'ADC_COUNT', vi: 'Chất lượng không khí', en: 'Air quality (MQ-135)' },
   temperatureC: { metric: 'TEMPERATURE', unit: 'CELSIUS', vi: 'Nhiệt độ', en: 'Temperature' },
   humidityPct: { metric: 'HUMIDITY', unit: 'PERCENT', vi: 'Độ ẩm', en: 'Humidity' },
 };
 
 /** Suffix shown next to the value. ADC counts stay raw; PPM only when Backend/Robot say READY. */
 export const UNIT_LABELS: Record<string, string> = {
-  ADC_COUNT: 'ADC raw',
+  ADC_COUNT: 'Chỉ số đo',
   CELSIUS: '°C',
   PERCENT: '%',
   PPM: 'ppm',
 };
 
-export const unitLabel = (unit: string): string => UNIT_LABELS[unit] ?? unit;
+export const unitLabel = (unit: string, vi = true): string => {
+  if (!vi && unit === 'ADC_COUNT') return 'ADC raw';
+  return UNIT_LABELS[unit] ?? unit;
+};
 
 export type GasCalibrationStatus =
   | 'READY'
@@ -106,11 +109,11 @@ export function gasTargetLabel(gas: string | null | undefined, vi: boolean): str
   if (!gas) return null;
   if (gas === 'CO2_EQ') {
     return vi
-      ? 'CO2_EQ (proxy MQ-135, không phải CO₂ NDIR / AQI)'
+      ? 'Chất lượng không khí (ước tính tương đối, không phải CO₂ chuyên dụng)'
       : 'CO2_EQ (MQ-135 proxy, not NDIR CO₂ / AQI)';
   }
   if (gas === 'SMOKE') {
-    return vi ? 'SMOKE (ước tính datasheet MQ-2)' : 'SMOKE (MQ-2 datasheet estimate)';
+    return vi ? 'Khói & Khí gas (ước tính)' : 'SMOKE (MQ-2 datasheet estimate)';
   }
   return gas;
 }

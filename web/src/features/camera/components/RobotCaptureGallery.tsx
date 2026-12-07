@@ -196,7 +196,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
     if (fn.includes('kitchen')) return vi ? 'Khu vực bếp & phòng ăn' : 'Kitchen & Dining Area';
     if (fn.includes('entrance') || fn.includes('door')) return vi ? 'Cửa ra vào chính' : 'Main Entrance';
     if (fn.includes('clip') || item.mode === 'VIDEO') return vi ? 'Video tuần tra an ninh' : 'Patrol Video Recording';
-    return vi ? `Vị trí an ninh #${item.requestId.slice(0, 6)}` : `Security Point #${item.requestId.slice(0, 6)}`;
+    return vi ? 'Ảnh / video từ robot' : `Security Point #${item.requestId.slice(0, 6)}`;
   }, [vi]);
 
   // Fast CDN video stream URL for smooth playback without dev server stalling
@@ -395,7 +395,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
         return;
       }
       if (!hasCache) {
-        const msg = err instanceof Error ? err.message : (vi ? 'Lỗi tải danh sách bản ghi.' : 'Failed to load captures.');
+        const msg = err instanceof Error ? err.message : (vi ? 'Không thể tải danh sách ảnh và video.' : 'Failed to load captures.');
         if (!quiet) setError(msg);
       }
     } finally {
@@ -466,7 +466,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
     setActionInProgress(item.requestId);
     try {
       await captureApi.deleteMedia(mediaId);
-      showToast(vi ? 'Đã xóa bản sao đám mây. Bản ghi trên Robot vẫn an toàn.' : 'Deleted cloud copy. Local robot copy is preserved.', 'success');
+      showToast(vi ? 'Đã xóa bản sao trên đám mây. Tệp gốc trên robot vẫn được giữ an toàn.' : 'Deleted cloud copy. Local robot copy is preserved.', 'success');
       capturePageCache.clear();
       await loadCaptures(page, true, true);
     } catch (err: unknown) {
@@ -542,7 +542,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
       }
       if (!url) url = getItemMediaUrl(item);
       if (!url) {
-        showToast(vi ? 'Bản ghi chưa sẵn sàng để tải.' : 'This capture is not ready to download.', 'error');
+        showToast(vi ? 'Ảnh / video chưa sẵn sàng để tải xuống.' : 'This capture is not ready to download.', 'error');
         return;
       }
       const a = document.createElement('a');
@@ -552,7 +552,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
       a.click();
       document.body.removeChild(a);
     } catch {
-      showToast(vi ? 'Không thể tải bản ghi này.' : 'Could not download this capture.', 'error');
+      showToast(vi ? 'Không thể tải ảnh / video này.' : 'Could not download this capture.', 'error');
     }
   };
 
@@ -783,7 +783,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
               {!hasLoadedOnce ? (
                 <ShimmerBlock as="span" className="inline-block h-3.5 w-36 rounded-md align-middle" />
               ) : vi ? (
-                `Tổng cộng ${totalElements} bản ghi • Trang ${page + 1}/${totalPages}`
+                `Tổng cộng ${totalElements} tệp ghi hình • Trang ${page + 1}/${totalPages}`
               ) : (
                 `Total ${totalElements} records • Page ${page + 1} of ${totalPages}`
               )}
@@ -974,13 +974,13 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
             </div>
             <h3 className="text-sm font-bold text-slate-800 mb-1">
               {hasActiveFilters
-                ? (vi ? 'Không tìm thấy bản ghi phù hợp với bộ lọc' : 'No records match your filters')
+                ? (vi ? 'Không tìm thấy ảnh hoặc video phù hợp với bộ lọc' : 'No records match your filters')
                 : (vi ? 'Chưa có ảnh hoặc video nào được ghi nhận từ Robot.' : 'No media recorded from the Robot yet.')}
             </h3>
             <p className="max-w-md text-xs text-slate-500 mb-4">
               {hasActiveFilters
                 ? (vi ? 'Hãy thử thay đổi từ khóa tìm kiếm hoặc đặt lại các bộ lọc ngày/trạng thái.' : 'Try adjusting your search query or reset date/status filters.')
-                : (vi ? 'Khi Robot thực hiện chụp ảnh, quay video độc lập hoặc tuần tra an ninh, các bằng chứng hình ảnh sẽ hiển thị tại đây.' : 'When the robot captures media or runs patrol missions, records will appear here.')}
+                : (vi ? 'Khi robot chụp ảnh, quay video hoặc tuần tra an ninh, hình ảnh và video sẽ hiển thị tại đây.' : 'When the robot captures media or runs patrol missions, records will appear here.')}
             </p>
             {hasActiveFilters && (
               <button
@@ -1121,7 +1121,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
                             type="button"
                             onClick={() => handleOpenViewer(item)}
                             className="p-1 rounded-lg hover:bg-blue-50 text-slate-500 hover:text-blue-600 transition cursor-pointer"
-                            title={vi ? 'Xem bản ghi' : 'View'}
+                            title={vi ? 'Xem chi tiết' : 'View'}
                           >
                             <Eye className="h-3.5 w-3.5" />
                           </button>
@@ -1304,7 +1304,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
           <div className="flex flex-wrap items-center gap-4">
             <div className="text-xs text-slate-500 font-medium">
               {vi
-                ? `Hiển thị ${fromIndex} - ${toIndex} trong tổng số ${totalElements} bản ghi`
+                ? `Hiển thị ${fromIndex} - ${toIndex} trong tổng số ${totalElements} tệp ghi hình`
                 : `Showing ${fromIndex} - ${toIndex} of ${totalElements} items`}
             </div>
 
@@ -1476,7 +1476,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
                 {/* Header */}
                 <div className="flex items-center justify-between pb-3 border-b border-slate-800">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                    {vi ? 'Thông tin bản ghi' : 'Capture Details'}
+                    {vi ? 'Thông tin tệp ghi hình' : 'Capture Details'}
                   </span>
                   <button
                     type="button"
@@ -1515,8 +1515,8 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
                     <span className="text-slate-400 block text-[10px] uppercase font-bold">{vi ? 'Định dạng' : 'Format'}</span>
                     <span className="font-semibold text-slate-100">
                       {selectedItem.view.mode === 'VIDEO'
-                        ? (vi ? 'Video MP4' : 'Security Video (MP4)')
-                        : (vi ? 'Ảnh JPEG' : 'Snapshot Photo (JPEG)')}
+                        ? (vi ? 'Video' : 'Security Video (MP4)')
+                        : (vi ? 'Hình ảnh' : 'Snapshot Photo (JPEG)')}
                     </span>
                   </div>
 
@@ -1546,7 +1546,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
                   className="w-full flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-500 py-2.5 px-4 text-xs font-bold text-white shadow-md transition cursor-pointer"
                 >
                   <Download className="h-4 w-4" />
-                  <span>{vi ? 'Tải bản ghi về máy' : 'Download Media File'}</span>
+                  <span>{vi ? 'Tải xuống máy' : 'Download Media File'}</span>
                 </button>
 
                 {isOwner && selectedItem.view.captureStatus === 'QUEUED' && (
@@ -1616,10 +1616,10 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
                   <p className="mt-1 text-xs text-slate-500 leading-relaxed">
                     {isQueued
                       ? (vi
-                        ? 'Yêu cầu này đang trong hàng đợi và chưa được Robot thực hiện. Sau khi hủy, yêu cầu sẽ đóng lại.'
+                        ? 'Yêu cầu này đang chờ robot thực hiện. Sau khi hủy, yêu cầu sẽ được đóng lại.'
                         : 'This request is pending in the queue and has not been executed by the robot. Once canceled, the task will be closed.')
                       : (vi
-                        ? 'Bản sao trên đám mây sẽ được xóa vĩnh viễn khỏi VPS để tiết kiệm dung lượng. Bản ghi gốc trên Robot vẫn được lưu giữ an toàn.'
+                        ? 'Bản sao trên đám mây sẽ bị xóa vĩnh viễn để tiết kiệm dung lượng. Tệp gốc trên robot vẫn được giữ an toàn.'
                         : 'The cloud copy will be permanently deleted from VPS storage to save space. The original recording on the robot remains safe.')}
                   </p>
                 </div>
@@ -1638,8 +1638,8 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
                   <span>{formatTimestamp(deleteTarget.createdAt)}</span>
                   <span className="font-semibold text-slate-700">
                     {deleteTarget.mode === 'VIDEO'
-                      ? (vi ? 'Video MP4' : 'Video MP4')
-                      : (vi ? 'Hình ảnh JPEG' : 'Photo JPEG')}
+                      ? (vi ? 'Video' : 'Video MP4')
+                      : (vi ? 'Hình ảnh' : 'Photo JPEG')}
                     {' • '}
                     {formatBytes(deleteTarget.media?.fileSize || deleteTarget.localManifest?.sizeBytes)}
                   </span>

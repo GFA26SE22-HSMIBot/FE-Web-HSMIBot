@@ -1,17 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HouseMapItem, MapActivationView, mappingApi } from '../../../services/mappingApi';
 import { REALTIME_EVENT, RealtimeEvent } from '../../../services/realtimeClient';
+import {
+  getCachedHouseMaps,
+  prefetchActiveMapOverlayData,
+  setCachedHouseMaps,
+} from '../../../services/houseDataCaches';
 import { activeMapIdOf, isActivationPending } from '../multiMap';
 
 const PENDING_POLL_MS = 2000;
 const IDLE_POLL_MS = 15000;
-
-interface HouseMapsCacheEntry {
-  maps: HouseMapItem[];
-  activation: MapActivationView | null;
-  cachedAt: number;
-}
-const houseMapsCache = new Map<number, HouseMapsCacheEntry>();
 
 export interface HouseMaps {
   maps: HouseMapItem[];
@@ -30,18 +28,19 @@ export interface HouseMaps {
  * request (and on robot.operation.ack), so the UI never declares a new Active Map on its own.
  */
 export const useHouseMaps = (houseId: number | null, enabled = true): HouseMaps => {
-  const cached = houseId ? houseMapsCache.get(houseId) : undefined;
+  const cached = houseId ? getCachedHouseMaps(houseId) : undefined;
   const [maps, setMaps] = useState<HouseMapItem[]>(() => cached?.maps || []);
   const [activation, setActivation] = useState<MapActivationView | null>(() => cached?.activation || null);
   const [loading, setLoading] = useState(!cached);
   const [loaded, setLoaded] = useState(Boolean(cached));
+  const [resolvedHouseId, setResolvedHouseId] = useState<number | null>(() => (cached ? houseId : null));
   const [error, setError] = useState<string | null>(null);
   const houseRef = useRef(houseId);
   houseRef.current = houseId;
 
   const refresh = useCallback(async () => {
     if (!houseId || !enabled) return;
-    if (!houseMapsCache.has(houseId)) {
+    if (!getCachedHouseMaps(houseId)) {
       setLoading(true);
     }
     try {
@@ -50,31 +49,36 @@ export const useHouseMaps = (houseId: number | null, enabled = true): HouseMaps 
         mappingApi.getActivation(houseId).catch(() => null),
       ]);
       if (houseRef.current !== houseId) return;
-      houseMapsCache.set(houseId, { maps: list, activation: view, cachedAt: Date.now() });
+      setCachedHouseMaps(houseId, { maps: list, activation: view, cachedAt: Date.now() });
       setMaps(list);
       setActivation(view);
+      setResolvedHouseId(houseId);
       setError(null);
     } catch (cause) {
       if (houseRef.current === houseId) setError(cause instanceof Error ? cause.message : 'Không tải được danh sách bản đồ.');
     } finally {
-      if (houseRef.current === houseId) { setLoading(false); setLoaded(true); }
+      if (houseRef.current === houseId) { setResolvedHouseId(houseId); setLoading(false); setLoaded(true); }
     }
   }, [houseId, enabled]);
 
   useEffect(() => {
-    if (houseId && houseMapsCache.has(houseId)) {
-      const c = houseMapsCache.get(houseId)!;
-      setMaps(c.maps);
-      setActivation(c.activation);
+    const cachedEntry = houseId ? getCachedHouseMaps(houseId) : undefined;
+    if (houseId && cachedEntry) {
+      setMaps(cachedEntry.maps);
+      setActivation(cachedEntry.activation);
+      setResolvedHouseId(houseId);
+      setLoading(false);
       setLoaded(true);
     } else {
       setMaps([]);
       setActivation(null);
+      setResolvedHouseId(houseId ? null : null);
+      setLoading(Boolean(houseId && enabled));
       setLoaded(false);
     }
     setError(null);
     void refresh();
-  }, [refresh, houseId]);
+  }, [refresh, houseId, enabled]);
 
   const pending = isActivationPending(activation);
   const previousActiveId = useRef<number | null>(null);
@@ -107,7 +111,27 @@ export const useHouseMaps = (houseId: number | null, enabled = true): HouseMaps 
     return () => window.removeEventListener(REALTIME_EVENT, onRealtime as EventListener);
   }, [houseId, enabled]);
 
-  const activeMapId = activeMapIdOf(maps, activation);
-  const activeMap = useMemo(() => maps.find(map => map.mapId === activeMapId) ?? null, [maps, activeMapId]);
-  return { maps, activation, activeMapId, activeMap, loading, loaded, error, refresh };
+  const isCurrentHouse = houseId === null || resolvedHouseId === houseId;
+  const scopedMaps = isCurrentHouse ? maps : [];
+  const scopedActivation = isCurrentHouse ? activation : null;
+  const activeMapId = activeMapIdOf(scopedMaps, scopedActivation);
+  const activeMap = useMemo(() => scopedMaps.find(map => map.mapId === activeMapId) ?? null, [scopedMaps, activeMapId]);
+
+  useEffect(() => {
+    if (!enabled || !houseId || !activeMapId) return;
+    const timer = window.setTimeout(() => {
+      void prefetchActiveMapOverlayData(houseId, activeMapId);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [enabled, houseId, activeMapId]);
+  return {
+    maps: scopedMaps,
+    activation: scopedActivation,
+    activeMapId,
+    activeMap,
+    loading: loading || !isCurrentHouse,
+    loaded: loaded && isCurrentHouse,
+    error,
+    refresh,
+  };
 };

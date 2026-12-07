@@ -314,13 +314,13 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
                 </span>
                 <input
                   type="text"
-                  value={step.conditionalConfig?.ifCondition || 'Gas > 400 ppm'}
+                  value={step.conditionalConfig?.ifCondition || 'Khí gas > 400 ppm'}
                   onChange={(e) => onUpdateStep(step.id, {
                     conditionalConfig: {
                       ifCondition: e.target.value,
-                      secondCondition: step.conditionalConfig?.secondCondition || 'Temperature > 60°C',
-                      thenAction: step.conditionalConfig?.thenAction || 'Trigger Fire Alert',
-                      elseAction: step.conditionalConfig?.elseAction || 'Continue Workflow'
+                      secondCondition: step.conditionalConfig?.secondCondition || 'Nhiệt độ > 60°C',
+                      thenAction: step.conditionalConfig?.thenAction || 'Bật báo cháy khẩn cấp',
+                      elseAction: step.conditionalConfig?.elseAction || 'Tiếp tục lộ trình'
                     }
                   })}
                   className="w-full px-2.5 py-1.5 text-xs font-mono font-bold bg-white border border-[#FCD34D] rounded-lg text-[#0F172A]"
@@ -333,13 +333,13 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
                 </span>
                 <input
                   type="text"
-                  value={step.conditionalConfig?.secondCondition || 'Temperature > 60°C'}
+                  value={step.conditionalConfig?.secondCondition || 'Nhiệt độ > 60°C'}
                   onChange={(e) => onUpdateStep(step.id, {
                     conditionalConfig: {
-                      ifCondition: step.conditionalConfig?.ifCondition || 'Gas > 400 ppm',
+                      ifCondition: step.conditionalConfig?.ifCondition || 'Khí gas > 400 ppm',
                       secondCondition: e.target.value,
-                      thenAction: step.conditionalConfig?.thenAction || 'Trigger Fire Alert',
-                      elseAction: step.conditionalConfig?.elseAction || 'Continue Workflow'
+                      thenAction: step.conditionalConfig?.thenAction || 'Bật báo cháy khẩn cấp',
+                      elseAction: step.conditionalConfig?.elseAction || 'Tiếp tục lộ trình'
                     }
                   })}
                   className="w-full px-2.5 py-1.5 text-xs font-mono font-bold bg-white border border-[#FCD34D] rounded-lg text-[#0F172A]"
@@ -353,13 +353,13 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
                   </span>
                   <input
                     type="text"
-                    value={step.conditionalConfig?.thenAction || 'Trigger Fire Alert'}
+                    value={step.conditionalConfig?.thenAction || 'Bật báo cháy khẩn cấp'}
                     onChange={(e) => onUpdateStep(step.id, {
                       conditionalConfig: {
-                        ifCondition: step.conditionalConfig?.ifCondition || 'Gas > 400 ppm',
-                        secondCondition: step.conditionalConfig?.secondCondition || 'Temperature > 60°C',
+                        ifCondition: step.conditionalConfig?.ifCondition || 'Khí gas > 400 ppm',
+                        secondCondition: step.conditionalConfig?.secondCondition || 'Nhiệt độ > 60°C',
                         thenAction: e.target.value,
-                        elseAction: step.conditionalConfig?.elseAction || 'Continue Workflow'
+                        elseAction: step.conditionalConfig?.elseAction || 'Tiếp tục lộ trình'
                       }
                     })}
                     className="w-full px-2.5 py-1.5 text-xs font-semibold bg-[#FEF2F2] border border-[#FECACA] rounded-lg text-[#991B1B]"
@@ -372,12 +372,12 @@ export const StepInspector: React.FC<StepInspectorProps> = ({
                   </span>
                   <input
                     type="text"
-                    value={step.conditionalConfig?.elseAction || 'Continue Workflow'}
+                    value={step.conditionalConfig?.elseAction || 'Tiếp tục lộ trình'}
                     onChange={(e) => onUpdateStep(step.id, {
                       conditionalConfig: {
-                        ifCondition: step.conditionalConfig?.ifCondition || 'Gas > 400 ppm',
-                        secondCondition: step.conditionalConfig?.secondCondition || 'Temperature > 60°C',
-                        thenAction: step.conditionalConfig?.thenAction || 'Trigger Fire Alert',
+                        ifCondition: step.conditionalConfig?.ifCondition || 'Khí gas > 400 ppm',
+                        secondCondition: step.conditionalConfig?.secondCondition || 'Nhiệt độ > 60°C',
+                        thenAction: step.conditionalConfig?.thenAction || 'Bật báo cháy khẩn cấp',
                         elseAction: e.target.value
                       }
                     })}

@@ -88,6 +88,13 @@ export interface SecurityIncident {
   alertStatus?: string;
   /** Backend `Alert.severity` kept verbatim, before it is mapped to a UI severity. */
   alertSeverity?: string;
+  createdAt?: string | null;
+  readAt?: string | null;
+  source?: string | null;
+  thumbnailPath?: string | null;
+  hasMedia?: boolean;
+  mediaType?: 'IMAGE' | 'VIDEO' | null;
+  mediaId?: number | null;
   snapshotUrl?: string;
   videoClipUrl?: string;
   videoDurationSec?: number;

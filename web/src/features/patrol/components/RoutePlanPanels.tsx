@@ -123,7 +123,7 @@ export const WorkflowRoutePreviewPanel: React.FC<{ houseId: number; workflowId: 
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <p className="text-[11px] text-slate-600">
-          {vi ? 'Lộ trình Backend sẽ chốt nếu bắt đầu Mission ngay bây giờ (theo bản đã lưu).' : 'The route the Backend would freeze if a Mission started now (saved version).'}
+          {vi ? 'Lộ trình hệ thống sẽ áp dụng nếu bắt đầu nhiệm vụ ngay bây giờ (theo bản đã lưu).' : 'The route the Backend would freeze if a Mission started now (saved version).'}
         </p>
         <button type="button" onClick={() => void load()} disabled={loading}
           className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
@@ -136,12 +136,12 @@ export const WorkflowRoutePreviewPanel: React.FC<{ houseId: number; workflowId: 
       {preview && !preview.plan && (
         <ul className="space-y-1 text-[11px] text-rose-700">
           {preview.issues.length
-            ? preview.issues.map(issue => <li key={`${issue.code}|${issue.message}`}><span className="font-mono">{issue.code}</span> — {issue.message}</li>)
+            ? preview.issues.map(issue => <li key={`${issue.code}|${issue.message}`}>{!vi && <><span className="font-mono">{issue.code}</span> — </>}{issue.message}</li>)
             : <li>{vi ? 'Quy trình không có bước di chuyển nên không có lộ trình.' : 'This workflow has no navigation steps, so there is no route.'}</li>}
         </ul>
       )}
       {preview?.plan && <MissionRouteMap plan={preview.plan} issues={preview.issues} vi={vi} />}
-      {preview?.plan && preview.valid && <p className="text-[11px] font-semibold text-emerald-700">{vi ? 'Không có lỗi chặn Mission.' : 'No blocking issues.'}</p>}
+      {preview?.plan && preview.valid && <p className="text-[11px] font-semibold text-emerald-700">{vi ? 'Không có lỗi chặn nhiệm vụ.' : 'No blocking issues.'}</p>}
     </div>
   );
 };

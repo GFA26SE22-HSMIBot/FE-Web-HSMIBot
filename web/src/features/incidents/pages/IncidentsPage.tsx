@@ -10,6 +10,8 @@ import {
   Download,
   Eye,
   Check,
+  CheckSquare,
+  Square,
   RotateCcw,
   Calendar,
   Image as ImageIcon,
@@ -35,8 +37,10 @@ import {
   MediaResponse,
   ListAlertsParams
 } from '../../../services/alertApi';
+import { getCachedIncidentsSeed } from '../../../services/houseDataCaches';
 import { HouseDetail } from '../../../services/houseApi';
 import { REALTIME_EVENT, REALTIME_RESYNC, RealtimeEvent } from '../../../services/realtimeClient';
+import { downloadIncidentsCsv } from '../utils/incidentExport';
 
 interface IncidentsViewProps {
   lang?: string;
@@ -45,6 +49,7 @@ interface IncidentsViewProps {
   onResolveIncident?: (id: string) => void;
   onDispatchRobot?: (incident: any) => void;
   initialAlertId?: number | null;
+  initialAlert?: AlertResponse | null;
   onClearInitialAlertId?: () => void;
 }
 
@@ -52,6 +57,16 @@ interface IncidentsViewProps {
 export const INCIDENTS_PAGE_SIZE = 12;
 
 const getInitialAlertsCache = (houseId?: number): { list: AlertResponse[]; total: number; pages: number } => {
+  if (houseId) {
+    const memSeed = getCachedIncidentsSeed(houseId);
+    if (memSeed && memSeed.content.length > 0) {
+      return {
+        list: memSeed.content.slice(0, INCIDENTS_PAGE_SIZE),
+        total: memSeed.totalElements,
+        pages: memSeed.totalPages,
+      };
+    }
+  }
   try {
     const key = `hsmibot_alerts_cache_${houseId || 'default'}`;
     const cached = typeof window !== 'undefined' ? (sessionStorage.getItem(key) || localStorage.getItem(key)) : null;
@@ -81,9 +96,9 @@ export const formatAlertTypeLabel = (type: string, vi: boolean): string => {
   if (key === 'FIRE_DETECTED' || key === 'FIRE') return vi ? 'Cháy' : 'Fire';
   if (key === 'FIRE_RISK_DETECTED') return vi ? 'Nguy cơ cháy' : 'Fire Risk';
   if (key === 'SMOKE_DETECTED' || key === 'SMOKE' || key === 'SMOKE_ANOMALY') return vi ? 'Khói' : 'Smoke';
-  if (key === 'SMOKE_PPM_HIGH') return vi ? 'Khí MQ-2 (ppm) cao' : 'High MQ-2 Smoke (ppm)';
+  if (key === 'SMOKE_PPM_HIGH') return vi ? 'Khói & Khí gas cao' : 'High MQ-2 Smoke (ppm)';
   if (key === 'AIR_QUALITY_POOR' || key === 'AIR_QUALITY') return vi ? 'Không khí xấu' : 'Poor Air Quality';
-  if (key === 'AIR_QUALITY_PPM_HIGH') return vi ? 'Khí MQ-135 (ppm) cao' : 'High MQ-135 Gas (ppm)';
+  if (key === 'AIR_QUALITY_PPM_HIGH') return vi ? 'Chất lượng không khí kém' : 'High MQ-135 Gas (ppm)';
   if (key === 'TEMPERATURE_HIGH' || key === 'TEMPERATURE' || key === 'HIGH_TEMPERATURE') return vi ? 'Nhiệt độ cao' : 'High Temperature';
   if (key === 'HUMIDITY_HIGH' || key === 'HUMIDITY' || key === 'HIGH_HUMIDITY') return vi ? 'Độ ẩm cao' : 'High Humidity';
   if (key === 'GAS' || key === 'GAS_LEAK' || key === 'GAS_ANOMALY') return vi ? 'Khí Gas' : 'Gas Leak';
@@ -95,12 +110,25 @@ export const formatAlertTypeLabel = (type: string, vi: boolean): string => {
   if (key === 'PATROL_ALL_BLOCKED') return vi ? 'Tuần tra bị chặn' : 'Patrol Blocked';
   if (key === 'PATH_BLOCKED') return vi ? 'Đường tới đích bị chặn' : 'Path Blocked';
   if (key === 'STUCK_NO_ESCAPE') return vi ? 'Robot bị kẹt' : 'Robot Stuck';
-  if (key === 'NAVIGATION_EXECUTION_TIMEOUT') return vi ? 'Hết hạn điều hướng' : 'Navigation Timeout';
+  if (key === 'NAVIGATION_EXECUTION_TIMEOUT') return vi ? 'Quá thời gian di chuyển' : 'Navigation Timeout';
   if (key.startsWith('PATROL_')) return vi ? 'Tuần tra' : 'Patrol';
   if (key === 'SENSOR_ANOMALY') return vi ? 'Bất thường cảm biến' : 'Sensor Anomaly';
   if (key === 'ROBOT_STATUS') return vi ? 'Trạng thái robot' : 'Robot Status';
   if (key === 'SYSTEM') return vi ? 'Hệ thống' : 'System';
-  return type || '—';
+  return vi ? 'Cảnh báo hệ thống' : (type || '—');
+};
+
+const formatCategoryLabel = (category?: string | null, vi = true): string => {
+  const key = (category || '').toUpperCase();
+  if (!key) return '';
+  if (key === 'FIRE_SAFETY') return vi ? 'An toàn cháy nổ' : 'Fire Safety';
+  if (key === 'INTRUSION') return vi ? 'An ninh xâm nhập' : 'Intrusion';
+  if (key === 'ENVIRONMENTAL') return vi ? 'Môi trường' : 'Environmental';
+  if (key === 'SECURITY') return vi ? 'An ninh' : 'Security';
+  if (key === 'PATROL') return vi ? 'Tuần tra' : 'Patrol';
+  if (key === 'NAVIGATION') return vi ? 'Di chuyển' : 'Navigation';
+  if (key === 'SYSTEM') return vi ? 'Hệ thống' : 'System';
+  return vi ? 'Cảnh báo khác' : category!;
 };
 
 export const isOpenAlertStatus = (status?: string | null): boolean => {
@@ -202,7 +230,7 @@ export const resolveCardPlaceholderMeta = (alert: Pick<AlertResponse, 'type' | '
     return {
       Icon: ImageIcon,
       label: pendingOrUploading
-        ? (vi ? 'Ảnh chưa tải lên server (PENDING)' : 'Image upload pending on server')
+        ? (vi ? 'Ảnh đang được tải lên hệ thống' : 'Image upload pending on server')
         : failedOrMissing
         ? (vi ? 'Không tải được ảnh sự cố' : 'Failed to load incident image')
         : (vi ? 'Chưa có ảnh camera đính kèm' : 'No camera snapshot attached'),
@@ -325,6 +353,7 @@ interface AlertCardHeaderProps {
   typeLabel: string;
   readLabel: string;
   readTitle: string;
+  isTogglingRead?: boolean;
   onToggleRead: (e: React.MouseEvent) => void;
 }
 
@@ -337,6 +366,7 @@ const AlertCardHeader: React.FC<AlertCardHeaderProps> = ({
   typeLabel,
   readLabel,
   readTitle,
+  isTogglingRead = false,
   onToggleRead,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -549,16 +579,21 @@ const AlertCardHeader: React.FC<AlertCardHeaderProps> = ({
     <div onClick={e => e.stopPropagation()}>
       <button
         type="button"
+        disabled={isTogglingRead}
         onClick={onToggleRead}
         title={readTitle}
-        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shadow-xs transition cursor-pointer flex items-center space-x-1 ${
+        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shadow-xs transition cursor-pointer flex items-center space-x-1 disabled:opacity-80 disabled:cursor-not-allowed ${
           isUnread
             ? 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700'
             : 'bg-white/90 backdrop-blur-xs text-slate-600 border-slate-200 hover:bg-white'
         }`}
       >
-        {isUnread && <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
-        <span>{readLabel}</span>
+        {isTogglingRead ? (
+          <Loader2 className="w-2.5 h-2.5 animate-spin" />
+        ) : (
+          isUnread && <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+        )}
+        <span>{isTogglingRead ? (vi ? 'Đang lưu...' : 'Saving...') : readLabel}</span>
       </button>
     </div>
   );
@@ -671,7 +706,7 @@ const AlertCardHeader: React.FC<AlertCardHeaderProps> = ({
   );
 };
 
-export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, initialAlertId, onClearInitialAlertId }) => {
+export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, initialAlertId, initialAlert = null, onClearInitialAlertId }) => {
   const { t, isVI } = useAppTranslation();
   const currentHouseId = selectedHouse?.house?.houseId;
 
@@ -721,8 +756,22 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
     setAlertCurrentPage(1);
   }, []);
 
-  // Modal / Detail States
-  const [selectedAlert, setSelectedAlert] = useState<AlertResponse | null>(null);
+  // Multi-select & single/all read loading states
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedAlertIds, setSelectedAlertIds] = useState<Set<number>>(() => new Set());
+  const [bulkMarkingRead, setBulkMarkingRead] = useState(false);
+  const [togglingReadIds, setTogglingReadIds] = useState<Set<number>>(() => new Set());
+  const [markingAllRead, setMarkingAllRead] = useState(false);
+
+  // Modal / Detail States (optimistic frame-0 render when navigated with an AlertResponse snapshot)
+  const [selectedAlert, setSelectedAlert] = useState<AlertResponse | null>(() => (
+    initialAlert && (!initialAlertId || initialAlert.id === initialAlertId)
+      ? { ...initialAlert, readAt: initialAlert.readAt || new Date().toISOString() }
+      : null
+  ));
+  const [loadingInitialAlertId, setLoadingInitialAlertId] = useState<number | null>(() => (
+    initialAlertId && (!initialAlert || initialAlert.id !== initialAlertId) ? initialAlertId : null
+  ));
   const [alertMediaList, setAlertMediaList] = useState<MediaResponse[]>([]);
   const [loadingMedia, setLoadingMedia] = useState(false);
   const [activeMediaIndex, setActiveMediaIndex] = useState(0);
@@ -774,24 +823,68 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
     }
   }, [alertMediaList, activeMediaIndex, lightboxImage, selectedAlert]);
 
-  useEffect(() => {
-    if (initialAlertId) {
-      alertApi.getAlert(initialAlertId)
-        .then(alert => {
-          setSelectedAlert(alert);
-          loadMediaForAlert(alert);
-          onClearInitialAlertId?.();
-        })
-        .catch(() => {
-          const found = alerts.find(a => a.id === initialAlertId);
-          if (found) {
-            setSelectedAlert(found);
-            loadMediaForAlert(found);
-          }
-          onClearInitialAlertId?.();
-        });
+  const alertsRef = useRef(alerts);
+  alertsRef.current = alerts;
+  const initialAlertRef = useRef(initialAlert);
+  initialAlertRef.current = initialAlert;
+  const initialAlertReqSeqRef = useRef(0);
+  const handleOpenDetailRef = useRef<(alert: AlertResponse) => Promise<void> | void>(() => undefined);
+
+  const findCachedAlertById = useCallback((id: number): AlertResponse | null => {
+    if (initialAlertRef.current && initialAlertRef.current.id === id) {
+      return initialAlertRef.current;
     }
-  }, [initialAlertId, alerts, onClearInitialAlertId]);
+    const inCurrent = alertsRef.current.find(a => a.id === id);
+    if (inCurrent) return inCurrent;
+    for (const entry of incidentsAlertPageCache.values()) {
+      const match = entry.content.find(a => a.id === id);
+      if (match) return match;
+    }
+    return null;
+  }, []);
+
+  useEffect(() => {
+    if (!initialAlertId) return;
+    const reqSeq = ++initialAlertReqSeqRef.current;
+    const seed = findCachedAlertById(initialAlertId);
+
+    if (seed) {
+      setLoadingInitialAlertId(null);
+      void handleOpenDetailRef.current(seed);
+      onClearInitialAlertId?.();
+
+      // Silently enrich full detail fields (e.g. severityHistory, boundary) without blocking the UI
+      alertApi.getAlert(initialAlertId)
+        .then(fresh => {
+          if (initialAlertReqSeqRef.current !== reqSeq) return;
+          setSelectedAlert(prev => (
+            prev && prev.id === fresh.id
+              ? { ...fresh, readAt: prev.readAt || fresh.readAt }
+              : prev
+          ));
+        })
+        .catch(() => undefined);
+      return;
+    }
+
+    setLoadingInitialAlertId(initialAlertId);
+    alertApi.getAlert(initialAlertId)
+      .then(alert => {
+        if (initialAlertReqSeqRef.current !== reqSeq) return;
+        setLoadingInitialAlertId(null);
+        void handleOpenDetailRef.current(alert);
+        onClearInitialAlertId?.();
+      })
+      .catch(() => {
+        if (initialAlertReqSeqRef.current !== reqSeq) return;
+        setLoadingInitialAlertId(null);
+        const found = alertsRef.current.find(a => a.id === initialAlertId);
+        if (found) {
+          void handleOpenDetailRef.current(found);
+        }
+        onClearInitialAlertId?.();
+      });
+  }, [initialAlertId, findCachedAlertById, onClearInitialAlertId]);
 
   // Toast Notification
   const [toastMessage, setToastMessage] = useState<{ text: string; isError?: boolean } | null>(null);
@@ -948,16 +1041,30 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
     const requestedPage = alertCurrentPage;
     const cacheKey = buildAlertCacheKey(requestedPage);
     const cached = isManual ? undefined : incidentsAlertPageCache.get(cacheKey);
-    const isFreshCache = Boolean(cached && Date.now() - cached.fetchedAt < ALERT_PAGE_CACHE_TTL_MS);
+    const seedFallback = (
+      !cached &&
+      !isManual &&
+      currentHouseId &&
+      requestedPage === 1 &&
+      filterSeverity === 'all' &&
+      filterStatus === 'all' &&
+      filterRead === 'all' &&
+      filterDateRange === 'all'
+    )
+      ? getCachedIncidentsSeed(currentHouseId)
+      : undefined;
+    const resolvedCache: IncidentPageCacheEntry<AlertResponse> | undefined = cached ?? seedFallback;
+    const isFreshCache = Boolean(resolvedCache && Date.now() - resolvedCache.fetchedAt < ALERT_PAGE_CACHE_TTL_MS);
 
-    if (cached) {
-      setAlerts(cached.content);
-      setTotalAlerts(cached.totalElements);
-      setAlertTotalPages(cached.totalPages);
+    if (resolvedCache) {
+      incidentsAlertPageCache.set(cacheKey, resolvedCache);
+      setAlerts(resolvedCache.content);
+      setTotalAlerts(resolvedCache.totalElements);
+      setAlertTotalPages(resolvedCache.totalPages);
       setLoadedAlertCacheKey(cacheKey);
       setLoadingAlerts(false);
-      if (requestedPage < cached.totalPages) {
-        prefetchAlertPage(requestedPage + 1, cached.totalPages);
+      if (requestedPage < resolvedCache.totalPages) {
+        prefetchAlertPage(requestedPage + 1, resolvedCache.totalPages);
       }
       if (isFreshCache) {
         return;
@@ -1274,10 +1381,16 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
 
     if (wasUnread) {
       setAlerts(prev => prev.map(a => (a.id === alert.id ? { ...a, readAt: nowIso } : a)));
+      for (const entry of incidentsAlertPageCache.values()) {
+        entry.content = entry.content.map(a => (a.id === alert.id ? { ...a, readAt: nowIso } : a));
+      }
       try {
         const updated = await alertApi.markAlertRead(alert.id);
         const confirmedReadAt = updated.readAt || nowIso;
         setAlerts(prev => prev.map(a => (a.id === alert.id ? { ...a, readAt: confirmedReadAt } : a)));
+        for (const entry of incidentsAlertPageCache.values()) {
+          entry.content = entry.content.map(a => (a.id === alert.id ? { ...a, readAt: confirmedReadAt } : a));
+        }
         setSelectedAlert(prev => (prev && prev.id === alert.id ? { ...prev, readAt: confirmedReadAt } : prev));
         window.dispatchEvent(new CustomEvent('hsmibot:alerts-updated'));
       } catch {
@@ -1285,6 +1398,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
       }
     }
   };
+  handleOpenDetailRef.current = handleOpenDetail;
 
   const hasPendingMedia = useMemo(
     () => alertMediaList.some((m) => m.uploadStatus === 'PENDING' || m.uploadStatus === 'UPLOADING'),
@@ -1316,10 +1430,19 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
   // Mark Alert Read / Unread
   const handleToggleRead = async (alert: AlertResponse, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    if (togglingReadIds.has(alert.id)) return;
+    setTogglingReadIds(prev => {
+      const next = new Set(prev);
+      next.add(alert.id);
+      return next;
+    });
     try {
       if (alert.readAt) {
-        const updated = await alertApi.markAlertUnread(alert.id);
+        await alertApi.markAlertUnread(alert.id);
         setAlerts(prev => prev.map(a => a.id === alert.id ? { ...a, readAt: null } : a));
+        for (const entry of incidentsAlertPageCache.values()) {
+          entry.content = entry.content.map(a => (a.id === alert.id ? { ...a, readAt: null } : a));
+        }
         if (selectedAlert && selectedAlert.id === alert.id) {
           setSelectedAlert(prev => prev ? { ...prev, readAt: null } : null);
         }
@@ -1329,6 +1452,9 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
         const updated = await alertApi.markAlertRead(alert.id);
         const readAt = updated.readAt || new Date().toISOString();
         setAlerts(prev => prev.map(a => a.id === alert.id ? { ...a, readAt } : a));
+        for (const entry of incidentsAlertPageCache.values()) {
+          entry.content = entry.content.map(a => (a.id === alert.id ? { ...a, readAt } : a));
+        }
         if (selectedAlert && selectedAlert.id === alert.id) {
           setSelectedAlert(prev => prev ? { ...prev, readAt } : null);
         }
@@ -1337,46 +1463,34 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
       }
     } catch (err: any) {
       showToast(err?.message || 'Không thể cập nhật trạng thái đọc.', true);
+    } finally {
+      setTogglingReadIds(prev => {
+        const next = new Set(prev);
+        next.delete(alert.id);
+        return next;
+      });
     }
   };
 
   // Mark all unread alerts in current view as read
   const handleMarkAllRead = async () => {
+    if (markingAllRead) return;
+    setMarkingAllRead(true);
     try {
       await alertApi.markAllAlertsRead(currentHouseId ?? undefined);
+      const nowIso = new Date().toISOString();
+      setAlerts(prev => prev.map(a => (a.readAt ? a : { ...a, readAt: nowIso })));
+      for (const entry of incidentsAlertPageCache.values()) {
+        entry.content = entry.content.map(a => (a.readAt ? a : { ...a, readAt: nowIso }));
+      }
       showToast(t('incidents:toastReadSuccess'));
       window.dispatchEvent(new CustomEvent('hsmibot:alerts-updated'));
-      loadAlerts();
+      await loadAlerts(true);
     } catch (err: any) {
       showToast(err?.message || 'Lỗi khi cập nhật trạng thái.', true);
+    } finally {
+      setMarkingAllRead(false);
     }
-  };
-
-  // Export CSV
-  const handleExportCsv = () => {
-    if (alerts.length === 0) return;
-    const headers = ['ID', 'Severity', 'Type', 'Title', 'Message', 'Source', 'Status', 'CreatedAt', 'ReadAt'];
-    const rows = alerts.map(a => [
-      a.id,
-      a.severity,
-      a.type,
-      `"${(a.title || '').replace(/"/g, '""')}"`,
-      `"${(a.message || '').replace(/"/g, '""')}"`,
-      a.source,
-      a.status,
-      a.createdAt,
-      a.readAt || 'UNREAD'
-    ]);
-
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `HSMIBot_Security_Alerts_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    showToast(t('incidents:toastExportSuccess'));
   };
 
   // Filtered in-memory search & filter for alerts
@@ -1460,6 +1574,78 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
     const start = (alertCurrentPage - 1) * pageSize;
     return displayAlerts.slice(start, start + pageSize);
   }, [displayAlerts, alertCurrentPage, pageSize, totalAlerts, alerts.length]);
+
+  const toggleAlertSelection = useCallback((alertId: number) => {
+    setSelectedAlertIds(prev => {
+      const next = new Set(prev);
+      if (next.has(alertId)) next.delete(alertId);
+      else next.add(alertId);
+      return next;
+    });
+  }, []);
+
+  const allPageSelected = paginatedAlerts.length > 0 && paginatedAlerts.every(a => selectedAlertIds.has(a.id));
+
+  const handleToggleSelectAllPage = useCallback(() => {
+    setSelectedAlertIds(prev => {
+      const next = new Set(prev);
+      if (allPageSelected) {
+        paginatedAlerts.forEach(a => next.delete(a.id));
+      } else {
+        paginatedAlerts.forEach(a => next.add(a.id));
+      }
+      return next;
+    });
+  }, [allPageSelected, paginatedAlerts]);
+
+  const selectedAlertsList = useMemo(
+    () => displayAlerts.filter(a => selectedAlertIds.has(a.id)),
+    [displayAlerts, selectedAlertIds]
+  );
+
+  const selectedUnreadAlerts = useMemo(
+    () => selectedAlertsList.filter(a => !a.readAt),
+    [selectedAlertsList]
+  );
+
+  const handleExportCsv = useCallback(() => {
+    const targetList = selectionMode && selectedAlertsList.length > 0 ? selectedAlertsList : displayAlerts;
+    if (targetList.length === 0) return;
+    const exported = downloadIncidentsCsv(targetList, isVI ? 'vi' : 'en');
+    if (exported) {
+      showToast(t('incidents:toastExportSuccess'));
+    }
+  }, [selectionMode, selectedAlertsList, displayAlerts, isVI, t]);
+
+  const handleBulkMarkSelectedRead = async () => {
+    if (selectedUnreadAlerts.length === 0 || bulkMarkingRead) return;
+    setBulkMarkingRead(true);
+    try {
+      const results = await Promise.allSettled(
+        selectedUnreadAlerts.map(a => alertApi.markAlertRead(a.id))
+      );
+      const readMap = new Map<number, string>();
+      results.forEach((res, idx) => {
+        if (res.status === 'fulfilled') {
+          const item = selectedUnreadAlerts[idx];
+          readMap.set(item.id, res.value?.readAt || new Date().toISOString());
+        }
+      });
+      if (readMap.size > 0) {
+        setAlerts(prev => prev.map(a => (readMap.has(a.id) ? { ...a, readAt: readMap.get(a.id)! } : a)));
+        window.dispatchEvent(new CustomEvent('hsmibot:alerts-updated'));
+        showToast(
+          isVI
+            ? `Đã đánh dấu đã đọc ${readMap.size} sự cố đã chọn.`
+            : `Marked ${readMap.size} selected alert(s) as read.`
+        );
+      } else {
+        showToast(isVI ? 'Không thể cập nhật các sự cố đã chọn.' : 'Failed to update selected alerts.', true);
+      }
+    } finally {
+      setBulkMarkingRead(false);
+    }
+  };
 
   // Derived KPI metrics
   const activeCount = useMemo(() => alerts.filter(a => isOpenAlertStatus(a.status)).length, [alerts]);
@@ -1667,18 +1853,53 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
               {unreadCount > 0 && (
                 <button
                   type="button"
+                  disabled={markingAllRead}
                   onClick={handleMarkAllRead}
-                  className="px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer"
+                  className="px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
                 >
-                  <Check className="w-3.5 h-3.5 text-blue-600" />
-                  <span>{t('incidents:btnMarkAllRead')}</span>
+                  {markingAllRead ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
+                  ) : (
+                    <Check className="w-3.5 h-3.5 text-blue-600" />
+                  )}
+                  <span>
+                    {markingAllRead
+                      ? (isVI ? 'Đang xử lý...' : 'Updating...')
+                      : t('incidents:btnMarkAllRead')}
+                  </span>
                 </button>
               )}
 
               <button
                 type="button"
+                onClick={() => {
+                  setSelectionMode(prev => {
+                    const next = !prev;
+                    if (!next) setSelectedAlertIds(new Set());
+                    return next;
+                  });
+                }}
+                data-testid="incidents-toggle-select-mode"
+                className={`px-3 py-2 border rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer ${
+                  selectionMode
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                }`}
+              >
+                <CheckSquare className={`w-3.5 h-3.5 ${selectionMode ? 'text-sky-300' : 'text-slate-500'}`} />
+                <span>
+                  {selectionMode
+                    ? (isVI ? 'Thoát chọn' : 'Cancel select')
+                    : (isVI ? 'Chọn nhiều' : 'Select multiple')}
+                </span>
+              </button>
+
+              <button
+                type="button"
                 onClick={handleExportCsv}
-                className="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer"
+                disabled={displayAlerts.length === 0}
+                data-testid="incidents-export-csv"
+                className="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <Download className="w-3.5 h-3.5 text-emerald-600" />
                 <span>{t('incidents:btnExportCsv')}</span>
@@ -1820,6 +2041,63 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
             )}
           </div>
 
+          {/* Multi-select Bulk Actions Bar */}
+          {selectionMode && (
+            <div
+              data-testid="incidents-bulk-bar"
+              className="mx-5 flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-2xl bg-sky-50/80 border border-sky-200 text-xs"
+            >
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleToggleSelectAllPage}
+                  className="px-2.5 py-1.5 rounded-xl bg-white border border-sky-200 text-sky-800 font-bold hover:bg-sky-100/70 transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  {allPageSelected ? <CheckSquare className="w-3.5 h-3.5" /> : <Square className="w-3.5 h-3.5" />}
+                  <span>
+                    {allPageSelected
+                      ? (isVI ? 'Bỏ chọn trang này' : 'Unselect page')
+                      : (isVI ? 'Chọn tất cả trang này' : 'Select all on page')}
+                  </span>
+                </button>
+                <span className="font-bold text-slate-700">
+                  {isVI
+                    ? `Đã chọn ${selectedAlertsList.length} sự cố`
+                    : `${selectedAlertsList.length} selected`}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleBulkMarkSelectedRead}
+                  disabled={selectedUnreadAlerts.length === 0 || bulkMarkingRead}
+                  className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 cursor-pointer"
+                >
+                  {bulkMarkingRead ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                  <span>
+                    {isVI
+                      ? `Đánh dấu đã đọc (${selectedUnreadAlerts.length})`
+                      : `Mark read (${selectedUnreadAlerts.length})`}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  disabled={selectedAlertsList.length === 0}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>
+                    {isVI
+                      ? `Xuất CSV đã chọn (${selectedAlertsList.length})`
+                      : `Export selected CSV (${selectedAlertsList.length})`}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* 4x3 Card Grid (12 cards / page) */}
           <div className="px-5 pb-2 relative">
             {loadingAlerts && alerts.length > 0 && !isWaitingForPageData && (
@@ -1869,15 +2147,21 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
               <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 transition-opacity duration-200 ${loadingAlerts ? 'opacity-75' : 'opacity-100'}`}>
                 {paginatedAlerts.map((alert, idx) => {
                   const isUnread = !alert.readAt;
+                  const isSelected = selectionMode && selectedAlertIds.has(alert.id);
                   return (
                     <div
                       key={alert.id}
-                      onClick={() => handleOpenDetail(alert)}
+                      onClick={() => {
+                        if (selectionMode) toggleAlertSelection(alert.id);
+                        else handleOpenDetail(alert);
+                      }}
                       onMouseEnter={() => prefetchAlertFullMedia(alert)}
                       onMouseLeave={cancelPrefetchAlertFullMedia}
                       onFocus={() => prefetchAlertFullMedia(alert)}
                       className={`group rounded-2xl border overflow-hidden flex flex-col justify-between transition-all duration-200 cursor-pointer hover:shadow-lg hover:-translate-y-0.5 ${
-                        isUnread
+                        isSelected
+                          ? 'bg-sky-50/70 border-blue-600 ring-2 ring-blue-600/30 shadow-md'
+                          : isUnread
                           ? 'bg-sky-50/30 border-blue-300 ring-1 ring-blue-500/20 shadow-xs'
                           : 'bg-white border-slate-200 hover:border-slate-300 shadow-2xs'
                       }`}
@@ -1891,6 +2175,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
                         typeLabel={formatAlertTypeLabel(alert.type, isVI)}
                         readLabel={isUnread ? t('incidents:badgeUnread') : t('incidents:badgeRead')}
                         readTitle={isUnread ? t('incidents:btnMarkRead') : t('incidents:btnMarkUnread')}
+                        isTogglingRead={togglingReadIds.has(alert.id)}
                         onToggleRead={e => handleToggleRead(alert, e)}
                       />
 
@@ -1926,6 +2211,18 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
 
                           <div className="flex items-center justify-between pt-1">
                             {renderStatusBadge(alert.status)}
+                            {selectionMode && (
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[10px] font-bold border ${
+                                  isSelected
+                                    ? 'bg-blue-600 text-white border-blue-600'
+                                    : 'bg-slate-50 text-slate-500 border-slate-200'
+                                }`}
+                              >
+                                {isSelected ? <CheckSquare className="w-3 h-3" /> : <Square className="w-3 h-3" />}
+                                <span>{isSelected ? (isVI ? 'Đã chọn' : 'Selected') : (isVI ? 'Chọn' : 'Select')}</span>
+                              </span>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -1979,13 +2276,88 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
       </div>
 
       {/* =========================================================================
+          INSTANT LOADING SKELETON MODAL (prevents accidental clicks while uncached alert loads)
+         ========================================================================= */}
+      {!selectedAlert && loadingInitialAlertId !== null && (
+        <div
+          data-testid="incident-detail-loading-modal"
+          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 animate-in fade-in"
+          onClick={() => {
+            initialAlertReqSeqRef.current += 1;
+            setLoadingInitialAlertId(null);
+            onClearInitialAlertId?.();
+          }}
+        >
+          <div
+            className="bg-white rounded-3xl border border-slate-200/80 shadow-2xl w-full max-w-4xl overflow-hidden grid grid-cols-1 md:grid-cols-12"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="md:col-span-7 bg-slate-900 min-h-[260px] md:min-h-[420px] flex flex-col items-center justify-center gap-3 p-6 text-slate-300">
+              <Loader2 className="w-8 h-8 animate-spin text-sky-400" />
+              <span className="text-xs font-semibold">
+                {isVI ? 'Đang mở chi tiết sự cố...' : 'Opening incident details...'}
+              </span>
+            </div>
+            <div className="md:col-span-5 p-5 sm:p-6 flex flex-col justify-between space-y-5">
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <div className="h-5 w-24 rounded-full animate-shimmer" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      initialAlertReqSeqRef.current += 1;
+                      setLoadingInitialAlertId(null);
+                      onClearInitialAlertId?.();
+                    }}
+                    aria-label={isVI ? 'Đóng' : 'Close'}
+                    className="p-1.5 rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="h-6 w-3/4 rounded-lg animate-shimmer" />
+                <div className="space-y-2 rounded-2xl border border-slate-100 p-3.5">
+                  <div className="h-3.5 w-full rounded animate-shimmer" />
+                  <div className="h-3.5 w-5/6 rounded animate-shimmer" />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="h-14 rounded-2xl animate-shimmer" />
+                  <div className="h-14 rounded-2xl animate-shimmer" />
+                  <div className="h-14 rounded-2xl animate-shimmer" />
+                  <div className="h-14 rounded-2xl animate-shimmer" />
+                </div>
+              </div>
+              <div className="flex justify-end pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    initialAlertReqSeqRef.current += 1;
+                    setLoadingInitialAlertId(null);
+                    onClearInitialAlertId?.();
+                  }}
+                  className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition cursor-pointer"
+                >
+                  {isVI ? 'Đóng' : 'Close'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
           ALERT DETAIL & MEDIA MODAL (MODERN 2-COLUMN SPLIT-VIEW)
          ========================================================================= */}
       {selectedAlert && (() => {
         const safeIndex = Math.min(activeMediaIndex, Math.max(0, alertMediaList.length - 1));
         const activeMedia = alertMediaList[safeIndex];
         const cachedCardThumbRaw = cardThumbnailCache.get(selectedAlert.id);
-        const cachedCardThumb = cachedCardThumbRaw && cachedCardThumbRaw !== 'NONE' ? cachedCardThumbRaw : null;
+        const primaryThumbPath = getPrimaryImageThumbnailPath(selectedAlert);
+        const cachedApiThumb = primaryThumbPath ? alertApi.getCachedThumbnailBlobUrl(primaryThumbPath) : undefined;
+        const cachedCardThumb =
+          (cachedCardThumbRaw && cachedCardThumbRaw !== 'NONE' ? cachedCardThumbRaw : null) ||
+          cachedApiThumb ||
+          null;
         const expectsVideo = classifyAlertMedia(selectedAlert) === 'VIDEO';
         const hasInstantThumbPreview = Boolean(loadingMedia && cachedCardThumb && !expectsVideo);
         const hasPlayableMedia = Boolean(activeMedia?.filePath) || hasInstantThumbPreview;
@@ -2154,7 +2526,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
                       {isVI ? 'Khu vực' : 'Location'}
                     </div>
                     <div className="text-xs font-semibold text-slate-800 mt-1.5">{locationLabel(selectedAlert)}</div>
-                    {selectedAlert.positionX != null && selectedAlert.positionY != null && (
+                    {!isVI && selectedAlert.positionX != null && selectedAlert.positionY != null && (
                       <div className="text-[10px] font-mono text-slate-500 mt-1">
                         x={Number(selectedAlert.positionX).toFixed(2)} m, y={Number(selectedAlert.positionY).toFixed(2)} m
                       </div>
@@ -2172,7 +2544,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
                       <div className="text-[10px] font-bold text-slate-400 uppercase">{t('incidents:thSource')}</div>
                       <div className="text-xs font-bold text-slate-800 mt-1.5">
                         {formatSourceLabel(selectedAlert.source, isVI)}
-                        {selectedAlert.category ? ` · ${selectedAlert.category}` : ''}
+                        {selectedAlert.category ? ` · ${isVI ? formatCategoryLabel(selectedAlert.category, true) : selectedAlert.category}` : ''}
                       </div>
                     </div>
 

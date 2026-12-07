@@ -43,7 +43,7 @@ export class ConfigurationTracker {
       } else this.pollingSince = 0;
     } catch (error: any) {
       if (!this.stopped && generation === this.generation && error?.name !== 'AbortError')
-        this.emit({ error: error?.message || 'Backend không khả dụng. Bấm Làm mới để thử lại.' });
+        this.emit({ error: error?.message || 'Không thể kết nối tới máy chủ. Bấm Làm mới để thử lại.' });
     }
   }
   close() {

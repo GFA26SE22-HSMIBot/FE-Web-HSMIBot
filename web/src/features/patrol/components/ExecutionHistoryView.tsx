@@ -166,9 +166,9 @@ export const ExecutionHistoryView: React.FC<ExecutionHistoryViewProps> = ({
             </div>
           </div>
           <div className="mt-2 flex items-baseline space-x-2">
-            <span className="text-xl font-black text-slate-900 font-mono">OTTO-AMR-01</span>
+            <span className="text-xl font-black text-slate-900 font-mono">HSMIBot Alpha</span>
             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-              Online
+              {lang === 'vi' ? 'Trực tuyến' : 'Online'}
             </span>
           </div>
         </div>
@@ -439,7 +439,7 @@ export const ExecutionHistoryView: React.FC<ExecutionHistoryViewProps> = ({
                     {t('scheduler:missionExecutionAuditLog')}
                   </h3>
                   <p className="text-[11px] text-slate-400 font-mono">
-                    ID: {selectedLogItem.id} • Robot: {selectedLogItem.robotId}
+                    {lang === 'vi' ? `Mã: ${selectedLogItem.id} • Robot: ${selectedLogItem.robotId}` : `ID: ${selectedLogItem.id} • Robot: ${selectedLogItem.robotId}`}
                   </p>
                 </div>
               </div>

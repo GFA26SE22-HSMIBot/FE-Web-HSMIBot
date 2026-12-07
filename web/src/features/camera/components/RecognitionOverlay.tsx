@@ -6,7 +6,9 @@ const color: Record<string, string> = {
 };
 
 const textFor = (track: LiveRecognitionTrack, vi?: boolean) => {
-  if (track.status === 'KNOWN' || track.status === 'VISITOR') return track.displayName || track.status;
+  if (track.status === 'KNOWN' || track.status === 'VISITOR') {
+    return track.displayName || (vi ? (track.status === 'VISITOR' ? 'Khách quen' : 'Người nhà') : track.status);
+  }
   if (track.status === 'UNKNOWN') return vi ? 'NGƯỜI LẠ' : 'UNKNOWN';
   return vi ? 'CHƯA XÁC MINH' : 'UNVERIFIED';
 };

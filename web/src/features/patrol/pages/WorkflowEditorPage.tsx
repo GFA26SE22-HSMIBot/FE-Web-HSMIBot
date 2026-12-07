@@ -470,7 +470,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           return;
         }
         if (!Number.isInteger(s.timeoutSeconds) || s.timeoutSeconds < 1 || s.timeoutSeconds > MOVE_TO_POINT_MAX_TIMEOUT_SECONDS) {
-          setErrorMsg(vi ? `Bước ${i + 1} (${s.name}): Thời hạn Nav2 phải là số nguyên 1–${MOVE_TO_POINT_MAX_TIMEOUT_SECONDS} giây.` : `Step ${i + 1}: Nav2 deadline must be an integer 1–${MOVE_TO_POINT_MAX_TIMEOUT_SECONDS} s.`);
+          setErrorMsg(vi ? `Bước ${i + 1} (${s.name}): Thời gian di chuyển tối đa phải là số nguyên 1–${MOVE_TO_POINT_MAX_TIMEOUT_SECONDS} giây.` : `Step ${i + 1}: Nav2 deadline must be an integer 1–${MOVE_TO_POINT_MAX_TIMEOUT_SECONDS} s.`);
           return;
         }
         staticConfig = {
@@ -498,11 +498,11 @@ export const WorkflowEditorPage: React.FC<Props> = ({
         };
       } else if (s.action === 'DOCK') {
         if (!s.endpointKey || !dockEndpoints.some(ep => ep.endpointKey === s.endpointKey)) {
-          setErrorMsg(vi ? `Bước ${i + 1} (${s.name}): Chưa chọn Endpoint loại CHARGER hoặc PARK.` : `Step ${i + 1}: Choose a CHARGER or PARK endpoint.`);
+          setErrorMsg(vi ? `Bước ${i + 1} (${s.name}): Chưa chọn trạm sạc hoặc điểm đỗ.` : `Step ${i + 1}: Choose a CHARGER or PARK endpoint.`);
           return;
         }
         if (!Number.isInteger(s.timeoutSeconds) || s.timeoutSeconds < 1 || s.timeoutSeconds > MOVE_TO_POINT_MAX_TIMEOUT_SECONDS) {
-          setErrorMsg(vi ? `Bước ${i + 1} (${s.name}): Thời hạn Nav2 phải là số nguyên 1–${MOVE_TO_POINT_MAX_TIMEOUT_SECONDS} giây.` : `Step ${i + 1}: Nav2 deadline must be an integer 1–${MOVE_TO_POINT_MAX_TIMEOUT_SECONDS} s.`);
+          setErrorMsg(vi ? `Bước ${i + 1} (${s.name}): Thời gian di chuyển tối đa phải là số nguyên 1–${MOVE_TO_POINT_MAX_TIMEOUT_SECONDS} giây.` : `Step ${i + 1}: Nav2 deadline must be an integer 1–${MOVE_TO_POINT_MAX_TIMEOUT_SECONDS} s.`);
           return;
         }
         staticConfig = {
@@ -616,9 +616,9 @@ export const WorkflowEditorPage: React.FC<Props> = ({
             </p>
             <p className="text-[11px] mt-1 font-semibold text-sky-700">
               {mapId != null
-                ? (vi ? `Bản đồ của quy trình: ${mapName ?? `#${mapId}`}${mapId === activeMapId ? ' (Active Map)' : ' — không phải Active Map, quy trình chưa chạy được cho tới khi bản đồ này được kích hoạt'}`
+                ? (vi ? `Bản đồ của quy trình: ${mapName ?? `#${mapId}`}${mapId === activeMapId ? ' (Bản đồ chính)' : ' — chưa phải bản đồ chính, quy trình chưa chạy được cho tới khi bản đồ này được kích hoạt'}`
                   : `Workflow map: ${mapName ?? `#${mapId}`}${mapId === activeMapId ? ' (Active Map)' : ' — not the Active Map'}`)
-                : (vi ? 'Nhà chưa có Active Map: chỉ chọn được điểm đến sau khi kích hoạt một bản đồ.' : 'No Active Map yet.')}
+                : (vi ? 'Nhà chưa có bản đồ chính: chỉ chọn được điểm đến sau khi kích hoạt một bản đồ.' : 'No Active Map yet.')}
             </p>
           </div>
         </div>
@@ -802,13 +802,13 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                               onChange={e => updateStep(step.id, { maxSpeed: Number(e.target.value) })}
                               className="h-8.5 w-full rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 text-xs text-slate-700"
                             >
-                              <option value={0.15}>{vi ? 'Zone SPEED (0.15 m/s)' : 'SPEED zone (0.15 m/s)'}</option>
+                              <option value={0.15}>{vi ? 'Khu vực giảm tốc (0.15 m/s)' : 'SPEED zone (0.15 m/s)'}</option>
                               <option value={0.2}>{vi ? 'Tiêu chuẩn (0.20 m/s)' : 'Normal (0.20 m/s)'}</option>
                             </select>
                           </div>
                           <div className="space-y-1">
                             <label className="text-[11px] font-medium text-slate-500">
-                              {vi ? 'Thời hạn thực thi Nav2 (giây)' : 'Nav2 execution deadline (seconds)'}
+                              {vi ? 'Thời gian di chuyển tối đa (giây)' : 'Nav2 execution deadline (seconds)'}
                             </label>
                             <input
                               type="number"
@@ -821,7 +821,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                             />
                             <p className="text-[10px] leading-4 text-slate-500">
                               {vi
-                                ? `1–${MOVE_TO_POINT_MAX_TIMEOUT_SECONDS} giây, mặc định ${MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS}. Robot hủy mục tiêu nếu chưa tới đích sau thời hạn này, tính từ khi Nav2 chấp nhận mục tiêu.`
+                                ? `1–${MOVE_TO_POINT_MAX_TIMEOUT_SECONDS} giây, mặc định ${MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS}. Robot sẽ hủy di chuyển nếu chưa tới đích sau thời gian này, tính từ khi robot bắt đầu đi tới điểm.`
                                 : `1–${MOVE_TO_POINT_MAX_TIMEOUT_SECONDS} s, default ${MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS}. The robot cancels the goal if not arrived within this deadline, measured from Nav2 goal acceptance.`}
                             </p>
                           </div>
@@ -847,7 +847,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                             </select>
                             {patrolZones.length === 0 ? (
                               <p className="text-[11px] text-amber-700">
-                                {vi ? 'Chỉ Zone SPEED / FREE_SPEED mới tuần tra được. Hãy gán WAYPOINT trong Mapping Studio.' : 'Only SPEED / FREE_SPEED zones can be patrolled. Assign WAYPOINT stops in Mapping Studio.'}
+                                {vi ? 'Hiện chưa có khu vực nào cho phép tuần tra. Hãy thiết lập điểm tuần tra trong Quản lý bản đồ.' : 'Only SPEED / FREE_SPEED zones can be patrolled. Assign WAYPOINT stops in Mapping Studio.'}
                               </p>
                             ) : null}
                           </div>
@@ -858,7 +858,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                               onChange={e => updateStep(step.id, { returnToStart: e.target.checked })}
                               className="rounded border-slate-300 text-sky-600"
                             />
-                            {vi ? 'Quay lại Endpoint đầu tiên sau khi đi hết (Zone có từ 2 điểm)' : 'Return to the first endpoint at the end (Zones with 2+ endpoints)'}
+                            {vi ? 'Quay lại điểm đến đầu tiên sau khi đi hết (khu vực có từ 2 điểm)' : 'Return to the first endpoint at the end (Zones with 2+ endpoints)'}
                           </label>
                           <div className="space-y-1.5 sm:col-span-2">
                             <label className="text-xs font-semibold text-slate-700">
@@ -885,7 +885,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                       {step.action === 'DOCK' && (
                         <div className="space-y-1.5 sm:col-span-2">
                           <label className="text-xs font-semibold text-slate-700">
-                            {vi ? 'Điểm đỗ (Endpoint CHARGER / PARK) *' : 'Dock endpoint (CHARGER / PARK) *'}
+                            {vi ? 'Điểm đỗ hoặc trạm sạc *' : 'Dock endpoint (CHARGER / PARK) *'}
                           </label>
                           <select
                             value={step.endpointKey || ''}
@@ -895,14 +895,14 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                             <option value="">{vi ? 'Chọn điểm đỗ' : 'Choose a dock endpoint'}</option>
                             {dockEndpoints.map(ep => (
                               <option key={ep.endpointKey} value={ep.endpointKey}>
-                                {ep.name || ep.endpointKey} · {ep.endpointType}
+                                {ep.name || ep.endpointKey} · {vi ? (ep.endpointType === 'CHARGER' ? 'Trạm sạc' : ep.endpointType === 'PARK' ? 'Điểm đỗ' : ep.endpointType) : ep.endpointType}
                               </option>
                             ))}
                           </select>
                           <p className="text-[10px] leading-4 text-slate-500">
                             {dockEndpoints.length
                               ? (vi ? 'Robot đi tới điểm đỗ và báo đã tới nơi; trạng thái sạc pin chưa được xác minh.' : 'The robot drives to the dock endpoint and reports arrival; charging is not verified.')
-                              : (vi ? 'Bản đồ chưa có Endpoint loại CHARGER hoặc PARK. Hãy tạo trong Mapping Studio.' : 'This map has no CHARGER or PARK endpoint. Create one in Mapping Studio.')}
+                              : (vi ? 'Bản đồ chưa có trạm sạc hoặc điểm đỗ nào. Hãy tạo trong Quản lý bản đồ.' : 'This map has no CHARGER or PARK endpoint. Create one in Mapping Studio.')}
                           </p>
                         </div>
                       )}
@@ -956,8 +956,8 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                             {step.captureMode === 'VIDEO'
                               ? (vi ? 'Quay video hiện trường (từ 1 - 15 giây) và tải lên lưu trữ đám mây an toàn.' : 'Record high-definition video clip and archive safely.')
                               : step.captureMode === 'STREAM'
-                              ? (vi ? 'Yêu cầu mở luồng truyền hình ảnh trực tiếp (Live Stream) từ camera robot.' : 'Request live camera video stream from robot.')
-                              : (vi ? 'Chụp ảnh hiện trường góc rộng (Snapshot) và lưu trữ tự động vào nhật ký an ninh.' : 'Capture wide-angle snapshot and archive automatically.')}
+                              ? (vi ? 'Yêu cầu mở luồng truyền hình ảnh trực tiếp từ camera robot.' : 'Request live camera video stream from robot.')
+                              : (vi ? 'Chụp ảnh hiện trường góc rộng và lưu trữ tự động vào nhật ký an ninh.' : 'Capture wide-angle snapshot and archive automatically.')}
                           </p>
                         </div>
                       )}
@@ -1027,7 +1027,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                           </div>
                           <p className="sm:col-span-2 text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
                             {vi
-                              ? `Robot đứng yên ${stepWaitSeconds(step)} giây (cho phép ${WAIT_MIN_SECONDS}–${WAIT_MAX_SECONDS} giây). Hủy Mission sẽ dừng chờ ngay.`
+                              ? `Robot đứng yên ${stepWaitSeconds(step)} giây (cho phép ${WAIT_MIN_SECONDS}–${WAIT_MAX_SECONDS} giây). Hủy nhiệm vụ sẽ dừng chờ ngay.`
                               : `The robot holds for ${stepWaitSeconds(step)} s (allowed ${WAIT_MIN_SECONDS}–${WAIT_MAX_SECONDS} s). Cancelling ends the wait immediately.`}
                           </p>
                         </>
@@ -1036,13 +1036,12 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                       {step.action === 'PLAY_AUDIO' && (
                         <div className="space-y-1.5 sm:col-span-2">
                           <label className="text-xs font-semibold text-slate-700">
-                            {vi ? 'Câu nói phát ra từ loa robot (TTS) *' : 'Spoken Voice Message *'}
+                            {vi ? 'Lời nói phát ra từ loa robot *' : 'Spoken Voice Message *'}
                           </label>
                           <input
                             type="text"
                             value={step.audioContent}
                             onChange={e => updateStep(step.id, { audioContent: e.target.value })}
-                            placeholder={vi ? 'Ví dụ: Robot đã hoàn tất kiểm tra phòng khách.' : 'e.g., Living room check complete.'}
                             className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-800 outline-none focus:border-sky-500 font-medium"
                           />
                         </div>
@@ -1111,7 +1110,6 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                 type="text"
                 value={name}
                 onChange={e => setName(e.target.value)}
-                placeholder={vi ? 'Ví dụ: Tuần tra tầng 1 ban đêm' : 'e.g., Night Patrol Floor 1'}
                 className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-900 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-500/10"
               />
             </div>
@@ -1126,7 +1124,6 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                 rows={2}
                 value={description}
                 onChange={e => setDescription(e.target.value)}
-                placeholder={vi ? 'Mô tả ngắn gọn...' : 'Brief note...'}
                 className="w-full rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-800 outline-none transition focus:border-sky-500"
               />
             </div>

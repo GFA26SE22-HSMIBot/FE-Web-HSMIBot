@@ -5,6 +5,14 @@ import {
   Ban, ChevronDown, ChevronUp,
 } from 'lucide-react';
 import { HouseDetail, HouseInvitationView, MemberView, houseApi } from '../../../services';
+import {
+  getCachedFamilyMembers,
+  invalidateCachedFamilyMembers,
+  prefetchFamilyMembersData,
+  prefetchHouseAccessPolicyData,
+  prefetchHouseVisitorsData,
+  setCachedFamilyMembers,
+} from '../../../services/houseDataCaches';
 import { REALTIME_EVENT, RealtimeEvent } from '../../../services/realtimeClient';
 import { Language } from '../../../types';
 import { MemberListSkeleton, ShimmerBlock } from '../../../components/ui/SkeletonShimmer';
@@ -22,12 +30,20 @@ interface FamilyMembersPageProps {
 
 interface Notice { type: 'success' | 'error'; text: string }
 
-interface FamilyCacheEntry {
-  members: MemberView[];
-  invitations: HouseInvitationView[];
-  cachedAt: number;
-}
-const familyMembersCache = new Map<number, FamilyCacheEntry>();
+const formatEmailDeliveryStatus = (status: string, isVi: boolean): string => {
+  switch (status.toUpperCase()) {
+    case 'SENT':
+      return isVi ? 'Đã gửi email mời' : status;
+    case 'DELIVERED':
+      return isVi ? 'Email đã chuyển tới người nhận' : status;
+    case 'PENDING':
+      return isVi ? 'Đang chờ gửi email' : status;
+    case 'FAILED':
+      return isVi ? 'Gửi email thất bại' : status;
+    default:
+      return isVi ? 'Đang cập nhật trạng thái email' : status;
+  }
+};
 
 export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, selectedHouse, onHouseLeft, onHouseUpdated }) => {
   const vi = lang === 'vi';
@@ -35,7 +51,7 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
   const isOwner = selectedHouse?.membership.role === 'OWNER';
   const selfMemberId = selectedHouse?.membership.houseMemberId;
 
-  const cached = houseId ? familyMembersCache.get(houseId) : undefined;
+  const cached = houseId ? getCachedFamilyMembers(houseId) : undefined;
   const [members, setMembers] = useState<MemberView[]>(() => cached?.members || []);
   const [invitations, setInvitations] = useState<HouseInvitationView[]>(() => cached?.invitations || []);
   const [myInvitations, setMyInvitations] = useState<HouseInvitationView[]>([]);
@@ -107,7 +123,7 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
 
   const loadData = useCallback(async () => {
     if (!houseId) return;
-    if (!familyMembersCache.has(houseId)) {
+    if (!getCachedFamilyMembers(houseId)) {
       setLoading(true);
     }
     setLoadError('');
@@ -127,7 +143,7 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
       const pendingInvites = invitationResult.items || [];
       const pendingMyInvites = myInvResult.items || [];
 
-      familyMembersCache.set(houseId, {
+      setCachedFamilyMembers(houseId, {
         members: activeMembers,
         invitations: pendingInvites,
         cachedAt: Date.now(),
@@ -188,10 +204,10 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
   };
 
   useEffect(() => {
-    if (houseId && familyMembersCache.has(houseId)) {
-      const cached = familyMembersCache.get(houseId)!;
-      setMembers(cached.members);
-      setInvitations(cached.invitations);
+    const entry = houseId ? getCachedFamilyMembers(houseId) : undefined;
+    if (houseId && entry) {
+      setMembers(entry.members);
+      setInvitations(entry.invitations);
       setHasLoadedOnce(true);
     } else {
       setHasLoadedOnce(false);
@@ -228,6 +244,19 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
       window.removeEventListener(REALTIME_EVENT, handleRealtime);
     };
   }, [loadData, houseId]);
+
+  useEffect(() => {
+    if (!houseId || !hasLoadedOnce) return;
+    const timer = window.setTimeout(() => {
+      if (activeTab !== 'visitors') {
+        void prefetchHouseVisitorsData(houseId);
+      }
+      if (activeTab !== 'permissions') {
+        void prefetchHouseAccessPolicyData(houseId);
+      }
+    }, 320);
+    return () => window.clearTimeout(timer);
+  }, [houseId, hasLoadedOnce, activeTab]);
 
   const visibleMembers = useMemo(() => {
     const value = query.trim().toLocaleLowerCase();
@@ -274,7 +303,7 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
               ? (vi ? `Đã tạo hồ sơ "${trimmedName}" nhưng chưa gửi được lời mời liên kết: ${inviteErr.message}` : `Created "${trimmedName}", but invite failed: ${inviteErr.message}`)
               : (vi ? 'Đã tạo hồ sơ nhưng chưa gửi được lời mời liên kết tài khoản.' : 'Profile created, but failed to send link invite.'),
           });
-          familyMembersCache.delete(houseId);
+          invalidateCachedFamilyMembers(houseId);
           setNewName('');
           setNewEmail('');
           setShowAddForm(false);
@@ -283,7 +312,7 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
         }
       }
 
-      familyMembersCache.delete(houseId);
+      invalidateCachedFamilyMembers(houseId);
       setNewName('');
       setNewEmail('');
       setShowAddForm(false);
@@ -308,7 +337,7 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
         email: targetEmail,
         targetMemberId: target.houseMemberId,
       });
-      familyMembersCache.delete(houseId);
+      invalidateCachedFamilyMembers(houseId);
       setLinkingMember(null);
       setLinkingEmail('');
       setNotice({
@@ -326,7 +355,7 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
     if (!houseId || !inviteEmail.trim()) return;
     await runAction('invite', async () => {
       await houseApi.inviteMember(houseId, { email: inviteEmail.trim().toLowerCase() });
-      familyMembersCache.delete(houseId);
+      invalidateCachedFamilyMembers(houseId);
       setInviteEmail('');
       setShowInviteForm(false);
       setNotice({ type: 'success', text: vi ? 'Đã gửi lời mời tham gia gia đình.' : 'Invitation sent.' });
@@ -340,8 +369,8 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
       const updated = await houseApi.renameHouseMember(houseId, member.houseMemberId, editingName.trim());
       setMembers((items) => {
         const next = items.map((item) => item.houseMemberId === updated.houseMemberId ? updated : item);
-        const existing = familyMembersCache.get(houseId);
-        if (existing) familyMembersCache.set(houseId, { ...existing, members: next });
+        const existing = getCachedFamilyMembers(houseId);
+        if (existing) setCachedFamilyMembers(houseId, { ...existing, members: next });
         return next;
       });
       setEditingId(null);
@@ -356,8 +385,8 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
       await houseApi.removeHouseMember(houseId, target.houseMemberId);
       setMembers((items) => {
         const next = items.filter((item) => item.houseMemberId !== target.houseMemberId);
-        const existing = familyMembersCache.get(houseId);
-        if (existing) familyMembersCache.set(houseId, { ...existing, members: next });
+        const existing = getCachedFamilyMembers(houseId);
+        if (existing) setCachedFamilyMembers(houseId, { ...existing, members: next });
         return next;
       });
       setConfirmRemove(null);
@@ -369,7 +398,7 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
     if (!houseId) return;
     await runAction('leave', async () => {
       await houseApi.leaveHouse(houseId);
-      familyMembersCache.delete(houseId);
+      invalidateCachedFamilyMembers(houseId);
       setConfirmLeave(false);
       onHouseLeft?.();
     });
@@ -383,7 +412,7 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
         setNotice({ type: 'success', text: vi ? 'Đã gửi lại email lời mời.' : 'Invitation email resent.' });
       } else {
         await houseApi.revokeInvitation(houseId, invitation.invitationId);
-        familyMembersCache.delete(houseId);
+        invalidateCachedFamilyMembers(houseId);
         setConfirmRevoke(null);
         setNotice({ type: 'success', text: vi ? 'Đã thu hồi lời mời.' : 'Invitation revoked.' });
       }
@@ -414,6 +443,8 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
             <button
               type="button"
               onClick={() => setActiveTab('members')}
+              onMouseEnter={() => { if (houseId) void prefetchFamilyMembersData(houseId, Boolean(isOwner)); }}
+              onFocus={() => { if (houseId) void prefetchFamilyMembersData(houseId, Boolean(isOwner)); }}
               className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition cursor-pointer ${
                 activeTab === 'members'
                   ? 'bg-white text-blue-700 shadow-xs'
@@ -432,6 +463,8 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
             <button
               type="button"
               onClick={() => setActiveTab('visitors')}
+              onMouseEnter={() => { if (houseId) void prefetchHouseVisitorsData(houseId); }}
+              onFocus={() => { if (houseId) void prefetchHouseVisitorsData(houseId); }}
               className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition cursor-pointer ${
                 activeTab === 'visitors'
                   ? 'bg-white text-sky-700 shadow-xs'
@@ -439,12 +472,14 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
               }`}
             >
               <ScanFace className="h-4 w-4" />
-              <span>{vi ? 'Khách thăm (Visitor)' : 'Visitors'}</span>
+              <span>{vi ? 'Khách quen' : 'Visitors'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab('permissions')}
+              onMouseEnter={() => { if (houseId) void prefetchHouseAccessPolicyData(houseId); }}
+              onFocus={() => { if (houseId) void prefetchHouseAccessPolicyData(houseId); }}
               className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition cursor-pointer ${
                 activeTab === 'permissions'
                   ? 'bg-white text-indigo-700 shadow-xs'
@@ -460,7 +495,7 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
           </div>
         </div>
 
-        {notice && <div role="status" className={`mb-5 flex items-center justify-between rounded-xl border px-4 py-3 text-sm ${notice.type === 'error' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}><span>{notice.text}</span><button aria-label="Dismiss" onClick={() => setNotice(null)}><X className="h-4 w-4"/></button></div>}
+        {notice && <div role="status" className={`mb-5 flex items-center justify-between rounded-xl border px-4 py-3 text-sm ${notice.type === 'error' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}><span>{notice.text}</span><button aria-label={vi ? 'Đóng' : 'Dismiss'} onClick={() => setNotice(null)}><X className="h-4 w-4"/></button></div>}
 
         {/* Banner: Lời mời tham gia ngôi nhà gửi đến tài khoản của bạn (Tối ưu hiển thị lời mời mới nhất, chống tràn trang khi có nhiều lời mời) */}
         {myInvitations.length > 0 && (() => {
@@ -654,7 +689,6 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
                         value={newName}
                         onChange={(e) => setNewName(e.target.value)}
                         maxLength={100}
-                        placeholder={vi ? 'Ví dụ: Bé An, Mẹ, Ông...' : 'e.g. John, Mom...'}
                         className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
                       />
                     </div>
@@ -666,7 +700,6 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
                         type="email"
                         value={newEmail}
                         onChange={(e) => setNewEmail(e.target.value)}
-                        placeholder={vi ? 'email@vidu.com để kết nối tài khoản' : 'email@example.com to link account'}
                         className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
                       />
                     </div>
@@ -775,7 +808,7 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
                                 {copy.owner}
                               </span>
                             ) : hasAccount ? (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200" title={vi ? `ID tài khoản: ${member.accountId}` : `Account ID: ${member.accountId}`}>
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200" title={vi ? 'Tài khoản đã liên kết' : `Account ID: ${member.accountId}`}>
                                 <Check className="h-3 w-3 text-emerald-600" />
                                 {vi ? 'Đã có tài khoản' : 'Account linked'}
                               </span>
@@ -908,7 +941,7 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
                           </p>
                           {invitation.emailDeliveryStatus && (
                             <p className="mt-0.5 text-[11px] text-slate-400">
-                              {invitation.emailDeliveryStatus}
+                              {formatEmailDeliveryStatus(invitation.emailDeliveryStatus, vi)}
                             </p>
                           )}
                           <div className="mt-3 flex gap-2">
@@ -972,7 +1005,6 @@ export const FamilyMembersPage: React.FC<FamilyMembersPageProps> = ({ lang, sele
                     type="email"
                     value={linkingEmail}
                     onChange={(e) => setLinkingEmail(e.target.value)}
-                    placeholder="nguoithan@example.com"
                     className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
                   />
                 </div>

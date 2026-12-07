@@ -68,7 +68,7 @@ test('validatePointInWhiteArea rejects black wall/border with OBSTACLE_WALL', ()
   const result = validatePointInWhiteArea(geometry, buffer, 0.25, 0.40);
   assert.equal(result.valid, false);
   assert.equal(result.status, 'OBSTACLE_WALL');
-  assert.match(result.message!, /viền đen/);
+  assert.match(result.message!, /tường hoặc vật cản/);
 });
 
 test('validatePointInWhiteArea rejects outside unknown space with UNKNOWN_OUTSIDE', () => {
@@ -78,7 +78,7 @@ test('validatePointInWhiteArea rejects outside unknown space with UNKNOWN_OUTSID
   const result = validatePointInWhiteArea(geometry, buffer, 0.25, 0.45);
   assert.equal(result.valid, false);
   assert.equal(result.status, 'UNKNOWN_OUTSIDE');
-  assert.match(result.message!, /ngoài viền đen/);
+  assert.match(result.message!, /bản đồ đã quét/);
 });
 
 test('validatePointInWhiteArea rejects coordinates out of map bounds', () => {
@@ -95,7 +95,7 @@ test('validatePointInWhiteArea rejects points directly touching black walls', ()
   const result = validatePointInWhiteArea(geometry, buffer, 0.25, 0.35);
   assert.equal(result.valid, false);
   assert.equal(result.status, 'OBSTACLE_WALL');
-  assert.match(result.message!, /chạm viền đen/);
+  assert.match(result.message!, /chạm tường hoặc vật cản/);
 });
 
 test('findNearestWhitePoint finds valid white pixel when starting from wall or outside', () => {

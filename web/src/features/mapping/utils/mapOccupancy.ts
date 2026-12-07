@@ -142,7 +142,7 @@ export function validatePointInWhiteArea(
       valid: false,
       status: 'OBSTACLE_WALL',
       message: isVI
-        ? 'Điểm không được đè lên viền đen (tường hoặc vật cản)!'
+        ? 'Điểm không được đè lên tường hoặc vật cản!'
         : 'Waypoint cannot be placed on black walls or obstacles!'
     };
   }
@@ -152,7 +152,7 @@ export function validatePointInWhiteArea(
       valid: false,
       status: 'UNKNOWN_OUTSIDE',
       message: isVI
-        ? 'Điểm không được đặt ngoài viền đen (khu vực chưa quét hoặc ngoài bản đồ)!'
+        ? 'Điểm phải nằm trong phần bản đồ đã quét của ngôi nhà!'
         : 'Waypoint cannot be placed outside walls (unmapped area)!'
     };
   }
@@ -167,7 +167,7 @@ export function validatePointInWhiteArea(
           valid: false,
           status: 'OBSTACLE_WALL',
           message: isVI
-            ? 'Điểm quá sát hoặc chạm viền đen (tường/vật cản)! Vui lòng đặt hoàn toàn trong khu vực màu trắng.'
+            ? 'Điểm quá sát hoặc chạm tường hoặc vật cản! Vui lòng đặt hoàn toàn trong khu vực thông thoáng bên trong phòng.'
             : 'Waypoint is too close or touching black walls! Please place strictly inside the white area.'
         };
       }
@@ -321,7 +321,7 @@ export function validateEndpointPlacement(
     valid: false,
     status: 'TOO_CLOSE_TO_WALL',
     message: isVI
-      ? `Điểm chỉ cách tường/vùng chưa quét ${metres.toFixed(2)} m, cần ≥ ${SAFE_CLEARANCE_M} m (vùng an toàn). Robot có thể bị dừng khẩn cấp khi xoay tại đây.`
+      ? `Điểm chỉ cách tường hoặc vùng chưa quét ${metres.toFixed(2)} m, cần ≥ ${SAFE_CLEARANCE_M} m (vùng an toàn). Robot có thể dừng khẩn cấp khi xoay tại đây.`
       : `Point is only ${metres.toFixed(2)} m from a wall/unmapped area; the safe area needs ≥ ${SAFE_CLEARANCE_M} m. The robot may emergency-stop while turning here.`
   };
 }
@@ -348,7 +348,7 @@ export function goalClearanceProblem(field: ClearanceField | null | undefined, g
   const metres = clearanceAt(field, geometry, pose.x, pose.y);
   if (metres === null || isSafeClearance(metres)) return null;
   return isVI
-    ? `Điểm đến chỉ cách tường/vùng chưa quét ${metres.toFixed(2)} m, cần ≥ ${SAFE_CLEARANCE_M} m (vùng an toàn). Robot sẽ bị dừng khẩn cấp trước khi tới nơi.`
+    ? `Điểm đến chỉ cách tường hoặc vùng chưa quét ${metres.toFixed(2)} m, cần ≥ ${SAFE_CLEARANCE_M} m (vùng an toàn). Robot sẽ dừng khẩn cấp trước khi tới nơi.`
     : `The goal is only ${metres.toFixed(2)} m from a wall/unmapped area; the safe area needs ≥ ${SAFE_CLEARANCE_M} m. The robot would emergency-stop before arriving.`;
 }
 

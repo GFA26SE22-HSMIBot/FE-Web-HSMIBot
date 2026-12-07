@@ -3,8 +3,8 @@ import { WorkflowDefinition, MissionInstance } from './workflowTypes';
 export const INITIAL_WORKFLOWS: WorkflowDefinition[] = [
   {
     id: 'wf_mini_villa_patrol',
-    name: 'Workflow 1: Tuần tra Tổng Thể Biệt Thự Mini (Sân Vườn -> Phòng Khách -> Phòng Ngủ 1)',
-    nameVI: 'Workflow 1: Tuần tra Tổng Thể Biệt Thự Mini (Sân Vườn -> Phòng Khách -> Phòng Ngủ 1)',
+    name: 'Kịch bản 1: Tuần tra Tổng Thể Biệt Thự Mini (Sân Vườn -> Phòng Khách -> Phòng Ngủ 1)',
+    nameVI: 'Kịch bản 1: Tuần tra Tổng Thể Biệt Thự Mini (Sân Vườn -> Phòng Khách -> Phòng Ngủ 1)',
     nameEN: 'Workflow 1: Mini Villa Comprehensive Patrol (Garden -> Living Room -> Bedroom 1)',
     description: 'Tuần tra an ninh tự động 5 bước: Sân vườn, Cửa chính, Phòng khách & Phòng ngủ 1 theo mặt bằng thực tế 5m x 6m',
     descriptionVI: 'Tuần tra an ninh tự động 5 bước: Sân vườn, Cửa chính, Phòng khách & Phòng ngủ 1 theo mặt bằng thực tế 5m x 6m',
@@ -36,14 +36,14 @@ export const INITIAL_WORKFLOWS: WorkflowDefinition[] = [
         id: 'st_mv_2',
         order: 2,
         type: 'SECURITY_SCAN',
-        name: '2. Quét Face ID nhận diện gia chủ tại Cửa Chính',
+        name: '2. Nhận diện khuôn mặt gia chủ tại Cửa Chính',
         endpointId: 'ep_entrance',
         endpointName: 'Cửa Chính Vào Nhà (Phòng Khách)',
         x: 2.30,
         y: 1.30,
         dwellSeconds: 15,
         speedLimit: 0,
-        configSummary: '15s • Face ID 180° • Kiểm tra người lạ & chốt cửa',
+        configSummary: '15 giây • Quét 180° • Kiểm tra người lạ & chốt cửa',
         securityConfig: {
           scanMode: '180',
           faceRecognition: true,
@@ -90,24 +90,24 @@ export const INITIAL_WORKFLOWS: WorkflowDefinition[] = [
         id: 'st_mv_5',
         order: 5,
         type: 'DOCK_CHARGE',
-        name: '5. Quay về Trạm Sạc Tự Động (Dock Base)',
+        name: '5. Quay về Trạm Sạc Tự Động',
         endpointId: 'ep_dock',
-        endpointName: 'Trạm Sạc Tự Động (Dock Base)',
+        endpointName: 'Trạm Sạc Tự Động',
         x: 1.20,
         y: 1.50,
         dwellSeconds: 10,
         speedLimit: 0.5,
-        configSummary: 'Cập cảng • Nạp pin tự động • Chẩn đoán ROS 2'
+        configSummary: 'Về trạm sạc • Sạc pin tự động • Kiểm tra hệ thống'
       }
     ]
   },
   {
     id: 'wf_fire_security',
-    name: 'Workflow 2: Giám Sát Môi Trường & Báo Cháy (Bếp & Khu Ăn Uống)',
-    nameVI: 'Workflow 2: Giám Sát Môi Trường & Báo Cháy (Bếp & Khu Ăn Uống)',
+    name: 'Kịch bản 2: Giám Sát Môi Trường & Báo Cháy (Bếp & Khu Ăn Uống)',
+    nameVI: 'Kịch bản 2: Giám Sát Môi Trường & Báo Cháy (Bếp & Khu Ăn Uống)',
     nameEN: 'Workflow 2: Environmental Monitoring & Gas/Fire Sweep (Kitchen & Dining)',
-    description: 'Quy trình kiểm tra an toàn khí gas MQ-2 và nhiệt độ tại khu vực bếp nấu và bàn ăn',
-    descriptionVI: 'Quy trình kiểm tra an toàn khí gas MQ-2 và nhiệt độ tại khu vực bếp nấu và bàn ăn',
+    description: 'Quy trình kiểm tra an toàn khí gas và nhiệt độ tại khu vực bếp nấu và bàn ăn',
+    descriptionVI: 'Quy trình kiểm tra an toàn khí gas và nhiệt độ tại khu vực bếp nấu và bàn ăn',
     descriptionEN: 'Safety inspection for MQ-2 gas leakage and temperature at kitchen stove and dining area',
     type: 'DEFAULT',
     status: 'ACTIVE',
@@ -136,14 +136,14 @@ export const INITIAL_WORKFLOWS: WorkflowDefinition[] = [
         id: 'st_fs_2',
         order: 2,
         type: 'ENVIRONMENT_SENSE',
-        name: '2. Đo nồng độ Khí Gas MQ-2 & Nhiệt độ Bếp',
+        name: '2. Đo nồng độ Khí Gas & Nhiệt độ Bếp',
         endpointId: 'ep_kitchen',
         endpointName: 'Cảm Biến Bếp Nấu',
         x: 1.80,
         y: 4.80,
         dwellSeconds: 20,
         speedLimit: 0,
-        configSummary: '20s • Khí Gas MQ-2 < 300ppm • Nhiệt độ < 50°C',
+        configSummary: '20 giây • Khí gas < 300 ppm • Nhiệt độ < 50°C',
         environmentConfig: {
           sensors: {
             gas: true,
@@ -173,19 +173,19 @@ export const INITIAL_WORKFLOWS: WorkflowDefinition[] = [
         type: 'DOCK_CHARGE',
         name: '4. Quay về Trạm Sạc Hoàn Tất Giám Sát',
         endpointId: 'ep_dock',
-        endpointName: 'Trạm Sạc Tự Động (Dock Base)',
+        endpointName: 'Trạm Sạc Tự Động',
         x: 1.20,
         y: 1.60,
         dwellSeconds: 10,
         speedLimit: 0.5,
-        configSummary: 'Cập trạm sạc • Ghi nhận kết quả môi trường an toàn'
+        configSummary: 'Về trạm sạc • Ghi nhận kết quả môi trường an toàn'
       }
     ]
   },
   {
     id: 'wf_guest_welcome',
-    name: 'Workflow 3: Đón Tiếp & Dẫn Đường Khách (Sân Vườn -> Phòng Khách)',
-    nameVI: 'Workflow 3: Đón Tiếp & Dẫn Đường Khách (Sân Vườn -> Phòng Khách)',
+    name: 'Kịch bản 3: Đón Tiếp & Dẫn Đường Khách (Sân Vườn -> Phòng Khách)',
+    nameVI: 'Kịch bản 3: Đón Tiếp & Dẫn Đường Khách (Sân Vườn -> Phòng Khách)',
     nameEN: 'Workflow 3: Guest Welcome & Escort (Garden -> Living Room)',
     description: 'Kịch bản tự động khi có khách bấm chuông tại sân vườn: chào hỏi, dẫn đường và phục vụ',
     descriptionVI: 'Kịch bản tự động khi có khách bấm chuông tại sân vườn: chào hỏi, dẫn đường và phục vụ',
@@ -256,8 +256,8 @@ export const INITIAL_WORKFLOWS: WorkflowDefinition[] = [
   },
   {
     id: 'wf_night_patrol',
-    name: 'Workflow 4: Kiểm Tra An Ninh Toàn Bộ Nhà Ban Đêm & Khóa Cửa',
-    nameVI: 'Workflow 4: Kiểm Tra An Ninh Toàn Bộ Nhà Ban Đêm & Khóa Cửa',
+    name: 'Kịch bản 4: Kiểm Tra An Ninh Toàn Bộ Nhà Ban Đêm & Khóa Cửa',
+    nameVI: 'Kịch bản 4: Kiểm Tra An Ninh Toàn Bộ Nhà Ban Đêm & Khóa Cửa',
     nameEN: 'Workflow 4: Night Security Lockup & Perimeter Check',
     description: 'Kiểm tra chốt cửa chính, hành lang các phòng ngủ, rà soát thiết bị điện trước giờ ngủ',
     descriptionVI: 'Kiểm tra chốt cửa chính, hành lang các phòng ngủ, rà soát thiết bị điện trước giờ ngủ',
@@ -317,23 +317,23 @@ export const INITIAL_WORKFLOWS: WorkflowDefinition[] = [
         type: 'DOCK_CHARGE',
         name: '4. Về Trạm Sạc Kích Hoạt Chế Độ Canh Gác Đêm',
         endpointId: 'ep_dock',
-        endpointName: 'Trạm Sạc Tự Động (Dock Base)',
+        endpointName: 'Trạm Sạc Tự Động',
         x: 1.20,
         y: 1.60,
         dwellSeconds: 60,
         speedLimit: 0.4,
-        configSummary: 'Cập dock sạc • Tắt đèn LED • Bật chế độ cảm biến âm thanh đêm'
+        configSummary: 'Về trạm sạc • Tắt đèn LED • Bật chế độ cảm biến âm thanh đêm'
       }
     ]
   }
 ];
 
 export const INITIAL_ACTIVE_MISSION: MissionInstance = {
-  id: 'MISSION #1024',
+  id: 'Nhiệm vụ #1024',
   workflowId: 'wf_mini_villa_patrol',
-  workflowName: 'Workflow 1: Tuần tra Tổng Thể Biệt Thự Mini',
+  workflowName: 'Kịch bản 1: Tuần tra Tổng Thể Biệt Thự Mini',
   robotId: 'robot_alpha_01',
-  robotName: 'HSMIBot Alpha Sentry',
+  robotName: 'HSMIBot Alpha',
   status: 'RUNNING',
   progress: 60,
   currentStepIndex: 2,
@@ -349,16 +349,16 @@ export const INITIAL_ACTIVE_MISSION: MissionInstance = {
       endpoint: 'Sân Vườn',
       status: 'completed',
       timestamp: '20:00:30',
-      detail: 'Đã đến sân vườn, tầm nhìn LiDAR quang đãng'
+      detail: 'Đã đến sân vườn, tầm nhìn thông thoáng'
     },
     {
       order: 2,
       type: 'SECURITY_SCAN',
-      name: 'Quét Face ID nhận diện gia chủ tại Cửa Chính',
+      name: 'Nhận diện khuôn mặt gia chủ tại Cửa Chính',
       endpoint: 'Cửa Chính',
       status: 'completed',
       timestamp: '20:01:15',
-      detail: 'FaceNet: Nhận diện thành công, không có người lạ'
+      detail: 'Nhận diện thành công, không có người lạ'
     },
     {
       order: 3,
@@ -390,11 +390,11 @@ export const INITIAL_ACTIVE_MISSION: MissionInstance = {
 
 export const MISSION_HISTORY = [
   {
-    id: 'MISSION #1023',
-    workflowName: 'Workflow 2: Giám Sát Môi Trường & Báo Cháy',
-    workflowNameVI: 'Workflow 2: Giám Sát Môi Trường & Báo Cháy',
+    id: 'Nhiệm vụ #1023',
+    workflowName: 'Kịch bản 2: Giám Sát Môi Trường & Báo Cháy',
+    workflowNameVI: 'Kịch bản 2: Giám Sát Môi Trường & Báo Cháy',
     workflowNameEN: 'Workflow 2: Environmental Monitoring & Gas/Fire Sweep',
-    robotName: 'HSMIBot Alpha Sentry',
+    robotName: 'HSMIBot Alpha',
     trigger: 'Định kỳ 2 giờ',
     triggerVI: 'Định kỳ 2 giờ',
     triggerEN: 'Every 2 hours',
@@ -408,11 +408,11 @@ export const MISSION_HISTORY = [
     outcomeEN: 'Completed 4/4 steps, Gas MQ-2 85ppm (Safe)'
   },
   {
-    id: 'MISSION #1022',
-    workflowName: 'Workflow 3: Đón Tiếp & Dẫn Đường Khách',
-    workflowNameVI: 'Workflow 3: Đón Tiếp & Dẫn Đường Khách',
+    id: 'Nhiệm vụ #1022',
+    workflowName: 'Kịch bản 3: Đón Tiếp & Dẫn Đường Khách',
+    workflowNameVI: 'Kịch bản 3: Đón Tiếp & Dẫn Đường Khách',
     workflowNameEN: 'Workflow 3: Guest Welcome & Escort',
-    robotName: 'HSMIBot Alpha Sentry',
+    robotName: 'HSMIBot Alpha',
     trigger: 'Chuông cửa',
     triggerVI: 'Chuông cửa',
     triggerEN: 'Doorbell',
@@ -426,11 +426,11 @@ export const MISSION_HISTORY = [
     outcomeEN: 'Welcomed guest into living room sofa safely'
   },
   {
-    id: 'MISSION #1021',
-    workflowName: 'Workflow 4: Kiểm Tra An Ninh Toàn Bộ Nhà Ban Đêm',
-    workflowNameVI: 'Workflow 4: Kiểm Tra An Ninh Toàn Bộ Nhà Ban Đêm',
+    id: 'Nhiệm vụ #1021',
+    workflowName: 'Kịch bản 4: Kiểm Tra An Ninh Toàn Bộ Nhà Ban Đêm',
+    workflowNameVI: 'Kịch bản 4: Kiểm Tra An Ninh Toàn Bộ Nhà Ban Đêm',
     workflowNameEN: 'Workflow 4: Night Security Lockup & Perimeter Check',
-    robotName: 'HSMIBot Alpha Sentry',
+    robotName: 'HSMIBot Alpha',
     trigger: 'Lịch 23:00',
     triggerVI: 'Lịch 23:00',
     triggerEN: 'Schedule 23:00',
@@ -439,8 +439,8 @@ export const MISSION_HISTORY = [
     duration: '04m 10s',
     durationVI: '04p 10g',
     durationEN: '04m 10s',
-    outcome: 'Cửa chính đã khóa, bếp an toàn, robot đã về dock',
-    outcomeVI: 'Cửa chính đã khóa, bếp an toàn, robot đã về dock',
+    outcome: 'Cửa chính đã khóa, bếp an toàn, robot đã về trạm sạc',
+    outcomeVI: 'Cửa chính đã khóa, bếp an toàn, robot đã về trạm sạc',
     outcomeEN: 'Entrance locked, kitchen safe, robot docked'
   }
 ];

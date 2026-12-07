@@ -1,5 +1,13 @@
 import { UserProfile } from '../types';
 import { configuredBackendOrigin } from '../lib/backendOrigin';
+import {
+  classifyFetchException,
+  formatHttpFailureMessage,
+  isGatewayOutageResponse,
+  reportBackendReachable,
+  reportBackendUnavailable,
+  unavailableMessageForReason,
+} from './backendConnectivity';
 export { normalizeBackendOrigin } from '../lib/backendOrigin';
 
 export interface BackendAccount {
@@ -106,34 +114,47 @@ export const authApi = {
    * Tạo tài khoản ở trạng thái PENDING_VERIFICATION và tự động gửi mã OTP xác minh qua email.
    */
   async register(data: RegisterRequest): Promise<BackendAccount> {
-    const res = await fetch(resolveApiUrl('/api/auth/register') as string, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Client-Type': 'web',
-      },
-      credentials: 'include',
-      body: JSON.stringify({
-        email: data.email.trim().toLowerCase(),
-        password: data.password,
-        fullName: data.fullName.trim(),
-        phone: data.phone && data.phone.trim() ? data.phone.trim() : null,
-      }),
-    });
+    let res: Response;
+    try {
+      res = await fetch(resolveApiUrl('/api/auth/register') as string, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Client-Type': 'web',
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          email: data.email.trim().toLowerCase(),
+          password: data.password,
+          fullName: data.fullName.trim(),
+          phone: data.phone && data.phone.trim() ? data.phone.trim() : null,
+        }),
+      });
+    } catch (err) {
+      const reason = classifyFetchException(err);
+      if (reason) reportBackendUnavailable(reason);
+      throw new Error(unavailableMessageForReason(reason));
+    }
 
     const resJson = await res.json().catch(() => null);
 
     if (!res.ok) {
+      if (isGatewayOutageResponse(res)) {
+        reportBackendUnavailable('server_unavailable', res.status);
+      } else {
+        reportBackendReachable();
+      }
       const code = resJson?.code;
       let errorMsg = resJson?.message;
       if (res.status === 409 || code === 'DUPLICATE_EMAIL') {
         errorMsg = 'Email này đã tồn tại trong hệ thống.';
-      } else if (!errorMsg) {
-        errorMsg = 'Đăng ký tài khoản không thành công. Vui lòng thử lại.';
+      } else {
+        errorMsg = formatHttpFailureMessage(res, errorMsg, 'Đăng ký tài khoản không thành công. Vui lòng thử lại.');
       }
       throw new Error(errorMsg);
     }
 
+    reportBackendReachable();
     return resJson.data as BackendAccount;
   },
 
@@ -208,33 +229,47 @@ export const authApi = {
    * Trả về Access Token (JWT 15 phút), Refresh Token (7 ngày - qua cookie HttpOnly trên Web).
    */
   async login(email: string, password: string): Promise<{ user: UserProfile; accessToken: string; account: BackendAccount }> {
-    const res = await fetch(resolveApiUrl('/api/auth/login') as string, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Client-Type': 'web',
-      },
-      credentials: 'include', // Gửi và nhận HttpOnly cookie refresh token
-      body: JSON.stringify({
-        email: email.trim().toLowerCase(),
-        password,
-      }),
-    });
+    let res: Response;
+    try {
+      res = await fetch(resolveApiUrl('/api/auth/login') as string, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Client-Type': 'web',
+        },
+        credentials: 'include', // Gửi và nhận HttpOnly cookie refresh token
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          password,
+        }),
+      });
+    } catch (err) {
+      const reason = classifyFetchException(err);
+      if (reason) reportBackendUnavailable(reason);
+      throw new Error(unavailableMessageForReason(reason));
+    }
 
     const resJson = await res.json().catch(() => null);
 
     if (!res.ok) {
+      if (isGatewayOutageResponse(res)) {
+        reportBackendUnavailable('server_unavailable', res.status);
+      } else {
+        reportBackendReachable();
+      }
       const code = resJson?.code;
       let errorMsg = resJson?.message;
       if (res.status === 401 || code === 'INVALID_CREDENTIALS') {
         errorMsg = 'Email hoặc mật khẩu không chính xác.';
       } else if (res.status === 403 || code === 'EMAIL_NOT_VERIFIED') {
         errorMsg = 'Tài khoản chưa được kích hoạt hoặc chưa xác minh email.';
-      } else if (!errorMsg) {
-        errorMsg = 'Đăng nhập không thành công.';
+      } else {
+        errorMsg = formatHttpFailureMessage(res, errorMsg, 'Đăng nhập không thành công.');
       }
       throw new Error(errorMsg);
     }
+
+    reportBackendReachable();
 
     const data: LoginResponseData = resJson.data;
     if (data.accessToken) {
@@ -262,21 +297,33 @@ export const authApi = {
    * Body: { idToken }
    */
   async loginWithGoogle(idToken: string): Promise<{ user: UserProfile; accessToken: string; account: BackendAccount }> {
-    const res = await fetch(resolveApiUrl('/api/auth/google') as string, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Client-Type': 'web',
-      },
-      credentials: 'include',
-      body: JSON.stringify({
-        idToken: idToken.trim(),
-      }),
-    });
+    let res: Response;
+    try {
+      res = await fetch(resolveApiUrl('/api/auth/google') as string, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Client-Type': 'web',
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          idToken: idToken.trim(),
+        }),
+      });
+    } catch (err) {
+      const reason = classifyFetchException(err);
+      if (reason) reportBackendUnavailable(reason);
+      throw new Error(unavailableMessageForReason(reason));
+    }
 
     const resJson = await res.json().catch(() => null);
 
     if (!res.ok) {
+      if (isGatewayOutageResponse(res)) {
+        reportBackendUnavailable('server_unavailable', res.status);
+      } else {
+        reportBackendReachable();
+      }
       const code = resJson?.code;
       let errorMsg = resJson?.message;
       if (res.status === 409 || code === 'GOOGLE_LINK_REQUIRED') {
@@ -285,11 +332,13 @@ export const authApi = {
         errorMsg = 'Google ID Token không hợp lệ hoặc đã hết hạn.';
       } else if (res.status === 403) {
         errorMsg = 'Tài khoản chưa được kích hoạt hoặc bị vô hiệu hóa.';
-      } else if (!errorMsg) {
-        errorMsg = 'Đăng nhập bằng Google không thành công.';
+      } else {
+        errorMsg = formatHttpFailureMessage(res, errorMsg, 'Đăng nhập bằng Google không thành công.');
       }
       throw new Error(errorMsg);
     }
+
+    reportBackendReachable();
 
     const data: LoginResponseData = resJson.data;
     if (data.accessToken) {
@@ -323,23 +372,40 @@ export const authApi = {
 
     activeRefreshPromise = (async () => {
       try {
-        const res = await fetch(resolveApiUrl('/api/auth/refresh') as string, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Client-Type': 'web',
-          },
-          credentials: 'include',
-          body: JSON.stringify({}),
-        });
+        let res: Response;
+        try {
+          res = await fetch(resolveApiUrl('/api/auth/refresh') as string, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Client-Type': 'web',
+            },
+            credentials: 'include',
+            body: JSON.stringify({}),
+          });
+        } catch (err) {
+          // Do not clear session on transient network failure or server outage
+          const reason = classifyFetchException(err);
+          if (reason) reportBackendUnavailable(reason);
+          throw new Error(unavailableMessageForReason(reason));
+        }
 
         const resJson = await res.json().catch(() => null);
 
         if (!res.ok) {
-          this.clearSession();
-          const errorMsg = resJson?.message || 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
-          throw new Error(errorMsg);
+          if (res.status === 401 || res.status === 403) {
+            reportBackendReachable();
+            this.clearSession();
+            const errorMsg = resJson?.message || 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+            throw new Error(errorMsg);
+          }
+          if (isGatewayOutageResponse(res)) {
+            reportBackendUnavailable('server_unavailable', res.status);
+          }
+          throw new Error(formatHttpFailureMessage(res, resJson?.message, 'Không thể kết nối tới máy chủ. Vui lòng thử lại.'));
         }
+
+        reportBackendReachable();
 
         const data: LoginResponseData = resJson.data;
         if (data?.accessToken) {
@@ -408,7 +474,7 @@ export const authApi = {
 
     const resJson = await res.json().catch(() => null);
     if (!res.ok) {
-      throw new Error(resJson?.message || 'Không thể lấy thông tin tài khoản.');
+      throw new Error(formatHttpFailureMessage(res, resJson?.message, 'Không thể lấy thông tin tài khoản.'));
     }
     return resJson.data;
   },
@@ -423,9 +489,25 @@ export const authApi = {
       try {
         await this.refresh();
       } catch (err) {
-        // Nếu refresh trước thất bại (ví dụ chưa có cookie), để request chạy tự nhiên và nhận 401
+        // Nếu refresh trước thất bại (ví dụ chưa có cookie hoặc server tạm ngưng), để request chạy tự nhiên
       }
     }
+
+    const executeFetch = async (url: RequestInfo | URL, reqInit?: RequestInit): Promise<Response> => {
+      try {
+        const res = await fetch(url, reqInit);
+        if (isGatewayOutageResponse(res)) {
+          reportBackendUnavailable('server_unavailable', res.status);
+        } else if (res.status !== 401) {
+          reportBackendReachable();
+        }
+        return res;
+      } catch (err) {
+        const reason = classifyFetchException(err);
+        if (reason) reportBackendUnavailable(reason);
+        throw err;
+      }
+    };
 
     const tokenBefore = this.getAccessToken();
     const headers = new Headers(init?.headers || {});
@@ -436,7 +518,7 @@ export const authApi = {
       headers.set('Content-Type', 'application/json');
     }
 
-    let response = await fetch(resolvedInput, {
+    let response = await executeFetch(resolvedInput, {
       ...init,
       headers,
       credentials: 'include',
@@ -461,14 +543,13 @@ export const authApi = {
           retryHeaders.set('Content-Type', 'application/json');
         }
 
-        response = await fetch(resolvedInput, {
+        response = await executeFetch(resolvedInput, {
           ...init,
           headers: retryHeaders,
           credentials: 'include',
         });
       } catch (refreshErr) {
-        // Refresh token cũng hết hạn -> xóa session
-        this.clearSession();
+        // Only treat missing token after clearSession() as session expiry; preserve session on 502/network outage.
         throw refreshErr;
       }
     }

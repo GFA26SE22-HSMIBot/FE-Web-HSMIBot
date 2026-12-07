@@ -12,7 +12,15 @@ import {
   lockScreenAxisPoint,
   snapBlueprintPoint,
 } from '../src/features/mapping/utils/blueprintGeometry.ts';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import {
+  ClassroomHumanCanvasLayer,
+  computeMapLabelScale,
+  formatEndpointTypeText,
+} from '../src/features/mapping/components/ClassroomHumanCanvasLayer.tsx';
 import { FURNITURE_CATALOG } from '../src/features/mapping/components/CustomBlueprintSvgLayer.tsx';
+import { Map2DVersionHistoryModal } from '../src/features/mapping/components/Map2DVersionHistoryModal.tsx';
 import {
   createEmptyBlueprintDocument,
   hasDrawableBlueprintContent,
@@ -256,5 +264,331 @@ describe('Blueprint Document Serialization & App Wiring', () => {
     const reparsed = parseBlueprintDocument(JSON.stringify(doc));
     assert.ok(reparsed);
     assert.equal(reparsed.editorPrefs.interiorObstacleOpacity, 40);
+  });
+
+  it('renders crisp HTML endpoint/zone overlays, type badges, and expandable hover tooltips on ClassroomHumanCanvasLayer', () => {
+    assert.ok(computeMapLabelScale(0.85) > 1);
+    assert.equal(computeMapLabelScale(1.0), 1);
+    assert.equal(formatEndpointTypeText('CHARGER', false, true), 'Trạm sạc');
+    assert.equal(formatEndpointTypeText('PARK', false, true), 'Điểm đỗ');
+    assert.equal(formatEndpointTypeText('WAYPOINT', true, true), 'Không khả dụng');
+
+    const mapProps = {
+      backendMap: {
+        mapId: 2,
+        houseId: 10,
+        mapName: 'home_test',
+        width: 100,
+        height: 100,
+        resolution: 0.05,
+        originX: -2.5,
+        originY: -2.5,
+        originYaw: 0,
+        status: 'ACTIVE',
+      } as any,
+      backendZones: [
+        {
+          zoneId: 1,
+          zoneKey: 'ZONE_LIVING',
+          name: 'Phòng khách',
+          zoneType: 'SPEED',
+          polygon: [
+            { x: -1, y: -1 },
+            { x: 1, y: -1 },
+            { x: 1, y: 1 },
+            { x: -1, y: 1 },
+          ],
+        } as any,
+      ],
+      backendEndpoints: [
+        { endpointId: 11, name: 'Dock Sạc', endpointType: 'CHARGER', x: 0, y: 0, yaw: 0 } as any,
+        { endpointId: 12, name: 'Bàn Ăn', endpointType: 'WAYPOINT', x: 0.5, y: 0.5, yaw: 1.57 } as any,
+      ],
+      zoomLevel: 0.85,
+      mapRotation: 0,
+      isVI: true,
+    };
+
+    const withLabelsHtml = renderToStaticMarkup(
+      React.createElement(ClassroomHumanCanvasLayer, { ...mapProps, showEndpointLabels: true, hoveredEndpointId: 12 }),
+    );
+    assert.match(withLabelsHtml, /Phòng khách/);
+    assert.match(withLabelsHtml, /Dock Sạc/);
+    assert.match(withLabelsHtml, /Bàn Ăn/);
+    assert.match(withLabelsHtml, /Điểm đến · 90°/);
+    assert.doesNotMatch(withLabelsHtml, /font-size="0\.65"/);
+
+    const hiddenLabelsHtml = renderToStaticMarkup(
+      React.createElement(ClassroomHumanCanvasLayer, { ...mapProps, showEndpointLabels: false, showZoneLabels: false }),
+    );
+    assert.match(hiddenLabelsHtml, /<polygon/);
+    assert.doesNotMatch(hiddenLabelsHtml, />Phòng khách</);
+    assert.doesNotMatch(hiddenLabelsHtml, />Dock Sạc</);
+    assert.doesNotMatch(hiddenLabelsHtml, />Bàn Ăn</);
+
+    const selectedZoneWithHiddenLabelsHtml = renderToStaticMarkup(
+      React.createElement(ClassroomHumanCanvasLayer, { ...mapProps, showZoneLabels: false, selectedZoneId: 1 }),
+    );
+    assert.match(selectedZoneWithHiddenLabelsHtml, /Phòng khách/);
+  });
+
+  it('splits protruding LiDAR stubs into clickable segments, auto-trims spurs, and persists hiddenSlamWallIds without obstacle ghosts', () => {
+    // 28x28 map: outer room perimeter x=4..20, y=4..20 plus a protruding 4px horizontal spur at y=4, x=21..24
+    // and an interior 4px protruding stub at x=12, y=5..8
+    const w = 28;
+    const h = 28;
+    const data = new Uint8ClampedArray(w * h * 4);
+    const setPx = (x: number, y: number, v: number) => {
+      const p = (y * w + x) * 4;
+      data[p] = v;
+      data[p + 1] = v;
+      data[p + 2] = v;
+      data[p + 3] = 255;
+    };
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) setPx(x, y, 205);
+    }
+    for (let y = 5; y <= 19; y++) {
+      for (let x = 5; x <= 19; x++) setPx(x, y, 254);
+    }
+    // LiDAR scanned free hallway/gap opening right beside the top-right corner spur so wall depth filter keeps x=21..24
+    for (let y = 5; y <= 9; y++) {
+      for (let x = 20; x <= 25; x++) setPx(x, y, 254);
+    }
+    for (let x = 4; x <= 20; x++) {
+      setPx(x, 4, 0);
+      setPx(x, 20, 0);
+    }
+    for (let y = 4; y <= 20; y++) {
+      setPx(4, y, 0);
+      setPx(20, y, 0);
+    }
+    // Open doorway on right wall so free space connects to x=21..25 without blocking junction at x=20
+    for (let y = 11; y <= 14; y++) setPx(20, y, 254);
+    // Protruding spur sticking outside top-right corner & interior spur sticking down
+    for (let x = 21; x <= 24; x++) setPx(x, 4, 0);
+    for (let y = 5; y <= 8; y++) setPx(12, y, 0);
+
+    const base = cleanAndStraightenSlamRaster({ data, width: w, height: h }, { interiorObstacleOpacity: 25 });
+    const outerSpur = base.wallSegments.find(
+      (s) => s.orientation === 'h' && s.isSpur && s.x2Px >= 23 && s.x1Px >= 19
+    );
+    assert.ok(outerSpur, 'expected protruding top-right LiDAR spur to be split and flagged as a spur');
+
+    const interiorSpur = base.wallSegments.find(
+      (s) => s.orientation === 'v' && s.isSpur && s.x1Px >= 11 && s.x1Px <= 13 && s.y2Px >= 7
+    );
+    assert.ok(interiorSpur, 'expected interior protruding stub to be detected as clickable segment');
+
+    // Click-to-remove the outer spur & interior spur via hiddenWallIds
+    const hidden = cleanAndStraightenSlamRaster(
+      { data, width: w, height: h },
+      { interiorObstacleOpacity: 25, hiddenWallIds: [outerSpur.id, interiorSpur.id] }
+    );
+    assert.equal(hidden.wallSegments.some((s) => s.id === outerSpur.id), false);
+    assert.equal(hidden.wallSegments.some((s) => s.id === interiorSpur.id), false);
+    // Removed outer spur pixel at (23, 4) must not be painted black/obstacle
+    const outerPixelIdx = (4 * w + 23) * 4;
+    assert.ok(hidden.cleanedBuffer!.data[outerPixelIdx] > 200, 'removed outer spur should become clean background');
+    // Removed interior spur pixel at (12, 7) must return to clean white floor (not grey obstacle)
+    const innerPixelIdx = (7 * w + 12) * 4;
+    assert.equal(hidden.cleanedBuffer!.data[innerPixelIdx], 255);
+
+    // Auto-trim short spurs with spurTrimPx
+    const autoTrimmed = cleanAndStraightenSlamRaster(
+      { data, width: w, height: h },
+      { interiorObstacleOpacity: 25, spurTrimPx: 6 }
+    );
+    assert.ok(autoTrimmed.trimmedSpurCount >= 1);
+    assert.equal(autoTrimmed.wallSegments.some((s) => s.id === outerSpur.id), false);
+
+    // Blueprint serialization sanitizes hiddenSlamWallIds & wallSpurTrimPx
+    const doc = createEmptyBlueprintDocument({
+      hiddenSlamWallIds: [outerSpur.id, outerSpur.id, '  '],
+      wallSpurTrimPx: 99,
+    });
+    const reparsed = parseBlueprintDocument(JSON.stringify(doc));
+    assert.ok(reparsed);
+    assert.deepEqual(reparsed.editorPrefs.hiddenSlamWallIds, [outerSpur.id]);
+    assert.equal(reparsed.editorPrefs.wallSpurTrimPx, 12);
+  });
+
+  it('wires trim_wall tool, zero-flash mapsLoaded gating, and ClassroomHumanCanvasLayer trim sync', () => {
+    const editorPage = readFileSync(resolve('src/features/mapping/pages/Map2DEditorPage.tsx'), 'utf8');
+    const layer = readFileSync(resolve('src/features/mapping/components/ClassroomHumanCanvasLayer.tsx'), 'utf8');
+    const useMaps = readFileSync(resolve('src/features/mapping/hooks/useHouseMaps.ts'), 'utf8');
+
+    assert.match(editorPage, /'trim_wall'/);
+    assert.match(editorPage, /hiddenSlamWallIds/);
+    assert.match(editorPage, /wallSpurTrimPx/);
+    assert.match(editorPage, /erasedSlamPixels/);
+    assert.match(editorPage, /erase_slam_pixels/);
+    assert.match(editorPage, /!mapsLoaded/);
+    assert.match(layer, /hiddenWallIds:\s*hiddenSlamWallIds/);
+    assert.match(layer, /spurTrimPx:\s*wallSpurTrimPx/);
+    assert.match(layer, /erasedPixels:\s*erasedSlamPixels/);
+    assert.match(useMaps, /isCurrentHouse/);
+  });
+
+  it('auto-trims 1-2px corner ears, fills 2x2 miter corners on 64x64+ maps, and supports pinpoint erasedPixels', () => {
+    const w = 64;
+    const h = 64;
+    const data = new Uint8ClampedArray(w * h * 4);
+    const setPx = (x: number, y: number, v: number) => {
+      const p = (y * w + x) * 4;
+      data[p] = v;
+      data[p + 1] = v;
+      data[p + 2] = v;
+      data[p + 3] = 255;
+    };
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) setPx(x, y, 205);
+    }
+    for (let y = 15; y <= 51; y++) {
+      for (let x = 15; x <= 51; x++) setPx(x, y, 254);
+    }
+    // Draw walls at x=14,52 and y=14,52 plus a 2px vertical ear sticking UP from top-left corner (x=14, y=12..13)
+    for (let x = 14; x <= 52; x++) {
+      setPx(x, 14, 0);
+      setPx(x, 52, 0);
+    }
+    for (let y = 14; y <= 52; y++) {
+      setPx(14, y, 0);
+      setPx(52, y, 0);
+    }
+    setPx(14, 12, 0);
+    setPx(14, 13, 0);
+
+    const res = cleanAndStraightenSlamRaster({ data, width: w, height: h }, { interiorObstacleOpacity: 20 });
+    assert.ok(res.cleanedBuffer);
+    const at = (x: number, y: number) => res.cleanedBuffer!.data[(y * w + x) * 4];
+    // 1) Top-left 2px sticking-up ear at (14, 12) & (14, 13) is automatically trimmed flush
+    assert.ok(at(14, 12) > 200 && at(14, 13) > 200, 'tiny 1-2px L-corner ear should be auto-trimmed flush');
+    // 2) Bottom-right 2x2 miter corner at (53, 53) is filled solid dark wall (no 1px stair-step notch)
+    assert.equal(at(52, 52), 30);
+    assert.equal(at(53, 52), 30);
+    assert.equal(at(52, 53), 30);
+    assert.equal(at(53, 53), 30);
+
+    // 3) Pinpoint single-pixel erase removes ONLY that pixel without removing the whole wall
+    const erased = cleanAndStraightenSlamRaster(
+      { data, width: w, height: h },
+      { interiorObstacleOpacity: 20, erasedPixels: ['30,14'] }
+    );
+    assert.ok(erased.cleanedBuffer!.data[(14 * w + 30) * 4] > 200, 'erased pixel should be removed');
+    assert.equal(erased.cleanedBuffer!.data[(14 * w + 28) * 4], 30, 'adjacent wall pixel stays intact');
+    assert.equal(erased.cleanedBuffer!.data[(14 * w + 32) * 4], 30, 'other side of wall stays intact');
+
+    // Blueprint serialization sanitizes erasedSlamPixels
+    const doc = createEmptyBlueprintDocument({
+      erasedSlamPixels: ['30,14', '30,14', 'invalid', '12,13'],
+    });
+    const parsed = parseBlueprintDocument(JSON.stringify(doc));
+    assert.ok(parsed);
+    assert.deepEqual(parsed.editorPrefs.erasedSlamPixels, ['30,14', '12,13']);
+  });
+
+  it('aligns 1-2px collinear step-offs along straight outer perimeter walls without losing >=3px alcoves', () => {
+    const w = 64;
+    const h = 64;
+    const data = new Uint8ClampedArray(w * h * 4);
+    const setPx = (x: number, y: number, v: number) => {
+      const p = (y * w + x) * 4;
+      data[p] = v;
+      data[p + 1] = v;
+      data[p + 2] = v;
+      data[p + 3] = 255;
+    };
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) setPx(x, y, 205);
+    }
+    // Interior white floor x=15..51, y=15..51 (plus 1px step-off under left top wall)
+    for (let y = 15; y <= 51; y++) {
+      for (let x = 15; x <= 51; x++) setPx(x, y, 254);
+    }
+    // Top wall wobbles by 1px: left half x=14..32 at y=14, right half x=33..52 at y=15 (with 254 above/below)
+    for (let x = 14; x <= 32; x++) {
+      setPx(x, 14, 0);
+      setPx(x, 15, 254);
+    }
+    for (let x = 33; x <= 52; x++) {
+      setPx(x, 14, 254);
+      setPx(x, 15, 0);
+    }
+    for (let x = 14; x <= 52; x++) setPx(x, 52, 0);
+    for (let y = 14; y <= 52; y++) {
+      setPx(14, y, 0);
+      if (y >= 15) setPx(52, y, 0);
+    }
+
+    const res = cleanAndStraightenSlamRaster({ data, width: w, height: h }, { interiorObstacleOpacity: 20 });
+    const topWalls = res.wallSegments.filter((s) => s.orientation === 'h' && s.y1Px <= 16);
+    assert.equal(topWalls.length, 1, `expected single aligned straight top perimeter wall, got ${topWalls.length}`);
+  });
+
+  it('renders interactive full 2D map preview inside Map2DVersionHistoryModal', () => {
+    const sampleDoc = createEmptyBlueprintDocument();
+    sampleDoc.rooms.push({
+      id: 'r_hist',
+      kind: 'room',
+      name: 'Phòng Ngủ Cũ',
+      points: [
+        { x: 10, y: 10 },
+        { x: 45, y: 10 },
+        { x: 45, y: 40 },
+        { x: 10, y: 40 },
+      ],
+      fillColor: '#fef3c7',
+      strokeColor: '#78350f',
+      strokeWidth: 0.45,
+      opacity: 0.78,
+      showArea: true,
+    });
+    const html = renderToStaticMarkup(
+      React.createElement(Map2DVersionHistoryModal, {
+        lang: 'vi',
+        open: true,
+        loading: false,
+        busyId: null,
+        geometry,
+        mapName: 'home_20261114_01',
+        versions: [
+          {
+            versionId: 10,
+            mapId: 1,
+            versionNo: 2,
+            status: 'APPLIED',
+            title: 'Bản đồ đã áp dụng',
+            blueprintJson: JSON.stringify(sampleDoc),
+            createdByAccountId: 1,
+            createdAt: '2026-12-07T09:50:28',
+            currentApplied: true,
+          },
+          {
+            versionId: 9,
+            mapId: 1,
+            versionNo: 1,
+            status: 'APPLIED',
+            title: 'Bản cũ #1',
+            blueprintJson: JSON.stringify(createEmptyBlueprintDocument()),
+            createdByAccountId: 1,
+            createdAt: '2026-11-15T14:30:54',
+            currentApplied: false,
+          },
+        ],
+        onClose: () => {},
+        onLoadIntoEditor: () => {},
+        onRestoreAndApply: () => {},
+      })
+    );
+
+    assert.match(html, /version-history-preview/);
+    assert.match(html, /Xem trước Phiên bản #2/);
+    assert.match(html, /Phòng Ngủ Cũ/);
+    assert.match(html, /Nạp vào trình sửa/);
+    assert.match(html, /Khôi phục &amp; Áp dụng/);
+
+    const editorPage = readFileSync(resolve('src/features/mapping/pages/Map2DEditorPage.tsx'), 'utf8');
+    assert.match(editorPage, /<Map2DVersionHistoryModal[\s\S]*pixelBuffer=\{pixelBuffer\}/);
   });
 });

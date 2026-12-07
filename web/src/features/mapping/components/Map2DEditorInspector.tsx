@@ -3,12 +3,14 @@ import {
   ChevronDown,
   ChevronRight,
   Download,
+  Eraser,
   Eye,
   EyeOff,
   FileJson,
   Lock,
   MousePointer2,
   Plus,
+  RotateCcw,
   RotateCw,
   Trash2,
   Unlock,
@@ -59,6 +61,9 @@ interface Map2DEditorInspectorProps {
   selected: SelectedObjectRef | null;
   onSelect: (ref: SelectedObjectRef | null) => void;
   onStartDrawRoom: () => void;
+  onOpenTrimWalls?: () => void;
+  trimmedSpurCount?: number;
+  onResetTrimWalls?: () => void;
   onUpdateDoc: (updater: (prev: BlueprintDocumentV1) => BlueprintDocumentV1, recordHistory?: boolean) => void;
   onDeleteSelected: () => void;
   onExportPng: () => void;
@@ -74,6 +79,9 @@ export const Map2DEditorInspector: React.FC<Map2DEditorInspectorProps> = ({
   selected,
   onSelect,
   onStartDrawRoom,
+  onOpenTrimWalls,
+  trimmedSpurCount = 0,
+  onResetTrimWalls,
   onUpdateDoc,
   onDeleteSelected,
   onExportPng,
@@ -194,7 +202,11 @@ export const Map2DEditorInspector: React.FC<Map2DEditorInspectorProps> = ({
             {vi ? 'Thuộc tính' : 'Properties'}
           </h3>
           <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-500">
-            {selected ? selected.type.toUpperCase() : (vi ? 'Chưa chọn' : 'None')}
+            {selected
+              ? (vi
+                  ? ({ room: 'Phòng', wall: 'Tường', door: 'Cửa', symbol: 'Nội thất', label: 'Nhãn' }[selected.type] ?? selected.type)
+                  : selected.type.toUpperCase())
+              : (vi ? 'Chưa chọn' : 'None')}
           </span>
         </div>
 
@@ -209,7 +221,7 @@ export const Map2DEditorInspector: React.FC<Map2DEditorInspectorProps> = ({
               </p>
               <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
                 {vi
-                  ? 'Bấm lên phòng, tường, sofa/bàn hoặc tên trong danh sách bên dưới.'
+                  ? 'Bấm lên phòng, tường, đồ nội thất hoặc tên trong danh sách bên dưới.'
                   : 'Click on a room, wall, sofa/table or item in the list below.'}
               </p>
               <button
@@ -225,7 +237,7 @@ export const Map2DEditorInspector: React.FC<Map2DEditorInspectorProps> = ({
 
             <div className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-left space-y-2 text-xs">
               <div className="text-[11px] font-bold text-slate-700">
-                {vi ? 'Chuẩn hóa khung tường 1:1' : '1:1 Wall Standardization'}
+                {vi ? 'Làm thẳng tường từ bản đồ gốc' : '1:1 Wall Standardization'}
               </div>
               <label className="flex items-center gap-2 text-[11px] text-slate-700 cursor-pointer">
                 <input
@@ -242,33 +254,98 @@ export const Map2DEditorInspector: React.FC<Map2DEditorInspectorProps> = ({
                   }
                   className="accent-sky-600"
                 />
-                {vi ? 'Làm vuông góc & nối tường chữ nhật 1:1' : 'Orthogonal 90° & 1:1 rect walls'}
+                {vi ? 'Tự động nắn thẳng & nối vuông góc tường' : 'Orthogonal 90° & 1:1 rect walls'}
               </label>
               {doc.editorPrefs.cleanSlamWalls !== false && (
-                <div>
-                  <div className="flex items-center justify-between text-[11px] text-slate-600 mb-1">
-                    <span>{vi ? 'Độ mờ vật cản đen bên trong' : 'Interior obstacle opacity'}</span>
-                    <span className="font-mono font-semibold">{doc.editorPrefs.interiorObstacleOpacity ?? 20}%</span>
+                <div className="space-y-2.5">
+                  <div>
+                    <div className="flex items-center justify-between text-[11px] text-slate-600 mb-1">
+                      <span>{vi ? 'Độ rõ chi tiết bên trong bản đồ gốc' : 'Interior obstacle opacity'}</span>
+                      <span className="font-mono font-semibold">{doc.editorPrefs.interiorObstacleOpacity ?? 20}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={doc.editorPrefs.interiorObstacleOpacity ?? 20}
+                      onChange={(e) =>
+                        onUpdateDoc(
+                          (prev) => ({
+                            ...prev,
+                            editorPrefs: {
+                              ...prev.editorPrefs,
+                              interiorObstacleOpacity: Number(e.target.value),
+                            },
+                          }),
+                          false
+                        )
+                      }
+                      className="w-full accent-sky-600 cursor-pointer"
+                    />
                   </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={doc.editorPrefs.interiorObstacleOpacity ?? 20}
-                    onChange={(e) =>
-                      onUpdateDoc(
-                        (prev) => ({
-                          ...prev,
-                          editorPrefs: {
-                            ...prev.editorPrefs,
-                            interiorObstacleOpacity: Number(e.target.value),
-                          },
-                        }),
-                        false
-                      )
-                    }
-                    className="w-full accent-sky-600 cursor-pointer"
-                  />
+
+                  <div>
+                    <div className="flex items-center justify-between text-[11px] text-slate-600 mb-1">
+                      <span>{vi ? 'Tự động cắt mẩu tường nhô ngắn' : 'Auto-trim short wall stubs'}</span>
+                      <span className="font-mono font-semibold">
+                        {(doc.editorPrefs.wallSpurTrimPx ?? 0) === 0
+                          ? (vi ? 'Tắt' : 'Off')
+                          : `${doc.editorPrefs.wallSpurTrimPx} px`}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={8}
+                      step={1}
+                      value={doc.editorPrefs.wallSpurTrimPx ?? 0}
+                      onChange={(e) =>
+                        onUpdateDoc(
+                          (prev) => ({
+                            ...prev,
+                            editorPrefs: {
+                              ...prev.editorPrefs,
+                              wallSpurTrimPx: Number(e.target.value),
+                            },
+                          }),
+                          true
+                        )
+                      }
+                      className="w-full accent-sky-600 cursor-pointer"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    {onOpenTrimWalls && (
+                      <button
+                        type="button"
+                        onClick={onOpenTrimWalls}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-sky-200 bg-white hover:bg-sky-50 text-[11px] font-semibold text-sky-700 cursor-pointer"
+                      >
+                        <Eraser className="w-3 h-3" />
+                        {vi ? 'Click xóa mẩu thừa (E)' : 'Click to trim stubs (E)'}
+                      </button>
+                    )}
+                    {onResetTrimWalls &&
+                      ((doc.editorPrefs.hiddenSlamWallIds?.length ?? 0) > 0 ||
+                        (doc.editorPrefs.erasedSlamPixels?.length ?? 0) > 0 ||
+                        (doc.editorPrefs.wallSpurTrimPx ?? 0) > 0 ||
+                        trimmedSpurCount > 0) && (
+                        <button
+                          type="button"
+                          onClick={onResetTrimWalls}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          {(() => {
+                            const count =
+                              (doc.editorPrefs.hiddenSlamWallIds?.length ?? 0) +
+                              (doc.editorPrefs.erasedSlamPixels?.length ?? 0);
+                            return vi ? `Khôi phục (${count})` : `Restore (${count})`;
+                          })()}
+                        </button>
+                      )}
+                  </div>
                 </div>
               )}
             </div>
@@ -317,7 +394,7 @@ export const Map2DEditorInspector: React.FC<Map2DEditorInspectorProps> = ({
                 </select>
               </div>
               <div className="bg-slate-50 rounded-lg px-2.5 py-1.5 border border-slate-200/80 flex flex-col justify-center">
-                <span className="text-[10px] text-slate-500">{vi ? 'Diện tích 1:1' : '1:1 Area'}</span>
+                <span className="text-[10px] text-slate-500">{vi ? 'Diện tích thực tế' : '1:1 Area'}</span>
                 <span className="text-xs font-bold text-slate-900">
                   {computePolygonAreaM2(
                     selectedRoom.points,
@@ -814,7 +891,7 @@ export const Map2DEditorInspector: React.FC<Map2DEditorInspectorProps> = ({
             <div className="flex items-center justify-between gap-2">
               <div className="flex-1">
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  {vi ? 'Tên đồ vật / Icon' : 'Furniture / Icon name'}
+                  {vi ? 'Tên nội thất' : 'Furniture / Icon name'}
                 </label>
                 <input
                   type="text"
@@ -828,12 +905,12 @@ export const Map2DEditorInspector: React.FC<Map2DEditorInspectorProps> = ({
                 value={selectedSymbol.color || '#334155'}
                 onChange={(e) => updateSymbol(selectedSymbol.id, { color: e.target.value })}
                 className="mt-5 w-8 h-8 border border-slate-300 rounded cursor-pointer"
-                title={vi ? 'Đổi màu nét icon' : 'Change icon color'}
+                title={vi ? 'Đổi màu nét vẽ' : 'Change icon color'}
               />
             </div>
             <div>
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                {vi ? 'Loại nội thất / Icon' : 'Furniture / Icon type'}
+                {vi ? 'Loại nội thất' : 'Furniture / Icon type'}
               </label>
               <select
                 value={selectedSymbol.symbolType}
@@ -876,7 +953,7 @@ export const Map2DEditorInspector: React.FC<Map2DEditorInspectorProps> = ({
               return (
                 <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80 space-y-2.5">
                   <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600">
-                    <span>{vi ? 'Kích thước 1:1 (m)' : '1:1 Dimensions (m)'}</span>
+                    <span>{vi ? 'Kích thước thực tế (m)' : '1:1 Dimensions (m)'}</span>
                     <span className="font-mono text-slate-500">
                       {symWidthM.toFixed(2)} × {symHeightM.toFixed(2)} m
                     </span>
@@ -1081,7 +1158,7 @@ export const Map2DEditorInspector: React.FC<Map2DEditorInspectorProps> = ({
                 onChange={(e) => updateSymbol(selectedSymbol.id, { showLabel: e.target.checked })}
                 className="accent-sky-600 rounded"
               />
-              {vi ? 'Hiện nhãn mô tả dưới icon' : 'Show label beneath icon'}
+              {vi ? 'Hiện nhãn tên bên dưới' : 'Show label beneath icon'}
             </label>
             <button
               type="button"
@@ -1089,7 +1166,7 @@ export const Map2DEditorInspector: React.FC<Map2DEditorInspectorProps> = ({
               className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold border border-rose-200 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              {vi ? 'Xóa nội thất / icon (Del)' : 'Delete furniture / icon (Del)'}
+              {vi ? 'Xóa nội thất (Del)' : 'Delete furniture / icon (Del)'}
             </button>
           </div>
         )}
@@ -1099,7 +1176,7 @@ export const Map2DEditorInspector: React.FC<Map2DEditorInspectorProps> = ({
       <div className="flex-1 min-h-0 flex flex-col p-3.5">
         <div className="flex items-center justify-between mb-2">
           <h3 className="text-xs font-bold text-slate-900">
-            {vi ? 'Đối tượng trên map' : 'Objects on map'}
+            {vi ? 'Đối tượng trên bản đồ' : 'Objects on map'}
           </h3>
           <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-bold">
             {totalObjects}
@@ -1225,13 +1302,13 @@ export const Map2DEditorInspector: React.FC<Map2DEditorInspectorProps> = ({
                 }
                 className="accent-sky-600"
               />
-              {vi ? 'Làm vuông góc & nối tường chữ nhật 1:1' : 'Orthogonal 90° & 1:1 rect walls'}
+              {vi ? 'Tự động căn thẳng & vuông góc tường' : 'Orthogonal 90° & 1:1 rect walls'}
             </label>
 
             {doc.editorPrefs.cleanSlamWalls !== false && (
               <div>
                 <div className="flex items-center justify-between text-slate-600 mb-1">
-                  <span>{vi ? 'Độ mờ vật cản đen bên trong' : 'Interior obstacle opacity'}</span>
+                  <span>{vi ? 'Độ đậm nét tường gốc bên dưới' : 'Interior obstacle opacity'}</span>
                   <span className="font-mono font-semibold">{doc.editorPrefs.interiorObstacleOpacity ?? 20}%</span>
                 </div>
                 <input
@@ -1263,7 +1340,7 @@ export const Map2DEditorInspector: React.FC<Map2DEditorInspectorProps> = ({
                 className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
-                {vi ? 'Xuất PNG 1:1' : 'Export 1:1 PNG'}
+                {vi ? 'Tải ảnh mặt bằng' : 'Export 1:1 PNG'}
               </button>
               <button
                 type="button"
@@ -1271,14 +1348,14 @@ export const Map2DEditorInspector: React.FC<Map2DEditorInspectorProps> = ({
                 className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium cursor-pointer"
               >
                 <FileJson className="w-3.5 h-3.5" />
-                {vi ? 'Xuất JSON' : 'Export JSON'}
+                {vi ? 'Tải tệp bản vẽ' : 'Export JSON'}
               </button>
             </div>
 
             <div className="grid grid-cols-2 gap-1.5">
               <label className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium cursor-pointer">
                 <Upload className="w-3.5 h-3.5" />
-                {vi ? 'Nhập JSON' : 'Import JSON'}
+                {vi ? 'Nạp tệp bản vẽ' : 'Import JSON'}
                 <input
                   type="file"
                   accept=".json,application/json"

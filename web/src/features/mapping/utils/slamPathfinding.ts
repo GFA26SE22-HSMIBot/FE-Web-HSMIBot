@@ -18,11 +18,11 @@ export const FACTORY_DOORWAYS: MapDoorway[] = [
   { id: 'v_door_bed2', name: 'Cửa Phòng Ngủ 2', x: 61, y: 55, width: 6, orientation: 'horizontal', swingAngle: 45 },
 
   // Industrial warehouse doorways
-  { id: 'door_1', name: 'Door A (Cleanroom)', x: 34, y: 55, width: 6, orientation: 'vertical', swingAngle: 45 },
-  { id: 'door_2', name: 'Door B (Assembly)', x: 24.5, y: 50, width: 5, orientation: 'horizontal', swingAngle: -45 },
-  { id: 'door_3', name: 'Door C (Warehouse)', x: 70, y: 60, width: 8, orientation: 'vertical', swingAngle: 90 },
-  { id: 'door_4', name: 'Door D (Workshop)', x: 55, y: 48, width: 4, orientation: 'vertical', swingAngle: 45 },
-  { id: 'door_5', name: 'Door E (Charging Bay)', x: 55, y: 64, width: 4, orientation: 'horizontal', swingAngle: 0 }
+  { id: 'door_1', name: 'Cửa A (Phòng sạch)', x: 34, y: 55, width: 6, orientation: 'vertical', swingAngle: 45 },
+  { id: 'door_2', name: 'Cửa B (Lắp ráp)', x: 24.5, y: 50, width: 5, orientation: 'horizontal', swingAngle: -45 },
+  { id: 'door_3', name: 'Cửa C (Kho hàng)', x: 70, y: 60, width: 8, orientation: 'vertical', swingAngle: 90 },
+  { id: 'door_4', name: 'Cửa D (Khu kỹ thuật)', x: 55, y: 48, width: 4, orientation: 'vertical', swingAngle: 45 },
+  { id: 'door_5', name: 'Cửa E (Khu sạc pin)', x: 55, y: 64, width: 4, orientation: 'horizontal', swingAngle: 0 }
 ];
 
 // Corridor spine and room navigation nodes for automatic bypass routing
@@ -31,7 +31,7 @@ export const NAV_GRAPH_NODES: NavGraphNode[] = [
   { id: 'villa_garden', x: 12, y: 38, label: 'Sân Vườn' },
   { id: 'villa_door_main', x: 17, y: 38, isDoor: true, label: 'Cửa Chính Sân Vườn' },
   { id: 'villa_living', x: 33, y: 38, label: 'Phòng Khách' },
-  { id: 'villa_dock', x: 22, y: 28, label: 'Trạm Sạc Dock' },
+  { id: 'villa_dock', x: 22, y: 28, label: 'Trạm sạc robot' },
   { id: 'villa_arch', x: 50, y: 38, isDoor: true, label: 'Cửa Vòm Khách - Ăn' },
   { id: 'villa_dining', x: 61, y: 38, label: 'Phòng Ăn' },
   { id: 'villa_kitchen', x: 83, y: 38, label: 'Phòng Bếp' },

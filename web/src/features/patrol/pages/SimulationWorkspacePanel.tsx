@@ -266,7 +266,7 @@ export const SimulationWorkspacePanel: React.FC<{
               <div className="flex items-center gap-2">
                 <button type="button" onClick={() => setZoomLevel((value) => Math.min(2.4, value + 0.15))} className="rounded-lg border border-slate-200 px-2 py-1 text-xs">+</button>
                 <button type="button" onClick={() => setZoomLevel((value) => Math.max(0.4, value - 0.15))} className="rounded-lg border border-slate-200 px-2 py-1 text-xs">−</button>
-                <button type="button" onClick={() => { setZoomLevel(0.95); setPanOffset({ x: 0, y: 0 }); }} className="rounded-lg border border-slate-200 px-2 py-1 text-xs">{vi ? 'Reset' : 'Reset'}</button>
+                <button type="button" onClick={() => { setZoomLevel(0.95); setPanOffset({ x: 0, y: 0 }); }} className="rounded-lg border border-slate-200 px-2 py-1 text-xs">{vi ? 'Đặt lại' : 'Reset'}</button>
               </div>
             )}
           </div>
@@ -308,8 +308,8 @@ export const SimulationWorkspacePanel: React.FC<{
             {gazeboMode && !livePose && displayMap && (
               <div className="pointer-events-none absolute inset-x-4 bottom-4 rounded-xl bg-white/95 px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm ring-1 ring-slate-200">
                 {vi
-                  ? 'Robot đang ở điểm spawn của Gazebo. Marker đổi theo telemetry khi Backend nhận pose frame map.'
-                  : 'The robot is at the Gazebo spawn point. The marker follows telemetry after Backend receives a map-frame pose.'}
+                  ? 'Robot đang ở vị trí khởi đầu mô phỏng. Vị trí trên bản đồ sẽ tự động cập nhật khi hệ thống nhận được tín hiệu từ robot.'
+                  : 'The robot is at the starting point. The marker follows updates once a map position arrives.'}
               </div>
             )}
           </div>
@@ -325,7 +325,7 @@ export const SimulationWorkspacePanel: React.FC<{
               onChange={(event) => setWorkflowId(event.target.value)}
               className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
             >
-              <option value="">{vi ? '— Chọn quy trình ACTIVE —' : '— Select an ACTIVE workflow —'}</option>
+              <option value="">{vi ? '— Chọn quy trình đang bật —' : '— Select an active workflow —'}</option>
               {workflows.map((item) => (
                 <option key={item.workflowId} value={item.workflowId}>
                   {item.name} · v{item.versionNo}
@@ -335,8 +335,8 @@ export const SimulationWorkspacePanel: React.FC<{
             {workflows.length === 0 && (
               <p className="mt-1 text-[11px] text-slate-500">
                 {isOwner
-                  ? (vi ? 'House này chưa có quy trình ACTIVE. Hãy kích hoạt một quy trình trước khi chạy.' : 'This house has no ACTIVE workflow. Activate one before running.')
-                  : (vi ? 'House này chưa có quy trình ACTIVE để chạy.' : 'This house has no ACTIVE workflow to run.')}
+                  ? (vi ? 'Ngôi nhà này chưa có quy trình nào đang bật. Hãy kích hoạt một quy trình trước khi chạy thử.' : 'This house has no active workflow. Activate one before running.')
+                  : (vi ? 'Ngôi nhà này chưa có quy trình nào đang bật để chạy.' : 'This house has no active workflow to run.')}
               </p>
             )}
             <input
@@ -366,7 +366,7 @@ export const SimulationWorkspacePanel: React.FC<{
             </div>
             {!ready && (
               <p className="mt-2 text-[11px] text-amber-800">
-                {vi ? 'Chờ robot online (ROS2 Active).' : 'Wait until the robot is online (ROS2 Active).'}
+                {vi ? 'Đang chờ robot kết nối trực tuyến.' : 'Wait until the robot is online.'}
               </p>
             )}
           </section>
@@ -389,7 +389,18 @@ export const SimulationWorkspacePanel: React.FC<{
                   }`}
                 >
                   <span className="font-semibold text-slate-800">#{item.id} {item.name}</span>
-                  <span className="font-mono text-[10px] text-slate-500">{item.status}</span>
+                  <span className="text-[10px] font-semibold text-slate-500">
+                    {({
+                      QUEUED: vi ? 'Đang chờ' : 'Queued',
+                      RUNNING: vi ? 'Đang chạy' : 'Running',
+                      PAUSED: vi ? 'Tạm dừng' : 'Paused',
+                      COMPLETED: vi ? 'Hoàn thành' : 'Completed',
+                      FAILED: vi ? 'Thất bại' : 'Failed',
+                      CANCELLED: vi ? 'Đã hủy' : 'Cancelled',
+                      CANCEL_REQUESTED: vi ? 'Đang dừng' : 'Canceling',
+                      RECONCILING: vi ? 'Đang xác minh' : 'Reconciling',
+                    } as Record<string, string>)[item.status] ?? (vi ? 'Đang cập nhật' : item.status)}
+                  </span>
                 </button>
               ))}
             </div>
@@ -404,17 +415,59 @@ export const SimulationWorkspacePanel: React.FC<{
               {vi ? 'Tiến trình bước' : 'Step progress'}
             </h2>
             <p className="mt-1 text-[11px] text-slate-500">
-              {currentStep ? `${currentStep.action} · ${currentStep.status}` : (vi ? 'Chưa có bước đang chạy.' : 'No active step.')}
+              {currentStep
+                ? `${({
+                    MOVE_TO_POINT: vi ? 'Di chuyển tới điểm' : 'Move to point',
+                    PATROL_ZONE: vi ? 'Tuần tra khu vực' : 'Patrol zone',
+                    DOCK: vi ? 'Về trạm sạc' : 'Return to dock',
+                    WAIT: vi ? 'Chờ' : 'Wait',
+                    CHECK_IF: vi ? 'Kiểm tra điều kiện' : 'Check condition',
+                    READ_ENVIRONMENT: vi ? 'Đo môi trường' : 'Read environment',
+                    ANALYZE_VISION: vi ? 'Quan sát bằng camera' : 'Analyze vision',
+                    CAPTURE_MEDIA: vi ? 'Chụp ảnh / Quay video' : 'Capture media',
+                    PLAY_AUDIO: vi ? 'Phát loa' : 'Play audio',
+                    LOG_EVENT: vi ? 'Ghi nhận sự kiện' : 'Log event',
+                    PUSH_ALERT: vi ? 'Gửi cảnh báo' : 'Push alert',
+                  } as Record<string, string>)[currentStep.action] ?? currentStep.action} · ${({
+                    PENDING: vi ? 'Chờ thực hiện' : 'Pending',
+                    RUNNING: vi ? 'Đang chạy' : 'Running',
+                    SUCCEEDED: vi ? 'Hoàn thành' : 'Succeeded',
+                    COMPLETED: vi ? 'Hoàn thành' : 'Completed',
+                    FAILED: vi ? 'Thất bại' : 'Failed',
+                    SKIPPED: vi ? 'Đã bỏ qua' : 'Skipped',
+                    CANCELLED: vi ? 'Đã hủy' : 'Cancelled',
+                  } as Record<string, string>)[currentStep.status] ?? (vi ? 'Đang cập nhật' : currentStep.status)}`
+                : (vi ? 'Chưa có bước đang chạy.' : 'No active step.')}
               {steps.length ? ` · ${done}/${steps.length}` : ''}
             </p>
             <ol className="mt-2 max-h-48 space-y-1 overflow-y-auto">
               {steps.map((step) => (
                 <li key={step.id} className="rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11px]">
                   <div className="flex justify-between gap-2 font-semibold text-slate-800">
-                    <span>{step.sequenceNo}. {step.action}</span>
-                    <span className="font-mono text-slate-500">{step.status}</span>
+                    <span>{step.sequenceNo}. {({
+                      MOVE_TO_POINT: vi ? 'Di chuyển tới điểm' : 'Move to point',
+                      PATROL_ZONE: vi ? 'Tuần tra khu vực' : 'Patrol zone',
+                      DOCK: vi ? 'Về trạm sạc' : 'Return to dock',
+                      WAIT: vi ? 'Chờ' : 'Wait',
+                      CHECK_IF: vi ? 'Kiểm tra điều kiện' : 'Check condition',
+                      READ_ENVIRONMENT: vi ? 'Đo môi trường' : 'Read environment',
+                      ANALYZE_VISION: vi ? 'Quan sát bằng camera' : 'Analyze vision',
+                      CAPTURE_MEDIA: vi ? 'Chụp ảnh / Quay video' : 'Capture media',
+                      PLAY_AUDIO: vi ? 'Phát loa' : 'Play audio',
+                      LOG_EVENT: vi ? 'Ghi nhận sự kiện' : 'Log event',
+                      PUSH_ALERT: vi ? 'Gửi cảnh báo' : 'Push alert',
+                    } as Record<string, string>)[step.action] ?? step.action}</span>
+                    <span className="text-slate-500">{({
+                      PENDING: vi ? 'Chờ thực hiện' : 'Pending',
+                      RUNNING: vi ? 'Đang chạy' : 'Running',
+                      SUCCEEDED: vi ? 'Hoàn thành' : 'Succeeded',
+                      COMPLETED: vi ? 'Hoàn thành' : 'Completed',
+                      FAILED: vi ? 'Thất bại' : 'Failed',
+                      SKIPPED: vi ? 'Đã bỏ qua' : 'Skipped',
+                      CANCELLED: vi ? 'Đã hủy' : 'Cancelled',
+                    } as Record<string, string>)[step.status] ?? (vi ? 'Đang cập nhật' : step.status)}</span>
                   </div>
-                  {step.errorMessage && <div className="mt-0.5 text-rose-700">{step.errorMessage}</div>}
+                  {step.errorMessage && <div className="mt-0.5 text-rose-700">{describeError(step.errorMessage, vi)?.message ?? step.errorMessage}</div>}
                 </li>
               ))}
             </ol>
@@ -430,8 +483,8 @@ export const SimulationWorkspacePanel: React.FC<{
                 <li>{vi ? 'Chưa có sự kiện nào cho nhiệm vụ này.' : 'No events recorded for this mission.'}</li>
               ) : events.map((event) => (
                 <li key={event.id}>
-                  <span className="font-semibold text-slate-800">{event.eventType}</span>
-                  {event.title ? ` · ${event.title}` : ''}
+                  <span className="font-semibold text-slate-800">{event.title || (vi ? 'Sự kiện hệ thống' : event.eventType)}</span>
+                  {event.title && event.message ? ` · ${event.message}` : ''}
                 </li>
               ))}
             </ol>

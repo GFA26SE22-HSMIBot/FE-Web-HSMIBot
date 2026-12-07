@@ -67,7 +67,7 @@ export const MonitorRightSidebar: React.FC<MonitorRightSidebarProps> = ({
   const layersList = [
     {
       id: 'pointclouds',
-      name: isVI ? 'Tường kết cấu SLAM' : 'SLAM Structural Walls',
+      name: isVI ? 'Tường trên bản đồ' : 'SLAM Structural Walls',
       desc: isVI ? 'Tường vật lý & vùng an toàn' : 'Physical walls & safety buffer',
       icon: Building2,
       color: 'text-sky-400',
@@ -75,26 +75,26 @@ export const MonitorRightSidebar: React.FC<MonitorRightSidebarProps> = ({
       toggle: () => {
         const next = !showPointClouds;
         setShowPointClouds(next);
-        onToast(next ? (isVI ? 'Đã bật hiển thị tường SLAM' : 'Enabled SLAM walls') : (isVI ? 'Đã ẩn tường SLAM' : 'Hidden SLAM walls'));
+        onToast(next ? (isVI ? 'Đã bật hiển thị tường trên bản đồ' : 'Enabled SLAM walls') : (isVI ? 'Đã ẩn tường trên bản đồ' : 'Hidden SLAM walls'));
       }
     },
     {
       id: 'keepouts',
-      name: isVI ? 'Vùng cấm (Keep-out)' : 'Keep-Out Forbidden Zones',
-      desc: isVI ? 'Khối WC cấm robot & rào cản' : 'Restroom no-entry zone & barriers',
+      name: isVI ? 'Khu vực cấm vào' : 'Keep-Out Forbidden Zones',
+      desc: isVI ? 'Khu vực hạn chế Robot đi vào' : 'Restroom no-entry zone & barriers',
       icon: ShieldAlert,
       color: 'text-rose-400',
       visible: showKeepoutZones,
       toggle: () => {
         const next = !showKeepoutZones;
         setShowKeepoutZones(next);
-        onToast(next ? (isVI ? 'Đã bật vùng cấm' : 'Enabled Keep-Out') : (isVI ? 'Đã ẩn vùng cấm' : 'Hidden Keep-Out'));
+        onToast(next ? (isVI ? 'Đã bật khu vực cấm' : 'Enabled Keep-Out') : (isVI ? 'Đã ẩn khu vực cấm' : 'Hidden Keep-Out'));
       }
     },
     {
       id: 'lanes',
       name: isVI ? 'Làn đường di chuyển' : 'Traffic Highway Corridors',
-      desc: isVI ? 'Hành lang phân luồng AGV/AMR' : 'Blue Highway navigation corridors',
+      desc: isVI ? 'Lối đi ưu tiên của Robot' : 'Blue Highway navigation corridors',
       icon: Route,
       color: 'text-cyan-400',
       visible: showLanes,
@@ -106,8 +106,8 @@ export const MonitorRightSidebar: React.FC<MonitorRightSidebarProps> = ({
     },
     {
       id: 'waypoints',
-      name: isVI ? 'Điểm mốc & Lộ trình' : 'Waypoints & Trajectory',
-      desc: isVI ? '5 vị trí trạm tuần tra Nav2' : '5 Nav2 patrol waypoints',
+      name: isVI ? 'Điểm đến & Lộ trình' : 'Waypoints & Trajectory',
+      desc: isVI ? 'Các điểm tuần tra đã lưu' : '5 Nav2 patrol waypoints',
       icon: Route,
       color: 'text-emerald-400',
       visible: showWaypoints,
@@ -133,7 +133,7 @@ export const MonitorRightSidebar: React.FC<MonitorRightSidebarProps> = ({
     {
       id: 'docks',
       name: isVI ? 'Trạm sạc tự động' : 'Charging Dock Stations',
-      desc: isVI ? 'Vị trí Home Dock 24V' : 'Home Dock Base station',
+      desc: isVI ? 'Vị trí trạm sạc pin' : 'Home Dock Base station',
       icon: BatteryCharging,
       color: 'text-amber-400',
       visible: showDocks,
@@ -158,15 +158,15 @@ export const MonitorRightSidebar: React.FC<MonitorRightSidebarProps> = ({
     },
     {
       id: 'vehicles',
-      name: isVI ? 'Robot AMR thực tế' : 'Live AMR Robot',
-      desc: isVI ? 'Vị trí & cảm biến xe tự hành' : 'AMR-01 live pose & status',
+      name: isVI ? 'Vị trí Robot trực tiếp' : 'Live AMR Robot',
+      desc: isVI ? 'Vị trí & hướng di chuyển hiện tại' : 'AMR-01 live pose & status',
       icon: Bot,
       color: 'text-sky-300',
       visible: showVehicles,
       toggle: () => {
         const next = !showVehicles;
         setShowVehicles(next);
-        onToast(next ? (isVI ? 'Đã bật hiển thị AMR' : 'Enabled AMR') : (isVI ? 'Đã ẩn AMR' : 'Hidden AMR'));
+        onToast(next ? (isVI ? 'Đã bật hiển thị Robot' : 'Enabled AMR') : (isVI ? 'Đã ẩn Robot' : 'Hidden AMR'));
       }
     }
   ];
@@ -222,7 +222,7 @@ export const MonitorRightSidebar: React.FC<MonitorRightSidebarProps> = ({
           </div>
           <div>
             <h3 className="text-xs font-bold text-slate-200">
-              {isVI ? 'Lớp Bản Đồ SLAM' : 'SLAM Map Layers'}
+              {isVI ? 'Các lớp bản đồ' : 'SLAM Map Layers'}
             </h3>
             <p className="text-[10px] text-slate-400 font-mono">
               {layersList.filter(l => l.visible).length}/{layersList.length} {isVI ? 'lớp đang bật' : 'layers active'}
@@ -305,7 +305,7 @@ export const MonitorRightSidebar: React.FC<MonitorRightSidebarProps> = ({
 
       {/* Footer Info */}
       <div className="p-3 border-t border-slate-800/80 bg-slate-900/30 text-[10px] font-mono text-slate-400 text-center">
-        ROS2 Cartographer • Map Engine 2D
+        {isVI ? 'Hệ thống bản đồ 2D thông minh' : 'ROS2 Cartographer • Map Engine 2D'}
       </div>
     </div>
   );
