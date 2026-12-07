@@ -136,7 +136,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           stepType: s.stepType || 'NAVIGATE',
           endpointKey: String(c.endpointKey || c.dockEndpointKey || (safeAction === 'DOCK' ? '' : endpoints[0]?.endpointKey) || ''),
           zoneKey: String(c.zoneKey || zones[0]?.zoneKey || ''),
-          maxSpeed: Number(c.maxSpeed ?? (safeAction === 'PATROL_ZONE' ? 0.18 : 0.15)),
+          maxSpeed: Number(c.maxSpeed ?? 0.2),
           timeoutSeconds: s.timeoutSeconds ?? (safeAction === 'MOVE_TO_POINT' ? MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS : 60),
           captureMode: c.mode === 'VIDEO' ? 'VIDEO' : (c.mode === 'STREAM' ? 'STREAM' : 'SNAPSHOT'),
           captureDurationSeconds: Number(c.durationSeconds ?? c.duration_seconds ?? 5),
@@ -174,7 +174,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           action: 'MOVE_TO_POINT',
           stepType: 'NAVIGATE',
           endpointKey: firstEp,
-          maxSpeed: 0.15,
+          maxSpeed: 0.2,
           timeoutSeconds: MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS,
           captureMode: 'SNAPSHOT',
           audioContent: '',
@@ -186,7 +186,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           name: vi ? 'Chụp ảnh kiểm tra an ninh' : 'Snapshot Check',
           action: 'CAPTURE_MEDIA',
           stepType: 'EXECUTE_ACTION',
-          maxSpeed: 0.15,
+          maxSpeed: 0.2,
           timeoutSeconds: 30,
           captureMode: 'SNAPSHOT',
           audioContent: '',
@@ -199,7 +199,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           action: 'PATROL_ZONE' as QuickStepType,
           stepType: 'NAVIGATE',
           zoneKey: firstZone,
-          maxSpeed: 0.18,
+          maxSpeed: 0.2,
           timeoutSeconds: 90,
           captureMode: 'SNAPSHOT' as const,
           audioContent: '',
@@ -212,7 +212,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           action: 'DOCK',
           stepType: 'NAVIGATE',
           endpointKey: defaultDockKey,
-          maxSpeed: 0.15,
+          maxSpeed: 0.2,
           timeoutSeconds: 90,
           captureMode: 'SNAPSHOT',
           audioContent: '',
@@ -230,7 +230,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           action: 'MOVE_TO_POINT',
           stepType: 'NAVIGATE',
           endpointKey: firstEp,
-          maxSpeed: 0.15,
+          maxSpeed: 0.2,
           timeoutSeconds: MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS,
           captureMode: 'SNAPSHOT',
           audioContent: '',
@@ -242,7 +242,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           name: vi ? 'Đo cảm biến khói & nhiệt' : 'Read Environment Sensors',
           action: 'READ_ENVIRONMENT',
           stepType: 'SENSE_AND_DETECT',
-          maxSpeed: 0.15,
+          maxSpeed: 0.2,
           timeoutSeconds: 15,
           captureMode: 'SNAPSHOT',
           audioContent: '',
@@ -255,7 +255,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           action: 'DOCK',
           stepType: 'NAVIGATE',
           endpointKey: defaultDockKey,
-          maxSpeed: 0.15,
+          maxSpeed: 0.2,
           timeoutSeconds: 90,
           captureMode: 'SNAPSHOT',
           audioContent: '',
@@ -273,7 +273,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           action: 'MOVE_TO_POINT',
           stepType: 'NAVIGATE',
           endpointKey: secondEp,
-          maxSpeed: 0.15,
+          maxSpeed: 0.2,
           timeoutSeconds: MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS,
           captureMode: 'SNAPSHOT',
           audioContent: '',
@@ -285,7 +285,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           name: vi ? 'Phát lời chào gia đình' : 'Speak Morning Greeting',
           action: 'PLAY_AUDIO',
           stepType: 'EXECUTE_ACTION',
-          maxSpeed: 0.15,
+          maxSpeed: 0.2,
           timeoutSeconds: 15,
           captureMode: 'SNAPSHOT',
           audioContent: vi ? 'Chào buổi sáng! Robot HSMIBot chúc cả nhà một ngày nhiều niềm vui.' : 'Good morning! Have a wonderful day.',
@@ -298,7 +298,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           action: 'DOCK',
           stepType: 'NAVIGATE',
           endpointKey: defaultDockKey,
-          maxSpeed: 0.15,
+          maxSpeed: 0.2,
           timeoutSeconds: 90,
           captureMode: 'SNAPSHOT',
           audioContent: '',
@@ -314,7 +314,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
     name: vi ? 'Chờ tại chỗ' : 'Hold position',
     action: 'WAIT',
     stepType: 'CONDITION',
-    maxSpeed: 0.15,
+    maxSpeed: 0.2,
     timeoutSeconds: 10,
     captureMode: 'SNAPSHOT',
     audioContent: '',
@@ -341,7 +341,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
         action: 'MOVE_TO_POINT',
         stepType: 'NAVIGATE',
         endpointKey: firstEp,
-        maxSpeed: 0.15,
+        maxSpeed: 0.2,
         timeoutSeconds: MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS,
         captureMode: 'SNAPSHOT',
         audioContent: '',
@@ -355,7 +355,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
         action: 'PATROL_ZONE',
         stepType: 'NAVIGATE',
         zoneKey: firstZone,
-        maxSpeed: 0.15,
+        maxSpeed: 0.2,
         timeoutSeconds: 90,
         captureMode: 'SNAPSHOT',
         audioContent: '',
@@ -369,7 +369,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
         name: vi ? `Chụp ảnh kiểm tra` : `Capture Photo`,
         action: 'CAPTURE_MEDIA',
         stepType: 'EXECUTE_ACTION',
-        maxSpeed: 0.15,
+        maxSpeed: 0.2,
         timeoutSeconds: 30,
         captureMode: 'SNAPSHOT',
         captureDurationSeconds: 5,
@@ -383,7 +383,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
         name: vi ? `Đo cảm biến môi trường` : `Read Environment Sensors`,
         action: 'READ_ENVIRONMENT',
         stepType: 'SENSE_AND_DETECT',
-        maxSpeed: 0.15,
+        maxSpeed: 0.2,
         timeoutSeconds: 15,
         captureMode: 'SNAPSHOT',
         audioContent: '',
@@ -398,7 +398,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
         name: vi ? `Phát thông báo giọng nói` : `Play Voice Notification`,
         action: 'PLAY_AUDIO',
         stepType: 'EXECUTE_ACTION',
-        maxSpeed: 0.15,
+        maxSpeed: 0.2,
         timeoutSeconds: 15,
         captureMode: 'SNAPSHOT',
         audioContent: vi ? 'Robot đã hoàn thành kiểm tra khu vực.' : 'Check complete.',
@@ -412,7 +412,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
         action: 'DOCK',
         stepType: 'NAVIGATE',
         endpointKey: defaultDockKey,
-        maxSpeed: 0.15,
+        maxSpeed: 0.2,
         timeoutSeconds: 90,
         captureMode: 'SNAPSHOT',
         audioContent: '',
@@ -462,7 +462,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
     for (let i = 0; i < steps.length; i++) {
       const s = steps[i];
       let staticConfig: Record<string, unknown> = { schemaVersion: 1 };
-      const speed = Math.min(Math.max(0.05, s.maxSpeed || 0.15), maxSpeedLimit || 0.2);
+      const speed = Math.min(Math.max(0.05, s.maxSpeed || 0.2), maxSpeedLimit || 0.2);
 
       if (s.action === 'MOVE_TO_POINT') {
         if (!s.endpointKey) {
@@ -802,9 +802,8 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                               onChange={e => updateStep(step.id, { maxSpeed: Number(e.target.value) })}
                               className="h-8.5 w-full rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 text-xs text-slate-700"
                             >
-                              <option value={0.1}>{vi ? 'Chậm (0.10 m/s)' : 'Slow (0.10 m/s)'}</option>
-                              <option value={0.15}>{vi ? 'Tiêu chuẩn (0.15 m/s)' : 'Normal (0.15 m/s)'}</option>
-                              <option value={0.2}>{vi ? 'Nhanh (0.20 m/s)' : 'Fast (0.20 m/s)'}</option>
+                              <option value={0.15}>{vi ? 'Zone SPEED (0.15 m/s)' : 'SPEED zone (0.15 m/s)'}</option>
+                              <option value={0.2}>{vi ? 'Tiêu chuẩn (0.20 m/s)' : 'Normal (0.20 m/s)'}</option>
                             </select>
                           </div>
                           <div className="space-y-1">

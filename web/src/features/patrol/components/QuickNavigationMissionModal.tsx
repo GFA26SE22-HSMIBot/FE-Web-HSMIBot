@@ -206,8 +206,8 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
                 )}
                 <p className="text-[11px] leading-4 text-slate-500">
                   {vi
-                    ? 'Robot di chuyển tốc độ 0.15 m/s (tối đa 600 giây mỗi điểm). Bạn có thể thêm nhiều bước "Chờ 1 giây" nếu muốn Robot dừng lâu hơn.'
-                    : 'Robot moves at 0.15 m/s (up to 600s per destination). Add multiple "Wait 1 second" steps to wait longer.'}
+                    ? 'Robot di chuyển tốc độ 0.2 m/s (tối đa 600 giây mỗi điểm). Bạn có thể thêm nhiều bước "Chờ 1 giây" nếu muốn Robot dừng lâu hơn.'
+                    : 'Robot moves at 0.2 m/s (up to 600s per destination). Add multiple "Wait 1 second" steps to wait longer.'}
                 </p>
               </div>
 

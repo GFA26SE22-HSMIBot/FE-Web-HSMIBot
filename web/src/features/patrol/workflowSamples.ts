@@ -9,7 +9,7 @@ export function personEvidenceSample(endpointKey: string, vi: boolean): { defini
       description: vi ? 'Đến điểm kiểm tra, đọc cảm biến thô và quan sát người. Chỉ chụp/upload khi phát hiện người; BE xét kết quả nhận diện trước khi cảnh báo.' : 'Visit a checkpoint, read raw sensors, and watch for people. Capture/upload only on detection; Backend evaluates recognition before alerting.',
       workflowType: 'PATROL', template: false, variableContract: {} },
     tasks: [{ name: vi ? 'Tuần tra điểm kiểm tra' : 'Inspect checkpoint', taskType: 'SEQUENCE', description: '', required: true, status: 'ENABLED', steps: [
-      stepWrite('MOVE_TO_POINT', 'NAVIGATE', vi ? 'Đi đến điểm kiểm tra' : 'Move to checkpoint', { endpointKey, maxSpeed: 0.15 }, 90),
+      stepWrite('MOVE_TO_POINT', 'NAVIGATE', vi ? 'Đi đến điểm kiểm tra' : 'Move to checkpoint', { endpointKey, maxSpeed: 0.2 }, 90),
       stepWrite('READ_ENVIRONMENT', 'SENSE_AND_DETECT', vi ? 'Đọc cảm biến thô' : 'Read raw environment sensors', { sensors: ['SMOKE','TEMPERATURE'], durationSeconds: 3, sampleIntervalMs: 500 }, 8),
       stepWrite('ANALYZE_VISION', 'SENSE_AND_DETECT', vi ? 'Quan sát và chụp bằng chứng khi có người' : 'Watch for people and capture evidence', {
         mode: 'PERSON_DETECTION', minConfidence: 0.6, maxAgeSeconds: 3,

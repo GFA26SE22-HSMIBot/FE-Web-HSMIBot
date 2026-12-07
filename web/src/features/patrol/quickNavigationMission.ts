@@ -21,7 +21,7 @@ export function buildQuickNavigationComposite(name: string, items: QuickNavigati
   const trimmedName = name.trim();
   if (!trimmedName) throw new Error('Vui lòng nhập tên Mission.');
   if (!items.some(item => item.kind === 'MOVE')) throw new Error('Cần chọn ít nhất một Endpoint để Robot di chuyển tới.');
-  const maxSpeed = options.maxSpeed ?? 0.15;
+  const maxSpeed = options.maxSpeed ?? 0.2;
   const timeoutSeconds = options.timeoutSeconds ?? MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS;
   let moveNo = 0;
   const steps: WorkflowStepWrite[] = items.map((item, index) => {

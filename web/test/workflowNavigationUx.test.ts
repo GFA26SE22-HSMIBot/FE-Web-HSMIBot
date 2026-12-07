@@ -43,7 +43,7 @@ test('quick navigation composite keeps endpoint/WAIT order, activates on save an
   assert.ok(!('tasks' in body));
   const steps = body.steps!;
   assert.deepEqual(steps.map(s => s.action), ['MOVE_TO_POINT', 'WAIT', 'WAIT', 'MOVE_TO_POINT']);
-  assert.deepEqual(steps[0].staticConfig, { schemaVersion: 1, endpointKey: 'KITCHEN', maxSpeed: 0.15 });
+  assert.deepEqual(steps[0].staticConfig, { schemaVersion: 1, endpointKey: 'KITCHEN', maxSpeed: 0.2 });
   assert.equal(steps[0].timeoutSeconds, 600);
   assert.equal(steps[0].name, 'Đi tới Bếp');
   assert.deepEqual(steps[1].staticConfig, { schemaVersion: 1, durationSeconds: 5 });
