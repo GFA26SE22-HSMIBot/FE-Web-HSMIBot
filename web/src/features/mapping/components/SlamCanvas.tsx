@@ -66,16 +66,6 @@ interface SlamCanvasProps {
   clearanceField?: ClearanceField | null;
   safeAreaUrl?: string | null;
   isVI?: boolean;
-  /** Historical robot-recorded alert poses (not the live robot marker). */
-  alertMarkers?: Array<{
-    id: number;
-    x: number;
-    y: number;
-    severity?: string | null;
-    title?: string | null;
-    zoneName?: string | null;
-  }> | null;
-  onAlertMarkerClick?: (alertId: number) => void;
 }
 
 type DraftDrag = {
@@ -138,8 +128,6 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
   clearanceField = null,
   safeAreaUrl = null,
   isVI = true,
-  alertMarkers = null,
-  onAlertMarkerClick,
 }) => {
   const canvasRef = useRef<HTMLDivElement>(null);
   const coordinateSvgRef = useRef<SVGSVGElement>(null);
@@ -710,39 +698,6 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
           </div>
         </>
       )}
-
-      {/* =========================================================================
-          LAYER 3.5: ALERT LOCATION SNAPSHOTS (distinct from live robot)
-          ========================================================================= */}
-      {(alertMarkers || []).map(marker => {
-        const pct = metricToPct(marker.x, marker.y);
-        const sev = (marker.severity || '').toUpperCase();
-        const tone = sev === 'CRITICAL' || sev === 'DANGER'
-          ? 'bg-rose-600 ring-rose-200'
-          : sev === 'HIGH'
-          ? 'bg-orange-500 ring-orange-200'
-          : sev === 'WARNING'
-          ? 'bg-amber-500 ring-amber-200'
-          : 'bg-sky-600 ring-sky-200';
-        const label = marker.zoneName
-          ? (isVI ? `Khu vực robot ghi nhận: ${marker.zoneName}` : `Robot-recorded area: ${marker.zoneName}`)
-          : (marker.title || `Alert #${marker.id}`);
-        return (
-          <button
-            key={`alert-marker-${marker.id}`}
-            type="button"
-            className="absolute z-[28] -translate-x-1/2 -translate-y-1/2 pointer-events-auto cursor-pointer"
-            style={{ left: `${pct.x}%`, top: `${pct.y}%` }}
-            title={label}
-            onClick={(event) => {
-              event.stopPropagation();
-              onAlertMarkerClick?.(marker.id);
-            }}
-          >
-            <span className={`block w-3.5 h-3.5 rounded-sm rotate-45 shadow ring-4 ${tone}`} />
-          </button>
-        );
-      })}
 
       {/* =========================================================================
           LAYER 4: REAL-TIME ROBOT POSE & HEADING (LIDAR CARRIER)
