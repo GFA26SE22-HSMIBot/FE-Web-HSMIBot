@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, ChevronDown, ChevronUp, Crosshair, Flag, LoaderCircle, LocateFixed, Navigation, ScanSearch, ShieldCheck, X } from 'lucide-react';
+import { AlertCircle, ChevronDown, ChevronUp, Crosshair, Flag, LoaderCircle, LocateFixed, Navigation, RotateCcw, ScanSearch, ShieldCheck, X } from 'lucide-react';
 import type { MapView } from '../../../services/mappingApi';
 import type { RobotStatus } from '../../../services/robotApi';
 import { MissionView, missionApi } from '../../../services/missionApi';
@@ -77,6 +77,7 @@ export const NavigationOpsPanel: React.FC<NavigationOpsPanelProps> = ({
   const [locError, setLocError] = useState<Failure | null>(null);
   const [saveAsStart, setSaveAsStart] = useState(false);
   const [confirmStartOverwrite, setConfirmStartOverwrite] = useState(false);
+  const [confirmRestart, setConfirmRestart] = useState(false);
 
   const geometry = useMemo<(MapGeometry & { mapId: number }) | null>(() => map ? {
     mapId: map.mapId, resolution: Number(map.resolution), originX: Number(map.originX), originY: Number(map.originY),
@@ -263,6 +264,19 @@ export const NavigationOpsPanel: React.FC<NavigationOpsPanelProps> = ({
   };
 
   const autoLocalize = () => runLocalization(() => navigationApi.autoLocalize(houseId, robotId!));
+  const restartGateway = async () => {
+    if (!robotId || isMember || missionActive || goalActive) return;
+    setConfirmRestart(false);
+    setLocError(null);
+    setLocBusy(true);
+    try {
+      setLocRequest(await navigationApi.restartGateway(houseId, robotId));
+    } catch (cause) {
+      setLocError(failure(cause));
+    } finally {
+      setLocBusy(false);
+    }
+  };
 
   const loc = summarizeLocalization(robot?.localization);
   const locDetail = robot?.localization ?? null;
@@ -452,12 +466,36 @@ export const NavigationOpsPanel: React.FC<NavigationOpsPanelProps> = ({
               <p className={`rounded-lg px-2.5 py-1.5 text-[11px] ${locRequest.status === 'ACCEPTED' ? 'bg-emerald-50 text-emerald-800' : locRequest.status === 'SENT' ? 'bg-sky-50 text-sky-800' : 'bg-rose-50 text-rose-700'}`}>
                 <span className="font-bold">{locRequest.operation === 'CONFIRM_LOCALIZATION' ? (isVI ? 'Xác nhận định vị' : 'Confirm')
                   : locRequest.operation === 'AUTO_LOCALIZE' ? (isVI ? 'Tự định vị' : 'Auto-localize')
+                  : locRequest.operation === 'RESTART_GATEWAY' ? (isVI ? 'Khởi động lại kết nối' : 'Restart connection')
                   : (isVI ? 'Vị trí ban đầu' : 'Initial pose')}: </span>
                 {LOCALIZATION_REQUEST_LABELS[locRequest.status] ?? locRequest.status}
                 {locRequest.code && <> — {codeMessage(locRequest.code) ?? locRequest.code} <span className="font-mono text-[10px] opacity-70">({locRequest.code})</span></>}
               </p>
             )}
             <ErrorBox error={locError} />
+            {!isMember && (
+              confirmRestart ? (
+                <div className="space-y-1.5 rounded-lg border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-900">
+                  <p>{isVI
+                    ? 'Robot sẽ mất kết nối vài giây rồi tự kết nối lại. Chỉ dùng khi robot đang đứng yên và không có việc đang chạy.'
+                    : 'The robot will drop its connection for a few seconds, then reconnect. Use this only while it is still and idle.'}</p>
+                  <div className="flex gap-1.5">
+                    <button type="button" onClick={restartGateway} disabled={locBusy || missionActive || goalActive}
+                      className="flex-1 rounded-md bg-amber-600 px-2 py-1 font-bold text-white hover:bg-amber-700 disabled:opacity-40">
+                      {isVI ? 'Khởi động lại' : 'Restart'}
+                    </button>
+                    <button type="button" onClick={() => setConfirmRestart(false)} className="flex-1 rounded-md border border-amber-300 bg-white px-2 py-1 font-bold text-amber-800 hover:bg-amber-100">{isVI ? 'Hủy' : 'Cancel'}</button>
+                  </div>
+                </div>
+              ) : (
+                <button type="button" onClick={() => setConfirmRestart(true)}
+                  disabled={locBusy || locPending || missionActive || goalActive}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40">
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  {isVI ? 'Khởi động lại kết nối' : 'Restart connection'}
+                </button>
+              )
+            )}
           </section>
         </div>
       )}
