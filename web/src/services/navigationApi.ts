@@ -127,6 +127,12 @@ export const navigationApi = {
     return data<LocalizationRequestView>(response, 'Không thể gửi vị trí ban đầu.');
   },
 
+  /** Restarts the robot connection process when it is idle. The robot drops offline for a few seconds. */
+  async restartGateway(houseId: number, robotId: number): Promise<LocalizationRequestView> {
+    const response = await authApi.authFetch(`${base(houseId, robotId)}/gateway/restart`, postJson());
+    return data<LocalizationRequestView>(response, 'Không thể khởi động lại kết nối.');
+  },
+
   async confirmLocalization(houseId: number, robotId: number): Promise<LocalizationRequestView> {
     const response = await authApi.authFetch(`${base(houseId, robotId)}/localization/confirm`, postJson());
     return data<LocalizationRequestView>(response, 'Không thể gửi yêu cầu xác nhận định vị.');

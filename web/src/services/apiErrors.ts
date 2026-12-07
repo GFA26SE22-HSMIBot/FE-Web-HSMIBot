@@ -95,6 +95,7 @@ export const MISSION_ERROR_MESSAGES: Record<string, string> = {
   MODE_MISMATCH: 'Robot không ở đúng chế độ cho thao tác này (ví dụ dừng quét khi Robot không ở chế độ quét bản đồ).',
   MODE_SWITCH_IN_PROGRESS: 'Robot đang chuyển chế độ. Vui lòng chờ hoàn tất rồi thử lại.',
   MODE_MANAGER_UNAVAILABLE: 'Hệ thống quản lý chế độ trên Robot chưa sẵn sàng hoặc chưa được cấu hình.',
+  GATEWAY_RESTART_REQUESTED: 'Đã gửi yêu cầu khởi động lại kết nối. Robot sẽ mất kết nối vài giây rồi tự kết nối lại.',
   MAP_EXISTS: 'Tên bản đồ đã tồn tại trên Robot. Bản đồ đã lưu không bị ghi đè, hãy chọn tên khác.',
   MAP_NOT_FOUND: 'Không tìm thấy bản đồ: bản đồ không thuộc nhà này, chưa được lưu vào danh sách nhà, hoặc Robot không có bản đồ với tên này.',
   MAP_NOT_READY: 'Bản đồ chưa sẵn sàng: bản đồ của nhà chưa ở trạng thái sẵn sàng nên không thể kích hoạt, hoặc Robot chưa nhận đủ dữ liệu quét để lưu.',
