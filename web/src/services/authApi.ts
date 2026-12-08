@@ -44,6 +44,20 @@ const ACCESS_TOKEN_KEY = 'hsmibot_access_token';
 const USER_KEY = 'hsmibot_user';
 
 let activeRefreshPromise: Promise<string> | null = null;
+let activeLogoutPromise: Promise<void> | null = null;
+const DEFAULT_LOGOUT_TIMEOUT_MS = 4000;
+const MAX_WAIT_LOGOUT_BEFORE_LOGIN_MS = 1500;
+
+async function waitForPendingLogout(maxWaitMs = MAX_WAIT_LOGOUT_BEFORE_LOGIN_MS): Promise<void> {
+  const pending = activeLogoutPromise;
+  if (!pending) return;
+  await Promise.race([
+    pending.catch(() => undefined),
+    new Promise<void>((resolve) => {
+      setTimeout(resolve, maxWaitMs);
+    }),
+  ]);
+}
 
 export function getApiBaseUrl(): string {
   if (typeof import.meta !== 'undefined' && import.meta.env?.DEV) {
@@ -229,6 +243,7 @@ export const authApi = {
    * Trả về Access Token (JWT 15 phút), Refresh Token (7 ngày - qua cookie HttpOnly trên Web).
    */
   async login(email: string, password: string): Promise<{ user: UserProfile; accessToken: string; account: BackendAccount }> {
+    await waitForPendingLogout();
     let res: Response;
     try {
       res = await fetch(resolveApiUrl('/api/auth/login') as string, {
@@ -297,6 +312,7 @@ export const authApi = {
    * Body: { idToken }
    */
   async loginWithGoogle(idToken: string): Promise<{ user: UserProfile; accessToken: string; account: BackendAccount }> {
+    await waitForPendingLogout();
     let res: Response;
     try {
       res = await fetch(resolveApiUrl('/api/auth/google') as string, {
@@ -445,22 +461,42 @@ export const authApi = {
    * Method: POST /api/auth/logout (Không cần Bearer, xác thực bằng cookie)
    * Web: xóa cookie hsmibot_refresh và thu hồi token family ở BE.
    */
-  async logout(): Promise<void> {
-    try {
-      await fetch(resolveApiUrl('/api/auth/logout') as string, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Client-Type': 'web',
-        },
-        credentials: 'include',
-        body: JSON.stringify({}),
-      });
-    } catch (e) {
-      // Bỏ qua lỗi network khi logout
-    } finally {
-      this.clearSession();
+  async logout(options?: { timeoutMs?: number }): Promise<void> {
+    this.clearSession();
+    if (activeLogoutPromise) {
+      return activeLogoutPromise;
     }
+
+    const timeoutMs = options?.timeoutMs ?? DEFAULT_LOGOUT_TIMEOUT_MS;
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller
+      ? setTimeout(() => {
+          controller.abort();
+        }, timeoutMs)
+      : null;
+
+    activeLogoutPromise = (async () => {
+      try {
+        await fetch(resolveApiUrl('/api/auth/logout') as string, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Client-Type': 'web',
+          },
+          credentials: 'include',
+          keepalive: true,
+          signal: controller?.signal,
+          body: JSON.stringify({}),
+        });
+      } catch {
+        // Ignore network or timeout errors during logout; local session is already cleared.
+      } finally {
+        if (timer !== null) clearTimeout(timer);
+        activeLogoutPromise = null;
+      }
+    })();
+
+    return activeLogoutPromise;
   },
 
   /**

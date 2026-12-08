@@ -147,8 +147,7 @@ export default function App() {
   };
 
   // Handle Logout
-  const handleLogout = async () => {
-    await authApi.logout();
+  const handleLogout = () => {
     localStorage.setItem('hsmibot_active_tab', 'dashboard');
     try {
       window.history.replaceState(null, '', window.location.pathname);
@@ -156,6 +155,7 @@ export default function App() {
       window.location.hash = '';
     }
     setCurrentUser(null);
+    void authApi.logout();
   };
 
   // Nếu đang kiểm tra phiên làm việc ban đầu

@@ -673,9 +673,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               />
             </div>
             <button
-              onMouseEnter={() => {
-                if (hasHouses) onPrefetchTab?.('navigation');
-              }}
+              type="button"
               onClick={() => {
                 onCloseMobile?.();
                 onLogout();
@@ -718,9 +716,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
             {/* Logout button located on the right side of username */}
             <button
-              onMouseEnter={() => {
-                if (hasHouses) onPrefetchTab?.('navigation');
-              }}
+              type="button"
               onClick={() => {
                 onCloseMobile?.();
                 onLogout();
