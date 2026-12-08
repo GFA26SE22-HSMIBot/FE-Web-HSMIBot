@@ -17,9 +17,14 @@ import { HouseDetail } from '../../../services/houseApi';
 
 import { alertApi, MediaResponse } from '../../../services/alertApi';
 import {
+  getCachedMissionExecution,
   getCachedMissionFirstPage,
+  invalidateCachedMissionExecution,
   invalidateCachedMissionPages,
   prefetchHouseMissionsData,
+  prefetchMissionExecution,
+  prefetchTopMissionExecutions,
+  setCachedMissionExecution,
   setCachedMissionFirstPage,
 } from '../../../services/houseDataCaches';
 
@@ -428,8 +433,18 @@ if (typeof window !== 'undefined') {
 async function prefetchMissionHistoryFirstPage(houseId: number): Promise<void> {
   if (!houseId) return;
   const key = `${houseId}_history_0_____`;
-  const existing = missionPageCache.get(key) ?? getCachedMissionFirstPage(key);
-  if (existing && Date.now() - existing.fetchedAt < LIST_CACHE_TTL_MS) return;
+  const missionsKey = `${houseId}_missions_0_____`;
+  const existing =
+    missionPageCache.get(key) ??
+    getCachedMissionFirstPage(key) ??
+    missionPageCache.get(missionsKey) ??
+    getCachedMissionFirstPage(missionsKey);
+  if (existing && Date.now() - existing.fetchedAt < LIST_CACHE_TTL_MS) {
+    missionPageCache.set(key, existing);
+    setCachedMissionFirstPage(key, existing);
+    void prefetchTopMissionExecutions(existing.data.content || []);
+    return;
+  }
 
   const inflight = historyPrefetchInFlight.get(houseId);
   if (inflight) return inflight;
@@ -439,7 +454,10 @@ async function prefetchMissionHistoryFirstPage(houseId: number): Promise<void> {
     .then((data) => {
       const entry = { data, fetchedAt: Date.now() };
       missionPageCache.set(key, entry);
+      missionPageCache.set(missionsKey, entry);
       setCachedMissionFirstPage(key, entry);
+      setCachedMissionFirstPage(missionsKey, entry);
+      void prefetchTopMissionExecutions(data.content || []);
     })
     .catch(() => undefined)
     .finally(() => {
@@ -699,7 +717,10 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
       }
       invalidateCachedMissionPages(targetHouseId);
     }
-    if (targetMissionId) missionDetailCache.delete(targetMissionId);
+    if (targetMissionId) {
+      missionDetailCache.delete(targetMissionId);
+      invalidateCachedMissionExecution(targetMissionId);
+    }
   }, []);
 
   const refresh = useCallback(() => {
@@ -715,7 +736,10 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
       const detail = (event as CustomEvent<{ eventType?: string; missionId?: number }>).detail;
       const type = detail?.eventType;
       if (type?.startsWith('mission.') || type === 'alert.created') {
-        if (detail?.missionId) missionDetailCache.delete(detail.missionId);
+        if (detail?.missionId) {
+          missionDetailCache.delete(detail.missionId);
+          invalidateCachedMissionExecution(detail.missionId);
+        }
         refresh();
       }
     };
@@ -807,6 +831,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
       missionPageCache.set(cacheKey, cached);
       setMissionPage(cached.data);
       setLoading(false);
+      void prefetchTopMissionExecutions(cached.data.content || []);
       if (!isForced && Date.now() - cached.fetchedAt < LIST_CACHE_TTL_MS) {
         if ((cached.data.totalPages ?? 0) > page + 1) prefetchMissionPage(page + 1);
         return () => { current = false; controller.abort(); };
@@ -833,13 +858,22 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
       setMissionPage(result);
       const entry = { data: result, fetchedAt: Date.now() };
       missionPageCache.set(cacheKey, entry);
-      if (cacheKey === `${houseId}_missions_0_____`) {
-        setCachedMissionFirstPage(cacheKey, entry);
+      if (cacheKey === `${houseId}_missions_0_____` || cacheKey === `${houseId}_history_0_____`) {
+        const missionsFirstKey = `${houseId}_missions_0_____`;
+        const historyFirstKey = `${houseId}_history_0_____`;
+        missionPageCache.set(missionsFirstKey, entry);
+        missionPageCache.set(historyFirstKey, entry);
+        setCachedMissionFirstPage(missionsFirstKey, entry);
+        setCachedMissionFirstPage(historyFirstKey, entry);
       }
       for (const m of result.content || []) {
         const prev = missionDetailCache.get(m.id);
-        if (prev && prev.mission.status !== m.status) missionDetailCache.delete(m.id);
+        if (prev && prev.mission.status !== m.status) {
+          missionDetailCache.delete(m.id);
+          invalidateCachedMissionExecution(m.id);
+        }
       }
+      void prefetchTopMissionExecutions(result.content || []);
       if ((result.totalPages ?? 0) > page + 1) {
         prefetchMissionPage(page + 1);
       }
@@ -919,6 +953,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
     handledDetailReloadRef.current = reloadToken;
     lastFetchedIdRef.current = selectedMissionId;
     const cached = missionDetailCache.get(selectedMissionId);
+    const sharedExec = getCachedMissionExecution(selectedMissionId);
     const rowMission = missionPageRef.current?.content?.find((m) => m.id === selectedMissionId) || null;
     setDetailError('');
 
@@ -931,6 +966,25 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
       setExecutionLoading(false);
       const isTerminal = terminalStatuses.has(cached.mission.status);
       if (!isForced && cached.execution !== null && (isTerminal || Date.now() - cached.fetchedAt < DETAIL_CACHE_TTL_MS)) {
+        return () => { current = false; controller.abort(); };
+      }
+    } else if (sharedExec && rowMission) {
+      const nextStatusHistory = buildMissionStatusHistory(rowMission);
+      const nextExecHistory = buildMissionExecutionHistory(rowMission.id, sharedExec.execution);
+      setSelectedMission(rowMission);
+      setStatusHistory(nextStatusHistory);
+      setExecution(sharedExec.execution);
+      setExecutionHistory(nextExecHistory);
+      setDetailLoading(false);
+      setExecutionLoading(false);
+      missionDetailCache.set(rowMission.id, {
+        mission: rowMission,
+        execution: sharedExec.execution,
+        statusHistory: nextStatusHistory,
+        executionHistory: nextExecHistory,
+        fetchedAt: sharedExec.fetchedAt,
+      });
+      if (!isForced && (terminalStatuses.has(rowMission.status) || Date.now() - sharedExec.fetchedAt < DETAIL_CACHE_TTL_MS)) {
         return () => { current = false; controller.abort(); };
       }
     } else if (rowMission) {
@@ -952,11 +1006,15 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
     const needGet = !rowMission || !terminalStatuses.has(rowMission.status) || isForced;
     Promise.allSettled([
       needGet ? missionApi.get(selectedMissionId, controller.signal) : Promise.resolve(rowMission!),
-      missionApi.execution(selectedMissionId, controller.signal, false),
+      !isForced
+        ? prefetchMissionExecution(selectedMissionId, (cached?.mission ?? rowMission)?.status)
+        : missionApi.execution(selectedMissionId, controller.signal, false),
     ]).then(([missionResult, executionResult]) => {
       if (!current || controller.signal.aborted) return;
       const resolvedMission = missionResult.status === 'fulfilled' ? missionResult.value : (cached?.mission ?? rowMission);
-      const resolvedExec = executionResult.status === 'fulfilled' ? executionResult.value : (cached?.execution ?? null);
+      const resolvedExec = executionResult.status === 'fulfilled'
+        ? (executionResult.value ?? cached?.execution ?? sharedExec?.execution ?? null)
+        : (cached?.execution ?? sharedExec?.execution ?? null);
       if (missionResult.status === 'rejected' && !cached && !rowMission) {
         setDetailError(missionResult.reason instanceof Error ? missionResult.reason.message : copy.loadError);
       }
@@ -967,6 +1025,9 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
         setStatusHistory(nextStatusHistory);
         setExecution(resolvedExec);
         setExecutionHistory(nextExecHistory);
+        if (resolvedExec) {
+          setCachedMissionExecution(resolvedMission.id, resolvedExec, resolvedMission.status);
+        }
         missionDetailCache.set(resolvedMission.id, {
           mission: resolvedMission,
           execution: resolvedExec,
@@ -1015,7 +1076,10 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
           const nextStatusHistory = buildMissionStatusHistory(mission);
           const nextExecHistory = currentExecution ? buildMissionExecutionHistory(mission.id, currentExecution) : [];
           setStatusHistory(nextStatusHistory);
-          if (currentExecution) setExecutionHistory(nextExecHistory);
+          if (currentExecution) {
+            setExecutionHistory(nextExecHistory);
+            setCachedMissionExecution(mission.id, currentExecution, mission.status);
+          }
           missionDetailCache.set(mission.id, {
             mission,
             execution: currentExecution,
@@ -1755,13 +1819,12 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
                           return (
 
                             <tr
-
                               key={mission.id}
-
+                              tabIndex={0}
+                              onMouseEnter={() => { void prefetchMissionExecution(mission.id, mission.status); }}
+                              onFocus={() => { void prefetchMissionExecution(mission.id, mission.status); }}
                               onClick={() => setSelectedMissionId(mission.id)}
-
                               className={`group cursor-pointer transition hover:bg-sky-50/50 ${isSelected ? 'bg-sky-50/80' : ''}`}
-
                             >
 
                               <td className="px-5 py-3.5">
