@@ -92,6 +92,10 @@
 
 ## 3. Các Lỗi Đã Giải Quyết Gần Đây (Resolved Bugs & Polish)
 
+### Tín hiệu MQ-2 và MQ-135 — 2026-12-08
+
+Bảng điều khiển và trang Cảm biến an toàn hiển thị tín hiệu ADC của hai cảm biến. Bảng điều khiển hiển thị thêm tỷ số Rs/R0 khi có hiệu chuẩn. Trang cấu hình chỉ cho phép đặt ngưỡng ADC đối với hai cảm biến MQ.
+
 ### 3.0b. Quy trình tuần tra toàn nhà
 - **Yêu cầu:** Robot dừng lại ở mỗi điểm để quét người; trình tạo quy trình chỉ giữ các hành động phù hợp dự án; Zone không cần chọn Endpoint thủ công.
 - **Giải pháp:** Bước Tuần tra khu vực có `dwellSeconds` (BE chuyển thành thời gian quan sát người của Robot), WAIT mặc định 5 s và nút "+ Chờ 5 giây tại đây" giữa hai bước; bỏ Đo cảm biến / Phát giọng nói / chọn cảm biến (cảm biến được đọc liên tục, log tại mỗi điểm giữ nguyên). Zone SPEED tự gán Endpoint trong vùng khi lưu.

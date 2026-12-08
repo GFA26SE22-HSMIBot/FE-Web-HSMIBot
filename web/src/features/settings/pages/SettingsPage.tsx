@@ -80,9 +80,7 @@ const SENSOR_METRIC_LABELS_VI: Record<string, string> = {
   TEMPERATURE: 'Cảm biến Nhiệt độ',
   HUMIDITY: 'Cảm biến Độ ẩm',
   SMOKE: 'Cảm biến Khói & Khí ga (MQ-2)',
-  SMOKE_PPM: 'Cảm biến Khói & Khí ga (ppm)',
   AIR_QUALITY: 'Cảm biến Không khí (MQ-135)',
-  AIR_QUALITY_PPM: 'Cảm biến Không khí (ppm)',
   GAS: 'Cảm biến Khí Ga',
   GAS_LPG: 'Cảm biến Khí Ga (LPG)',
   CO: 'Cảm biến Khí CO',
@@ -101,9 +99,12 @@ const formatSensorUnitLabel = (unit: string, vi: boolean): string => {
   return unit;
 };
 
+const supportedThresholds = (list: SensorThresholdView[]) =>
+  list.filter(({ metricType }) => metricType !== 'SMOKE_PPM' && metricType !== 'AIR_QUALITY_PPM');
+
 const buildThresholdEdits = (list: SensorThresholdView[]): Record<string, SensorThresholdWrite> => {
   const initialEdits: Record<string, SensorThresholdWrite> = {};
-  list.forEach(t => {
+  supportedThresholds(list).forEach(t => {
     initialEdits[t.metricType] = {
       warningThreshold: t.configuration.warningThreshold,
       criticalThreshold: t.configuration.criticalThreshold,
@@ -311,7 +312,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   // 4. SENSOR THRESHOLDS STATE (REAL)
   // =========================================================================
   const cachedSensors = houseId ? getCachedFireSensors(houseId) : undefined;
-  const [thresholds, setThresholds] = useState<SensorThresholdView[]>(() => cachedSensors?.thresholds || []);
+  const [thresholds, setThresholds] = useState<SensorThresholdView[]>(() => supportedThresholds(cachedSensors?.thresholds || []));
   const [metrics, setMetrics] = useState<Record<string, SensorMetric>>(() => cachedSensors?.metrics || {});
   const [isLoadingSensors, setIsLoadingSensors] = useState(() => Boolean(houseId && !cachedSensors));
   const [savingMetric, setSavingMetric] = useState<string | null>(null);
@@ -326,7 +327,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     const entry = getCachedFireSensors(houseId);
     if (entry) {
       setMetrics(entry.metrics);
-      setThresholds(entry.thresholds);
+      setThresholds(supportedThresholds(entry.thresholds));
       setThresholdEdits(buildThresholdEdits(entry.thresholds));
       setIsLoadingSensors(false);
     } else {
@@ -338,7 +339,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         houseApi.getSensorThresholds(houseId).catch(() => []),
       ]);
       setMetrics(metricData);
-      setThresholds(threshData);
+      setThresholds(supportedThresholds(threshData));
       setThresholdEdits(buildThresholdEdits(threshData));
       setCachedFireSensors(houseId, {
         metrics: metricData,
