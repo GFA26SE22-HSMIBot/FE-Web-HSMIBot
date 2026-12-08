@@ -1,5 +1,4 @@
 import React from 'react';
-import { Ban, DoorOpen, Zap } from 'lucide-react';
 import { MapView, ZoneView, EndpointView } from '../../../services/mappingApi';
 import { MAPS_CATALOG, MapCatalogItem, DEFAULT_MAP_KEY } from '../data/mapsCatalog';
 
@@ -302,48 +301,82 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
         })}
 
         {/* =========================================================================
-            6. BACKEND ENDPOINTS HEADING VECTORS (SVG)
+            6. BACKEND ENDPOINTS / WAYPOINTS (classic SVG: heading + disc + card)
             ========================================================================= */}
         {showEndpoints && visibleEndpoints.map((ep) => {
           const isSelected = selectedEndpointId === ep.endpointId || selectedEndpointId === String(ep.endpointId);
           const isHovered = hoveredEndpointId === ep.endpointId || hoveredEndpointId === String(ep.endpointId);
+          const isActive = isSelected || isHovered;
           const pt = metricToPct(ep.x, ep.y);
+          const markerColor = ep.navigationBlocked ? '#BE123C' : ep.endpointType === 'CHARGER' ? '#059669' : ep.endpointType === 'PARK' ? '#D97706' : ep.endpointType === 'EXIT' ? '#E11D48' : '#0284C7';
           const markerSelectedColor = ep.navigationBlocked ? '#9F1239' : ep.endpointType === 'CHARGER' ? '#047857' : ep.endpointType === 'PARK' ? '#B45309' : ep.endpointType === 'EXIT' ? '#BE123C' : '#0369A1';
-          const angleRad = (ep.yaw || 0);
-          const arrowColor = isSelected ? '#E11D48' : markerSelectedColor;
+          const endpointLabel = formatEndpointTypeText(ep.endpointType, ep.navigationBlocked, isVI);
+          const angleRad = ep.yaw || 0;
+          const deg = ((angleRad * 180 / Math.PI) % 360 + 360) % 360;
+          const showLabelCard = showEndpointLabels || isActive;
 
           return (
             <g
-              key={`ep-vec-${ep.endpointId}`}
+              key={ep.endpointId}
+              className={isInteractive ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'}
+              onPointerDown={isInteractive ? (event) => event.stopPropagation() : undefined}
+              onMouseDown={isInteractive ? (event) => event.stopPropagation() : undefined}
+              onMouseEnter={isInteractive ? () => onHoverEndpoint?.(ep.endpointId) : undefined}
+              onMouseLeave={isInteractive ? () => onHoverEndpoint?.(null) : undefined}
+              onClick={isInteractive ? (event) => {
+                event.stopPropagation();
+                onSelectEndpoint?.(ep.endpointId);
+              } : undefined}
               transform={`translate(${pt.x}, ${pt.y})`}
             >
+              <title>{`${ep.name} · ${endpointLabel} (${deg.toFixed(0)}°)`}</title>
+
               <g transform={`rotate(${-angleRad * (180 / Math.PI)})`}>
                 <line
-                  x1="1.2"
+                  x1="0.6"
                   y1="0"
-                  x2={isSelected || isHovered ? '4.0' : '3.4'}
+                  x2="2.5"
                   y2="0"
-                  stroke="#FFFFFF"
-                  strokeWidth="0.72"
-                  strokeLinecap="round"
-                  opacity="0.9"
-                />
-                <line
-                  x1="1.2"
-                  y1="0"
-                  x2={isSelected || isHovered ? '4.0' : '3.4'}
-                  y2="0"
-                  stroke={arrowColor}
-                  strokeWidth="0.4"
+                  stroke={isSelected ? '#E11D48' : markerSelectedColor}
+                  strokeWidth="0.35"
                   strokeLinecap="round"
                 />
                 <polygon
-                  points={isSelected || isHovered ? '4.5,0 3.2,-0.7 3.2,0.7' : '3.9,0 2.8,-0.58 2.8,0.58'}
-                  fill={arrowColor}
-                  stroke="#FFFFFF"
-                  strokeWidth="0.16"
+                  points="2.8,0 1.8,-0.5 1.8,0.5"
+                  fill={isSelected ? '#E11D48' : markerSelectedColor}
                 />
               </g>
+
+              <circle
+                cx="0"
+                cy="0"
+                r={isActive ? '1.0' : '0.8'}
+                fill={isSelected ? '#E11D48' : markerColor}
+                stroke="#FFFFFF"
+                strokeWidth="0.25"
+              />
+              <circle cx="0" cy="0" r="0.3" fill="#FFFFFF" />
+
+              {showLabelCard && (
+                <g filter="url(#clsCardShadowLight)" transform={`rotate(${-mapRotation})`}>
+                  <rect
+                    x="-5"
+                    y="1.3"
+                    width="10"
+                    height="2.8"
+                    rx="0.5"
+                    fill="#FFFFFF"
+                    stroke={isSelected ? '#E11D48' : markerSelectedColor}
+                    strokeWidth="0.2"
+                  />
+                  <text x="0" y="2.35" fill="#0F172A" fontSize="0.65" fontWeight="bold" textAnchor="middle" fontFamily="sans-serif">
+                    {ep.name}
+                  </text>
+                  <text x="0" y="3.45" fill={markerSelectedColor} fontSize="0.48" fontWeight="bold" textAnchor="middle" fontFamily="sans-serif">
+                    {isActive ? `${endpointLabel} · ${deg.toFixed(0)}°` : endpointLabel}
+                  </text>
+                </g>
+              )}
             </g>
           );
         })}
@@ -465,107 +498,6 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
         </div>
       )}
 
-      {showEndpoints && (
-        <div className="absolute inset-0 w-full h-full pointer-events-none select-none z-[24] overflow-visible">
-          {visibleEndpoints.map((ep) => {
-            const isSelected = selectedEndpointId === ep.endpointId || selectedEndpointId === String(ep.endpointId);
-            const isHovered = hoveredEndpointId === ep.endpointId || hoveredEndpointId === String(ep.endpointId);
-            const isActive = isSelected || isHovered;
-            const pt = metricToPct(ep.x, ep.y);
-            const endpointLabel = formatEndpointTypeText(ep.endpointType, ep.navigationBlocked, isVI);
-            const deg = (((ep.yaw || 0) * 180 / Math.PI) % 360 + 360) % 360;
-
-            const circleClass = isSelected
-              ? 'bg-rose-600 ring-4 ring-rose-300/70'
-              : ep.navigationBlocked
-              ? 'bg-rose-700 ring-2 ring-rose-200'
-              : ep.endpointType === 'CHARGER'
-              ? 'bg-emerald-600'
-              : ep.endpointType === 'PARK'
-              ? 'bg-amber-500'
-              : ep.endpointType === 'EXIT'
-              ? 'bg-rose-600'
-              : 'bg-sky-600';
-
-            const dotToneClass = isSelected
-              ? 'bg-rose-500'
-              : ep.navigationBlocked
-              ? 'bg-rose-600'
-              : ep.endpointType === 'CHARGER'
-              ? 'bg-emerald-500'
-              : ep.endpointType === 'PARK'
-              ? 'bg-amber-500'
-              : ep.endpointType === 'EXIT'
-              ? 'bg-rose-500'
-              : 'bg-sky-500';
-
-            return (
-              <div
-                key={`ep-marker-${ep.endpointId}`}
-                className={`absolute -translate-x-1/2 -translate-y-1/2 ${
-                  isActive ? 'z-[38]' : 'z-[24]'
-                } ${isInteractive ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'}`}
-                style={{ left: `${pt.x}%`, top: `${pt.y}%` }}
-                title={`${ep.name} · ${endpointLabel} (${deg.toFixed(0)}°)`}
-                onPointerDown={isInteractive ? (event) => event.stopPropagation() : undefined}
-                onMouseDown={isInteractive ? (event) => event.stopPropagation() : undefined}
-                onMouseEnter={isInteractive ? () => onHoverEndpoint?.(ep.endpointId) : undefined}
-                onMouseLeave={isInteractive ? () => onHoverEndpoint?.(null) : undefined}
-                onClick={isInteractive ? (event) => {
-                  event.stopPropagation();
-                  onSelectEndpoint?.(ep.endpointId);
-                } : undefined}
-              >
-                <div
-                  className="relative flex flex-col items-center"
-                  style={{ transform: labelTransform, transformOrigin: 'center center' }}
-                >
-                  {/* Expanded Info Tooltip on Hover or Selection */}
-                  {isActive && (
-                    <div className="absolute bottom-full mb-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-slate-900/95 text-white px-2.5 py-1.5 shadow-xl border border-white/15 pointer-events-none">
-                      <div className="text-[11px] font-bold leading-tight text-white">
-                        {ep.name}
-                      </div>
-                      <div className={`text-[9.5px] font-mono leading-tight mt-0.5 ${ep.navigationBlocked ? 'text-rose-300' : 'text-slate-300'}`}>
-                        {endpointLabel} · {deg.toFixed(0)}°
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Distinct Marker Dot + Type Icon */}
-                  <div
-                    className={`flex items-center justify-center rounded-full border-2 border-white text-white shadow-md transition-transform ${
-                      isActive ? 'w-6 h-6 scale-110' : 'w-5 h-5'
-                    } ${circleClass}`}
-                  >
-                    {ep.navigationBlocked ? (
-                      <Ban className="w-3 h-3" />
-                    ) : ep.endpointType === 'CHARGER' ? (
-                      <Zap className="w-3 h-3 fill-white" />
-                    ) : ep.endpointType === 'PARK' ? (
-                      <span className="text-[10px] font-black leading-none">P</span>
-                    ) : ep.endpointType === 'EXIT' ? (
-                      <DoorOpen className="w-3 h-3" />
-                    ) : (
-                      <span className="w-1.5 h-1.5 rounded-full bg-white shadow-2xs" />
-                    )}
-                  </div>
-
-                  {/* Compact 1-Line Pill Label (when enabled and not expanded above) */}
-                  {showEndpointLabels && !isActive && (
-                    <div className="mt-0.5 px-1.5 py-0.5 rounded-md bg-white/95 border border-slate-300/90 shadow-xs flex items-center gap-1 whitespace-nowrap">
-                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotToneClass}`} />
-                      <span className="text-[10px] font-bold leading-none text-slate-900 max-w-[92px] truncate">
-                        {ep.name}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
     </>
   );
 };
