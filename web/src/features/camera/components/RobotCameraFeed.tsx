@@ -9,6 +9,7 @@ import { FireOverlay } from './FireOverlay';
 
 interface RobotCameraFeedProps {
   houseId: number | null;
+  robotId?: number | null;
   imgClassName?: string;
   imgStyle?: React.CSSProperties;
   autoStart?: boolean;
@@ -33,6 +34,7 @@ const errorKey = (code?: string): string => {
 /** Live camera of the House robot through the Backend relay, with on-demand streaming toggle. */
 export const RobotCameraFeed: React.FC<RobotCameraFeedProps> = ({
   houseId,
+  robotId: robotIdProp,
   imgClassName,
   imgStyle,
   autoStart = false,
@@ -52,8 +54,10 @@ export const RobotCameraFeed: React.FC<RobotCameraFeedProps> = ({
     onToggleStream?.(nextState);
   };
 
-  const robot = useHouseCameraRobot(houseId);
-  const { state, error, fps, retry } = useRobotCameraStream(robot.robotId ?? null, imgRef, isStreamActive);
+  const shouldLookupRobot = robotIdProp === undefined && isStreamActive;
+  const robot = useHouseCameraRobot(houseId, shouldLookupRobot);
+  const resolvedRobotId = robotIdProp !== undefined ? robotIdProp : (robot.robotId ?? null);
+  const { state, error, fps, retry } = useRobotCameraStream(resolvedRobotId, imgRef, isStreamActive);
   const owned = useLiveRecognition(houseId, tracksProp === undefined && isStreamActive);
   const tracks = tracksProp ?? owned.tracks;
   const ownedFire = useLiveFire(houseId, fireTracksProp === undefined && isStreamActive);
@@ -61,7 +65,7 @@ export const RobotCameraFeed: React.FC<RobotCameraFeedProps> = ({
   const fireLifecycle = fireLifecycleProp ?? ownedFire.lifecycle;
   const live = isStreamActive && state === 'live';
 
-  const failure = robot.failed
+  const failure = shouldLookupRobot && robot.failed
     ? { message: t.cameraUnavailable, onRetry: robot.reload }
     : state === 'error'
       ? { message: t[errorKey(error?.code)], onRetry: retry }
