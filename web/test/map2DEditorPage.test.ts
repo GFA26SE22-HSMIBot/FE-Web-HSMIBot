@@ -266,7 +266,7 @@ describe('Blueprint Document Serialization & App Wiring', () => {
     assert.equal(reparsed.editorPrefs.interiorObstacleOpacity, 40);
   });
 
-  it('renders crisp HTML endpoint/zone overlays, type badges, and expandable hover tooltips on ClassroomHumanCanvasLayer', () => {
+  it('renders classic SVG endpoint markers with type cards and keeps zone HTML overlays', () => {
     assert.ok(computeMapLabelScale(0.85) > 1);
     assert.equal(computeMapLabelScale(1.0), 1);
     assert.equal(formatEndpointTypeText('CHARGER', false, true), 'Trạm sạc');
@@ -315,8 +315,10 @@ describe('Blueprint Document Serialization & App Wiring', () => {
     assert.match(withLabelsHtml, /Phòng khách/);
     assert.match(withLabelsHtml, /Dock Sạc/);
     assert.match(withLabelsHtml, /Bàn Ăn/);
+    assert.match(withLabelsHtml, /Trạm sạc/);
     assert.match(withLabelsHtml, /Điểm đến · 90°/);
-    assert.doesNotMatch(withLabelsHtml, /font-size="0\.65"/);
+    assert.match(withLabelsHtml, /font-size="0\.65"/);
+    assert.doesNotMatch(withLabelsHtml, /ep-marker-/);
 
     const hiddenLabelsHtml = renderToStaticMarkup(
       React.createElement(ClassroomHumanCanvasLayer, { ...mapProps, showEndpointLabels: false, showZoneLabels: false }),
