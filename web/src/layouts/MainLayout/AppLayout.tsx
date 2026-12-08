@@ -45,7 +45,6 @@ import {
 import { parseBackendDate } from '../../utils/dateTime';
 import { CreateHouseModal, InvitationsModal, HouseOnboardingView, HouseSettingsModal } from '../../features/house';
 import { ShimmerBlock } from '../../components/ui/SkeletonShimmer';
-import { AppLayoutSkeleton } from './AppLayoutSkeleton';
 
 const loadSlamStudioPage = () => import('../../features/mapping/pages/SlamStudioPage');
 const loadMapManagementPage = () => import('../../features/mapping/pages/MapManagementPage');
@@ -455,11 +454,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     });
   };
 
-  // House Management State - Khởi tạo từ bộ nhớ cache localStorage để không bị giật/nháy màn hình chưa tạo nhà khi vừa đăng nhập
+  // House Management State - Khởi tạo từ bộ nhớ cache theo user.id để đăng nhập lại mở ngay lập tức ở 0ms và không nhầm giữa các tài khoản
+  const userHousesCacheKey = `hsmibot_houses_cache_u_${currentUser.id}`;
+  const userSelectedHouseKey = `hsmibot_selected_house_id_u_${currentUser.id}`;
+
   const [houses, setHouses] = useState<HouseDetail[]>(() => {
     if (currentUser.systemRole === 'ADMIN') return [];
     try {
-      const cached = localStorage.getItem('hsmibot_houses_cache');
+      const cached = localStorage.getItem(userHousesCacheKey) ?? localStorage.getItem('hsmibot_houses_cache');
       return cached ? JSON.parse(cached) : [];
     } catch {
       return [];
@@ -469,10 +471,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const [selectedHouse, setSelectedHouse] = useState<HouseDetail | null>(() => {
     if (currentUser.systemRole === 'ADMIN') return null;
     try {
-      const cached = localStorage.getItem('hsmibot_houses_cache');
+      const cached = localStorage.getItem(userHousesCacheKey) ?? localStorage.getItem('hsmibot_houses_cache');
       const items: HouseDetail[] = cached ? JSON.parse(cached) : [];
       if (items.length > 0) {
-        const savedIdStr = localStorage.getItem('hsmibot_selected_house_id');
+        const savedIdStr = localStorage.getItem(userSelectedHouseKey) ?? localStorage.getItem('hsmibot_selected_house_id');
         const savedId = savedIdStr ? parseInt(savedIdStr, 10) : null;
         return items.find(h => h.house.houseId === savedId) || items[0];
       }
@@ -489,7 +491,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     // belong to an older session or be a stale empty result. Keep the loading
     // state until the current account's live house request finishes.
     try {
-      const cached = localStorage.getItem('hsmibot_houses_cache');
+      const cached = localStorage.getItem(userHousesCacheKey) ?? localStorage.getItem('hsmibot_houses_cache');
       const items: unknown = cached ? JSON.parse(cached) : null;
       return !Array.isArray(items) || items.length === 0;
     } catch {
@@ -604,21 +606,24 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     if (isSystemAdmin) { setHouses([]); setSelectedHouse(null); setIsLoadingHouses(false); return; }
     if (!silent && houses.length === 0) setIsLoadingHouses(true);
     try {
-      const savedIdStr = localStorage.getItem('hsmibot_selected_house_id');
+      const savedIdStr = localStorage.getItem(userSelectedHouseKey) ?? localStorage.getItem('hsmibot_selected_house_id');
       void houseApi
         .listMyInvitations('PENDING', 0, 1)
         .then((invRes) => setPendingInvitationsCount(invRes.totalElements || 0))
         .catch(() => undefined);
-      void alertApi
-        .getUnreadCount()
-        .then((unread) => setUnreadAlertsCount(typeof unread === 'number' ? unread : 0))
-        .catch(() => undefined);
+      if (!selectedHouse) {
+        void alertApi
+          .getUnreadCount()
+          .then((unread) => setUnreadAlertsCount(typeof unread === 'number' ? unread : 0))
+          .catch(() => undefined);
+      }
 
       const res = await houseApi.listMyHouses(0, 50);
       const items = res.items || [];
       const serializedItems = JSON.stringify(items);
       setHouses(prev => (JSON.stringify(prev) === serializedItems ? prev : items));
       localStorage.setItem('hsmibot_houses_cache', serializedItems);
+      localStorage.setItem(userHousesCacheKey, serializedItems);
 
       if (items.length > 0) {
         const savedId = savedIdStr ? parseInt(savedIdStr, 10) : null;
@@ -627,17 +632,22 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           setSelectedHouse(prev =>
             prev && JSON.stringify(prev) === JSON.stringify(found) ? prev : found
           );
+          localStorage.setItem('hsmibot_selected_house_id', String(found.house.houseId));
+          localStorage.setItem(userSelectedHouseKey, String(found.house.houseId));
         } else {
           const fallback = items[0];
           setSelectedHouse(prev =>
             prev && JSON.stringify(prev) === JSON.stringify(fallback) ? prev : fallback
           );
           localStorage.setItem('hsmibot_selected_house_id', String(fallback.house.houseId));
+          localStorage.setItem(userSelectedHouseKey, String(fallback.house.houseId));
         }
       } else {
         setSelectedHouse(null);
         localStorage.removeItem('hsmibot_selected_house_id');
+        localStorage.removeItem(userSelectedHouseKey);
         localStorage.removeItem('hsmibot_houses_cache');
+        localStorage.removeItem(userHousesCacheKey);
       }
     } catch (err) {
       console.error('Không thể tải danh sách ngôi nhà:', err);
@@ -737,6 +747,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const handleSelectHouse = (house: HouseDetail) => {
     setSelectedHouse(house);
     localStorage.setItem('hsmibot_selected_house_id', String(house.house.houseId));
+    localStorage.setItem(userSelectedHouseKey, String(house.house.houseId));
     alertApi.listAlerts({ houseId: house.house.houseId, unread: true, size: 1 })
       .then(res => setUnreadAlertsCount(res.totalElements || 0))
       .catch(() => {});
@@ -746,6 +757,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     setHouses(prev => [newHouse, ...prev]);
     setSelectedHouse(newHouse);
     localStorage.setItem('hsmibot_selected_house_id', String(newHouse.house.houseId));
+    localStorage.setItem(userSelectedHouseKey, String(newHouse.house.houseId));
   };
 
   const handleHouseUpdated = (updatedHouse: HouseDetail) => {
@@ -1344,13 +1356,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         );
     }
   };
-
-  // 1. YouTube / Facebook-style Full-Page Skeleton Shimmer:
-  // Khi vừa đăng nhập và đang tải danh sách ngôi nhà lần đầu, hiển thị UI xám mờ toàn màn hình.
-  // Triệt tiêu hoàn toàn 1-2 giây giật nháy màn hình "chưa tạo nhà" hoặc sidebar bị khóa.
-  if (!isSystemAdmin && isLoadingHouses && houses.length === 0) {
-    return <AppLayoutSkeleton lang={lang} />;
-  }
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-slate-50 font-sans text-slate-900">

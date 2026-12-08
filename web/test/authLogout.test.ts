@@ -255,4 +255,119 @@ describe('Instant optimistic logout & session safety', () => {
     assert.match(appLayoutSrc, /:\s*\['incidents',\s*'navigation'\]/);
     assert.match(appLayoutSrc, /\},\s*4000\);/);
   });
+
+  it('prevents a stale pre-login 401 refresh from clearing a freshly logged-in session', async () => {
+    const g = globalThis as Record<string, unknown>;
+    const prevStorage = g.localStorage;
+    const prevFetch = g.fetch;
+    const prevWindow = g.window;
+
+    let releaseRefresh401: (() => void) | null = null;
+    const dispatchedEvents: string[] = [];
+
+    g.localStorage = createMemoryStorage();
+    g.window = {
+      dispatchEvent: (event: Event) => {
+        dispatchedEvents.push(event.type);
+        return true;
+      },
+    };
+    g.fetch = (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/api/auth/refresh')) {
+        return new Promise<Response>((resolveFetch) => {
+          releaseRefresh401 = () =>
+            resolveFetch(
+              new Response(JSON.stringify({ code: 'INVALID_REFRESH', message: 'Expired' }), {
+                status: 401,
+                headers: { 'Content-Type': 'application/json' },
+              })
+            );
+        });
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            data: {
+              accessToken: 'fresh_login_jwt',
+              tokenType: 'Bearer',
+              expiresIn: 900,
+              account: {
+                accountId: 7,
+                email: 'owner@example.com',
+                fullName: 'Owner',
+                status: 'ACTIVE',
+                systemRole: 'USER',
+                emailVerified: true,
+              },
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+    };
+
+    try {
+      const staleRefresh = authApi.refresh().catch(() => undefined);
+      await authApi.login('owner@example.com', 'Password123!');
+
+      // Stale pre-login refresh finally resolves with 401
+      releaseRefresh401?.();
+      await staleRefresh;
+
+      assert.equal(authApi.getAccessToken(), 'fresh_login_jwt');
+      assert.ok(localStorage.getItem('hsmibot_user'));
+      assert.equal(dispatchedEvents.includes('hsmibot:session-expired'), false);
+    } finally {
+      if (prevStorage === undefined) delete g.localStorage;
+      else g.localStorage = prevStorage;
+      if (prevFetch === undefined) delete g.fetch;
+      else g.fetch = prevFetch;
+      if (prevWindow === undefined) delete g.window;
+      else g.window = prevWindow;
+    }
+  });
+
+  it('guards against client clock skew via expiresIn and decodes unpadded Base64URL JWT payloads cleanly', () => {
+    const g = globalThis as Record<string, unknown>;
+    const prevStorage = g.localStorage;
+    g.localStorage = createMemoryStorage();
+
+    try {
+      const makeJwt = (payloadObj: Record<string, unknown>) => {
+        const hdr = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+        const pay = Buffer.from(JSON.stringify(payloadObj)).toString('base64url');
+        return `${hdr}.${pay}.sig`;
+      };
+
+      // Even if server exp looks past in client clock time, expiresIn=900 keeps token fresh
+      const skewedJwt = makeJwt({ sub: '1', exp: Math.floor(Date.now() / 1000) - 120 });
+      authApi.setAccessToken(skewedJwt, 900);
+      assert.equal(authApi.isTokenExpiringSoon(30), false);
+
+      // Unpadded base64url fallback when expiresIn is omitted (length % 4 !== 0)
+      const unpaddedJwt = makeJwt({ sub: '1234', exp: Math.floor(Date.now() / 1000) + 600 });
+      assert.notEqual(unpaddedJwt.split('.')[1].length % 4, 0);
+      authApi.setAccessToken(unpaddedJwt);
+      assert.equal(authApi.isTokenExpiringSoon(30), false);
+    } finally {
+      if (prevStorage === undefined) delete g.localStorage;
+      else g.localStorage = prevStorage;
+    }
+
+    const mainSrc = readSrcSafe('src/main.tsx');
+    const appSrc = readSrcSafe('src/App.tsx');
+    const appLayoutSrc = readSrcSafe('src/layouts/MainLayout/AppLayout.tsx');
+    const cameraFeedSrc = readSrcSafe('src/features/camera/components/RobotCameraFeed.tsx');
+
+    assert.match(mainSrc, /vite:preloadError/);
+    assert.match(appSrc, /React\.lazy\(loadAppLayout\)/);
+    assert.match(appSrc, /loadAppLayout\(\)/);
+    assert.match(appLayoutSrc, /hsmibot_houses_cache_u_/);
+    assert.match(cameraFeedSrc, /useHouseCameraRobot\(houseId,\s*shouldLookupRobot\)/);
+  });
 });
+
+function readSrcSafe(relPath: string): string {
+  return readFileSync(resolve(relPath), 'utf8');
+}

@@ -11,15 +11,15 @@ export interface HouseCameraRobot {
 }
 
 /** Resolves the House robot to watch once (no polling); reload after a failed lookup. */
-export const useHouseCameraRobot = (houseId: number | null): HouseCameraRobot => {
+export const useHouseCameraRobot = (houseId: number | null, enabled: boolean = true): HouseCameraRobot => {
   const [robotId, setRobotId] = useState<number | null | undefined>(undefined);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     setFailed(false);
-    if (!houseId) {
-      setRobotId(null);
+    if (!houseId || !enabled) {
+      setRobotId(houseId ? undefined : null);
       return;
     }
     setRobotId(undefined);
@@ -30,7 +30,7 @@ export const useHouseCameraRobot = (houseId: number | null): HouseCameraRobot =>
         if (err?.name !== 'AbortError') setFailed(true);
       });
     return () => controller.abort();
-  }, [houseId, attempt]);
+  }, [houseId, enabled, attempt]);
 
   return { robotId, failed, reload: () => setAttempt(n => n + 1) };
 };
