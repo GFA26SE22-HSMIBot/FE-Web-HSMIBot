@@ -116,8 +116,9 @@ const DEFAULT_STANDARD_SENSORS: LocalSensorItem[] = [
     sensorType: 'MQ2',
     minimum: 0,
     maximum: 1023,
-    warningThreshold: NaN,
-    criticalThreshold: NaN,
+    // Matches Backend env alerts (raw MQ ADC), not ppm estimates.
+    warningThreshold: 300,
+    criticalThreshold: 500,
     enabled: false,
   },
   {
@@ -148,8 +149,9 @@ const DEFAULT_STANDARD_SENSORS: LocalSensorItem[] = [
     sensorType: 'MQ135',
     minimum: 0,
     maximum: 1023,
-    warningThreshold: NaN,
-    criticalThreshold: NaN,
+    // Matches Backend env alerts (raw MQ ADC), not ppm estimates.
+    warningThreshold: 300,
+    criticalThreshold: 500,
     enabled: false,
   },
 ];
