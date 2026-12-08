@@ -149,21 +149,45 @@ export interface MapStatusRequest {
 
 
 const mapMemoryCache = new Map<number, { data: MapView; time: number }>();
+const mapByIdMemoryCache = new Map<number, { data: MapView; time: number }>();
 const zonesMemoryCache = new Map<number, { data: ZoneView[]; time: number }>();
 const endpointsMemoryCache = new Map<number, { data: EndpointView[]; time: number }>();
+/** Session blob URLs for map PNG; keyed by mapId, versioned by imageSha256 when present. */
+const mapImageUrlCache = new Map<number, { version: string; url: string }>();
 const CACHE_TTL_MS = 60_000;
+
+function mapImageVersion(mapId: number, imageSha256?: string | null): string {
+  return `${mapId}:${imageSha256 || 'unknown'}`;
+}
+
+function revokeMapImageCache(mapId?: number) {
+  if (mapId != null) {
+    const hit = mapImageUrlCache.get(mapId);
+    if (hit) {
+      URL.revokeObjectURL(hit.url);
+      mapImageUrlCache.delete(mapId);
+    }
+    return;
+  }
+  for (const hit of mapImageUrlCache.values()) URL.revokeObjectURL(hit.url);
+  mapImageUrlCache.clear();
+}
 
 export const mappingApi = {
   clearCache(houseId?: number, mapId?: number) {
     if (houseId) mapMemoryCache.delete(houseId);
     if (mapId) {
+      mapByIdMemoryCache.delete(mapId);
       zonesMemoryCache.delete(mapId);
       endpointsMemoryCache.delete(mapId);
+      revokeMapImageCache(mapId);
     }
     if (!houseId && !mapId) {
       mapMemoryCache.clear();
+      mapByIdMemoryCache.clear();
       zonesMemoryCache.clear();
       endpointsMemoryCache.clear();
+      revokeMapImageCache();
     }
   },
 
@@ -238,19 +262,36 @@ export const mappingApi = {
 
   /** Map metadata by ID (map-scoped, checks the Map's House). */
   async getMapById(mapId: number, signal?: AbortSignal): Promise<MapView> {
+    const cached = mapByIdMemoryCache.get(mapId);
+    if (!signal && cached && Date.now() - cached.time < CACHE_TTL_MS) {
+      return cached.data;
+    }
     const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}`, { signal });
     if (!res.ok) throw await readApiError(res, `Lỗi tải bản đồ (${res.status})`);
     const json = await res.json().catch(() => null);
-    return (json?.data ?? json) as MapView;
+    const data = (json?.data ?? json) as MapView;
+    mapByIdMemoryCache.set(mapId, { data, time: Date.now() });
+    return data;
   },
 
-  async getMapImageBlobUrl(mapId: number): Promise<string> {
+  /**
+   * PNG blob URL for the map raster. Reuses an in-memory Object URL for the same mapId+SHA
+   * within this browser tab so Navigation remounts do not re-download the image.
+   */
+  async getMapImageBlobUrl(mapId: number, imageSha256?: string | null): Promise<string> {
+    const version = mapImageVersion(mapId, imageSha256);
+    const hit = mapImageUrlCache.get(mapId);
+    if (hit && hit.version === version) return hit.url;
+
     const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}/image`);
     if (!res.ok) {
       throw new Error(`Lỗi tải ảnh bản đồ (${res.status})`);
     }
     const blob = await res.blob();
-    return URL.createObjectURL(blob);
+    const url = URL.createObjectURL(blob);
+    if (hit) URL.revokeObjectURL(hit.url);
+    mapImageUrlCache.set(mapId, { version, url });
+    return url;
   },
 
   async listZones(mapId: number, bypassCache = false): Promise<ZoneView[]> {
@@ -486,8 +527,10 @@ export const mappingApi = {
   async deleteMap(mapId: number): Promise<void> {
     const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}`, { method: 'DELETE' });
     if (!res.ok) throw await readApiError(res, `Lỗi xóa bản đồ (${res.status})`);
+    mapByIdMemoryCache.delete(mapId);
     zonesMemoryCache.delete(mapId);
     endpointsMemoryCache.delete(mapId);
+    revokeMapImageCache(mapId);
     mapMemoryCache.clear();
   },
 
@@ -563,6 +606,8 @@ export const mappingApi = {
     });
     if (!res.ok) throw await readApiError(res, `Lỗi tải lên bản đồ (${res.status})`);
     mapMemoryCache.delete(houseId);
+    mapByIdMemoryCache.clear();
+    revokeMapImageCache();
     const json = await res.json();
     return json.data;
   }
