@@ -541,24 +541,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     let cancelled = false;
     const queue: NavTabId[] = isSystemAdmin
       ? ['system_admin', 'profile']
-      : [
-          'incidents',
-          'family_members',
-          'fire_matrix',
-          'navigation',
-          'mission_list',
-          'camera',
-          'robot_commands',
-          'map_management',
-          'map_2d_editor',
-          'settings',
-        ];
+      : ['incidents', 'navigation'];
     const timers: number[] = [];
     const scheduleWarmup = () => {
       queue.forEach((tab, index) => {
         const tId = window.setTimeout(() => {
           if (!cancelled) handlePrefetchTab(tab);
-        }, 320 * index);
+        }, 1200 * index);
         timers.push(tId);
       });
     };
@@ -575,7 +564,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       } else {
         scheduleWarmup();
       }
-    }, 900);
+    }, 4000);
 
     return () => {
       cancelled = true;
@@ -616,47 +605,39 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     if (!silent && houses.length === 0) setIsLoadingHouses(true);
     try {
       const savedIdStr = localStorage.getItem('hsmibot_selected_house_id');
-      const targetHouseId = selectedHouse?.house?.houseId ?? (savedIdStr ? parseInt(savedIdStr, 10) : undefined);
+      void houseApi
+        .listMyInvitations('PENDING', 0, 1)
+        .then((invRes) => setPendingInvitationsCount(invRes.totalElements || 0))
+        .catch(() => undefined);
+      void alertApi
+        .getUnreadCount()
+        .then((unread) => setUnreadAlertsCount(typeof unread === 'number' ? unread : 0))
+        .catch(() => undefined);
 
-      const [res, invRes, alertRes] = await Promise.allSettled([
-        houseApi.listMyHouses(0, 50),
-        houseApi.listMyInvitations('PENDING', 0, 1),
-        alertApi.getUnreadCount(),
-      ]);
+      const res = await houseApi.listMyHouses(0, 50);
+      const items = res.items || [];
+      const serializedItems = JSON.stringify(items);
+      setHouses(prev => (JSON.stringify(prev) === serializedItems ? prev : items));
+      localStorage.setItem('hsmibot_houses_cache', serializedItems);
 
-      if (invRes.status === 'fulfilled') {
-        setPendingInvitationsCount(invRes.value.totalElements || 0);
-      }
-
-      if (alertRes.status === 'fulfilled') {
-        setUnreadAlertsCount(typeof alertRes.value === 'number' ? alertRes.value : 0);
-      }
-
-      if (res.status === 'fulfilled') {
-        const items = res.value.items || [];
-        const serializedItems = JSON.stringify(items);
-        setHouses(prev => (JSON.stringify(prev) === serializedItems ? prev : items));
-        localStorage.setItem('hsmibot_houses_cache', serializedItems);
-
-        if (items.length > 0) {
-          const savedId = savedIdStr ? parseInt(savedIdStr, 10) : null;
-          const found = items.find(h => h.house.houseId === savedId);
-          if (found) {
-            setSelectedHouse(prev =>
-              prev && JSON.stringify(prev) === JSON.stringify(found) ? prev : found
-            );
-          } else {
-            const fallback = items[0];
-            setSelectedHouse(prev =>
-              prev && JSON.stringify(prev) === JSON.stringify(fallback) ? prev : fallback
-            );
-            localStorage.setItem('hsmibot_selected_house_id', String(fallback.house.houseId));
-          }
+      if (items.length > 0) {
+        const savedId = savedIdStr ? parseInt(savedIdStr, 10) : null;
+        const found = items.find(h => h.house.houseId === savedId);
+        if (found) {
+          setSelectedHouse(prev =>
+            prev && JSON.stringify(prev) === JSON.stringify(found) ? prev : found
+          );
         } else {
-          setSelectedHouse(null);
-          localStorage.removeItem('hsmibot_selected_house_id');
-          localStorage.removeItem('hsmibot_houses_cache');
+          const fallback = items[0];
+          setSelectedHouse(prev =>
+            prev && JSON.stringify(prev) === JSON.stringify(fallback) ? prev : fallback
+          );
+          localStorage.setItem('hsmibot_selected_house_id', String(fallback.house.houseId));
         }
+      } else {
+        setSelectedHouse(null);
+        localStorage.removeItem('hsmibot_selected_house_id');
+        localStorage.removeItem('hsmibot_houses_cache');
       }
     } catch (err) {
       console.error('Không thể tải danh sách ngôi nhà:', err);
