@@ -41,6 +41,7 @@ import { MAPS_CATALOG, MapCatalogItem, DEFAULT_MAP_KEY } from '../data/mapsCatal
 import { NoMapEmptyState } from '../components/NoMapEmptyState';
 import { MapGeometry } from '../mapGeometry';
 import {
+  ClearanceField,
   computeClearanceField,
   findNearestWhitePoint,
   loadMapImageData,
@@ -266,12 +267,39 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     setIsSafeAreaEnabled(enabled);
     localStorage.setItem('hsmibot_endpoint_safe_area', String(enabled));
   };
-  const clearanceField = useMemo(
-    () => (mapPixelBuffer ? computeClearanceField(mapGeometry, mapPixelBuffer) : null),
-    [mapGeometry, mapPixelBuffer]
-  );
+  // Defer EDT + overlay off the first paint so Navigation can show the map before clearance finishes.
+  const [clearanceField, setClearanceField] = useState<ClearanceField | null>(null);
+  useEffect(() => {
+    if (!mapPixelBuffer) {
+      setClearanceField(null);
+      return;
+    }
+    let cancelled = false;
+    const handle = window.setTimeout(() => {
+      if (cancelled) return;
+      setClearanceField(computeClearanceField(mapGeometry, mapPixelBuffer));
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(handle);
+    };
+  }, [mapGeometry, mapPixelBuffer]);
   const activeClearance = isSafeAreaEnabled ? clearanceField : null;
-  const safeAreaUrl = useMemo(() => (activeClearance ? safeAreaOverlayUrl(activeClearance) : null), [activeClearance]);
+  const [safeAreaUrl, setSafeAreaUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!activeClearance) {
+      setSafeAreaUrl(null);
+      return;
+    }
+    let cancelled = false;
+    const handle = window.setTimeout(() => {
+      if (!cancelled) setSafeAreaUrl(safeAreaOverlayUrl(activeClearance));
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(handle);
+    };
+  }, [activeClearance]);
   const [backendZones, setBackendZones] = useState<ZoneView[]>(() => {
     const isDemo = localStorage.getItem('hsmibot_user_selected_demo') === 'true';
     const saved = localStorage.getItem('hsmibot_active_map_key');
@@ -549,9 +577,13 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
 
   // Load Backend Data of ONE map (Active Map in navigate, selected map in configure).
   const loadSeq = useRef(0);
+  const visibleMapIdRef = useRef<number | null>(null);
   const loadBackendMappingData = useCallback(async (hId: number, mapId: number | null, legacyDiscovery = false) => {
     const seq = ++loadSeq.current;
-    setIsLoadingBackendMap(true);
+    // Keep the current canvas when refreshing the same map (tab remount / activation poll).
+    if (visibleMapIdRef.current == null || visibleMapIdRef.current !== mapId) {
+      setIsLoadingBackendMap(true);
+    }
     try {
       // legacyDiscovery: the House map list is unavailable, fall back to GET /houses/{h}/map.
       const request = mapId != null ? mappingApi.getMapById(mapId) : legacyDiscovery ? mappingApi.getMap(hId) : null;
@@ -567,9 +599,19 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
           sessionStorage.setItem(`hsmibot_house_${hId}_map_data`, JSON.stringify(mapData));
         } catch {}
 
+        // Paint metadata first so skeleton clears before PNG/zones finish (image may still be loading).
+        setBackendMap(mapData);
+        visibleMapIdRef.current = mapData.mapId;
+        const isDemo = localStorage.getItem('hsmibot_user_selected_demo') === 'true';
+        if (!isDemo && mapData.status === 'READY') {
+          setIsDemoSelected(false);
+          setActiveMapKey(mapData.robotMapKey || 'map_classroom_2');
+        }
+        if (seq === loadSeq.current) setIsLoadingBackendMap(false);
+
         const targetMapId = mapData.mapId;
         const [imgBlobUrl, zonesData, epsData] = await Promise.all([
-          mappingApi.getMapImageBlobUrl(targetMapId).catch(() => null),
+          mappingApi.getMapImageBlobUrl(targetMapId, mapData.imageSha256).catch(() => null),
           mappingApi.listZones(targetMapId).catch((err) => {
             console.warn('listZones failed:', err);
             return [];
@@ -581,17 +623,10 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
         ]);
         if (seq !== loadSeq.current) return;
 
-        setBackendMap(mapData);
         setMapRasterUrl(imgBlobUrl);
         // Isolated to this specific map only! Empty if no zones/endpoints in DB.
         setBackendZones(zonesData || []);
         setBackendEndpoints(epsData || []);
-
-        const isDemo = localStorage.getItem('hsmibot_user_selected_demo') === 'true';
-        if (!isDemo && mapData.status === 'READY') {
-          setIsDemoSelected(false);
-          setActiveMapKey(mapData.robotMapKey || 'map_classroom_2');
-        }
       } else {
         // Ngôi nhà này chưa có bản đồ trong Backend -> Hiển thị Empty State
         try {
@@ -601,6 +636,8 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
         const isDemo = localStorage.getItem('hsmibot_user_selected_demo') === 'true';
         if (!isDemo) {
           setBackendMap(null);
+          visibleMapIdRef.current = null;
+          setMapRasterUrl(null);
           setActiveMapKey('no_map');
           setBackendZones([]);
           setBackendEndpoints([]);
