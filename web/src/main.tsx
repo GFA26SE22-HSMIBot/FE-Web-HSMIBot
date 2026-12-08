@@ -25,16 +25,28 @@ function tryOnceChunkReload(): boolean {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('vite:preloadError', (event) => {
-    event.preventDefault();
-    tryOnceChunkReload();
+    if (tryOnceChunkReload()) {
+      event.preventDefault();
+    }
   });
 }
 
-class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean }> {
-  declare props: { children: React.ReactNode };
-  state = { hasError: false };
+interface RootErrorBoundaryState {
+  hasError: boolean;
+  reloading: boolean;
+  isChunkError: boolean;
+}
 
-  static getDerivedStateFromError() {
+class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, RootErrorBoundaryState> {
+  declare props: { children: React.ReactNode };
+  declare setState: (
+    partial:
+      | Partial<RootErrorBoundaryState>
+      | ((prev: RootErrorBoundaryState) => Partial<RootErrorBoundaryState>)
+  ) => void;
+  state: RootErrorBoundaryState = { hasError: false, reloading: false, isChunkError: false };
+
+  static getDerivedStateFromError(): Partial<RootErrorBoundaryState> {
     return { hasError: true };
   }
 
@@ -42,27 +54,56 @@ class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, {
     const msg = error?.message || '';
     const isChunkLoadError =
       /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk|ChunkLoadError/i.test(msg);
-    if (isChunkLoadError) {
-      tryOnceChunkReload();
+    if (isChunkLoadError && tryOnceChunkReload()) {
+      this.setState({ reloading: true, isChunkError: true });
+      return;
     }
+    this.setState({ isChunkError: isChunkLoadError });
   }
 
   render() {
+    if (this.state.reloading) {
+      return (
+        <div className="flex min-h-screen w-full items-center justify-center bg-[#F8FAFC] p-6">
+          <div className="flex flex-col items-center gap-3">
+            <div className="w-8 h-8 border-3 border-blue-600 border-t-transparent rounded-full animate-spin" />
+            <span className="text-xs font-semibold text-slate-500">
+              Đang đồng bộ phiên bản mới...
+            </span>
+          </div>
+        </div>
+      );
+    }
     if (this.state.hasError) {
       return (
         <div className="flex min-h-screen w-full items-center justify-center bg-[#F8FAFC] p-6">
           <div className="max-w-sm rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm space-y-3">
-            <h1 className="text-base font-bold text-slate-900">Phiên bản ứng dụng đã được cập nhật</h1>
+            <h1 className="text-base font-bold text-slate-900">
+              {this.state.isChunkError
+                ? 'Phiên bản ứng dụng đã được cập nhật'
+                : 'Đã xảy ra sự cố hiển thị'}
+            </h1>
             <p className="text-xs text-slate-600">
-              Vui lòng tải lại trang để đồng bộ tài nguyên mới nhất.
+              {this.state.isChunkError
+                ? 'Vui lòng tải lại trang để đồng bộ tài nguyên mới nhất.'
+                : 'Vui lòng thử lại hoặc tải lại ứng dụng.'}
             </p>
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 transition cursor-pointer"
-            >
-              Tải lại ứng dụng
-            </button>
+            <div className="flex items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => this.setState({ hasError: false, reloading: false, isChunkError: false })}
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+              >
+                Thử lại
+              </button>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 transition cursor-pointer"
+              >
+                Tải lại ứng dụng
+              </button>
+            </div>
           </div>
         </div>
       );

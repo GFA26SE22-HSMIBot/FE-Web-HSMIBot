@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { authApi } from '../src/services/authApi.ts';
+import { retryDynamicImport } from '../src/utils/lazyWithRetry.ts';
 
 function createMemoryStorage(initial: Record<string, string> = {}): Storage {
   const store = new Map<string, string>(Object.entries(initial));
@@ -252,8 +253,22 @@ describe('Instant optimistic logout & session safety', () => {
     assert.doesNotMatch(loginFormSrc, /houseApi\.listMyHouses/);
     assert.doesNotMatch(appSrc, /houseApi\.listMyHouses/);
     assert.doesNotMatch(appLayoutSrc, /Promise\.allSettled\(\[\s*houseApi\.listMyHouses/);
-    assert.match(appLayoutSrc, /:\s*\['incidents',\s*'navigation'\]/);
-    assert.match(appLayoutSrc, /\},\s*4000\);/);
+    for (const tab of [
+      'incidents',
+      'navigation',
+      'mission_list',
+      'family_members',
+      'fire_matrix',
+      'camera',
+      'robot_commands',
+      'map_management',
+      'map_2d_editor',
+      'settings',
+    ]) {
+      assert.match(appLayoutSrc, new RegExp(`'${tab}'`));
+    }
+    assert.match(appLayoutSrc, /await handlePrefetchTab\(tab\)/);
+    assert.match(appLayoutSrc, /\},\s*2000\);/);
   });
 
   it('prevents a stale pre-login 401 refresh from clearing a freshly logged-in session', async () => {
@@ -364,9 +379,38 @@ describe('Instant optimistic logout & session safety', () => {
     assert.match(appSrc, /React\.lazy\(loadAppLayout\)/);
     assert.match(appSrc, /loadAppLayout\(\)/);
     assert.match(appLayoutSrc, /hsmibot_houses_cache_u_/);
+    assert.match(appLayoutSrc, /hasMember && !hasOwner/);
+    assert.match(appLayoutSrc, /hsmibot_login_notice/);
+    assert.match(loginFormSrcSafe(), /hsmibot_login_notice/);
     assert.match(cameraFeedSrc, /useHouseCameraRobot\(houseId,\s*shouldLookupRobot\)/);
   });
+
+  it('retries transient dynamic import failures before rethrowing', async () => {
+    let attempts = 0;
+    const resolved = await retryDynamicImport(async () => {
+      attempts += 1;
+      if (attempts < 2) throw new Error('Transient chunk error');
+      return 'chunk-ok';
+    }, 2, 1);
+    assert.equal(resolved, 'chunk-ok');
+    assert.equal(attempts, 2);
+
+    let failAttempts = 0;
+    await assert.rejects(
+      () =>
+        retryDynamicImport(async () => {
+          failAttempts += 1;
+          throw new Error('Permanent chunk error');
+        }, 2, 1),
+      /Permanent chunk error/
+    );
+    assert.equal(failAttempts, 3);
+  });
 });
+
+function loginFormSrcSafe(): string {
+  return readSrcSafe('src/features/auth/components/LoginForm.tsx');
+}
 
 function readSrcSafe(relPath: string): string {
   return readFileSync(resolve(relPath), 'utf8');

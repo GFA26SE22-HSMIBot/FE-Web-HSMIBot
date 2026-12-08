@@ -10,9 +10,10 @@ import { Language, UserProfile } from './types';
 import { LoginHero, LoginForm, RegisterHero, RegisterForm } from './features/auth';
 import { AppLayoutSkeleton } from './layouts/MainLayout/AppLayoutSkeleton';
 import { authApi } from './services/authApi';
+import { retryDynamicImport } from './utils/lazyWithRetry';
 
 const loadAppLayout = () =>
-  import('./layouts/MainLayout').then((m) => ({ default: m.AppLayout }));
+  retryDynamicImport(() => import('./layouts/MainLayout').then((m) => ({ default: m.AppLayout })));
 const LazyAppLayout = React.lazy(loadAppLayout);
 
 export default function App() {

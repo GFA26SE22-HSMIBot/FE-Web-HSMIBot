@@ -45,21 +45,22 @@ import {
 import { parseBackendDate } from '../../utils/dateTime';
 import { CreateHouseModal, InvitationsModal, HouseOnboardingView, HouseSettingsModal } from '../../features/house';
 import { ShimmerBlock } from '../../components/ui/SkeletonShimmer';
+import { retryDynamicImport } from '../../utils/lazyWithRetry';
 
-const loadSlamStudioPage = () => import('../../features/mapping/pages/SlamStudioPage');
-const loadMapManagementPage = () => import('../../features/mapping/pages/MapManagementPage');
-const loadMappingStudioPage = () => import('../../features/mapping/pages/MappingStudioPage');
-const loadMap2DEditorPage = () => import('../../features/mapping/pages/Map2DEditorPage');
-const loadMissionCoordinationPage = () => import('../../features/patrol/pages/MissionCoordinationPage');
-const loadFamilyMembersPage = () => import('../../features/family/pages/FamilyMembersPage');
-const loadFireMatrixPage = () => import('../../features/fire/pages/FireMatrixPage');
-const loadLiveTeleopVoicePage = () => import('../../features/camera/pages/LiveTeleopVoicePage');
-const loadAiAssistantPage = () => import('../../features/ai/pages/AiAssistantPage');
-const loadIncidentsPage = () => import('../../features/incidents/pages/IncidentsPage');
+const loadSlamStudioPage = () => retryDynamicImport(() => import('../../features/mapping/pages/SlamStudioPage'));
+const loadMapManagementPage = () => retryDynamicImport(() => import('../../features/mapping/pages/MapManagementPage'));
+const loadMappingStudioPage = () => retryDynamicImport(() => import('../../features/mapping/pages/MappingStudioPage'));
+const loadMap2DEditorPage = () => retryDynamicImport(() => import('../../features/mapping/pages/Map2DEditorPage'));
+const loadMissionCoordinationPage = () => retryDynamicImport(() => import('../../features/patrol/pages/MissionCoordinationPage'));
+const loadFamilyMembersPage = () => retryDynamicImport(() => import('../../features/family/pages/FamilyMembersPage'));
+const loadFireMatrixPage = () => retryDynamicImport(() => import('../../features/fire/pages/FireMatrixPage'));
+const loadLiveTeleopVoicePage = () => retryDynamicImport(() => import('../../features/camera/pages/LiveTeleopVoicePage'));
+const loadAiAssistantPage = () => retryDynamicImport(() => import('../../features/ai/pages/AiAssistantPage'));
+const loadIncidentsPage = () => retryDynamicImport(() => import('../../features/incidents/pages/IncidentsPage'));
 const preloadIncidentsPage = loadIncidentsPage;
-const loadSettingsPage = () => import('../../features/settings/pages/SettingsPage');
-const loadUserProfilePage = () => import('../../features/profile/pages/UserProfilePage');
-const loadSystemAdminPage = () => import('../../features/admin/pages/SystemAdminPage');
+const loadSettingsPage = () => retryDynamicImport(() => import('../../features/settings/pages/SettingsPage'));
+const loadUserProfilePage = () => retryDynamicImport(() => import('../../features/profile/pages/UserProfilePage'));
+const loadSystemAdminPage = () => retryDynamicImport(() => import('../../features/admin/pages/SystemAdminPage'));
 
 const SlamStudioView = React.lazy(() => loadSlamStudioPage().then((m) => ({ default: m.SlamStudioView })));
 const MapManagementPage = React.lazy(() => loadMapManagementPage().then((m) => ({ default: m.MapManagementPage })));
@@ -116,13 +117,27 @@ function resolveTabLoader(tab: NavTabId): (() => Promise<unknown>) | null {
   }
 }
 
-export function preloadTabChunk(tab: NavTabId): void {
+const inFlightTabPreloads = new Map<() => Promise<unknown>, Promise<void>>();
+
+export function preloadTabChunk(tab: NavTabId): Promise<void> {
   const loader = resolveTabLoader(tab);
-  if (!loader || preloadedTabLoaders.has(loader)) return;
-  preloadedTabLoaders.add(loader);
-  void loader().catch(() => {
-    preloadedTabLoaders.delete(loader);
-  });
+  if (!loader || preloadedTabLoaders.has(loader)) return Promise.resolve();
+  const existing = inFlightTabPreloads.get(loader);
+  if (existing) return existing;
+  const task = loader()
+    .then(() => {
+      preloadedTabLoaders.add(loader);
+    })
+    .catch(() => {
+      preloadedTabLoaders.delete(loader);
+    })
+    .finally(() => {
+      if (inFlightTabPreloads.get(loader) === task) {
+        inFlightTabPreloads.delete(loader);
+      }
+    });
+  inFlightTabPreloads.set(loader, task);
+  return task;
 }
 
 /**
@@ -500,42 +515,50 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   });
 
   // Preload frequent lazy tab chunks + house API data politely on idle / hover
-  const handlePrefetchTab = useCallback((tab: NavTabId) => {
-    preloadTabChunk(tab);
-    if (isSystemAdmin) return;
+  const handlePrefetchTab = useCallback(async (tab: NavTabId): Promise<void> => {
+    const chunkPromise = preloadTabChunk(tab);
+    if (isSystemAdmin) {
+      await chunkPromise;
+      return;
+    }
     const houseId = selectedHouse?.house?.houseId;
-    if (!houseId) return;
+    if (!houseId) {
+      await chunkPromise;
+      return;
+    }
     const isOwner = selectedHouse?.membership?.role === 'OWNER';
 
+    let dataPromise: Promise<unknown> = Promise.resolve();
     switch (tab) {
       case 'family_members':
-        void prefetchFamilyMembersData(houseId, Boolean(isOwner));
+        dataPromise = prefetchFamilyMembersData(houseId, Boolean(isOwner));
         break;
       case 'fire_matrix':
-        void prefetchFireSensorsData(houseId);
+        dataPromise = prefetchFireSensorsData(houseId);
         break;
       case 'navigation':
       case 'slam_studio':
       case 'mapping_studio':
       case 'map_management':
       case 'map_2d_editor':
-        void prefetchHouseMapsData(houseId);
+        dataPromise = prefetchHouseMapsData(houseId);
         break;
       case 'mission_list':
       case 'mission_history':
       case 'mission_workflows':
       case 'mission_schedules':
-        void prefetchHouseMissionsData(houseId);
+        dataPromise = prefetchHouseMissionsData(houseId);
         break;
       case 'incidents':
-        void prefetchIncidentsData(houseId);
+        dataPromise = prefetchIncidentsData(houseId);
         break;
       case 'settings':
-        void prefetchHouseRobotsSettingsData(houseId);
+        dataPromise = prefetchHouseRobotsSettingsData(houseId);
         break;
       default:
         break;
     }
+    await Promise.allSettled([chunkPromise, dataPromise]);
   }, [isSystemAdmin, selectedHouse?.house?.houseId, selectedHouse?.membership?.role]);
 
   useEffect(() => {
@@ -543,15 +566,39 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     let cancelled = false;
     const queue: NavTabId[] = isSystemAdmin
       ? ['system_admin', 'profile']
-      : ['incidents', 'navigation'];
-    const timers: number[] = [];
-    const scheduleWarmup = () => {
-      queue.forEach((tab, index) => {
-        const tId = window.setTimeout(() => {
-          if (!cancelled) handlePrefetchTab(tab);
-        }, 1200 * index);
-        timers.push(tId);
+      : [
+          'incidents',
+          'navigation',
+          'mission_list',
+          'family_members',
+          'fire_matrix',
+          'camera',
+          'robot_commands',
+          'map_management',
+          'map_2d_editor',
+          'settings',
+        ];
+    const timers = new Set<number>();
+    const waitMs = (ms: number) =>
+      new Promise<void>((resolve) => {
+        const id = window.setTimeout(() => {
+          timers.delete(id);
+          resolve();
+        }, ms);
+        timers.add(id);
       });
+
+    const runSequentialWarmup = async () => {
+      for (const tab of queue) {
+        if (cancelled) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+          await waitMs(800);
+          if (cancelled) return;
+        }
+        await handlePrefetchTab(tab);
+        if (cancelled) return;
+        await waitMs(250);
+      }
     };
 
     const winWithIdle = window as Window & {
@@ -562,11 +609,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     const startTimer = window.setTimeout(() => {
       if (cancelled) return;
       if (typeof winWithIdle.requestIdleCallback === 'function') {
-        idleId = winWithIdle.requestIdleCallback(scheduleWarmup, { timeout: 2000 });
+        idleId = winWithIdle.requestIdleCallback(() => {
+          void runSequentialWarmup();
+        }, { timeout: 2000 });
       } else {
-        scheduleWarmup();
+        void runSequentialWarmup();
       }
-    }, 4000);
+    }, 2000);
 
     return () => {
       cancelled = true;
@@ -575,6 +624,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         winWithIdle.cancelIdleCallback(idleId);
       }
       timers.forEach((id) => window.clearTimeout(id));
+      timers.clear();
     };
   }, [isSystemAdmin, isLoadingHouses, handlePrefetchTab]);
 
@@ -620,6 +670,27 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
       const res = await houseApi.listMyHouses(0, 50);
       const items = res.items || [];
+      const hasOwner = items.some((h) => h.membership?.role === 'OWNER');
+      const hasMember = items.some((h) => h.membership?.role === 'MEMBER');
+      if (hasMember && !hasOwner) {
+        try {
+          sessionStorage.setItem(
+            'hsmibot_login_notice',
+            isVI
+              ? 'Tài khoản thành viên chỉ được đăng nhập trên ứng dụng điện thoại.'
+              : 'Member accounts can only sign in on the Mobile app.'
+          );
+        } catch {
+          /* ignore storage errors */
+        }
+        localStorage.removeItem('hsmibot_houses_cache');
+        localStorage.removeItem(userHousesCacheKey);
+        localStorage.removeItem('hsmibot_selected_house_id');
+        localStorage.removeItem(userSelectedHouseKey);
+        clearAllHouseDataCaches();
+        onLogout();
+        return;
+      }
       const serializedItems = JSON.stringify(items);
       setHouses(prev => (JSON.stringify(prev) === serializedItems ? prev : items));
       localStorage.setItem('hsmibot_houses_cache', serializedItems);
