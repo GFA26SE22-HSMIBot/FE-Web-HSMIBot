@@ -13,6 +13,50 @@ import {
   visitorSlotHints,
 } from '../../family/faceEnrollment';
 
+type VisitorFilter = 'ALL' | 'ACTIVE' | 'PENDING' | 'REJECTED' | 'REVOKED';
+
+function visitorStatusMeta(status: string, vi: boolean) {
+  switch (status) {
+    case 'ACTIVE':
+      return {
+        label: vi ? 'Đang hoạt động' : 'ACTIVE',
+        badgeClass: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+        avatarClass: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+        order: 0,
+      };
+    case 'PENDING':
+      return {
+        label: vi ? 'Đang chờ AI' : 'PENDING',
+        badgeClass: 'bg-amber-50 text-amber-700 border border-amber-200',
+        avatarClass: 'bg-amber-50 text-amber-700 border border-amber-200',
+        hint: vi ? 'Đang chờ dịch vụ Face AI trích xuất khuôn mặt' : 'Waiting for Face AI embedding',
+        order: 1,
+      };
+    case 'REJECTED':
+      return {
+        label: vi ? 'Ảnh không đạt' : 'REJECTED',
+        badgeClass: 'bg-rose-50 text-rose-700 border border-rose-200',
+        avatarClass: 'bg-rose-50 text-rose-700 border border-rose-200',
+        hint: vi ? 'Ảnh chưa đạt chuẩn nhận diện — vui lòng hủy và đăng ký lại' : 'Photos failed quality check — please revoke and re-register',
+        order: 2,
+      };
+    case 'REVOKED':
+      return {
+        label: vi ? 'Đã hủy' : 'REVOKED',
+        badgeClass: 'bg-slate-100 text-slate-500 border border-slate-200',
+        avatarClass: 'bg-slate-100 text-slate-400 border border-slate-200',
+        order: 3,
+      };
+    default:
+      return {
+        label: status || 'UNKNOWN',
+        badgeClass: 'bg-slate-100 text-slate-600 border border-slate-200',
+        avatarClass: 'bg-slate-100 text-slate-500 border border-slate-200',
+        order: 4,
+      };
+  }
+}
+
 /** Owner-only visitor enroll / revoke for live recognition gallery. */
 export const VisitorPanel: React.FC<{
   houseId: number | null;
@@ -24,9 +68,10 @@ export const VisitorPanel: React.FC<{
   const [name, setName] = useState('');
   const [photos, setPhotos] = useState<(File | null)[]>(() => Array(VISITOR_PHOTO_COUNT).fill(null));
   const [photoInputKey, setPhotoInputKey] = useState(0);
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'REVOKED'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<VisitorFilter>('ALL');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const hints = visitorSlotHints(Boolean(vi));
 
   const previews = useMemo(
@@ -75,16 +120,19 @@ export const VisitorPanel: React.FC<{
   }, [houseId]);
 
   const activeCount = visitors.filter(v => v.status === 'ACTIVE').length;
-  const revokedCount = visitors.filter(v => v.status !== 'ACTIVE').length;
+  const pendingCount = visitors.filter(v => v.status === 'PENDING').length;
+  const rejectedCount = visitors.filter(v => v.status === 'REJECTED').length;
+  const revokedCount = visitors.filter(v => v.status === 'REVOKED').length;
   const filteredVisitors = useMemo(() => {
+    const isVi = Boolean(vi);
     const sorted = [...visitors].sort((a, b) => {
-      if (a.status === b.status) return b.faceVisitorId - a.faceVisitorId;
-      return a.status === 'ACTIVE' ? -1 : 1;
+      const orderDiff = visitorStatusMeta(a.status, isVi).order - visitorStatusMeta(b.status, isVi).order;
+      if (orderDiff !== 0) return orderDiff;
+      return b.faceVisitorId - a.faceVisitorId;
     });
-    if (statusFilter === 'ACTIVE') return sorted.filter(v => v.status === 'ACTIVE');
-    if (statusFilter === 'REVOKED') return sorted.filter(v => v.status !== 'ACTIVE');
-    return sorted;
-  }, [visitors, statusFilter]);
+    if (statusFilter === 'ALL') return sorted;
+    return sorted.filter(v => v.status === statusFilter);
+  }, [visitors, statusFilter, vi]);
 
   if (!houseId) return null;
 
@@ -94,12 +142,20 @@ export const VisitorPanel: React.FC<{
     if (!isOwner || !ready) return;
     setBusy(true);
     setError('');
+    setNotice('');
     try {
       const resized = await Promise.all(photos.map(p => resizeEnrollmentImage(p!)));
-      await liveRecognitionApi.registerVisitor(houseId, name.trim(), resized);
+      const created = await liveRecognitionApi.registerVisitor(houseId, name.trim(), resized);
       setName('');
       setPhotos(Array(VISITOR_PHOTO_COUNT).fill(null));
       setPhotoInputKey(key => key + 1);
+      if (created?.status === 'PENDING') {
+        setNotice(
+          vi
+            ? 'Đã lưu ảnh khách thăm ở trạng thái Đang chờ AI xử lý. Hệ thống sẽ tự kích hoạt khi dịch vụ Face AI sẵn sàng.'
+            : 'Visitor photos saved as PENDING. It will activate automatically once the Face AI service is available.',
+        );
+      }
       invalidateCachedHouseVisitors(houseId);
       reload();
     } catch (err: any) {
@@ -113,6 +169,7 @@ export const VisitorPanel: React.FC<{
     if (!isOwner) return;
     setBusy(true);
     setError('');
+    setNotice('');
     try {
       await liveRecognitionApi.revokeVisitor(houseId, id);
       invalidateCachedHouseVisitors(houseId);
@@ -147,6 +204,12 @@ export const VisitorPanel: React.FC<{
           {error && (
             <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
               {error}
+            </div>
+          )}
+
+          {notice && (
+            <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-800">
+              {notice}
             </div>
           )}
 
@@ -267,16 +330,18 @@ export const VisitorPanel: React.FC<{
               </h2>
               <p className="text-xs text-slate-500">
                 {vi
-                  ? `${activeCount} đang hoạt động · ${revokedCount} đã hủy`
-                  : `${activeCount} active · ${revokedCount} revoked`}
+                  ? `${activeCount} đang hoạt động · ${pendingCount} đang chờ AI${rejectedCount > 0 ? ` · ${rejectedCount} không đạt` : ''} · ${revokedCount} đã hủy`
+                  : `${activeCount} active · ${pendingCount} pending${rejectedCount > 0 ? ` · ${rejectedCount} rejected` : ''} · ${revokedCount} revoked`}
               </p>
             </div>
           </div>
 
-          <div className="inline-flex rounded-xl bg-slate-100 p-1 text-[11px] font-bold">
+          <div className="inline-flex flex-wrap rounded-xl bg-slate-100 p-1 text-[11px] font-bold gap-0.5">
             {([
               { id: 'ALL', label: vi ? `Tất cả (${visitors.length})` : `All (${visitors.length})` },
               { id: 'ACTIVE', label: vi ? `Đang hoạt động (${activeCount})` : `Active (${activeCount})` },
+              { id: 'PENDING', label: vi ? `Đang chờ AI (${pendingCount})` : `Pending (${pendingCount})` },
+              { id: 'REJECTED', label: vi ? `Không đạt (${rejectedCount})` : `Rejected (${rejectedCount})` },
               { id: 'REVOKED', label: vi ? `Đã hủy (${revokedCount})` : `Revoked (${revokedCount})` },
             ] as const).map(tab => (
               <button
@@ -306,27 +371,27 @@ export const VisitorPanel: React.FC<{
             </li>
           )}
           {filteredVisitors.map(v => {
-            const isActive = v.status === 'ACTIVE';
+            const meta = visitorStatusMeta(v.status, Boolean(vi));
+            const canRevoke = isOwner && v.status !== 'REVOKED';
             return (
               <li key={v.faceVisitorId} className="flex items-center justify-between gap-3 py-3.5">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-extrabold ${
-                    isActive ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-400 border border-slate-200'
-                  }`}>
+                  <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-extrabold ${meta.avatarClass}`}>
                     {v.displayName.slice(0, 2).toUpperCase()}
                   </div>
                   <div className="min-w-0">
                     <div className="text-sm font-bold text-slate-900 truncate">{v.displayName}</div>
-                    <div className="mt-0.5 flex items-center gap-1.5">
-                      <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${
-                        isActive ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500 border border-slate-200'
-                      }`}>
-                        {isActive ? (vi ? 'Đang hoạt động' : 'ACTIVE') : (vi ? 'Đã hủy' : 'REVOKED')}
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                      <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${meta.badgeClass}`}>
+                        {meta.label}
                       </span>
+                      {meta.hint && (
+                        <span className="text-[11px] text-slate-500 truncate">{meta.hint}</span>
+                      )}
                     </div>
                   </div>
                 </div>
-                {isOwner && isActive && (
+                {canRevoke && (
                   <button
                     type="button"
                     disabled={busy}

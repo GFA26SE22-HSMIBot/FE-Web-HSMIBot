@@ -19,11 +19,13 @@ export interface LiveRecognitionEventView {
   hasEvidence: boolean;
 }
 
+export type VisitorStatus = 'ACTIVE' | 'PENDING' | 'REJECTED' | 'REVOKED';
+
 export interface FaceVisitorView {
   faceVisitorId: number;
   houseId: number;
   displayName: string;
-  status: 'ACTIVE' | 'REVOKED' | string;
+  status: VisitorStatus | string;
   createdAt: string;
   revokedAt?: string | null;
 }
