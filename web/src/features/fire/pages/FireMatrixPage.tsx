@@ -53,7 +53,7 @@ import {
   LiveEnvironmentStatus,
   EnvironmentMeasurementStatus,
 } from '../../dashboard/components/EnvironmentSensors';
-import { LiveSensorKey, SensorStatus, displayGasReading, unitLabel } from '../../dashboard/liveEnvironment';
+import { LiveSensorKey, SensorStatus, unitLabel } from '../../dashboard/liveEnvironment';
 import { ShimmerBlock } from '../../../components/ui/SkeletonShimmer';
 
 interface FireMatrixViewProps {
@@ -82,9 +82,9 @@ interface LocalSensorItem {
   isCustomFromBackend?: boolean;
 }
 
-// Active sensor metrics synchronized with the Home Dashboard units (°C, ppm, %, ppm).
+// Active sensor metrics synchronized with the Home Dashboard units.
 export const HARDWARE_METRICS = [
-  'TEMPERATURE', 'SMOKE_PPM', 'HUMIDITY', 'AIR_QUALITY_PPM',
+  'TEMPERATURE', 'SMOKE', 'HUMIDITY', 'AIR_QUALITY',
 ] as const;
 
 const DEFAULT_STANDARD_SENSORS: LocalSensorItem[] = [
@@ -152,38 +152,6 @@ const DEFAULT_STANDARD_SENSORS: LocalSensorItem[] = [
     criticalThreshold: NaN,
     enabled: false,
   },
-  {
-    metricType: 'SMOKE_PPM',
-    nameKey: 'fire:sensorSmokePpmName',
-    descKey: 'fire:sensorSmokePpmDesc',
-    icon: Flame,
-    iconBg: 'bg-orange-50',
-    iconColor: 'text-orange-600',
-    badgeColor: 'bg-orange-100 text-orange-800 border-orange-300',
-    unit: 'PPM',
-    sensorType: 'MQ2',
-    minimum: 200,
-    maximum: 10000,
-    warningThreshold: 300,
-    criticalThreshold: 800,
-    enabled: false,
-  },
-  {
-    metricType: 'AIR_QUALITY_PPM',
-    nameKey: 'fire:sensorAirQualityPpmName',
-    descKey: 'fire:sensorAirQualityPpmDesc',
-    icon: Wind,
-    iconBg: 'bg-cyan-50',
-    iconColor: 'text-cyan-600',
-    badgeColor: 'bg-cyan-100 text-cyan-800 border-cyan-300',
-    unit: 'PPM',
-    sensorType: 'MQ135',
-    minimum: 10,
-    maximum: 10000,
-    warningThreshold: 1000,
-    criticalThreshold: 2000,
-    enabled: false,
-  },
 ];
 
 function buildSensorsFromRaw(
@@ -204,11 +172,10 @@ function buildSensorsFromRaw(
 
   beThresholds.forEach(tView => {
     const match = mergedList.find(s => s.metricType === tView.metricType);
-    if (match && tView.configuration) {
+    if (match && tView.configuration?.unit === match.unit) {
       match.thresholdId = tView.thresholdId;
       match.warningThreshold = Number(tView.configuration.warningThreshold);
       match.criticalThreshold = Number(tView.configuration.criticalThreshold);
-      match.unit = tView.configuration.unit || match.unit;
       match.enabled = Boolean(tView.configuration.enabled);
     }
   });
@@ -257,18 +224,8 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
         return readings.temperatureC ? { value: readings.temperatureC.value, unit: unitLabel('CELSIUS', isVI), status: readings.temperatureC.status } : null;
       case 'SMOKE':
         return readings.mq2RawAdc ? { value: readings.mq2RawAdc.value, unit: unitLabel('ADC_COUNT', isVI), status: readings.mq2RawAdc.status } : null;
-      case 'SMOKE_PPM': {
-        if (!readings.mq2RawAdc) return null;
-        const gas = displayGasReading(readings.mq2RawAdc, liveEnvironment.view.environment?.mq2 ?? null);
-        return gas.value !== null ? { value: gas.value, unit: unitLabel('PPM', isVI), status: readings.mq2RawAdc.status } : null;
-      }
       case 'AIR_QUALITY':
         return readings.mq135RawAdc ? { value: readings.mq135RawAdc.value, unit: unitLabel('ADC_COUNT', isVI), status: readings.mq135RawAdc.status } : null;
-      case 'AIR_QUALITY_PPM': {
-        if (!readings.mq135RawAdc) return null;
-        const gas = displayGasReading(readings.mq135RawAdc, liveEnvironment.view.environment?.mq135 ?? null);
-        return gas.value !== null ? { value: gas.value, unit: unitLabel('PPM', isVI), status: readings.mq135RawAdc.status } : null;
-      }
       case 'HUMIDITY':
         return readings.humidityPct ? { value: readings.humidityPct.value, unit: unitLabel('PERCENT', isVI), status: readings.humidityPct.status } : null;
       default:
@@ -696,6 +653,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
           const orig = originalSensors.find(s => s.metricType === item.metricType);
           const liveReading = getLiveSensorReading(item.metricType);
           const displayUnit = unitLabel(item.unit, isVI);
+          const lowerBandLabel = t(item.unit === 'ADC_COUNT' ? 'fire:belowSignalThreshold' : 'fire:safeZone');
           const hasChanges = Boolean(
             orig && (
               !Object.is(orig.warningThreshold, item.warningThreshold) ||
@@ -736,11 +694,6 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                           {isVI ? 'Mức gợi ý tiêu chuẩn cho gia đình — bật cảnh báo và nhấn Lưu thay đổi để áp dụng.' : 'Recommended home limits — enable alerts and click Save Changes to apply.'}
                         </p>
                       )}
-                      {(item.metricType === 'SMOKE' || item.metricType === 'AIR_QUALITY' || item.metricType === 'SMOKE_PPM' || item.metricType === 'AIR_QUALITY_PPM') && (
-                        <p className="text-xs text-slate-600 mt-1">
-                          {isVI ? 'Chỉ số càng cao khi nồng độ khói hoặc khí lạ càng tăng.' : 'Higher values indicate stronger smoke or unusual gas levels in the room.'}
-                        </p>
-                      )}
                       {item.metricType === 'HUMIDITY' && <p className="text-xs text-slate-600 mt-1">{isVI ? 'Cảnh báo khi độ ẩm trong phòng tăng quá cao.' : 'Alerts when indoor humidity gets too high.'}</p>}
                     </div>
                   </div>
@@ -765,7 +718,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
 
                 {/* Phạm vi đo & Đơn vị */}
                 <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 bg-slate-50 px-3.5 py-2 rounded-xl border border-slate-100">
-                  <span>{isVI ? 'Phạm vi đo:' : `${t('fire:hardwareRange')}:`} <strong className="text-slate-800 font-bold">{item.minimum} - {item.maximum} {displayUnit}</strong></span>
+                  <span>{item.unit === 'ADC_COUNT' ? t('fire:signalRange') : isVI ? 'Phạm vi đo' : t('fire:hardwareRange')} <strong className="text-slate-800 font-bold">{item.minimum} - {item.maximum} {displayUnit}</strong></span>
                   <span>{isVI ? 'Đơn vị đo:' : `${t('fire:measurementUnit')}:`} <strong className="text-slate-800 font-bold">{displayUnit}</strong></span>
                 </div>
 
@@ -786,7 +739,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                 {/* THANH ĐO TRỰC QUAN (VISUAL GAUGE BAR) */}
                 {Number.isFinite(item.warningThreshold) && Number.isFinite(item.criticalThreshold) && <div className="space-y-1.5 pt-1">
                   <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                    <span className="text-emerald-700">● {t('fire:safeZone')} (&lt;{item.warningThreshold})</span>
+                    <span className="text-emerald-700">● {lowerBandLabel} (&lt;{item.warningThreshold})</span>
                     <span className="text-amber-700">● {t('fire:warningZone')} ({item.warningThreshold} - {item.criticalThreshold})</span>
                     <span className="text-red-700">● {t('fire:criticalZone')} (&gt;{item.criticalThreshold})</span>
                   </div>
@@ -795,7 +748,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                     <div 
                       style={{ width: `${warningPct}%` }}
                       className="bg-emerald-500 h-full transition-all duration-300"
-                      title={`${t('fire:safeZone')}: < ${item.warningThreshold} ${displayUnit}`}
+                      title={`${lowerBandLabel}: < ${item.warningThreshold} ${displayUnit}`}
                     />
                     <div 
                       style={{ width: `${Math.max(0, criticalPct - warningPct)}%` }}

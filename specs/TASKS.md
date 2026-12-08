@@ -83,6 +83,7 @@
 - [x] **Task 8.1:** Hiển thị biểu đồ đo lường cảm biến khí khói MQ-2, MQ-135, Nhiệt độ và Độ ẩm.
 - [x] **Task 8.2:** Phân loại nhãn dữ liệu cảm biến: `LIVE` (Tươi), `STALE` (Cũ quá hạn), `UNAVAILABLE` (Mất kết nối).
 - [x] **Task 8.3:** Phát cảnh báo âm thanh và hiệu ứng viền đỏ khi phát sinh sự cố nguy hiểm (`CRITICAL`).
+- [x] **Task 8.4:** Hiển thị tín hiệu MQ-2 và MQ-135 theo thang ADC. Hiển thị tỷ số điện trở khi có hiệu chuẩn và cấu hình cảnh báo theo ngưỡng ADC.
 
 ### Phase 9: Nghiệm thu & Kiểm tra Chất lượng (Verification & Quality Assurance)
 - [x] **Task 9.1:** Đảm bảo 100% Unit Tests vượt qua bài kiểm tra tự động (`249/249 tests passed`).

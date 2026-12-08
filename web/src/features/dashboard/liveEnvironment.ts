@@ -58,8 +58,8 @@ export interface LiveEnvironmentView {
 
 /** Display metadata only. Unit and metric always come from the payload. */
 export const SENSOR_DESCRIPTORS: Record<LiveSensorKey, { metric: string; unit: string; vi: string; en: string }> = {
-  mq2RawAdc: { metric: 'SMOKE', unit: 'ADC_COUNT', vi: 'Khói & Khí gas', en: 'Smoke (MQ-2)' },
-  mq135RawAdc: { metric: 'AIR_QUALITY', unit: 'ADC_COUNT', vi: 'Chất lượng không khí', en: 'Air quality (MQ-135)' },
+  mq2RawAdc: { metric: 'SMOKE', unit: 'ADC_COUNT', vi: 'Tín hiệu khói & khí gas (MQ-2)', en: 'Smoke & gas signal (MQ-2)' },
+  mq135RawAdc: { metric: 'AIR_QUALITY', unit: 'ADC_COUNT', vi: 'Tín hiệu không khí (MQ-135)', en: 'Air quality signal (MQ-135)' },
   temperatureC: { metric: 'TEMPERATURE', unit: 'CELSIUS', vi: 'Nhiệt độ', en: 'Temperature' },
   humidityPct: { metric: 'HUMIDITY', unit: 'PERCENT', vi: 'Độ ẩm', en: 'Humidity' },
 };
@@ -105,34 +105,7 @@ const GAS_STATUSES = new Set([
 ]);
 const MEASUREMENT_STATUSES = new Set(['READY', 'BELOW_RANGE', 'OUT_OF_RANGE', 'UNAVAILABLE']);
 
-export function gasTargetLabel(gas: string | null | undefined, vi: boolean): string | null {
-  if (!gas) return null;
-  if (gas === 'CO2_EQ') {
-    return vi
-      ? 'Chất lượng không khí (ước tính tương đối, không phải CO₂ chuyên dụng)'
-      : 'CO2_EQ (MQ-135 proxy, not NDIR CO₂ / AQI)';
-  }
-  if (gas === 'SMOKE') {
-    return vi ? 'Khói & Khí gas (ước tính)' : 'SMOKE (MQ-2 datasheet estimate)';
-  }
-  return gas;
-}
-
 const EXTRAPOLATED = new Set(['BELOW_RANGE', 'OUT_OF_RANGE']);
-
-/** True when FE should show the calculated ppm (in-band or extrapolated). */
-export function hasDisplayablePpm(estimate: LiveGasEstimate | null): boolean {
-  if (!estimate || estimate.ppm === null) return false;
-  if (estimate.calibrationStatus === 'READY') return true;
-  if (estimate.calibrationStatus !== 'CALIBRATED') return false;
-  const m = estimate.measurementStatus;
-  return m === null || m === 'READY' || EXTRAPOLATED.has(m);
-}
-
-/** @deprecated alias — display uses hasDisplayablePpm; alerts stay in-band on Backend. */
-export function hasUsablePpm(estimate: LiveGasEstimate | null): boolean {
-  return hasDisplayablePpm(estimate);
-}
 
 export function parseGasEstimate(raw: unknown): LiveGasEstimate | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -160,46 +133,6 @@ export function parseGasEstimate(raw: unknown): LiveGasEstimate | null {
     ppm: inBand || extrapolated ? ppm : null,
     rsOhm: finite(node.rsOhm),
     rsOverR0: finite(node.rsOverR0),
-  };
-}
-
-/**
- * ppm is the primary display unit continuously when calculable (including extrapolated).
- * ADC raw stays in secondary for debug only.
- */
-export function displayGasReading(
-  adc: LiveSensorReading,
-  estimate: LiveGasEstimate | null,
-): { value: number | null; unit: string; secondary: string | null; gas: string | null; estimated: boolean } {
-  const adcNote = adc.value !== null ? `ADC ${adc.value}` : null;
-  if (hasDisplayablePpm(estimate)) {
-    const extrapolated = !!estimate!.measurementStatus && EXTRAPOLATED.has(estimate!.measurementStatus);
-    const noteParts = [
-      extrapolated
-        ? (estimate!.measurementStatus === 'BELOW_RANGE'
-          ? 'extrapolated · below datasheet band'
-          : 'extrapolated · above datasheet band')
-        : null,
-      adcNote,
-    ].filter(Boolean);
-    return {
-      value: estimate!.ppm,
-      unit: 'PPM',
-      secondary: noteParts.length ? noteParts.join(' · ') : null,
-      gas: estimate!.gas,
-      estimated: true,
-    };
-  }
-  const statusParts = estimate
-    ? [estimate.calibrationStatus, estimate.measurementStatus].filter(Boolean)
-    : ['UNAVAILABLE'];
-  const secondary = [...statusParts, adcNote].filter(Boolean).join(' · ') || null;
-  return {
-    value: null,
-    unit: 'PPM',
-    secondary,
-    gas: estimate?.gas ?? null,
-    estimated: false,
   };
 }
 

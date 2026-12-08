@@ -68,7 +68,7 @@ test('scheduleApi.list (size=9) and scheduleApi.historyPage (size=10) build expe
 });
 
 test('FireMatrixPage shows only the 4 active sensors with Dashboard units (°C, ppm, %)', () => {
-  assert.deepEqual([...HARDWARE_METRICS], ['TEMPERATURE', 'SMOKE_PPM', 'HUMIDITY', 'AIR_QUALITY_PPM']);
+  assert.deepEqual([...HARDWARE_METRICS], ['TEMPERATURE', 'SMOKE', 'HUMIDITY', 'AIR_QUALITY']);
   assert.equal(unitLabel('CELSIUS'), '°C');
   assert.equal(unitLabel('PERCENT'), '%');
   assert.equal(unitLabel('PPM'), 'ppm');
