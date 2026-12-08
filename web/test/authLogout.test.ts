@@ -378,6 +378,7 @@ describe('Instant optimistic logout & session safety', () => {
     assert.match(mainSrc, /vite:preloadError/);
     assert.match(appSrc, /React\.lazy\(loadAppLayout\)/);
     assert.match(appSrc, /loadAppLayout\(\)/);
+    assert.doesNotMatch(appSrc, /getAuthGeneration\(\)\s*===\s*bootGen\)\s*setIsCheckingSession\(false\)/);
     assert.match(appLayoutSrc, /hsmibot_houses_cache_u_/);
     assert.match(appLayoutSrc, /hasMember && !hasOwner/);
     assert.match(appLayoutSrc, /hsmibot_login_notice/);

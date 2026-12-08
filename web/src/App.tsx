@@ -72,7 +72,7 @@ export default function App() {
           // Không có refresh token hợp lệ -> hiển thị màn hình đăng nhập
         })
         .finally(() => {
-          if (mounted && authApi.getAuthGeneration() === bootGen) setIsCheckingSession(false);
+          if (mounted) setIsCheckingSession(false);
         });
     } else if (authApi.getAccessToken()) {
       // Rehydrate the system role from BE before rendering routes: the cached
@@ -104,7 +104,7 @@ export default function App() {
           localStorage.setItem('hsmibot_user', JSON.stringify(safeUser));
         })
         .finally(() => {
-          if (mounted && authApi.getAuthGeneration() === bootGen) setIsCheckingSession(false);
+          if (mounted) setIsCheckingSession(false);
         });
     } else {
       const safeUser = { ...currentUser, systemRole: 'USER' as const };
@@ -114,6 +114,7 @@ export default function App() {
     }
 
     const handleSessionExpired = () => {
+      setIsCheckingSession(false);
       setCurrentUser(null);
     };
 
@@ -148,6 +149,7 @@ export default function App() {
     } catch (e) {
       window.location.hash = 'dashboard';
     }
+    setIsCheckingSession(false);
     setCurrentUser(user);
     localStorage.setItem('hsmibot_user', JSON.stringify(user));
   };
