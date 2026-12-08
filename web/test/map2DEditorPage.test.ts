@@ -266,7 +266,7 @@ describe('Blueprint Document Serialization & App Wiring', () => {
     assert.equal(reparsed.editorPrefs.interiorObstacleOpacity, 40);
   });
 
-  it('renders classic SVG endpoint markers with type cards and keeps zone HTML overlays', () => {
+  it('keeps classic SVG endpoint discs and only shows a dark hover tooltip for names', () => {
     assert.ok(computeMapLabelScale(0.85) > 1);
     assert.equal(computeMapLabelScale(1.0), 1);
     assert.equal(formatEndpointTypeText('CHARGER', false, true), 'Trạm sạc');
@@ -309,23 +309,27 @@ describe('Blueprint Document Serialization & App Wiring', () => {
       isVI: true,
     };
 
-    const withLabelsHtml = renderToStaticMarkup(
+    const idleHtml = renderToStaticMarkup(
+      React.createElement(ClassroomHumanCanvasLayer, { ...mapProps, showEndpointLabels: true }),
+    );
+    assert.match(idleHtml, /Phòng khách/);
+    assert.doesNotMatch(idleHtml, /Dock Sạc/);
+    assert.doesNotMatch(idleHtml, /Bàn Ăn/);
+    assert.doesNotMatch(idleHtml, /font-size="0\.65"/);
+
+    const hoveredHtml = renderToStaticMarkup(
       React.createElement(ClassroomHumanCanvasLayer, { ...mapProps, showEndpointLabels: true, hoveredEndpointId: 12 }),
     );
-    assert.match(withLabelsHtml, /Phòng khách/);
-    assert.match(withLabelsHtml, /Dock Sạc/);
-    assert.match(withLabelsHtml, /Bàn Ăn/);
-    assert.match(withLabelsHtml, /Trạm sạc/);
-    assert.match(withLabelsHtml, /Điểm đến · 90°/);
-    assert.match(withLabelsHtml, /font-size="0\.65"/);
-    assert.doesNotMatch(withLabelsHtml, /ep-marker-/);
+    assert.match(hoveredHtml, /Bàn Ăn/);
+    assert.match(hoveredHtml, /Điểm đến · 90°/);
+    assert.match(hoveredHtml, /bg-slate-900\/95/);
+    assert.doesNotMatch(hoveredHtml, /Dock Sạc/);
 
     const hiddenLabelsHtml = renderToStaticMarkup(
-      React.createElement(ClassroomHumanCanvasLayer, { ...mapProps, showEndpointLabels: false, showZoneLabels: false }),
+      React.createElement(ClassroomHumanCanvasLayer, { ...mapProps, showEndpointLabels: false, showZoneLabels: false, hoveredEndpointId: 12 }),
     );
     assert.match(hiddenLabelsHtml, /<polygon/);
     assert.doesNotMatch(hiddenLabelsHtml, />Phòng khách</);
-    assert.doesNotMatch(hiddenLabelsHtml, />Dock Sạc</);
     assert.doesNotMatch(hiddenLabelsHtml, />Bàn Ăn</);
 
     const selectedZoneWithHiddenLabelsHtml = renderToStaticMarkup(

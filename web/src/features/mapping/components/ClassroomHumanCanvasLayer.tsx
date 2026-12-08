@@ -301,7 +301,7 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
         })}
 
         {/* =========================================================================
-            6. BACKEND ENDPOINTS / WAYPOINTS (classic SVG: heading + disc + card)
+            6. BACKEND ENDPOINTS / WAYPOINTS (classic SVG disc + heading; no permanent labels)
             ========================================================================= */}
         {showEndpoints && visibleEndpoints.map((ep) => {
           const isSelected = selectedEndpointId === ep.endpointId || selectedEndpointId === String(ep.endpointId);
@@ -310,10 +310,7 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
           const pt = metricToPct(ep.x, ep.y);
           const markerColor = ep.navigationBlocked ? '#BE123C' : ep.endpointType === 'CHARGER' ? '#059669' : ep.endpointType === 'PARK' ? '#D97706' : ep.endpointType === 'EXIT' ? '#E11D48' : '#0284C7';
           const markerSelectedColor = ep.navigationBlocked ? '#9F1239' : ep.endpointType === 'CHARGER' ? '#047857' : ep.endpointType === 'PARK' ? '#B45309' : ep.endpointType === 'EXIT' ? '#BE123C' : '#0369A1';
-          const endpointLabel = formatEndpointTypeText(ep.endpointType, ep.navigationBlocked, isVI);
           const angleRad = ep.yaw || 0;
-          const deg = ((angleRad * 180 / Math.PI) % 360 + 360) % 360;
-          const showLabelCard = showEndpointLabels || isActive;
 
           return (
             <g
@@ -329,8 +326,6 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
               } : undefined}
               transform={`translate(${pt.x}, ${pt.y})`}
             >
-              <title>{`${ep.name} · ${endpointLabel} (${deg.toFixed(0)}°)`}</title>
-
               <g transform={`rotate(${-angleRad * (180 / Math.PI)})`}>
                 <line
                   x1="0.6"
@@ -356,27 +351,6 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
                 strokeWidth="0.25"
               />
               <circle cx="0" cy="0" r="0.3" fill="#FFFFFF" />
-
-              {showLabelCard && (
-                <g filter="url(#clsCardShadowLight)" transform={`rotate(${-mapRotation})`}>
-                  <rect
-                    x="-5"
-                    y="1.3"
-                    width="10"
-                    height="2.8"
-                    rx="0.5"
-                    fill="#FFFFFF"
-                    stroke={isSelected ? '#E11D48' : markerSelectedColor}
-                    strokeWidth="0.2"
-                  />
-                  <text x="0" y="2.35" fill="#0F172A" fontSize="0.65" fontWeight="bold" textAnchor="middle" fontFamily="sans-serif">
-                    {ep.name}
-                  </text>
-                  <text x="0" y="3.45" fill={markerSelectedColor} fontSize="0.48" fontWeight="bold" textAnchor="middle" fontFamily="sans-serif">
-                    {isActive ? `${endpointLabel} · ${deg.toFixed(0)}°` : endpointLabel}
-                  </text>
-                </g>
-              )}
             </g>
           );
         })}
@@ -402,8 +376,35 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
       </svg>
 
       {/* =========================================================================
-          CRISP HTML OVERLAYS: ZONES, DIMENSION BADGES & ENDPOINT MARKERS
+          CRISP HTML OVERLAYS: ZONES, DIMENSION BADGES & ENDPOINT HOVER TOOLTIPS
           ========================================================================= */}
+      {showEndpoints && showEndpointLabels && (
+        <div className="absolute inset-0 w-full h-full pointer-events-none select-none z-[24] overflow-visible">
+          {visibleEndpoints.map((ep) => {
+            const isSelected = selectedEndpointId === ep.endpointId || selectedEndpointId === String(ep.endpointId);
+            const isHovered = hoveredEndpointId === ep.endpointId || hoveredEndpointId === String(ep.endpointId);
+            if (!isSelected && !isHovered) return null;
+            const pt = metricToPct(ep.x, ep.y);
+            const endpointLabel = formatEndpointTypeText(ep.endpointType, ep.navigationBlocked, isVI);
+            const deg = (((ep.yaw || 0) * 180 / Math.PI) % 360 + 360) % 360;
+            return (
+              <div
+                key={`ep-tip-${ep.endpointId}`}
+                className="absolute z-[38] pointer-events-none"
+                style={{ left: `${pt.x}%`, top: `${pt.y}%`, transform: `translate(-50%, calc(-100% - 10px)) ${labelTransform}` }}
+              >
+                <div className="whitespace-nowrap rounded-lg bg-slate-900/95 text-white px-2.5 py-1.5 shadow-xl border border-white/15">
+                  <div className="text-[11px] font-bold leading-tight text-white">{ep.name}</div>
+                  <div className={`text-[9.5px] font-mono leading-tight mt-0.5 ${ep.navigationBlocked ? 'text-rose-300' : 'text-slate-300'}`}>
+                    {endpointLabel} · {deg.toFixed(0)}°
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {showZones && (
         <div className="absolute inset-0 w-full h-full pointer-events-none select-none z-[17] overflow-visible">
           {backendZones.map((z) => {
