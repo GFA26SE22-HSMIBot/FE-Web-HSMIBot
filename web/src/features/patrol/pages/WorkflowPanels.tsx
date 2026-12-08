@@ -33,6 +33,7 @@ import { EndpointView, ZoneView, mappingApi } from '../../../services/mappingApi
 import { detectionMode, DOCK_ENDPOINT_TYPES, EDITABLE_ACTIONS, maxTimeoutSeconds, MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS, MOVE_TO_POINT_MAX_TIMEOUT_SECONDS, PATROL_ZONE_MAX_TIMEOUT_SECONDS, validateStepWrite, visionConfig, WAIT_MAX_SECONDS, WAIT_MIN_SECONDS, waitDisplay, waitSeconds, type WaitUnit } from '../workflowContract';
 
 import { personEvidenceSample } from '../workflowSamples';
+import { navigableMoveEndpoints } from '../zoneEndpointCandidates';
 
 import { ZoneEndpointOrderPanel } from '../ZoneEndpointOrderPanel';
 
@@ -4725,7 +4726,7 @@ function StepEditorDialog({
 
   const destinationEndpoints = draft.action === 'DOCK'
     ? endpoints.filter(endpoint => DOCK_ENDPOINT_TYPES.has(endpoint.endpointType) && !endpoint.navigationBlocked)
-    : endpoints.filter(endpoint => endpoint.endpointType === 'WAYPOINT' && !endpoint.navigationBlocked);
+    : navigableMoveEndpoints(endpoints);
   const patrolZones = zones.filter(zone => zone.zoneType === 'SPEED' || zone.zoneType === 'FREE_SPEED');
 
   const waitTotalSeconds = waitSeconds(Number(draft.waitDurationSeconds), draft.waitUnit);
