@@ -39,7 +39,18 @@ export const LoginForm: React.FC<LoginFormProps> = ({
 
   // UI States
   const [loading, setLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(() => {
+    try {
+      const notice = sessionStorage.getItem('hsmibot_login_notice');
+      if (notice) {
+        sessionStorage.removeItem('hsmibot_login_notice');
+        return notice;
+      }
+    } catch {
+      /* ignore storage errors */
+    }
+    return null;
+  });
   const [showForgotModal, setShowForgotModal] = useState(false);
 
   // Google Sign-In States

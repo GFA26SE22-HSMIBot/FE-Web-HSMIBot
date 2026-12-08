@@ -148,8 +148,17 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   // viewing/editing (FE state, per house). Selecting never changes the Active Map.
   const realHouseId = effectiveHouse?.house.houseId ?? null;
   const houseMaps = useHouseMaps(realHouseId, realHouseId !== null);
-  const [selectedMapId, setSelectedMapId] = useState<number | null>(null);
-  useEffect(() => { setSelectedMapId(null); }, [realHouseId]);
+  const [selectedMapId, setSelectedMapId] = useState<number | null>(() => {
+    if (!realHouseId || !houseMaps.loaded) return null;
+    return resolveSelectedMapId(houseMaps.maps, readStoredMapId(localStorage, realHouseId), houseMaps.activeMapId);
+  });
+  const prevRealHouseIdRef = useRef<number | null>(realHouseId);
+  useEffect(() => {
+    if (prevRealHouseIdRef.current !== realHouseId) {
+      prevRealHouseIdRef.current = realHouseId;
+      setSelectedMapId(null);
+    }
+  }, [realHouseId]);
   useEffect(() => {
     if (!realHouseId || !houseMaps.loaded) return;
     setSelectedMapId(prev => resolveSelectedMapId(houseMaps.maps, prev ?? readStoredMapId(localStorage, realHouseId), houseMaps.activeMapId));
@@ -166,6 +175,10 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   const [isDemoSelected, setIsDemoSelected] = useState<boolean>(() => {
     return localStorage.getItem('hsmibot_user_selected_demo') === 'true';
   });
+  const initialCachedMap = useMemo(() => {
+    if (isDemoSelected || displayedMapId == null) return null;
+    return mappingApi.getCachedMapById(displayedMapId);
+  }, []);
 
   // Active Selected Map Key State (Supports Multiple Maps per House)
   const [activeMapKey, setActiveMapKey] = useState<string>(() => {
@@ -194,7 +207,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     });
   };
 
-  // Live Backend Mapping Data State (null until loaded from backend)
+  // Live Backend Mapping Data State (hydrated from cache when preloaded)
   const [backendMap, setBackendMap] = useState<MapView | null>(() => {
     const isDemo = localStorage.getItem('hsmibot_user_selected_demo') === 'true';
     const saved = localStorage.getItem('hsmibot_active_map_key');
@@ -216,7 +229,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
         imageUrl: cat.rasterUrl
       };
     }
-    return null;
+    return initialCachedMap;
   });
 
   // Display Name in Navbar: Shows backendMap.mapName when active, otherwise catalog name
@@ -233,7 +246,12 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   const [mapRasterUrl, setMapRasterUrl] = useState<string | null>(() => {
     const isDemo = localStorage.getItem('hsmibot_user_selected_demo') === 'true';
     const saved = localStorage.getItem('hsmibot_active_map_key');
-    return isDemo && saved && MAPS_CATALOG[saved] ? MAPS_CATALOG[saved].rasterUrl : null;
+    if (isDemo && saved && MAPS_CATALOG[saved]) {
+      return MAPS_CATALOG[saved].rasterUrl;
+    }
+    return initialCachedMap
+      ? mappingApi.getCachedMapImageBlobUrl(initialCachedMap.mapId, initialCachedMap.imageSha256)
+      : null;
   });
 
   const mapGeometry = useMemo<MapGeometry>(() => {
@@ -303,7 +321,8 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   const [backendZones, setBackendZones] = useState<ZoneView[]>(() => {
     const isDemo = localStorage.getItem('hsmibot_user_selected_demo') === 'true';
     const saved = localStorage.getItem('hsmibot_active_map_key');
-    return isDemo && saved && MAPS_CATALOG[saved] ? MAPS_CATALOG[saved].defaultZones : [];
+    if (isDemo && saved && MAPS_CATALOG[saved]) return MAPS_CATALOG[saved].defaultZones;
+    return (initialCachedMap ? mappingApi.getCachedZones(initialCachedMap.mapId) : null) ?? [];
   });
   const [draftZonePolygon, setDraftZonePolygon] = useState<{ x: number; y: number }[] | null>(null);
   const [draftEndpointPosition, setDraftEndpointPosition] = useState<{ x: number; y: number } | null>(null);
@@ -311,9 +330,11 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   const [backendEndpoints, setBackendEndpoints] = useState<EndpointView[]>(() => {
     const isDemo = localStorage.getItem('hsmibot_user_selected_demo') === 'true';
     const saved = localStorage.getItem('hsmibot_active_map_key');
-    return isDemo && saved && MAPS_CATALOG[saved] ? MAPS_CATALOG[saved].defaultEndpoints : [];
+    if (isDemo && saved && MAPS_CATALOG[saved]) return MAPS_CATALOG[saved].defaultEndpoints;
+    return (initialCachedMap ? mappingApi.getCachedEndpoints(initialCachedMap.mapId) : null) ?? [];
   });
   const [isLoadingBackendMap, setIsLoadingBackendMap] = useState<boolean>(() => {
+    if (initialCachedMap) return false;
     if (typeof window !== 'undefined') {
       const isDemo = localStorage.getItem('hsmibot_user_selected_demo') === 'true';
       if (isDemo) return false;
@@ -342,7 +363,11 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   };
 
   // Load saved custom 2D blueprint for active backendMap; hide Map 2D tab if none exists
-  const [customBlueprintDoc, setCustomBlueprintDoc] = useState<BlueprintDocumentV1 | null>(null);
+  const [customBlueprintDoc, setCustomBlueprintDoc] = useState<BlueprintDocumentV1 | null>(() => {
+    if (!initialCachedMap) return null;
+    const cachedDoc = mapBlueprintApi.getCachedAppliedBlueprint(initialCachedMap.mapId);
+    return cachedDoc !== undefined ? cachedDoc : null;
+  });
   useEffect(() => {
     const hId = backendMap?.houseId;
     const mId = backendMap?.mapId;
@@ -577,7 +602,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
 
   // Load Backend Data of ONE map (Active Map in navigate, selected map in configure).
   const loadSeq = useRef(0);
-  const visibleMapIdRef = useRef<number | null>(null);
+  const visibleMapIdRef = useRef<number | null>(initialCachedMap?.mapId ?? null);
   const loadBackendMappingData = useCallback(async (hId: number, mapId: number | null, legacyDiscovery = false) => {
     const seq = ++loadSeq.current;
     // Keep the current canvas when refreshing the same map (tab remount / activation poll).

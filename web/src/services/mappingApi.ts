@@ -152,9 +152,10 @@ const mapMemoryCache = new Map<number, { data: MapView; time: number }>();
 const mapByIdMemoryCache = new Map<number, { data: MapView; time: number }>();
 const zonesMemoryCache = new Map<number, { data: ZoneView[]; time: number }>();
 const endpointsMemoryCache = new Map<number, { data: EndpointView[]; time: number }>();
+const mapDependenciesCache = new Map<number, { data: MapDependencies | null; time: number }>();
 /** Session blob URLs for map PNG; keyed by mapId, versioned by imageSha256 when present. */
 const mapImageUrlCache = new Map<number, { version: string; url: string }>();
-const CACHE_TTL_MS = 60_000;
+const CACHE_TTL_MS = 300_000;
 
 function mapImageVersion(mapId: number, imageSha256?: string | null): string {
   return `${mapId}:${imageSha256 || 'unknown'}`;
@@ -164,12 +165,18 @@ function revokeMapImageCache(mapId?: number) {
   if (mapId != null) {
     const hit = mapImageUrlCache.get(mapId);
     if (hit) {
-      URL.revokeObjectURL(hit.url);
+      if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+        URL.revokeObjectURL(hit.url);
+      }
       mapImageUrlCache.delete(mapId);
     }
     return;
   }
-  for (const hit of mapImageUrlCache.values()) URL.revokeObjectURL(hit.url);
+  for (const hit of mapImageUrlCache.values()) {
+    if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(hit.url);
+    }
+  }
   mapImageUrlCache.clear();
 }
 
@@ -180,6 +187,7 @@ export const mappingApi = {
       mapByIdMemoryCache.delete(mapId);
       zonesMemoryCache.delete(mapId);
       endpointsMemoryCache.delete(mapId);
+      mapDependenciesCache.delete(mapId);
       revokeMapImageCache(mapId);
     }
     if (!houseId && !mapId) {
@@ -187,8 +195,50 @@ export const mappingApi = {
       mapByIdMemoryCache.clear();
       zonesMemoryCache.clear();
       endpointsMemoryCache.clear();
+      mapDependenciesCache.clear();
       revokeMapImageCache();
     }
+  },
+
+  getCachedMapById(mapId: number): MapView | null {
+    const cached = mapByIdMemoryCache.get(mapId);
+    if (cached && Date.now() - cached.time < CACHE_TTL_MS) {
+      return cached.data;
+    }
+    return null;
+  },
+
+  getCachedMapImageBlobUrl(mapId: number, imageSha256?: string | null): string | null {
+    const hit = mapImageUrlCache.get(mapId);
+    if (!hit) return null;
+    if (!imageSha256 || hit.version === mapImageVersion(mapId, imageSha256)) {
+      return hit.url;
+    }
+    return null;
+  },
+
+  getCachedZones(mapId: number): ZoneView[] | null {
+    const cached = zonesMemoryCache.get(mapId);
+    if (cached && Date.now() - cached.time < CACHE_TTL_MS) {
+      return cached.data;
+    }
+    return null;
+  },
+
+  getCachedEndpoints(mapId: number): EndpointView[] | null {
+    const cached = endpointsMemoryCache.get(mapId);
+    if (cached && Date.now() - cached.time < CACHE_TTL_MS) {
+      return cached.data;
+    }
+    return null;
+  },
+
+  getCachedMapDependencies(mapId: number): MapDependencies | null | undefined {
+    const cached = mapDependenciesCache.get(mapId);
+    if (cached && Date.now() - cached.time < CACHE_TTL_MS) {
+      return cached.data;
+    }
+    return undefined;
   },
 
   async getMap(houseId: number): Promise<MapView> {
@@ -281,7 +331,7 @@ export const mappingApi = {
   async getMapImageBlobUrl(mapId: number, imageSha256?: string | null): Promise<string> {
     const version = mapImageVersion(mapId, imageSha256);
     const hit = mapImageUrlCache.get(mapId);
-    if (hit && hit.version === version) return hit.url;
+    if (hit && (!imageSha256 || hit.version === version)) return hit.url;
 
     const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}/image`);
     if (!res.ok) {
@@ -289,7 +339,9 @@ export const mappingApi = {
     }
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
-    if (hit) URL.revokeObjectURL(hit.url);
+    if (hit && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(hit.url);
+    }
     mapImageUrlCache.set(mapId, { version, url });
     return url;
   },
@@ -499,9 +551,16 @@ export const mappingApi = {
     return json.data;
   },
 
-  async getMapDependencies(mapId: number): Promise<MapDependencies | null> {
+  async getMapDependencies(mapId: number, bypassCache = false): Promise<MapDependencies | null> {
+    if (!bypassCache) {
+      const cached = mapDependenciesCache.get(mapId);
+      if (cached && Date.now() - cached.time < CACHE_TTL_MS) {
+        return cached.data;
+      }
+    }
     const res = await authApi.authFetch(`${getApiBaseUrl()}/api/maps/${mapId}/dependencies`);
     if (res.status === 403 || res.status === 404) {
+      mapDependenciesCache.set(mapId, { data: null, time: Date.now() });
       return null;
     }
     if (!res.ok) {
@@ -509,7 +568,9 @@ export const mappingApi = {
       throw new Error(err.message || `Lỗi tải ràng buộc bản đồ (HTTP ${res.status})`);
     }
     const json = await res.json();
-    return json.data;
+    const data = (json.data ?? null) as MapDependencies | null;
+    mapDependenciesCache.set(mapId, { data, time: Date.now() });
+    return data;
   },
 
   async deactivateMap(mapId: number, body: MapStatusRequest): Promise<MapView> {
@@ -520,6 +581,8 @@ export const mappingApi = {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.message || `Lỗi vô hiệu hóa bản đồ (${res.status})`);
     }
+    mapByIdMemoryCache.delete(mapId);
+    mapDependenciesCache.delete(mapId);
     const json = await res.json();
     return json.data;
   },
@@ -530,6 +593,7 @@ export const mappingApi = {
     mapByIdMemoryCache.delete(mapId);
     zonesMemoryCache.delete(mapId);
     endpointsMemoryCache.delete(mapId);
+    mapDependenciesCache.delete(mapId);
     revokeMapImageCache(mapId);
     mapMemoryCache.clear();
   },

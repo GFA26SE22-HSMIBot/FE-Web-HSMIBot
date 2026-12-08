@@ -120,10 +120,10 @@ export const useHouseMaps = (houseId: number | null, enabled = true): HouseMaps 
   useEffect(() => {
     if (!enabled || !houseId || !activeMapId) return;
     const timer = window.setTimeout(() => {
-      void prefetchActiveMapOverlayData(houseId, activeMapId);
+      void prefetchActiveMapOverlayData(houseId, activeMapId, activeMap?.imageSha256);
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [enabled, houseId, activeMapId]);
+  }, [enabled, houseId, activeMapId, activeMap?.imageSha256]);
   return {
     maps: scopedMaps,
     activation: scopedActivation,

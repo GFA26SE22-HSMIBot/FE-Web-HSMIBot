@@ -8,8 +8,13 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Language, UserProfile } from './types';
 import { LoginHero, LoginForm, RegisterHero, RegisterForm } from './features/auth';
-import { AppLayout } from './layouts/MainLayout';
+import { AppLayoutSkeleton } from './layouts/MainLayout/AppLayoutSkeleton';
 import { authApi } from './services/authApi';
+import { retryDynamicImport } from './utils/lazyWithRetry';
+
+const loadAppLayout = () =>
+  retryDynamicImport(() => import('./layouts/MainLayout').then((m) => ({ default: m.AppLayout })));
+const LazyAppLayout = React.lazy(loadAppLayout);
 
 export default function App() {
   const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity, i18n } = useAppTranslation();
@@ -51,10 +56,11 @@ export default function App() {
 
   useEffect(() => {
     let mounted = true;
+    const bootGen = authApi.getAuthGeneration();
     if (!currentUser) {
       authApi.refresh()
         .then(() => {
-          if (!mounted) return;
+          if (!mounted || authApi.getAuthGeneration() !== bootGen) return;
           const restored = localStorage.getItem('hsmibot_user');
           if (restored) {
             try {
@@ -73,7 +79,7 @@ export default function App() {
       // house role is not a system-admin permission and may be stale.
       authApi.getMe()
         .then((account) => {
-          if (!mounted) return;
+          if (!mounted || authApi.getAuthGeneration() !== bootGen) return;
           const stored = localStorage.getItem('hsmibot_user');
           const cached = stored ? JSON.parse(stored) as UserProfile : currentUser;
           const verified: UserProfile = {
@@ -87,6 +93,7 @@ export default function App() {
           setCurrentUser(verified);
         })
         .catch(() => {
+          if (!mounted || authApi.getAuthGeneration() !== bootGen) return;
           // Keep the session usable, but unknown legacy sessions get no admin access.
           if (!authApi.getAccessToken()) {
             setCurrentUser(null);
@@ -96,7 +103,9 @@ export default function App() {
           setCurrentUser(safeUser);
           localStorage.setItem('hsmibot_user', JSON.stringify(safeUser));
         })
-        .finally(() => { if (mounted) setIsCheckingSession(false); });
+        .finally(() => {
+          if (mounted) setIsCheckingSession(false);
+        });
     } else {
       const safeUser = { ...currentUser, systemRole: 'USER' as const };
       setCurrentUser(safeUser);
@@ -105,6 +114,7 @@ export default function App() {
     }
 
     const handleSessionExpired = () => {
+      setIsCheckingSession(false);
       setCurrentUser(null);
     };
 
@@ -114,6 +124,15 @@ export default function App() {
       window.removeEventListener('hsmibot:session-expired', handleSessionExpired);
     };
   }, []);
+
+  // Preload AppLayout bundle quietly while the user is on the auth screen
+  useEffect(() => {
+    if (currentUser) return;
+    const timer = window.setTimeout(() => {
+      void loadAppLayout().catch(() => undefined);
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [currentUser]);
 
   // Handle language switch
   const handleLanguageChange = (newLang: Language) => {
@@ -130,6 +149,7 @@ export default function App() {
     } catch (e) {
       window.location.hash = 'dashboard';
     }
+    setIsCheckingSession(false);
     setCurrentUser(user);
     localStorage.setItem('hsmibot_user', JSON.stringify(user));
   };
@@ -163,19 +183,21 @@ export default function App() {
   // If user is authenticated, show Full HSMIBot OS Portal Layout
   if (currentUser) {
     return (
-      <AppLayout
-        currentUser={currentUser}
-        onLogout={handleLogout}
-        lang={lang}
-        onLanguageChange={handleLanguageChange}
-      />
+      <React.Suspense fallback={<AppLayoutSkeleton lang={lang} />}>
+        <LazyAppLayout
+          currentUser={currentUser}
+          onLogout={handleLogout}
+          lang={lang}
+          onLanguageChange={handleLanguageChange}
+        />
+      </React.Suspense>
     );
   }
 
   // Split-Screen Experience: Login or Multi-Step Registration
   return (
     <div className="flex min-h-screen w-full bg-[#F8FAFC] overflow-x-hidden">
-      <AnimatePresence mode="wait">
+      <AnimatePresence initial={false} mode="wait">
         {authMode === 'login' ? (
           <motion.div
             key="login-screen"

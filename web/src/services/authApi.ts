@@ -45,6 +45,8 @@ const USER_KEY = 'hsmibot_user';
 
 let activeRefreshPromise: Promise<string> | null = null;
 let activeLogoutPromise: Promise<void> | null = null;
+let authGeneration = 0;
+let accessTokenExpiresAtMs: number | null = null;
 const DEFAULT_LOGOUT_TIMEOUT_MS = 4000;
 const MAX_WAIT_LOGOUT_BEFORE_LOGIN_MS = 1500;
 
@@ -76,15 +78,26 @@ export function resolveApiUrl(path: string | RequestInfo | URL): string | Reques
 }
 
 export const authApi = {
+  getAuthGeneration(): number {
+    return authGeneration;
+  },
+
   getAccessToken(): string | null {
     return localStorage.getItem(ACCESS_TOKEN_KEY);
   },
 
-  setAccessToken(token: string): void {
+  setAccessToken(token: string, expiresInSeconds?: number | null): void {
     localStorage.setItem(ACCESS_TOKEN_KEY, token);
+    accessTokenExpiresAtMs =
+      typeof expiresInSeconds === 'number' && Number.isFinite(expiresInSeconds) && expiresInSeconds > 0
+        ? Date.now() + expiresInSeconds * 1000
+        : null;
   },
 
   clearSession(): void {
+    authGeneration += 1;
+    accessTokenExpiresAtMs = null;
+    activeRefreshPromise = null;
     localStorage.removeItem(ACCESS_TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
     localStorage.removeItem('hsmibot_selected_house_id');
@@ -109,10 +122,15 @@ export const authApi = {
   isTokenExpiringSoon(thresholdSeconds = 45): boolean {
     const token = this.getAccessToken();
     if (!token) return true;
+    if (accessTokenExpiresAtMs !== null) {
+      return accessTokenExpiresAtMs - Date.now() <= thresholdSeconds * 1000;
+    }
     try {
       const parts = token.split('.');
       if (parts.length !== 3) return true;
-      const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+      const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+      const payload = JSON.parse(atob(padded));
       if (!payload.exp) return false;
       const nowSeconds = Math.floor(Date.now() / 1000);
       return payload.exp - nowSeconds <= thresholdSeconds;
@@ -291,8 +309,10 @@ export const authApi = {
     reportBackendReachable();
 
     const data: LoginResponseData = resJson.data;
+    authGeneration += 1;
+    activeRefreshPromise = null;
     if (data.accessToken) {
-      this.setAccessToken(data.accessToken);
+      this.setAccessToken(data.accessToken, data.expiresIn);
     }
 
     const user: UserProfile = {
@@ -365,8 +385,10 @@ export const authApi = {
     reportBackendReachable();
 
     const data: LoginResponseData = resJson.data;
+    authGeneration += 1;
+    activeRefreshPromise = null;
     if (data.accessToken) {
-      this.setAccessToken(data.accessToken);
+      this.setAccessToken(data.accessToken, data.expiresIn);
     }
 
     const user: UserProfile = {
@@ -394,7 +416,10 @@ export const authApi = {
       return activeRefreshPromise;
     }
 
-    activeRefreshPromise = (async () => {
+    const refreshGen = authGeneration;
+    let currentPromise: Promise<string> | null = null;
+
+    currentPromise = (async () => {
       try {
         let res: Response;
         try {
@@ -419,7 +444,10 @@ export const authApi = {
         if (!res.ok) {
           if (res.status === 401 || res.status === 403) {
             reportBackendReachable();
-            this.clearSession();
+            // Do not let an orphaned pre-login refresh wipe a newer login session
+            if (refreshGen === authGeneration) {
+              this.clearSession();
+            }
             const errorMsg = resJson?.message || 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
             throw new Error(errorMsg);
           }
@@ -432,8 +460,12 @@ export const authApi = {
         reportBackendReachable();
 
         const data: LoginResponseData = resJson.data;
+        if (refreshGen !== authGeneration) {
+          return this.getAccessToken() || data?.accessToken || '';
+        }
+
         if (data?.accessToken) {
-          this.setAccessToken(data.accessToken);
+          this.setAccessToken(data.accessToken, data.expiresIn);
         }
 
         if (data?.account) {
@@ -457,11 +489,14 @@ export const authApi = {
 
         return data.accessToken;
       } finally {
-        activeRefreshPromise = null;
+        if (activeRefreshPromise === currentPromise) {
+          activeRefreshPromise = null;
+        }
       }
     })();
 
-    return activeRefreshPromise;
+    activeRefreshPromise = currentPromise;
+    return currentPromise;
   },
 
   /**
@@ -528,8 +563,9 @@ export const authApi = {
    */
   async authFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
     const resolvedInput = resolveApiUrl(input);
+    const fetchGen = authGeneration;
     // 1. Proactive Refresh: nếu access token sắp hết hạn trong 30s hoặc đã hết hạn, tự động refresh trước
-    if (this.isTokenExpiringSoon(30)) {
+    if (this.getAccessToken() && this.isTokenExpiringSoon(30)) {
       try {
         await this.refresh();
       } catch (err) {
@@ -569,7 +605,7 @@ export const authApi = {
     });
 
     // 2. Reactive Refresh: nếu Backend vẫn trả về 401 UNAUTHORIZED, tự động thử refresh và retry 1 lần
-    if (response.status === 401) {
+    if (response.status === 401 && tokenBefore && fetchGen === authGeneration && this.getAccessToken()) {
       try {
         const tokenNow = this.getAccessToken();
         let activeToken = tokenNow;

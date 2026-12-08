@@ -264,7 +264,8 @@ export function setCachedHouseMaps(houseId: number, entry: HouseMapsCacheEntry):
 
 export async function prefetchActiveMapOverlayData(
   houseId: number,
-  activeMapId: number | null | undefined
+  activeMapId: number | null | undefined,
+  imageSha256?: string | null
 ): Promise<void> {
   if (!houseId || !activeMapId) return;
   const flightKey = `${houseId}_${activeMapId}`;
@@ -272,6 +273,13 @@ export async function prefetchActiveMapOverlayData(
   if (inflight) return inflight;
 
   const task = Promise.all([
+    mappingApi.getMapById ? mappingApi.getMapById(activeMapId).catch(() => undefined) : Promise.resolve(undefined),
+    mappingApi.getMapImageBlobUrl
+      ? mappingApi.getMapImageBlobUrl(activeMapId, imageSha256).catch(() => undefined)
+      : Promise.resolve(undefined),
+    mappingApi.getMapDependencies
+      ? mappingApi.getMapDependencies(activeMapId).catch(() => undefined)
+      : Promise.resolve(undefined),
     mappingApi.listZones(activeMapId).catch(() => undefined),
     mappingApi.listEndpoints(activeMapId).catch(() => undefined),
     mapBlueprintApi.getAppliedBlueprintCached(houseId, activeMapId).catch(() => undefined),
@@ -303,8 +311,10 @@ export async function prefetchHouseMapsData(houseId: number): Promise<void> {
       mapsCache.set(houseId, { maps, activation, cachedAt: Date.now() });
       const activeId = activation?.activeMapId ?? maps.find((m) => m.active)?.mapId ?? null;
       if (activeId) {
-        void prefetchActiveMapOverlayData(houseId, activeId);
+        const activeMap = maps.find((m) => m.mapId === activeId) ?? null;
+        return prefetchActiveMapOverlayData(houseId, activeId, activeMap?.imageSha256);
       }
+      return undefined;
     })
     .catch(() => undefined)
     .finally(() => {

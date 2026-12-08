@@ -167,7 +167,8 @@ export interface SaveBlueprintRequest {
 export const BLUEPRINT_UPDATED_EVENT = 'hsmibot:blueprint-updated';
 
 const appliedBlueprintCache = new Map<number, { doc: BlueprintDocumentV1 | null; time: number }>();
-const CACHE_TTL_MS = 15000;
+const blueprintViewCache = new Map<number, { view: BlueprintView; time: number }>();
+const CACHE_TTL_MS = 300_000;
 
 export function createEmptyBlueprintDocument(
   partialPrefs?: Partial<BlueprintEditorPrefs>
@@ -279,19 +280,39 @@ export function dispatchBlueprintUpdated(mapId: number, appliedDoc: BlueprintDoc
 export function invalidateBlueprintCache(mapId?: number): void {
   if (typeof mapId === 'number') {
     appliedBlueprintCache.delete(mapId);
+    blueprintViewCache.delete(mapId);
   } else {
     appliedBlueprintCache.clear();
+    blueprintViewCache.clear();
   }
 }
 
 export const mapBlueprintApi = {
+  getCachedAppliedBlueprint(mapId: number): BlueprintDocumentV1 | null | undefined {
+    const cached = appliedBlueprintCache.get(mapId);
+    if (cached && Date.now() - cached.time < CACHE_TTL_MS) {
+      return cached.doc;
+    }
+    return undefined;
+  },
+
+  getCachedBlueprintView(mapId: number): BlueprintView | null {
+    const cached = blueprintViewCache.get(mapId);
+    if (cached && Date.now() - cached.time < CACHE_TTL_MS) {
+      return cached.view;
+    }
+    return null;
+  },
+
   async getBlueprint(houseId: number, mapId: number, signal?: AbortSignal): Promise<BlueprintView> {
     const res = await authApi.authFetch(`${getApiBaseUrl()}/api/houses/${houseId}/maps/${mapId}/blueprint`, { signal });
     if (!res.ok) throw await readApiError(res, `Lỗi tải bản vẽ 2D (${res.status})`);
     const json = await res.json().catch(() => null);
     const view = (json?.data ?? json) as BlueprintView;
+    const now = Date.now();
     const parsed = parseBlueprintDocument(view?.draftBlueprintJson || view?.blueprintJson);
-    appliedBlueprintCache.set(mapId, { doc: parsed, time: Date.now() });
+    appliedBlueprintCache.set(mapId, { doc: parsed, time: now });
+    blueprintViewCache.set(mapId, { view, time: now });
     return view;
   },
 
@@ -318,6 +339,7 @@ export const mapBlueprintApi = {
     const json = await res.json().catch(() => null);
     const view = (json?.data ?? json) as BlueprintView;
     const appliedDoc = parseBlueprintDocument(view?.draftBlueprintJson || view?.blueprintJson);
+    blueprintViewCache.set(mapId, { view, time: Date.now() });
     dispatchBlueprintUpdated(mapId, appliedDoc);
     return view;
   },
@@ -339,6 +361,7 @@ export const mapBlueprintApi = {
     const json = await res.json().catch(() => null);
     const view = (json?.data ?? json) as BlueprintView;
     const appliedDoc = parseBlueprintDocument(view?.draftBlueprintJson || view?.blueprintJson);
+    blueprintViewCache.set(mapId, { view, time: Date.now() });
     dispatchBlueprintUpdated(mapId, appliedDoc);
     return view;
   },

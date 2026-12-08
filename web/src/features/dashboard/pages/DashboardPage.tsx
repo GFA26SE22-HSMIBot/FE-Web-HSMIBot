@@ -359,7 +359,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
 
           <div className="relative aspect-video overflow-hidden rounded-xl bg-slate-950">
-            <RobotCameraFeed houseId={selectedHouse?.house.houseId ?? null} imgClassName="h-full w-full object-contain" />
+            <RobotCameraFeed
+              houseId={selectedHouse?.house.houseId ?? null}
+              robotId={houseRobotView?.robotId ?? liveRobotStatus?.robotId ?? undefined}
+              imgClassName="h-full w-full object-contain"
+            />
           </div>
           <div className="space-y-2 pt-2">
             <p className="text-xs text-slate-600">{lang === 'vi' ? 'Điều khiển trực tiếp và tự về trạm sạc hiện chưa khả dụng tại đây. Bạn có thể chọn kịch bản tuần tra trong Điều phối nhiệm vụ để yêu cầu robot thực hiện.' : 'Direct control and docking are unavailable. Select a Workflow in Mission coordination to execute robot actions.'}</p>

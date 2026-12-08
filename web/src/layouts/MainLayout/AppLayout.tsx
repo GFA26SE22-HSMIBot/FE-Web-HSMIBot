@@ -45,22 +45,22 @@ import {
 import { parseBackendDate } from '../../utils/dateTime';
 import { CreateHouseModal, InvitationsModal, HouseOnboardingView, HouseSettingsModal } from '../../features/house';
 import { ShimmerBlock } from '../../components/ui/SkeletonShimmer';
-import { AppLayoutSkeleton } from './AppLayoutSkeleton';
+import { retryDynamicImport } from '../../utils/lazyWithRetry';
 
-const loadSlamStudioPage = () => import('../../features/mapping/pages/SlamStudioPage');
-const loadMapManagementPage = () => import('../../features/mapping/pages/MapManagementPage');
-const loadMappingStudioPage = () => import('../../features/mapping/pages/MappingStudioPage');
-const loadMap2DEditorPage = () => import('../../features/mapping/pages/Map2DEditorPage');
-const loadMissionCoordinationPage = () => import('../../features/patrol/pages/MissionCoordinationPage');
-const loadFamilyMembersPage = () => import('../../features/family/pages/FamilyMembersPage');
-const loadFireMatrixPage = () => import('../../features/fire/pages/FireMatrixPage');
-const loadLiveTeleopVoicePage = () => import('../../features/camera/pages/LiveTeleopVoicePage');
-const loadAiAssistantPage = () => import('../../features/ai/pages/AiAssistantPage');
-const loadIncidentsPage = () => import('../../features/incidents/pages/IncidentsPage');
+const loadSlamStudioPage = () => retryDynamicImport(() => import('../../features/mapping/pages/SlamStudioPage'));
+const loadMapManagementPage = () => retryDynamicImport(() => import('../../features/mapping/pages/MapManagementPage'));
+const loadMappingStudioPage = () => retryDynamicImport(() => import('../../features/mapping/pages/MappingStudioPage'));
+const loadMap2DEditorPage = () => retryDynamicImport(() => import('../../features/mapping/pages/Map2DEditorPage'));
+const loadMissionCoordinationPage = () => retryDynamicImport(() => import('../../features/patrol/pages/MissionCoordinationPage'));
+const loadFamilyMembersPage = () => retryDynamicImport(() => import('../../features/family/pages/FamilyMembersPage'));
+const loadFireMatrixPage = () => retryDynamicImport(() => import('../../features/fire/pages/FireMatrixPage'));
+const loadLiveTeleopVoicePage = () => retryDynamicImport(() => import('../../features/camera/pages/LiveTeleopVoicePage'));
+const loadAiAssistantPage = () => retryDynamicImport(() => import('../../features/ai/pages/AiAssistantPage'));
+const loadIncidentsPage = () => retryDynamicImport(() => import('../../features/incidents/pages/IncidentsPage'));
 const preloadIncidentsPage = loadIncidentsPage;
-const loadSettingsPage = () => import('../../features/settings/pages/SettingsPage');
-const loadUserProfilePage = () => import('../../features/profile/pages/UserProfilePage');
-const loadSystemAdminPage = () => import('../../features/admin/pages/SystemAdminPage');
+const loadSettingsPage = () => retryDynamicImport(() => import('../../features/settings/pages/SettingsPage'));
+const loadUserProfilePage = () => retryDynamicImport(() => import('../../features/profile/pages/UserProfilePage'));
+const loadSystemAdminPage = () => retryDynamicImport(() => import('../../features/admin/pages/SystemAdminPage'));
 
 const SlamStudioView = React.lazy(() => loadSlamStudioPage().then((m) => ({ default: m.SlamStudioView })));
 const MapManagementPage = React.lazy(() => loadMapManagementPage().then((m) => ({ default: m.MapManagementPage })));
@@ -117,29 +117,34 @@ function resolveTabLoader(tab: NavTabId): (() => Promise<unknown>) | null {
   }
 }
 
-export function preloadTabChunk(tab: NavTabId): void {
+const inFlightTabPreloads = new Map<() => Promise<unknown>, Promise<void>>();
+
+export function preloadTabChunk(tab: NavTabId): Promise<void> {
   const loader = resolveTabLoader(tab);
-  if (!loader || preloadedTabLoaders.has(loader)) return;
-  preloadedTabLoaders.add(loader);
-  void loader().catch(() => {
-    preloadedTabLoaders.delete(loader);
-  });
+  if (!loader || preloadedTabLoaders.has(loader)) return Promise.resolve();
+  const existing = inFlightTabPreloads.get(loader);
+  if (existing) return existing;
+  const task = loader()
+    .then(() => {
+      preloadedTabLoaders.add(loader);
+    })
+    .catch(() => {
+      preloadedTabLoaders.delete(loader);
+    })
+    .finally(() => {
+      if (inFlightTabPreloads.get(loader) === task) {
+        inFlightTabPreloads.delete(loader);
+      }
+    });
+  inFlightTabPreloads.set(loader, task);
+  return task;
 }
 
 /**
- * Delays rendering the generic route skeleton by 200ms so preloaded / fast route switches
- * never flash a generic shimmer frame before the tab's own UI mounts.
+ * Renders the generic route shimmer immediately (0ms) whenever a lazy tab chunk is still fetching,
+ * so clicking a tab navigates into it right away without freezing on the previous view.
  */
 const RouteViewFallback: React.FC<{ lang: Language }> = ({ lang }) => {
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setVisible(true), 200);
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  if (!visible) return null;
-
   return (
     <div className="p-6 space-y-5 animate-in fade-in duration-150" aria-busy="true" aria-label={lang === 'vi' ? 'Đang tải màn hình...' : 'Loading view...'}>
       <div className="flex items-center justify-between gap-4">
@@ -350,16 +355,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     map2DSaveDraftRef.current = saveDraft ?? null;
   }, []);
 
-  const [isTabTransitionPending, startTabTransition] = React.useTransition();
-
   const commitTabChange = useCallback((tab: NavTabId) => {
     setMobileNavOpen(false);
     if (isSystemAdmin && tab !== 'system_admin' && tab !== 'profile') tab = 'system_admin';
     if (!isSystemAdmin && tab === 'system_admin') tab = 'dashboard';
     preloadTabChunk(tab);
-    startTabTransition(() => {
-      setCurrentTab(tab);
-    });
+    setCurrentTab(tab);
     localStorage.setItem('hsmibot_active_tab', tab);
     try {
       window.history.replaceState(null, '', hashForTab(tab));
@@ -455,11 +456,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     });
   };
 
-  // House Management State - Khởi tạo từ bộ nhớ cache localStorage để không bị giật/nháy màn hình chưa tạo nhà khi vừa đăng nhập
+  // House Management State - Khởi tạo từ bộ nhớ cache theo user.id để đăng nhập lại mở ngay lập tức ở 0ms và không nhầm giữa các tài khoản
+  const userHousesCacheKey = `hsmibot_houses_cache_u_${currentUser.id}`;
+  const userSelectedHouseKey = `hsmibot_selected_house_id_u_${currentUser.id}`;
+
   const [houses, setHouses] = useState<HouseDetail[]>(() => {
     if (currentUser.systemRole === 'ADMIN') return [];
     try {
-      const cached = localStorage.getItem('hsmibot_houses_cache');
+      const cached = localStorage.getItem(userHousesCacheKey) ?? localStorage.getItem('hsmibot_houses_cache');
       return cached ? JSON.parse(cached) : [];
     } catch {
       return [];
@@ -469,10 +473,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const [selectedHouse, setSelectedHouse] = useState<HouseDetail | null>(() => {
     if (currentUser.systemRole === 'ADMIN') return null;
     try {
-      const cached = localStorage.getItem('hsmibot_houses_cache');
+      const cached = localStorage.getItem(userHousesCacheKey) ?? localStorage.getItem('hsmibot_houses_cache');
       const items: HouseDetail[] = cached ? JSON.parse(cached) : [];
       if (items.length > 0) {
-        const savedIdStr = localStorage.getItem('hsmibot_selected_house_id');
+        const savedIdStr = localStorage.getItem(userSelectedHouseKey) ?? localStorage.getItem('hsmibot_selected_house_id');
         const savedId = savedIdStr ? parseInt(savedIdStr, 10) : null;
         return items.find(h => h.house.houseId === savedId) || items[0];
       }
@@ -489,7 +493,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     // belong to an older session or be a stale empty result. Keep the loading
     // state until the current account's live house request finishes.
     try {
-      const cached = localStorage.getItem('hsmibot_houses_cache');
+      const cached = localStorage.getItem(userHousesCacheKey) ?? localStorage.getItem('hsmibot_houses_cache');
       const items: unknown = cached ? JSON.parse(cached) : null;
       return !Array.isArray(items) || items.length === 0;
     } catch {
@@ -498,42 +502,50 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   });
 
   // Preload frequent lazy tab chunks + house API data politely on idle / hover
-  const handlePrefetchTab = useCallback((tab: NavTabId) => {
-    preloadTabChunk(tab);
-    if (isSystemAdmin) return;
+  const handlePrefetchTab = useCallback(async (tab: NavTabId): Promise<void> => {
+    const chunkPromise = preloadTabChunk(tab);
+    if (isSystemAdmin) {
+      await chunkPromise;
+      return;
+    }
     const houseId = selectedHouse?.house?.houseId;
-    if (!houseId) return;
+    if (!houseId) {
+      await chunkPromise;
+      return;
+    }
     const isOwner = selectedHouse?.membership?.role === 'OWNER';
 
+    let dataPromise: Promise<unknown> = Promise.resolve();
     switch (tab) {
       case 'family_members':
-        void prefetchFamilyMembersData(houseId, Boolean(isOwner));
+        dataPromise = prefetchFamilyMembersData(houseId, Boolean(isOwner));
         break;
       case 'fire_matrix':
-        void prefetchFireSensorsData(houseId);
+        dataPromise = prefetchFireSensorsData(houseId);
         break;
       case 'navigation':
       case 'slam_studio':
       case 'mapping_studio':
       case 'map_management':
       case 'map_2d_editor':
-        void prefetchHouseMapsData(houseId);
+        dataPromise = prefetchHouseMapsData(houseId);
         break;
       case 'mission_list':
       case 'mission_history':
       case 'mission_workflows':
       case 'mission_schedules':
-        void prefetchHouseMissionsData(houseId);
+        dataPromise = prefetchHouseMissionsData(houseId);
         break;
       case 'incidents':
-        void prefetchIncidentsData(houseId);
+        dataPromise = prefetchIncidentsData(houseId);
         break;
       case 'settings':
-        void prefetchHouseRobotsSettingsData(houseId);
+        dataPromise = prefetchHouseRobotsSettingsData(houseId);
         break;
       default:
         break;
     }
+    await Promise.allSettled([chunkPromise, dataPromise]);
   }, [isSystemAdmin, selectedHouse?.house?.houseId, selectedHouse?.membership?.role]);
 
   useEffect(() => {
@@ -541,15 +553,40 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     let cancelled = false;
     const queue: NavTabId[] = isSystemAdmin
       ? ['system_admin', 'profile']
-      : ['incidents', 'navigation'];
-    const timers: number[] = [];
-    const scheduleWarmup = () => {
-      queue.forEach((tab, index) => {
-        const tId = window.setTimeout(() => {
-          if (!cancelled) handlePrefetchTab(tab);
-        }, 1200 * index);
-        timers.push(tId);
+      : [
+          'incidents',
+          'navigation',
+          'mapping_studio',
+          'mission_list',
+          'family_members',
+          'fire_matrix',
+          'camera',
+          'robot_commands',
+          'map_management',
+          'map_2d_editor',
+          'settings',
+        ];
+    const timers = new Set<number>();
+    const waitMs = (ms: number) =>
+      new Promise<void>((resolve) => {
+        const id = window.setTimeout(() => {
+          timers.delete(id);
+          resolve();
+        }, ms);
+        timers.add(id);
       });
+
+    const runSequentialWarmup = async () => {
+      for (const tab of queue) {
+        if (cancelled) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+          await waitMs(800);
+          if (cancelled) return;
+        }
+        await handlePrefetchTab(tab);
+        if (cancelled) return;
+        await waitMs(250);
+      }
     };
 
     const winWithIdle = window as Window & {
@@ -560,11 +597,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     const startTimer = window.setTimeout(() => {
       if (cancelled) return;
       if (typeof winWithIdle.requestIdleCallback === 'function') {
-        idleId = winWithIdle.requestIdleCallback(scheduleWarmup, { timeout: 2000 });
+        idleId = winWithIdle.requestIdleCallback(() => {
+          void runSequentialWarmup();
+        }, { timeout: 2000 });
       } else {
-        scheduleWarmup();
+        void runSequentialWarmup();
       }
-    }, 4000);
+    }, 2000);
 
     return () => {
       cancelled = true;
@@ -573,6 +612,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         winWithIdle.cancelIdleCallback(idleId);
       }
       timers.forEach((id) => window.clearTimeout(id));
+      timers.clear();
     };
   }, [isSystemAdmin, isLoadingHouses, handlePrefetchTab]);
 
@@ -604,21 +644,45 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     if (isSystemAdmin) { setHouses([]); setSelectedHouse(null); setIsLoadingHouses(false); return; }
     if (!silent && houses.length === 0) setIsLoadingHouses(true);
     try {
-      const savedIdStr = localStorage.getItem('hsmibot_selected_house_id');
+      const savedIdStr = localStorage.getItem(userSelectedHouseKey) ?? localStorage.getItem('hsmibot_selected_house_id');
       void houseApi
         .listMyInvitations('PENDING', 0, 1)
         .then((invRes) => setPendingInvitationsCount(invRes.totalElements || 0))
         .catch(() => undefined);
-      void alertApi
-        .getUnreadCount()
-        .then((unread) => setUnreadAlertsCount(typeof unread === 'number' ? unread : 0))
-        .catch(() => undefined);
+      if (!selectedHouse) {
+        void alertApi
+          .getUnreadCount()
+          .then((unread) => setUnreadAlertsCount(typeof unread === 'number' ? unread : 0))
+          .catch(() => undefined);
+      }
 
       const res = await houseApi.listMyHouses(0, 50);
       const items = res.items || [];
+      const hasOwner = items.some((h) => h.membership?.role === 'OWNER');
+      const hasMember = items.some((h) => h.membership?.role === 'MEMBER');
+      if (hasMember && !hasOwner) {
+        try {
+          sessionStorage.setItem(
+            'hsmibot_login_notice',
+            isVI
+              ? 'Tài khoản thành viên chỉ được đăng nhập trên ứng dụng điện thoại.'
+              : 'Member accounts can only sign in on the Mobile app.'
+          );
+        } catch {
+          /* ignore storage errors */
+        }
+        localStorage.removeItem('hsmibot_houses_cache');
+        localStorage.removeItem(userHousesCacheKey);
+        localStorage.removeItem('hsmibot_selected_house_id');
+        localStorage.removeItem(userSelectedHouseKey);
+        clearAllHouseDataCaches();
+        onLogout();
+        return;
+      }
       const serializedItems = JSON.stringify(items);
       setHouses(prev => (JSON.stringify(prev) === serializedItems ? prev : items));
       localStorage.setItem('hsmibot_houses_cache', serializedItems);
+      localStorage.setItem(userHousesCacheKey, serializedItems);
 
       if (items.length > 0) {
         const savedId = savedIdStr ? parseInt(savedIdStr, 10) : null;
@@ -627,17 +691,22 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           setSelectedHouse(prev =>
             prev && JSON.stringify(prev) === JSON.stringify(found) ? prev : found
           );
+          localStorage.setItem('hsmibot_selected_house_id', String(found.house.houseId));
+          localStorage.setItem(userSelectedHouseKey, String(found.house.houseId));
         } else {
           const fallback = items[0];
           setSelectedHouse(prev =>
             prev && JSON.stringify(prev) === JSON.stringify(fallback) ? prev : fallback
           );
           localStorage.setItem('hsmibot_selected_house_id', String(fallback.house.houseId));
+          localStorage.setItem(userSelectedHouseKey, String(fallback.house.houseId));
         }
       } else {
         setSelectedHouse(null);
         localStorage.removeItem('hsmibot_selected_house_id');
+        localStorage.removeItem(userSelectedHouseKey);
         localStorage.removeItem('hsmibot_houses_cache');
+        localStorage.removeItem(userHousesCacheKey);
       }
     } catch (err) {
       console.error('Không thể tải danh sách ngôi nhà:', err);
@@ -737,6 +806,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const handleSelectHouse = (house: HouseDetail) => {
     setSelectedHouse(house);
     localStorage.setItem('hsmibot_selected_house_id', String(house.house.houseId));
+    localStorage.setItem(userSelectedHouseKey, String(house.house.houseId));
     alertApi.listAlerts({ houseId: house.house.houseId, unread: true, size: 1 })
       .then(res => setUnreadAlertsCount(res.totalElements || 0))
       .catch(() => {});
@@ -746,6 +816,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     setHouses(prev => [newHouse, ...prev]);
     setSelectedHouse(newHouse);
     localStorage.setItem('hsmibot_selected_house_id', String(newHouse.house.houseId));
+    localStorage.setItem(userSelectedHouseKey, String(newHouse.house.houseId));
   };
 
   const handleHouseUpdated = (updatedHouse: HouseDetail) => {
@@ -1345,13 +1416,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     }
   };
 
-  // 1. YouTube / Facebook-style Full-Page Skeleton Shimmer:
-  // Khi vừa đăng nhập và đang tải danh sách ngôi nhà lần đầu, hiển thị UI xám mờ toàn màn hình.
-  // Triệt tiêu hoàn toàn 1-2 giây giật nháy màn hình "chưa tạo nhà" hoặc sidebar bị khóa.
-  if (!isSystemAdmin && isLoadingHouses && houses.length === 0) {
-    return <AppLayoutSkeleton lang={lang} />;
-  }
-
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-slate-50 font-sans text-slate-900">
       {/* 1. Navbar cố định bên trái (Desktop Sidebar) + Mobile Slide-Out Drawer */}
@@ -1458,15 +1522,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
         {/* 3. View Viewport Body */}
         <main className={`flex-1 relative ${(currentTab === 'navigation' || currentTab === 'slam_studio' || currentTab === 'robot_commands') ? 'overflow-hidden bg-[#F8FAFC]' : 'overflow-y-auto bg-[#F8FAFC]'}`}>
-          {isTabTransitionPending && (
-            <div
-              data-testid="tab-transition-bar"
-              aria-hidden="true"
-              className="pointer-events-none sticky top-0 left-0 right-0 z-40 h-0.5 w-full overflow-hidden bg-sky-100"
-            >
-              <div className="h-full w-1/2 animate-pulse rounded-full bg-linear-to-r from-sky-500 via-blue-600 to-sky-500" />
-            </div>
-          )}
           <React.Suspense fallback={<RouteViewFallback lang={lang} />}>
             {renderActiveView()}
           </React.Suspense>
