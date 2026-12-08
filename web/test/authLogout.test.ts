@@ -198,4 +198,61 @@ describe('Instant optimistic logout & session safety', () => {
     assert.doesNotMatch(handleLogoutSnippet, /await\s+authApi\.logout\(\)/);
     assert.match(handleLogoutSnippet, /setCurrentUser\(null\)/);
   });
+
+  it('surfaces backend MEMBER_MOBILE_ONLY errors directly on email and Google login without redundant house waterfall', async () => {
+    const g = globalThis as Record<string, unknown>;
+    const prevStorage = g.localStorage;
+    const prevFetch = g.fetch;
+    const prevWindow = g.window;
+
+    g.localStorage = createMemoryStorage();
+    g.window = { dispatchEvent: () => true };
+    g.fetch = () =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            code: 'MEMBER_MOBILE_ONLY',
+            message: 'Tài khoản thành viên (Member) chỉ được đăng nhập trên ứng dụng Mobile.',
+          }),
+          { status: 403, headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+
+    try {
+      await assert.rejects(
+        () => authApi.login('member@example.com', 'Password123!'),
+        (err: Error) => {
+          assert.match(err.message, /Member|Mobile/);
+          assert.doesNotMatch(err.message, /chưa được kích hoạt hoặc chưa xác minh/);
+          return true;
+        }
+      );
+
+      await assert.rejects(
+        () => authApi.loginWithGoogle('google-id-token'),
+        (err: Error) => {
+          assert.match(err.message, /Member|Mobile/);
+          assert.doesNotMatch(err.message, /chưa được kích hoạt hoặc bị vô hiệu hóa/);
+          return true;
+        }
+      );
+    } finally {
+      if (prevStorage === undefined) delete g.localStorage;
+      else g.localStorage = prevStorage;
+      if (prevFetch === undefined) delete g.fetch;
+      else g.fetch = prevFetch;
+      if (prevWindow === undefined) delete g.window;
+      else g.window = prevWindow;
+    }
+
+    const loginFormSrc = readFileSync(resolve('src/features/auth/components/LoginForm.tsx'), 'utf8');
+    const appSrc = readFileSync(resolve('src/App.tsx'), 'utf8');
+    const appLayoutSrc = readFileSync(resolve('src/layouts/MainLayout/AppLayout.tsx'), 'utf8');
+
+    assert.doesNotMatch(loginFormSrc, /houseApi\.listMyHouses/);
+    assert.doesNotMatch(appSrc, /houseApi\.listMyHouses/);
+    assert.doesNotMatch(appLayoutSrc, /Promise\.allSettled\(\[\s*houseApi\.listMyHouses/);
+    assert.match(appLayoutSrc, /:\s*\['incidents',\s*'navigation'\]/);
+    assert.match(appLayoutSrc, /\},\s*4000\);/);
+  });
 });

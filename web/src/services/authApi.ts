@@ -274,7 +274,11 @@ export const authApi = {
       }
       const code = resJson?.code;
       let errorMsg = resJson?.message;
-      if (res.status === 401 || code === 'INVALID_CREDENTIALS') {
+      if (code === 'MEMBER_MOBILE_ONLY') {
+        errorMsg = resJson?.message || 'Tài khoản thành viên chỉ được đăng nhập trên ứng dụng điện thoại.';
+      } else if (code === 'ADMIN_WEB_ONLY') {
+        errorMsg = resJson?.message || 'Tài khoản quản trị viên chỉ được đăng nhập trên web.';
+      } else if (res.status === 401 || code === 'INVALID_CREDENTIALS') {
         errorMsg = 'Email hoặc mật khẩu không chính xác.';
       } else if (res.status === 403 || code === 'EMAIL_NOT_VERIFIED') {
         errorMsg = 'Tài khoản chưa được kích hoạt hoặc chưa xác minh email.';
@@ -342,7 +346,11 @@ export const authApi = {
       }
       const code = resJson?.code;
       let errorMsg = resJson?.message;
-      if (res.status === 409 || code === 'GOOGLE_LINK_REQUIRED') {
+      if (code === 'MEMBER_MOBILE_ONLY') {
+        errorMsg = resJson?.message || 'Tài khoản thành viên chỉ được đăng nhập trên ứng dụng điện thoại.';
+      } else if (code === 'ADMIN_WEB_ONLY') {
+        errorMsg = resJson?.message || 'Tài khoản quản trị viên chỉ được đăng nhập trên web.';
+      } else if (res.status === 409 || code === 'GOOGLE_LINK_REQUIRED') {
         errorMsg = 'Email tài khoản Google này đã tồn tại trong hệ thống. Vui lòng đăng nhập bằng mật khẩu trước để liên kết Google.';
       } else if (res.status === 401 || code === 'INVALID_GOOGLE_TOKEN') {
         errorMsg = 'Google ID Token không hợp lệ hoặc đã hết hạn.';
