@@ -76,9 +76,10 @@ describe('Urgent alert sound & browser notifications', () => {
     assert.match(appLayout, /showBrowserAlertNotification/);
     assert.match(appLayout, /React\.lazy/);
     assert.match(appLayout, /preloadTabChunk/);
-    assert.match(appLayout, /useTransition/);
-    assert.match(appLayout, /tab-transition-bar/);
-    assert.match(appLayout, /setTimeout\(\(\) => setVisible\(true\), 200\)/);
+    assert.doesNotMatch(appLayout, /useTransition/);
+    assert.doesNotMatch(appLayout, /tab-transition-bar/);
+    assert.doesNotMatch(appLayout, /setTimeout\(\(\) => setVisible\(true\), 200\)/);
+    assert.match(appLayout, /RouteViewFallback/);
     assert.match(sidebar, /onPrefetchTab/);
     assert.match(sidebar, /onMouseEnter=/);
     assert.match(appLayout, /pendingTabAfterLeave/);

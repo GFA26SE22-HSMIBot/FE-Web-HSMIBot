@@ -93,9 +93,16 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
   const map = useMemo(() => maps.find(item => item.mapId === selectedMapId) ?? null, [maps, selectedMapId]);
   const rows = useMemo(() => deriveMapRows(maps, activation, selectedMapId), [maps, activation, selectedMapId]);
 
-  const initialDetail = selectedMapId ? mapDetailCache.get(selectedMapId) : undefined;
-  const [mapImageBlobUrl, setMapImageBlobUrl] = useState<string | null>(() => initialDetail?.blobUrl || null);
-  const [dependencies, setDependencies] = useState<MapDependencies | null>(() => initialDetail?.deps || null);
+  const initialBlobUrl =
+    (selectedMapId ? mapDetailCache.get(selectedMapId)?.blobUrl : undefined) ??
+    (selectedMapId ? mappingApi.getCachedMapImageBlobUrl(selectedMapId, map?.imageSha256) : null) ??
+    null;
+  const initialDeps =
+    (selectedMapId ? mapDetailCache.get(selectedMapId)?.deps : undefined) ??
+    (selectedMapId ? mappingApi.getCachedMapDependencies(selectedMapId) : undefined) ??
+    null;
+  const [mapImageBlobUrl, setMapImageBlobUrl] = useState<string | null>(initialBlobUrl);
+  const [dependencies, setDependencies] = useState<MapDependencies | null>(initialDeps);
   const [isLoadingDetail, setIsLoadingDetail] = useState<boolean>(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [isImportOpen, setIsImportOpen] = useState(false);
@@ -120,10 +127,14 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
   }, []);
 
   // New house: forget the selection of the previous one.
+  const prevHouseIdRef = React.useRef<number | null>(houseId);
   useEffect(() => {
-    setSelectedMapId(null);
-    setActivationTarget(null);
-    setActivationError(null);
+    if (prevHouseIdRef.current !== houseId) {
+      prevHouseIdRef.current = houseId;
+      setSelectedMapId(null);
+      setActivationTarget(null);
+      setActivationError(null);
+    }
   }, [houseId]);
 
   // Resolve the selection once the list is known (stored per house, else the Active Map).
@@ -171,7 +182,8 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
 
   // --- LOAD DETAIL OF THE SELECTED MAP ONLY ---
   const selectedId = map?.mapId ?? null;
-  const loadDetail = useCallback(async (mapId: number | null) => {
+  const selectedSha = map?.imageSha256 ?? null;
+  const loadDetail = useCallback(async (mapId: number | null, imageSha256?: string | null, forceRefresh = false) => {
     if (!mapId) {
       setMapImageBlobUrl(null);
       setDependencies(null);
@@ -179,10 +191,18 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
       return;
     }
     const cached = mapDetailCache.get(mapId);
-    if (cached) {
-      setMapImageBlobUrl(cached.blobUrl);
-      setDependencies(cached.deps);
+    const sharedBlob = mappingApi.getCachedMapImageBlobUrl(mapId, imageSha256);
+    const sharedDeps = mappingApi.getCachedMapDependencies(mapId);
+    const bestBlob = cached?.blobUrl ?? sharedBlob ?? null;
+    const bestDeps = cached?.deps !== undefined ? cached.deps : (sharedDeps !== undefined ? sharedDeps : null);
+    if (cached || sharedBlob !== null || sharedDeps !== undefined) {
+      setMapImageBlobUrl(bestBlob);
+      setDependencies(bestDeps);
       setIsLoadingDetail(false);
+      if (!forceRefresh && sharedBlob !== null && sharedDeps !== undefined) {
+        mapDetailCache.set(mapId, { blobUrl: sharedBlob, deps: sharedDeps });
+        return;
+      }
     } else {
       setMapImageBlobUrl(null);
       setDependencies(null);
@@ -190,8 +210,8 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
     }
     try {
       const [blobUrl, deps] = await Promise.all([
-        mappingApi.getMapImageBlobUrl(mapId).catch(() => null),
-        mappingApi.getMapDependencies(mapId).catch(() => null),
+        mappingApi.getMapImageBlobUrl(mapId, imageSha256).catch(() => null),
+        mappingApi.getMapDependencies(mapId, forceRefresh).catch(() => null),
       ]);
       mapDetailCache.set(mapId, { blobUrl, deps });
       setMapImageBlobUrl(blobUrl);
@@ -202,8 +222,8 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
   }, []);
 
   useEffect(() => {
-    void loadDetail(selectedId);
-  }, [selectedId, loadDetail]);
+    void loadDetail(selectedId, selectedSha);
+  }, [selectedId, selectedSha, loadDetail]);
 
   useEffect(() => {
     setEditName(map?.mapName ?? '');
@@ -214,7 +234,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
 
   const refreshAll = async () => {
     await houseMaps.refresh();
-    await loadDetail(selectedId);
+    await loadDetail(selectedId, selectedSha, true);
   };
 
   // --- ACTION: SAVE MAP NAME ---

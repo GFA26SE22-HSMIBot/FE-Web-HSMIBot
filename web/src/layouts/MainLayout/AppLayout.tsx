@@ -141,19 +141,10 @@ export function preloadTabChunk(tab: NavTabId): Promise<void> {
 }
 
 /**
- * Delays rendering the generic route skeleton by 200ms so preloaded / fast route switches
- * never flash a generic shimmer frame before the tab's own UI mounts.
+ * Renders the generic route shimmer immediately (0ms) whenever a lazy tab chunk is still fetching,
+ * so clicking a tab navigates into it right away without freezing on the previous view.
  */
 const RouteViewFallback: React.FC<{ lang: Language }> = ({ lang }) => {
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setVisible(true), 200);
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  if (!visible) return null;
-
   return (
     <div className="p-6 space-y-5 animate-in fade-in duration-150" aria-busy="true" aria-label={lang === 'vi' ? 'Đang tải màn hình...' : 'Loading view...'}>
       <div className="flex items-center justify-between gap-4">
@@ -364,16 +355,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     map2DSaveDraftRef.current = saveDraft ?? null;
   }, []);
 
-  const [isTabTransitionPending, startTabTransition] = React.useTransition();
-
   const commitTabChange = useCallback((tab: NavTabId) => {
     setMobileNavOpen(false);
     if (isSystemAdmin && tab !== 'system_admin' && tab !== 'profile') tab = 'system_admin';
     if (!isSystemAdmin && tab === 'system_admin') tab = 'dashboard';
     preloadTabChunk(tab);
-    startTabTransition(() => {
-      setCurrentTab(tab);
-    });
+    setCurrentTab(tab);
     localStorage.setItem('hsmibot_active_tab', tab);
     try {
       window.history.replaceState(null, '', hashForTab(tab));
@@ -569,6 +556,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       : [
           'incidents',
           'navigation',
+          'mapping_studio',
           'mission_list',
           'family_members',
           'fire_matrix',
@@ -1534,15 +1522,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
         {/* 3. View Viewport Body */}
         <main className={`flex-1 relative ${(currentTab === 'navigation' || currentTab === 'slam_studio' || currentTab === 'robot_commands') ? 'overflow-hidden bg-[#F8FAFC]' : 'overflow-y-auto bg-[#F8FAFC]'}`}>
-          {isTabTransitionPending && (
-            <div
-              data-testid="tab-transition-bar"
-              aria-hidden="true"
-              className="pointer-events-none sticky top-0 left-0 right-0 z-40 h-0.5 w-full overflow-hidden bg-sky-100"
-            >
-              <div className="h-full w-1/2 animate-pulse rounded-full bg-linear-to-r from-sky-500 via-blue-600 to-sky-500" />
-            </div>
-          )}
           <React.Suspense fallback={<RouteViewFallback lang={lang} />}>
             {renderActiveView()}
           </React.Suspense>

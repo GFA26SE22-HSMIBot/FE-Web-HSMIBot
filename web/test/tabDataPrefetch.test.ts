@@ -185,6 +185,9 @@ describe('Tab SWR data caches, prefetchers & 3D split', () => {
     let robotCalls = 0;
     let statusCalls = 0;
     let personCalls = 0;
+    let mapDetailCalls = 0;
+    let mapImageCalls = 0;
+    let mapDepsCalls = 0;
     let zoneCalls = 0;
     let endpointCalls = 0;
     let blueprintCalls = 0;
@@ -194,6 +197,9 @@ describe('Tab SWR data caches, prefetchers & 3D split', () => {
     const origRobots = robotApi.listHouseRobots;
     const origStatuses = robotApi.listHouseRobotStatus;
     const origPerson = personDetectionApi.get;
+    const origMapById = mappingApi.getMapById;
+    const origMapImage = mappingApi.getMapImageBlobUrl;
+    const origMapDeps = mappingApi.getMapDependencies;
     const origZones = mappingApi.listZones;
     const origEndpoints = mappingApi.listEndpoints;
     const origBlueprint = mapBlueprintApi.getAppliedBlueprintCached;
@@ -217,6 +223,18 @@ describe('Tab SWR data caches, prefetchers & 3D split', () => {
     personDetectionApi.get = async () => {
       personCalls += 1;
       return { houseId: 88, robotId: 5, version: 1, enabled: true, sourceMode: 'AUTO', samplingFps: 2 };
+    };
+    mappingApi.getMapById = async () => {
+      mapDetailCalls += 1;
+      return { mapId: 33, houseId: 88 } as any;
+    };
+    mappingApi.getMapImageBlobUrl = async () => {
+      mapImageCalls += 1;
+      return 'blob:map-33';
+    };
+    mappingApi.getMapDependencies = async () => {
+      mapDepsCalls += 1;
+      return null;
     };
     mappingApi.listZones = async () => {
       zoneCalls += 1;
@@ -248,6 +266,9 @@ describe('Tab SWR data caches, prefetchers & 3D split', () => {
       assert.equal(robotCalls, 1);
       assert.equal(statusCalls, 1);
       assert.equal(personCalls, 1);
+      assert.equal(mapDetailCalls, 1);
+      assert.equal(mapImageCalls, 1);
+      assert.equal(mapDepsCalls, 1);
       assert.equal(zoneCalls, 1);
       assert.equal(endpointCalls, 1);
       assert.equal(blueprintCalls, 1);
@@ -265,6 +286,9 @@ describe('Tab SWR data caches, prefetchers & 3D split', () => {
       robotApi.listHouseRobots = origRobots;
       robotApi.listHouseRobotStatus = origStatuses;
       personDetectionApi.get = origPerson;
+      mappingApi.getMapById = origMapById;
+      mappingApi.getMapImageBlobUrl = origMapImage;
+      mappingApi.getMapDependencies = origMapDeps;
       mappingApi.listZones = origZones;
       mappingApi.listEndpoints = origEndpoints;
       mapBlueprintApi.getAppliedBlueprintCached = origBlueprint;
@@ -301,5 +325,34 @@ describe('Tab SWR data caches, prefetchers & 3D split', () => {
     assert.equal(readCachedAlertsForHouse(55, -1), null, 'expired alert cache must be rejected');
     clearAllHouseDataCaches();
     assert.equal(readCachedAlertsForHouse(55), null);
+  });
+
+  it('switches tabs synchronously with immediate shimmer and warms all 5 spatial map sub-tabs safely', () => {
+    const appLayoutSrc = readSrc('../src/layouts/MainLayout/AppLayout.tsx');
+    const slamSrc = readSrc('../src/features/mapping/pages/SlamStudioPage.tsx');
+    const mapMgmtSrc = readSrc('../src/features/mapping/pages/MapManagementPage.tsx');
+    const map2dSrc = readSrc('../src/features/mapping/pages/Map2DEditorPage.tsx');
+    const mappingApiSrc = readSrc('../src/services/mappingApi.ts');
+
+    assert.match(appLayoutSrc, /'mapping_studio'/);
+    assert.doesNotMatch(appLayoutSrc, /useTransition/);
+    assert.doesNotMatch(appLayoutSrc, /window\.setTimeout\(\(\) => setVisible\(true\), 200\)/);
+
+    assert.match(slamSrc, /getCachedMapById/);
+    assert.match(slamSrc, /getCachedMapImageBlobUrl/);
+    assert.match(mapMgmtSrc, /getCachedMapDependencies/);
+    assert.match(mapMgmtSrc, /getCachedMapImageBlobUrl/);
+    assert.match(map2dSrc, /getCachedBlueprintView/);
+    assert.match(map2dSrc, /getCachedMapImageBlobUrl/);
+    assert.doesNotMatch(map2dSrc, /if \(activeBlob\) URL\.revokeObjectURL\(activeBlob\)/);
+
+    assert.equal(mappingApi.getCachedMapById(999), null);
+    assert.equal(mappingApi.getCachedMapImageBlobUrl(999), null);
+    assert.equal(mappingApi.getCachedZones(999), null);
+    assert.equal(mappingApi.getCachedEndpoints(999), null);
+    assert.equal(mappingApi.getCachedMapDependencies(999), undefined);
+    assert.equal(mapBlueprintApi.getCachedAppliedBlueprint(999), undefined);
+    assert.equal(mapBlueprintApi.getCachedBlueprintView(999), null);
+    assert.match(mappingApiSrc, /CACHE_TTL_MS = 300_000/);
   });
 });

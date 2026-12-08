@@ -270,7 +270,26 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
     null;
   const { maps, activeMapId, loading: mapsLoading, loaded: mapsLoaded } = useHouseMaps(houseId, true);
 
-  const [selectedMapId, setSelectedMapId] = useState<number | null>(null);
+  const initialSelectedMapId = (() => {
+    if (!maps.length) return null;
+    if (externalSelectedMapId && maps.some((m) => m.mapId === externalSelectedMapId)) {
+      return externalSelectedMapId;
+    }
+    return activeMapId && maps.some((m) => m.mapId === activeMapId)
+      ? activeMapId
+      : maps[0].mapId;
+  })();
+  const initialSelectedMap = initialSelectedMapId
+    ? maps.find((m) => m.mapId === initialSelectedMapId) ?? null
+    : null;
+  const initialCachedRasterUrl = initialSelectedMapId
+    ? mappingApi.getCachedMapImageBlobUrl(initialSelectedMapId, initialSelectedMap?.imageSha256)
+    : null;
+  const initialCachedBlueprintView = initialSelectedMapId
+    ? mapBlueprintApi.getCachedBlueprintView(initialSelectedMapId)
+    : null;
+
+  const [selectedMapId, setSelectedMapId] = useState<number | null>(initialSelectedMapId);
   useEffect(() => {
     if (!maps.length) {
       setSelectedMapId(null);
@@ -324,16 +343,24 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
   const metricDimensions = useMemo(() => mapSizeMetres(geometry), [geometry]);
 
   // Raster image + cleaned 1:1 architectural SLAM walls (no exterior dark LiDAR blobs)
-  const [mapRasterUrl, setMapRasterUrl] = useState<string | null>(null);
+  const [mapRasterUrl, setMapRasterUrl] = useState<string | null>(initialCachedRasterUrl);
   const [rasterLoading, setRasterLoading] = useState(false);
   const [pixelBuffer, setPixelBuffer] = useState<MapPixelBuffer | null>(null);
 
   // Blueprint document & undo/redo state
-  const [doc, setDoc] = useState<BlueprintDocumentV1>(() => createEmptyBlueprintDocument());
+  const [initialDoc] = useState<BlueprintDocumentV1>(() =>
+    initialCachedBlueprintView
+      ? parseBlueprintDocument(initialCachedBlueprintView.draftBlueprintJson || initialCachedBlueprintView.blueprintJson) ??
+        createEmptyBlueprintDocument()
+      : createEmptyBlueprintDocument()
+  );
+  const [doc, setDoc] = useState<BlueprintDocumentV1>(initialDoc);
   const [undoStack, setUndoStack] = useState<BlueprintDocumentV1[]>([]);
   const [redoStack, setRedoStack] = useState<BlueprintDocumentV1[]>([]);
-  const [savedJsonSnapshot, setSavedJsonSnapshot] = useState<string>('');
-  const [blueprintMeta, setBlueprintMeta] = useState<BlueprintView | null>(null);
+  const [savedJsonSnapshot, setSavedJsonSnapshot] = useState<string>(() =>
+    initialCachedBlueprintView ? JSON.stringify(initialDoc) : ''
+  );
+  const [blueprintMeta, setBlueprintMeta] = useState<BlueprintView | null>(initialCachedBlueprintView);
 
   const interiorObstacleOpacity = doc.editorPrefs.interiorObstacleOpacity ?? 20;
   const hiddenSlamWallIds = doc.editorPrefs.hiddenSlamWallIds ?? [];
@@ -357,9 +384,13 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
 
   // Loading / saving / feedback state
   const [loadingBlueprint, setLoadingBlueprint] = useState(false);
-  const [loadedBlueprintMapId, setLoadedBlueprintMapId] = useState<number | null>(null);
-  const [settledRasterMapId, setSettledRasterMapId] = useState<number | null>(null);
-  const activeMapRequestRef = useRef<number | null>(null);
+  const [loadedBlueprintMapId, setLoadedBlueprintMapId] = useState<number | null>(
+    initialCachedBlueprintView && initialSelectedMapId ? initialSelectedMapId : null
+  );
+  const [settledRasterMapId, setSettledRasterMapId] = useState<number | null>(
+    initialCachedRasterUrl && initialSelectedMapId ? initialSelectedMapId : null
+  );
+  const activeMapRequestRef = useRef<number | null>(initialSelectedMapId);
   const [savingStatus, setSavingStatus] = useState<'DRAFT' | 'APPLIED' | null>(null);
   const [statusMessage, setStatusMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -454,7 +485,25 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
     });
   }, []);
 
-  const loadMapData = useCallback(async (hId: number, mId: number) => {
+  const loadMapData = useCallback(async (hId: number, mId: number, bypassCache = false) => {
+    if (!bypassCache) {
+      const cachedView = mapBlueprintApi.getCachedBlueprintView(mId);
+      if (cachedView) {
+        const loaded =
+          parseBlueprintDocument(cachedView.draftBlueprintJson || cachedView.blueprintJson) ??
+          createEmptyBlueprintDocument();
+        setBlueprintMeta(cachedView);
+        setDoc(loaded);
+        setSavedJsonSnapshot(JSON.stringify(loaded));
+        setUndoStack([]);
+        setRedoStack([]);
+        setSelected(null);
+        setPolygonDraft([]);
+        setLoadedBlueprintMapId(mId);
+        setLoadingBlueprint(false);
+        return;
+      }
+    }
     setLoadingBlueprint(true);
     try {
       const view = await mapBlueprintApi.getBlueprint(hId, mId);
@@ -480,6 +529,8 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
     }
   }, [pushToast, vi]);
 
+  const selectedMapSha = selectedMap?.imageSha256 ?? null;
+
   // Fetch SLAM raster image + blueprint whenever selectedMapId changes
   useEffect(() => {
     if (localRasterBlobRef.current) {
@@ -496,18 +547,20 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
       return;
     }
     let cancelled = false;
-    let activeBlob: string | null = null;
     activeMapRequestRef.current = selectedMapId;
-    setRasterLoading(true);
+    const cachedRasterUrl = mappingApi.getCachedMapImageBlobUrl(selectedMapId, selectedMapSha);
+    if (cachedRasterUrl) {
+      setMapRasterUrl(cachedRasterUrl);
+      setSettledRasterMapId(selectedMapId);
+      setRasterLoading(false);
+    } else {
+      setRasterLoading(true);
+    }
 
     mappingApi
-      .getMapImageBlobUrl(selectedMapId)
+      .getMapImageBlobUrl(selectedMapId, selectedMapSha)
       .then(async (url) => {
-        if (cancelled) {
-          URL.revokeObjectURL(url);
-          return;
-        }
-        activeBlob = url;
+        if (cancelled) return;
         const buf = await loadMapImageData(url);
         if (cancelled) return;
         setPixelBuffer(buf);
@@ -530,13 +583,12 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
 
     return () => {
       cancelled = true;
-      if (activeBlob) URL.revokeObjectURL(activeBlob);
       if (localRasterBlobRef.current) {
         URL.revokeObjectURL(localRasterBlobRef.current);
         localRasterBlobRef.current = null;
       }
     };
-  }, [houseId, selectedMapId, loadMapData]);
+  }, [houseId, selectedMapId, selectedMapSha, loadMapData]);
 
   const handleLoadLocalRasterFile = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1774,7 +1826,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
           <button
             type="button"
             disabled={loadingBlueprint}
-            onClick={() => houseId && selectedMapId && void loadMapData(houseId, selectedMapId)}
+            onClick={() => houseId && selectedMapId && void loadMapData(houseId, selectedMapId, true)}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer disabled:opacity-60"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loadingBlueprint ? 'animate-spin' : ''}`} />
