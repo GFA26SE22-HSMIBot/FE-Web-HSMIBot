@@ -272,6 +272,7 @@ const IncidentMiniThumb: React.FC<{
 
 interface DashboardIncidentsFeedProps {
   incidents: SecurityIncident[];
+  loading?: boolean;
   vi: boolean;
   maxItems?: number;
   onInspectIncident: (incident: SecurityIncident) => void;
@@ -280,6 +281,7 @@ interface DashboardIncidentsFeedProps {
 
 export const DashboardIncidentsFeed: React.FC<DashboardIncidentsFeedProps> = ({
   incidents,
+  loading = false,
   vi,
   maxItems = 5,
   onInspectIncident,
@@ -314,7 +316,30 @@ export const DashboardIncidentsFeed: React.FC<DashboardIncidentsFeedProps> = ({
   return (
     <div className="space-y-2.5" data-testid="dashboard-incidents-feed">
       {/* Incidents List */}
-      {visibleGroups.length === 0 ? (
+      {loading && visibleGroups.length === 0 ? (
+        <div
+          className="space-y-2"
+          data-testid="dashboard-incidents-skeleton"
+          role="status"
+          aria-label={vi ? 'Đang tải sự cố gần đây...' : 'Loading recent incidents...'}
+        >
+          {[0, 1, 2].map((idx) => (
+            <div
+              key={idx}
+              className="flex items-start justify-between gap-2.5 rounded-xl border border-slate-100 bg-white p-2.5"
+            >
+              <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                <div className="h-11 w-14 shrink-0 rounded-xl animate-shimmer" aria-hidden="true" />
+                <div className="min-w-0 flex-1 space-y-2 py-0.5">
+                  <div className="h-3.5 w-3/4 rounded-md animate-shimmer" aria-hidden="true" />
+                  <div className="h-2.5 w-1/2 rounded-md animate-shimmer" aria-hidden="true" />
+                </div>
+              </div>
+              <div className="h-6 w-14 shrink-0 rounded-lg animate-shimmer" aria-hidden="true" />
+            </div>
+          ))}
+        </div>
+      ) : visibleGroups.length === 0 ? (
         <div className="py-8 text-center text-slate-400">
           <CheckCircle2 className="mx-auto mb-2 h-8 w-8 text-emerald-500" />
           <p className="text-xs font-semibold text-slate-700">

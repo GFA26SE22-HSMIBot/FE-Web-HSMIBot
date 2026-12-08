@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import {
+  ALERTS_CACHE_MAX_AGE_MS,
   clearAllHouseDataCaches,
   getCachedFamilyMembers,
   getCachedFireSensors,
@@ -17,6 +18,7 @@ import {
   prefetchHouseAccessPolicyData,
   prefetchHouseRobotsSettingsData,
   prefetchHouseVisitorsData,
+  readCachedAlertsForHouse,
   seedIncidentsFromAlertList,
   setCachedFamilyMembers,
   setCachedFireSensors,
@@ -290,5 +292,14 @@ describe('Tab SWR data caches, prefetchers & 3D split', () => {
     assert.match(settingsPageSrc, /getCachedHouseRobotsSettings/);
     assert.match(settingsPageSrc, /getCachedFireSensors/);
     assert.match(settingsPageSrc, /getCachedFamilyMembers/);
+  });
+
+  it('enforces 60s TTL on readCachedAlertsForHouse and resets alert caches cleanly', () => {
+    clearAllHouseDataCaches();
+    seedIncidentsFromAlertList(55, [], 0, 12);
+    assert.deepEqual(readCachedAlertsForHouse(55, ALERTS_CACHE_MAX_AGE_MS), []);
+    assert.equal(readCachedAlertsForHouse(55, -1), null, 'expired alert cache must be rejected');
+    clearAllHouseDataCaches();
+    assert.equal(readCachedAlertsForHouse(55), null);
   });
 });

@@ -143,5 +143,13 @@ describe('DashboardIncidentsFeed helpers & integration', () => {
     assert.match(incidentsPage, /markingAllRead/);
     assert.match(feed, /markingIds/);
     assert.match(feed, /animate-spin/);
+    assert.match(feed, /dashboard-incidents-skeleton/);
+    assert.match(dashboard, /incidentsLoading/);
+    assert.match(layout, /incidentsLoading=\{incidentsLoading\}/);
+    assert.match(layout, /readCachedAlertsForHouse/);
+    assert.match(layout, /alertsRequestSeqRef/);
+    assert.match(layout, /REALTIME_RESYNC, handleAlertsRefresh/);
+    assert.match(layout, /'hsmibot:alerts-updated', handleAlertsRefresh/);
+    assert.match(layout, /'visibilitychange', handleAlertsVisibility/);
   });
 });

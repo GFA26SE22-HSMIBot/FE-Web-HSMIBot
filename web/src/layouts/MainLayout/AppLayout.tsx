@@ -15,6 +15,7 @@ import {
   HouseDetail,
   alertApi,
   AlertResponse,
+  getBrowserNotificationPermission,
   isAlertSoundEnabled,
   isUrgentAlertPayload,
   playAlertTone,
@@ -38,6 +39,7 @@ import {
   prefetchHouseMissionsData,
   prefetchHouseRobotsSettingsData,
   prefetchIncidentsData,
+  readCachedAlertsForHouse,
   seedIncidentsFromAlertList,
 } from '../../services/houseDataCaches';
 import { parseBackendDate } from '../../utils/dateTime';
@@ -154,6 +156,55 @@ const RouteViewFallback: React.FC<{ lang: Language }> = ({ lang }) => {
   );
 };
 
+function mapAlertResponseToSecurityIncident(alert: AlertResponse): SecurityIncident {
+  // HIGH is a real Backend severity (EnvironmentMonitoringService emits HIGH and CRITICAL),
+  // so it must present as a warning, never as information. The stored value is untouched.
+  const sev = incidentSeverity(alert.severity);
+  const parsedCreated = parseBackendDate(alert.createdAt);
+  const timeStr = parsedCreated
+    ? parsedCreated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : '';
+  const realZone = (alert.zoneNameSnapshot || alert.location?.zoneName || '').trim();
+  const evidenceList = alert.evidence || [];
+  const imageEv = evidenceList.find(ev => {
+    if (ev.mediaType !== 'IMAGE') return false;
+    const st = (ev.uploadStatus || '').toUpperCase();
+    return st === 'AVAILABLE' || !st;
+  });
+  const videoEv = evidenceList.find(ev => ev.mediaType === 'VIDEO');
+  const thumbnailPath = imageEv
+    ? (imageEv.thumbnailUrl || (imageEv.mediaId ? `/api/media/${imageEv.mediaId}/thumbnail` : null))
+    : null;
+  return {
+    id: String(alert.id),
+    severity: sev,
+    title: alert.title,
+    titleVI: alert.title,
+    titleEN: alert.title,
+    desc: alert.message,
+    descVI: alert.message,
+    descEN: alert.message,
+    timestamp: timeStr,
+    date: alert.createdAt?.slice(0, 10),
+    createdAt: alert.createdAt ?? null,
+    readAt: alert.readAt ?? null,
+    source: alert.source ?? null,
+    zone: realZone,
+    zoneVI: realZone,
+    zoneEN: realZone,
+    thumbnailPath,
+    hasMedia: evidenceList.length > 0,
+    mediaType: imageEv ? 'IMAGE' : (videoEv ? 'VIDEO' : null),
+    mediaId: imageEv?.mediaId ?? videoEv?.mediaId ?? null,
+    snapshotType: imageEv || videoEv ? 'person' : 'system',
+    resolved: alert.status === 'RESOLVED' || alert.readAt !== null,
+    // Backend values kept verbatim so views can group alerts without re-deriving them.
+    alertType: alert.type,
+    alertStatus: alert.status,
+    alertSeverity: alert.severity,
+  };
+}
+
 interface AppLayoutProps {
   currentUser: UserProfile;
   onLogout: () => void;
@@ -256,6 +307,38 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       return next;
     });
   }, []);
+
+  useEffect(() => {
+    if (isSystemAdmin || !alertSoundEnabled) return;
+    if (getBrowserNotificationPermission() !== 'default') return;
+    let alreadyPrompted = false;
+    try {
+      alreadyPrompted = sessionStorage.getItem('hsmibot_notif_perm_prompted') === '1';
+    } catch {
+      alreadyPrompted = false;
+    }
+    if (alreadyPrompted) return;
+
+    const triggerPermissionRequest = () => {
+      window.removeEventListener('pointerdown', triggerPermissionRequest);
+      window.removeEventListener('keydown', triggerPermissionRequest);
+      try {
+        sessionStorage.setItem('hsmibot_notif_perm_prompted', '1');
+      } catch {
+        /* ignore storage restrictions */
+      }
+      if (alertSoundEnabledRef.current && getBrowserNotificationPermission() === 'default') {
+        void requestBrowserNotificationPermission();
+      }
+    };
+
+    window.addEventListener('pointerdown', triggerPermissionRequest, { passive: true });
+    window.addEventListener('keydown', triggerPermissionRequest);
+    return () => {
+      window.removeEventListener('pointerdown', triggerPermissionRequest);
+      window.removeEventListener('keydown', triggerPermissionRequest);
+    };
+  }, [isSystemAdmin, alertSoundEnabled]);
 
   const map2DDirtyRef = useRef(false);
   const map2DSaveDraftRef = useRef<(() => Promise<boolean>) | null>(null);
@@ -879,96 +962,88 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   }, [selectedHouse?.house?.houseId, isSystemAdmin, pollRobotStatus, applyRobotStatus]);
 
   // Security Incidents state (Real data synchronized with Backend)
-  const [incidents, setIncidents] = useState<SecurityIncident[]>([]);
+  const [incidents, setIncidents] = useState<SecurityIncident[]>(() => {
+    const hId = selectedHouse?.house.houseId;
+    const cached = readCachedAlertsForHouse(hId);
+    if (cached) {
+      for (const rawAlert of cached) {
+        latestAlertsByIdRef.current.set(rawAlert.id, rawAlert);
+      }
+      return cached.map(mapAlertResponseToSecurityIncident);
+    }
+    return [];
+  });
+  const [incidentsLoading, setIncidentsLoading] = useState<boolean>(() => {
+    const hId = selectedHouse?.house.houseId;
+    return Boolean(hId && readCachedAlertsForHouse(hId) === null);
+  });
+  const activeAlertsHouseIdRef = useRef<number | null>(selectedHouse?.house.houseId ?? null);
+  activeAlertsHouseIdRef.current = selectedHouse?.house.houseId ?? null;
+  const alertsRequestSeqRef = useRef<number>(0);
+  const prevTabForAlertsRef = useRef<NavTabId>(currentTab);
   /** Alert/event IDs already acted on, so a replayed realtime event refreshes nothing twice. */
   const seenAlertKeys = useRef<Set<string>>(new Set());
 
   // Tải danh sách cảnh báo thực tế từ Backend của ngôi nhà
   const fetchHouseAlerts = useCallback(async (houseId: number) => {
+    const reqSeq = ++alertsRequestSeqRef.current;
     try {
       const [alertPage, unreadCount] = await Promise.allSettled([
         alertApi.listAlerts({ houseId, size: 20, sort: 'createdAt,desc' }),
         alertApi.getUnreadCount(),
       ]);
+      if (activeAlertsHouseIdRef.current !== houseId || alertsRequestSeqRef.current !== reqSeq) return;
       if (unreadCount.status === 'fulfilled') {
         setUnreadAlertsCount(typeof unreadCount.value === 'number' ? unreadCount.value : 0);
       }
-      if (alertPage.status === 'fulfilled' && alertPage.value?.content) {
+      if (alertPage.status === 'fulfilled' && Array.isArray(alertPage.value?.content)) {
         const nextMap = new Map<number, AlertResponse>();
         for (const rawAlert of alertPage.value.content) {
           nextMap.set(rawAlert.id, rawAlert);
         }
         latestAlertsByIdRef.current = nextMap;
+        seedIncidentsFromAlertList(
+          houseId,
+          alertPage.value.content,
+          alertPage.value.totalElements ?? alertPage.value.content.length
+        );
         if (alertPage.value.content.length > 0) {
-          seedIncidentsFromAlertList(
-            houseId,
-            alertPage.value.content,
-            alertPage.value.totalElements ?? alertPage.value.content.length
-          );
           void preloadIncidentsPage();
         }
-        const mapped: SecurityIncident[] = alertPage.value.content.map(alert => {
-          // HIGH is a real Backend severity (EnvironmentMonitoringService emits HIGH and CRITICAL),
-          // so it must present as a warning, never as information. The stored value is untouched.
-          const sev = incidentSeverity(alert.severity);
-          const parsedCreated = parseBackendDate(alert.createdAt);
-          const timeStr = parsedCreated
-            ? parsedCreated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-            : '';
-          const realZone = (alert.zoneNameSnapshot || alert.location?.zoneName || '').trim();
-          const evidenceList = alert.evidence || [];
-          const imageEv = evidenceList.find(ev => {
-            if (ev.mediaType !== 'IMAGE') return false;
-            const st = (ev.uploadStatus || '').toUpperCase();
-            return st === 'AVAILABLE' || !st;
-          });
-          const videoEv = evidenceList.find(ev => ev.mediaType === 'VIDEO');
-          const thumbnailPath = imageEv
-            ? (imageEv.thumbnailUrl || (imageEv.mediaId ? `/api/media/${imageEv.mediaId}/thumbnail` : null))
-            : null;
-          return {
-            id: String(alert.id),
-            severity: sev,
-            title: alert.title,
-            titleVI: alert.title,
-            titleEN: alert.title,
-            desc: alert.message,
-            descVI: alert.message,
-            descEN: alert.message,
-            timestamp: timeStr,
-            date: alert.createdAt?.slice(0, 10),
-            createdAt: alert.createdAt ?? null,
-            readAt: alert.readAt ?? null,
-            source: alert.source ?? null,
-            zone: realZone,
-            zoneVI: realZone,
-            zoneEN: realZone,
-            thumbnailPath,
-            hasMedia: evidenceList.length > 0,
-            mediaType: imageEv ? 'IMAGE' : (videoEv ? 'VIDEO' : null),
-            mediaId: imageEv?.mediaId ?? videoEv?.mediaId ?? null,
-            snapshotType: imageEv || videoEv ? 'person' : 'system',
-            resolved: alert.status === 'RESOLVED' || alert.readAt !== null,
-            // Backend values kept verbatim so views can group alerts without re-deriving them.
-            alertType: alert.type,
-            alertStatus: alert.status,
-            alertSeverity: alert.severity,
-          };
-        });
-        setIncidents(mapped);
+        setIncidents(alertPage.value.content.map(mapAlertResponseToSecurityIncident));
       }
     } catch (err) {
       console.warn('Failed to load alerts from backend', err);
+    } finally {
+      if (activeAlertsHouseIdRef.current === houseId && alertsRequestSeqRef.current === reqSeq) {
+        setIncidentsLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     if (!selectedHouse) {
+      alertsRequestSeqRef.current += 1;
       setIncidents([]);
+      setIncidentsLoading(false);
       return;
     }
     const houseId = selectedHouse.house.houseId;
-    fetchHouseAlerts(houseId);
+    const cached = readCachedAlertsForHouse(houseId);
+    if (cached !== null) {
+      const nextMap = new Map<number, AlertResponse>();
+      for (const rawAlert of cached) {
+        nextMap.set(rawAlert.id, rawAlert);
+      }
+      latestAlertsByIdRef.current = nextMap;
+      setIncidents(cached.map(mapAlertResponseToSecurityIncident));
+      setIncidentsLoading(false);
+    } else {
+      latestAlertsByIdRef.current = new Map();
+      setIncidents([]);
+      setIncidentsLoading(true);
+    }
+    void fetchHouseAlerts(houseId);
     const interval = setInterval(() => {
       if (document.visibilityState === 'visible') {
         fetchHouseAlerts(houseId);
@@ -1011,6 +1086,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           title: alertTitle,
           body: alertBody,
           tag: key,
+          allowWhenFocused: true,
           onClick: () => {
             if (alertId !== undefined && alertId !== null) {
               navigateToAlertRef.current(String(alertId));
@@ -1022,12 +1098,37 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       }
       void fetchHouseAlerts(houseId);
     };
+    const handleAlertsRefresh = () => {
+      void fetchHouseAlerts(houseId);
+    };
+    const handleAlertsVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void fetchHouseAlerts(houseId);
+      }
+    };
     window.addEventListener(REALTIME_EVENT, handleAlertEvent);
+    window.addEventListener(REALTIME_RESYNC, handleAlertsRefresh);
+    window.addEventListener('hsmibot:alerts-updated', handleAlertsRefresh);
+    window.addEventListener('focus', handleAlertsRefresh);
+    document.addEventListener('visibilitychange', handleAlertsVisibility);
     return () => {
       clearInterval(interval);
       window.removeEventListener(REALTIME_EVENT, handleAlertEvent);
+      window.removeEventListener(REALTIME_RESYNC, handleAlertsRefresh);
+      window.removeEventListener('hsmibot:alerts-updated', handleAlertsRefresh);
+      window.removeEventListener('focus', handleAlertsRefresh);
+      document.removeEventListener('visibilitychange', handleAlertsVisibility);
     };
   }, [selectedHouse?.house.houseId, fetchHouseAlerts]);
+
+  useEffect(() => {
+    const prevTab = prevTabForAlertsRef.current;
+    prevTabForAlertsRef.current = currentTab;
+    const houseId = selectedHouse?.house.houseId;
+    if (prevTab !== 'dashboard' && currentTab === 'dashboard' && houseId) {
+      void fetchHouseAlerts(houseId);
+    }
+  }, [currentTab, selectedHouse?.house.houseId, fetchHouseAlerts]);
 
   const hasHouses = houses.length > 0;
   // Đồng bộ số sự cố chưa đọc thực tế từ Backend của ngôi nhà được chọn, không dùng fallback mock (3)
@@ -1117,6 +1218,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             onInspectIncident={(incident) => handleNavigateToAlert(incident.id)}
             onMarkIncidentRead={handleResolveIncident}
             incidents={incidents}
+            incidentsLoading={incidentsLoading}
             onNavigateTab={handleSelectTab}
             liveRobotStatus={liveRobotStatus}
             houseRobotView={houseRobotView}
@@ -1301,7 +1403,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             lang={lang}
             onLanguageChange={onLanguageChange}
             unresolvedIncidentsCount={unresolvedCount}
-            onOpenNotifications={() => setIsDrawerOpen(true)}
+            onOpenNotifications={() => {
+              if (!isSystemAdmin && alertSoundEnabledRef.current && getBrowserNotificationPermission() === 'default') {
+                void requestBrowserNotificationPermission();
+              }
+              setIsDrawerOpen(true);
+            }}
             houses={houses}
             selectedHouse={selectedHouse}
             onSelectHouse={handleSelectHouse}
