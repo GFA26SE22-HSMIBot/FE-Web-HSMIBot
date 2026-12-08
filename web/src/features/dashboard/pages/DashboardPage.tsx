@@ -48,6 +48,7 @@ interface DashboardViewProps {
   onInspectIncident?: (incident: SecurityIncident) => void;
   onMarkIncidentRead?: (id: string) => void | Promise<void>;
   incidents?: SecurityIncident[];
+  incidentsLoading?: boolean;
   onNavigateTab?: (tab: string) => void;
   liveRobotStatus?: RobotStatusResponse | null;
   houseRobotView?: RobotView | null;
@@ -66,6 +67,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onInspectIncident,
   onMarkIncidentRead,
   incidents = [],
+  incidentsLoading = false,
   onNavigateTab,
   liveRobotStatus: propLiveRobotStatus,
   houseRobotView: propHouseRobotView,
@@ -377,9 +379,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <h2 className="text-sm font-extrabold text-slate-900">
                   {isVI ? 'Sự cố gần đây' : 'Recent Incidents'}
                 </h2>
-                <span className="px-1.5 py-0.5 bg-red-100 text-red-700 rounded-full text-[10px] font-bold font-mono">
-                  {displayIncidents.filter(isIncidentUnread).length || displayIncidents.length}
-                </span>
+                {incidentsLoading && displayIncidents.length === 0 ? (
+                  <span className="inline-block h-4 w-6 rounded-full animate-shimmer" aria-hidden="true" />
+                ) : (
+                  <span className="px-1.5 py-0.5 bg-red-100 text-red-700 rounded-full text-[10px] font-bold font-mono">
+                    {displayIncidents.filter(isIncidentUnread).length || displayIncidents.length}
+                  </span>
+                )}
               </div>
 
               {onNavigateTab && (
@@ -396,6 +402,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
             <DashboardIncidentsFeed
               incidents={displayIncidents}
+              loading={incidentsLoading}
               vi={isVI}
               maxItems={5}
               onInspectIncident={(inc) => (onInspectIncident ? onInspectIncident(inc) : onOpenIncident(inc))}

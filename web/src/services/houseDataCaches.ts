@@ -36,6 +36,7 @@ import {
 } from './personDetectionApi';
 
 export const SWR_FRESH_TTL_MS = 45_000;
+export const ALERTS_CACHE_MAX_AGE_MS = 60_000;
 const INCIDENTS_SEED_PAGE_SIZE = 12;
 
 export interface FamilyMembersCacheEntry {
@@ -129,6 +130,18 @@ export function clearAllHouseDataCaches(): void {
   robotsSettingsCache.clear();
   robotsSettingsInFlight.clear();
   mappingApi.clearCache();
+  if (typeof window !== 'undefined' && window.sessionStorage) {
+    try {
+      for (let i = window.sessionStorage.length - 1; i >= 0; i--) {
+        const key = window.sessionStorage.key(i);
+        if (key && key.startsWith('hsmibot_alerts_cache_')) {
+          window.sessionStorage.removeItem(key);
+        }
+      }
+    } catch {
+      /* ignore storage errors */
+    }
+  }
 }
 
 if (typeof window !== 'undefined') {
@@ -358,6 +371,36 @@ export function getCachedIncidentsSeed(houseId: number): IncidentsSeedCacheEntry
   return incidentsSeedCache.get(houseId);
 }
 
+/**
+ * Reads previously fetched alerts for a house from memory first, then sessionStorage,
+ * returning null if no snapshot exists or if it is older than `maxAgeMs` (60s default)
+ * so Dashboard never flashes stale security state.
+ */
+export function readCachedAlertsForHouse(
+  houseId: number | null | undefined,
+  maxAgeMs = ALERTS_CACHE_MAX_AGE_MS
+): AlertResponse[] | null {
+  if (!houseId) return null;
+  const mem = incidentsSeedCache.get(houseId);
+  if (mem && isFresh(mem.fetchedAt, maxAgeMs)) return mem.content;
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage?.getItem(`hsmibot_alerts_cache_${houseId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { content?: unknown; fetchedAt?: unknown };
+    if (
+      Array.isArray(parsed?.content) &&
+      typeof parsed.fetchedAt === 'number' &&
+      isFresh(parsed.fetchedAt, maxAgeMs)
+    ) {
+      return parsed.content as AlertResponse[];
+    }
+  } catch {
+    /* ignore storage errors */
+  }
+  return null;
+}
+
 export function seedIncidentsFromAlertList(
   houseId: number,
   content: AlertResponse[],
@@ -375,7 +418,7 @@ export function seedIncidentsFromAlertList(
   };
   incidentsSeedCache.set(houseId, entry);
 
-  if (typeof window !== 'undefined' && firstPage.length > 0) {
+  if (typeof window !== 'undefined') {
     try {
       const storageKey = `hsmibot_alerts_cache_${houseId}`;
       window.sessionStorage?.setItem(
@@ -385,6 +428,7 @@ export function seedIncidentsFromAlertList(
           totalElements: total,
           totalPages,
           pageSize,
+          fetchedAt: entry.fetchedAt,
         })
       );
     } catch {
