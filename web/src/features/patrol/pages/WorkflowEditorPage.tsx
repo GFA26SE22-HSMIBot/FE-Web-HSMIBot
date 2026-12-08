@@ -134,8 +134,8 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           name: s.name,
           action: safeAction,
           stepType: s.stepType || 'NAVIGATE',
-          endpointKey: String(c.endpointKey || c.dockEndpointKey || (safeAction === 'DOCK' ? '' : endpoints[0]?.endpointKey) || ''),
-          zoneKey: String(c.zoneKey || zones[0]?.zoneKey || ''),
+          endpointKey: String(c.endpointKey || c.dockEndpointKey || ''),
+          zoneKey: String(c.zoneKey || ''),
           maxSpeed: Number(c.maxSpeed ?? 0.2),
           timeoutSeconds: s.timeoutSeconds ?? (safeAction === 'MOVE_TO_POINT' ? MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS : 60),
           captureMode: c.mode === 'VIDEO' ? 'VIDEO' : (c.mode === 'STREAM' ? 'STREAM' : 'SNAPSHOT'),
@@ -162,7 +162,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
   const applyTemplate = (templateKey: 'NIGHT_PATROL' | 'MORNING_CHECK' | 'FIRE_SCAN') => {
     const firstEp = defaultMoveKey;
     const secondEp = moveEndpoints[1]?.endpointKey || firstEp;
-    const firstZone = zones[0]?.zoneKey || '';
+    const firstZone = patrolZones[0]?.zoneKey || '';
 
     if (templateKey === 'NIGHT_PATROL') {
       setName(vi ? 'Tuần tra an ninh đêm' : 'Night Security Patrol');
@@ -465,7 +465,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
       const speed = Math.min(Math.max(0.05, s.maxSpeed || 0.2), maxSpeedLimit || 0.2);
 
       if (s.action === 'MOVE_TO_POINT') {
-        if (!s.endpointKey) {
+        if (!moveEndpoints.some(ep => ep.endpointKey === s.endpointKey)) {
           setErrorMsg(vi ? `Bước ${i + 1} (${s.name}): Chưa chọn điểm đến trên bản đồ.` : `Step ${i + 1}: No destination selected.`);
           return;
         }
@@ -479,7 +479,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           maxSpeed: speed
         };
       } else if (s.action === 'PATROL_ZONE') {
-        if (!s.zoneKey) {
+        if (!patrolZones.some(zone => zone.zoneKey === s.zoneKey)) {
           setErrorMsg(vi ? `Bước ${i + 1} (${s.name}): Chưa chọn khu vực tuần tra.` : `Step ${i + 1}: No zone selected.`);
           return;
         }
@@ -497,7 +497,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           dwellSeconds: dwell
         };
       } else if (s.action === 'DOCK') {
-        if (!s.endpointKey || !dockEndpoints.some(ep => ep.endpointKey === s.endpointKey)) {
+        if (!dockEndpoints.some(ep => ep.endpointKey === s.endpointKey)) {
           setErrorMsg(vi ? `Bước ${i + 1} (${s.name}): Chưa chọn trạm sạc hoặc điểm đỗ.` : `Step ${i + 1}: Choose a CHARGER or PARK endpoint.`);
           return;
         }
