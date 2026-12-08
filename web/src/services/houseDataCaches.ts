@@ -14,6 +14,7 @@ import {
 import { mapBlueprintApi } from './mapBlueprintApi';
 import {
   missionApi,
+  type MissionExecutionView,
   type MissionPage,
   type MissionView,
 } from './missionApi';
@@ -99,6 +100,20 @@ const mapOverlaysInFlight = new Map<string, Promise<void>>();
 const missionFirstPageCache = new Map<string, MissionListFirstPageCacheEntry>();
 const missionsInFlight = new Map<number, Promise<void>>();
 
+const TERMINAL_MISSION_STATUSES = new Set<string>(['COMPLETED', 'FAILED', 'CANCELLED']);
+const MISSION_EXECUTION_CACHE_MAX = 80;
+const MISSION_EXECUTION_ACTIVE_TTL_MS = 5_000;
+const MISSION_DETAIL_WARMUP_COUNT = 6;
+
+export interface MissionExecutionCacheEntry {
+  execution: MissionExecutionView;
+  status: string;
+  fetchedAt: number;
+}
+
+const missionExecutionCache = new Map<number, MissionExecutionCacheEntry>();
+const missionExecutionInFlight = new Map<number, Promise<MissionExecutionView | null>>();
+
 const incidentsSeedCache = new Map<number, IncidentsSeedCacheEntry>();
 const incidentsInFlight = new Map<number, Promise<void>>();
 
@@ -121,6 +136,8 @@ export function clearAllHouseDataCaches(): void {
   mapOverlaysInFlight.clear();
   missionFirstPageCache.clear();
   missionsInFlight.clear();
+  missionExecutionCache.clear();
+  missionExecutionInFlight.clear();
   incidentsSeedCache.clear();
   incidentsInFlight.clear();
   visitorsCache.clear();
@@ -349,11 +366,124 @@ export function invalidateCachedMissionPages(houseId?: number): void {
   }
 }
 
+export function getCachedMissionExecution(missionId: number): MissionExecutionCacheEntry | undefined {
+  const existing = missionExecutionCache.get(missionId);
+  if (!existing) return undefined;
+  missionExecutionCache.delete(missionId);
+  missionExecutionCache.set(missionId, existing);
+  return existing;
+}
+
+export function setCachedMissionExecution(
+  missionId: number,
+  execution: MissionExecutionView,
+  status?: string
+): void {
+  if (!missionId) return;
+  if (!missionExecutionCache.has(missionId) && missionExecutionCache.size >= MISSION_EXECUTION_CACHE_MAX) {
+    const oldestKey = missionExecutionCache.keys().next().value;
+    if (typeof oldestKey === 'number') {
+      missionExecutionCache.delete(oldestKey);
+    }
+  } else if (missionExecutionCache.has(missionId)) {
+    missionExecutionCache.delete(missionId);
+  }
+  missionExecutionCache.set(missionId, {
+    execution,
+    status: status ?? execution.status,
+    fetchedAt: Date.now(),
+  });
+}
+
+export function invalidateCachedMissionExecution(missionId?: number): void {
+  if (typeof missionId === 'number') {
+    missionExecutionCache.delete(missionId);
+    return;
+  }
+  missionExecutionCache.clear();
+}
+
+export async function prefetchMissionExecution(
+  missionId: number,
+  missionStatus?: string
+): Promise<MissionExecutionView | null> {
+  if (!missionId || typeof missionApi.execution !== 'function') return null;
+
+  const cached = getCachedMissionExecution(missionId);
+  if (
+    cached &&
+    (TERMINAL_MISSION_STATUSES.has(cached.status) ||
+      Date.now() - cached.fetchedAt < MISSION_EXECUTION_ACTIVE_TTL_MS)
+  ) {
+    return cached.execution;
+  }
+
+  const inflight = missionExecutionInFlight.get(missionId);
+  if (inflight) return inflight;
+
+  const task = missionApi
+    .execution(missionId, undefined, false)
+    .then((exec) => {
+      if (exec) {
+        setCachedMissionExecution(missionId, exec, missionStatus ?? exec.status);
+      }
+      return exec ?? null;
+    })
+    .catch(() => null)
+    .finally(() => {
+      if (missionExecutionInFlight.get(missionId) === task) {
+        missionExecutionInFlight.delete(missionId);
+      }
+    });
+
+  missionExecutionInFlight.set(missionId, task);
+  return task;
+}
+
+export async function prefetchTopMissionExecutions(
+  missions: MissionView[],
+  limit = MISSION_DETAIL_WARMUP_COUNT
+): Promise<void> {
+  if (!Array.isArray(missions) || missions.length === 0 || limit <= 0) return;
+
+  const prioritized: MissionView[] = [];
+  const seen = new Set<number>();
+
+  for (const m of missions) {
+    if (m?.id && !TERMINAL_MISSION_STATUSES.has(m.status) && !seen.has(m.id)) {
+      prioritized.push(m);
+      seen.add(m.id);
+      if (prioritized.length >= limit) break;
+    }
+  }
+  if (prioritized.length < limit) {
+    for (const m of missions) {
+      if (m?.id && !seen.has(m.id)) {
+        prioritized.push(m);
+        seen.add(m.id);
+        if (prioritized.length >= limit) break;
+      }
+    }
+  }
+
+  const batchSize = 2;
+  for (let i = 0; i < prioritized.length; i += batchSize) {
+    const batch = prioritized.slice(i, i + batchSize);
+    await Promise.allSettled(
+      batch.map((m) => prefetchMissionExecution(m.id, m.status))
+    );
+  }
+}
+
 export async function prefetchHouseMissionsData(houseId: number): Promise<void> {
   if (!houseId) return;
   const missionsKey = `${houseId}_missions_0_____`;
+  const historyKey = `${houseId}_history_0_____`;
   const existing = missionFirstPageCache.get(missionsKey);
-  if (existing && isFresh(existing.fetchedAt, 30_000)) return;
+  if (existing && isFresh(existing.fetchedAt, 30_000)) {
+    void prefetchTopMissionExecutions(existing.data.content || []);
+    return;
+  }
 
   const inflight = missionsInFlight.get(houseId);
   if (inflight) return inflight;
@@ -361,7 +491,10 @@ export async function prefetchHouseMissionsData(houseId: number): Promise<void> 
   const task = missionApi
     .list(houseId, { page: 0, size: 20 })
     .then((data) => {
-      missionFirstPageCache.set(missionsKey, { data, fetchedAt: Date.now() });
+      const entry = { data, fetchedAt: Date.now() };
+      missionFirstPageCache.set(missionsKey, entry);
+      missionFirstPageCache.set(historyKey, entry);
+      void prefetchTopMissionExecutions(data.content || []);
     })
     .catch(() => undefined)
     .finally(() => {

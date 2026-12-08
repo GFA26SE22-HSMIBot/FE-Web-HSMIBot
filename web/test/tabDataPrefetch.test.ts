@@ -11,13 +11,18 @@ import {
   getCachedHouseRobotsSettings,
   getCachedHouseVisitors,
   getCachedIncidentsSeed,
+  getCachedMissionExecution,
   getCachedMissionFirstPage,
+  invalidateCachedMissionExecution,
   prefetchActiveMapOverlayData,
   prefetchFamilyMembersData,
   prefetchFireSensorsData,
   prefetchHouseAccessPolicyData,
+  prefetchHouseMissionsData,
   prefetchHouseRobotsSettingsData,
   prefetchHouseVisitorsData,
+  prefetchMissionExecution,
+  prefetchTopMissionExecutions,
   readCachedAlertsForHouse,
   seedIncidentsFromAlertList,
   setCachedFamilyMembers,
@@ -26,6 +31,7 @@ import {
   setCachedHouseMaps,
   setCachedHouseRobotsSettings,
   setCachedHouseVisitors,
+  setCachedMissionExecution,
   setCachedMissionFirstPage,
 } from '../src/services/houseDataCaches.ts';
 import type { AlertResponse } from '../src/services/alertApi.ts';
@@ -33,6 +39,7 @@ import { houseApi } from '../src/services/houseApi.ts';
 import { liveRecognitionApi } from '../src/services/liveRecognitionApi.ts';
 import { mappingApi } from '../src/services/mappingApi.ts';
 import { mapBlueprintApi } from '../src/services/mapBlueprintApi.ts';
+import { missionApi } from '../src/services/missionApi.ts';
 import { personDetectionApi } from '../src/services/personDetectionApi.ts';
 import { robotApi } from '../src/services/robotApi.ts';
 
@@ -354,5 +361,114 @@ describe('Tab SWR data caches, prefetchers & 3D split', () => {
     assert.equal(mapBlueprintApi.getCachedAppliedBlueprint(999), undefined);
     assert.equal(mapBlueprintApi.getCachedBlueprintView(999), null);
     assert.match(mappingApiSrc, /CACHE_TTL_MS = 300_000/);
+  });
+
+  it('deduplicates mission execution prefetch, shares first-page list with history, and wires hover warmup', async () => {
+    clearAllHouseDataCaches();
+    let listCalls = 0;
+    let execCalls = 0;
+    const origList = missionApi.list;
+    const origExec = missionApi.execution;
+
+    missionApi.list = async () => {
+      listCalls += 1;
+      return {
+        content: [
+          {
+            id: 501,
+            houseId: 99,
+            robotId: 1,
+            name: 'Patrol A',
+            status: 'COMPLETED',
+            triggerType: 'MANUAL',
+            createdAt: '2026-12-08T08:00:00Z',
+          },
+          {
+            id: 502,
+            houseId: 99,
+            robotId: 1,
+            name: 'Patrol B',
+            status: 'RUNNING',
+            triggerType: 'MANUAL',
+            createdAt: '2026-12-08T08:10:00Z',
+          },
+        ],
+        totalElements: 2,
+        totalPages: 1,
+        size: 20,
+        number: 0,
+      };
+    };
+    missionApi.execution = async (missionId: number) => {
+      execCalls += 1;
+      return {
+        missionId,
+        status: missionId === 502 ? 'RUNNING' : 'COMPLETED',
+        tasks: [],
+        steps: [],
+        dispatches: [],
+      };
+    };
+
+    try {
+      await prefetchHouseMissionsData(99);
+      assert.equal(listCalls, 1);
+      assert.ok(getCachedMissionFirstPage('99_missions_0_____'));
+      assert.ok(getCachedMissionFirstPage('99_history_0_____'));
+
+      // Wait briefly for non-blocking top-mission warmup
+      await prefetchTopMissionExecutions([
+        {
+          id: 501,
+          houseId: 99,
+          robotId: 1,
+          name: 'Patrol A',
+          status: 'COMPLETED',
+          triggerType: 'MANUAL',
+          createdAt: '2026-12-08T08:00:00Z',
+        },
+        {
+          id: 502,
+          houseId: 99,
+          robotId: 1,
+          name: 'Patrol B',
+          status: 'RUNNING',
+          triggerType: 'MANUAL',
+          createdAt: '2026-12-08T08:10:00Z',
+        },
+      ]);
+
+      const beforeReHit = execCalls;
+      // Concurrent & repeated prefetch for COMPLETED mission 501 must hit cache cleanly
+      const [e1, e2] = await Promise.all([
+        prefetchMissionExecution(501, 'COMPLETED'),
+        prefetchMissionExecution(501, 'COMPLETED'),
+      ]);
+      assert.equal(e1?.missionId, 501);
+      assert.equal(e2?.missionId, 501);
+      assert.equal(execCalls, beforeReHit);
+      assert.equal(getCachedMissionExecution(501)?.execution.missionId, 501);
+
+      invalidateCachedMissionExecution(501);
+      assert.equal(getCachedMissionExecution(501), undefined);
+
+      setCachedMissionExecution(601, {
+        missionId: 601,
+        status: 'COMPLETED',
+        tasks: [],
+        steps: [],
+        dispatches: [],
+      });
+      assert.equal(getCachedMissionExecution(601)?.status, 'COMPLETED');
+
+      const missionPageSrc = readSrc('../src/features/patrol/pages/MissionCoordinationPage.tsx');
+      assert.match(missionPageSrc, /onMouseEnter=\{\(\) => \{ void prefetchMissionExecution\(mission\.id, mission\.status\); \}\}/);
+      assert.match(missionPageSrc, /prefetchTopMissionExecutions/);
+      assert.match(missionPageSrc, /getCachedMissionExecution/);
+    } finally {
+      missionApi.list = origList;
+      missionApi.execution = origExec;
+      clearAllHouseDataCaches();
+    }
   });
 });
