@@ -559,7 +559,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         if (error !== 'aborted') {
           const diagnosticCode = error ? ` (${error})` : '';
           setRecognitionError(message ? message[isVI ? 0 : 1] : (isVI
-            ? `Không nhận dạng được giọng nói${diagnosticCode}. Hãy thử lại hoặc nhập bằng bàn phím.`
+            ? 'Không nhận dạng được giọng nói. Hãy thử lại hoặc nhập bằng bàn phím.'
             : `Speech could not be recognized${diagnosticCode}. Try again or type your request.`));
         }
         setRecognitionStatus('');
@@ -656,7 +656,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
     let conversationId = activeSession?.id ?? '';
     if (!conversationId) {
       const pendingId = `pending-${Date.now()}`;
-      const draftTitle = isVI ? 'Phiên lệnh mới' : 'New command session';
+      const draftTitle = isVI ? 'Cuộc trò chuyện mới' : 'New command session';
       const pendingSession: ConversationSession = {
         id: pendingId,
         title: draftTitle,
@@ -688,7 +688,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         setSessions(previous => previous.filter(item => item.id !== pendingId));
         setActiveSessionId('');
         setInputText(textToSend === undefined ? text : '');
-        setSessionError(error instanceof Error ? error.message : (isVI ? 'Không thể tạo phiên lệnh mới.' : 'Could not create a conversation.'));
+        setSessionError(error instanceof Error ? error.message : (isVI ? 'Không thể tạo cuộc trò chuyện mới.' : 'Could not create a conversation.'));
         setIsProcessing(false);
         return;
       } finally {
@@ -721,7 +721,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         }));
         return persistedUser;
       }).catch(error => {
-        setSessionError(error instanceof Error ? error.message : (isVI ? 'Khong the luu hoi thoai.' : 'Could not save the conversation.'));
+        setSessionError(error instanceof Error ? error.message : (isVI ? 'Không thể lưu cuộc trò chuyện.' : 'Could not save the conversation.'));
         return null;
       });
 
@@ -738,7 +738,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         });
       } catch (error) {
         await userPersistence;
-        const message = error instanceof Error ? error.message : (isVI ? 'Khong the gui lenh. Hay thu lai.' : 'Could not send the command. Please try again.');
+        const message = error instanceof Error ? error.message : (isVI ? 'Không thể gửi yêu cầu. Vui lòng thử lại.' : 'Could not send the command. Please try again.');
         const failedMessage: ChatMessage = {
           id: `pending-assistant-${Date.now()}`,
           sender: 'robot',
@@ -761,7 +761,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
           setSessions(previous => previous.map(session => session.id === conversationId
             ? { ...session, messages: [...session.messages, failedMessage], lastMessage: failedMessage.text }
             : session));
-          setSessionError(isVI ? 'Phan hoi chua luu duoc vao co so du lieu.' : 'The response could not be saved to the database.');
+          setSessionError(isVI ? 'Chưa lưu được phản hồi vào lịch sử trò chuyện.' : 'The response could not be saved to the database.');
         }
         return;
       }
@@ -803,10 +803,10 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
           setSpeechDrafts(previous => ({ ...previous, [persistedAssistant.id]: result.speechText ?? '' }));
         }
       } catch {
-        setSessionError(isVI ? 'Lenh da xu ly nhung phan hoi chua luu duoc.' : 'The command was processed, but its response could not be saved.');
+        setSessionError(isVI ? 'Yêu cầu đã được xử lý nhưng chưa lưu được phản hồi.' : 'The command was processed, but its response could not be saved.');
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : (isVI ? 'Khong the luu hoi thoai.' : 'Could not save the conversation.');
+      const message = error instanceof Error ? error.message : (isVI ? 'Không thể lưu cuộc trò chuyện.' : 'Could not save the conversation.');
       setSessionError(message);
     } finally {
       setIsProcessing(false);
@@ -863,11 +863,11 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         clearCachedActiveAiSessionId(houseId);
       }
       setPendingDeleteSession(null);
-      showToast(isVI ? 'Đã xóa phiên lệnh thành công.' : 'Command session deleted.');
+      showToast(isVI ? 'Đã xóa cuộc trò chuyện.' : 'Command session deleted.');
     } catch (error) {
       const message = error instanceof Error
         ? error.message
-        : (isVI ? 'Không thể xóa phiên lệnh.' : 'Could not delete the conversation.');
+        : (isVI ? 'Không thể xóa cuộc trò chuyện.' : 'Could not delete the conversation.');
       setSessionError(message);
       setPendingDeleteSession(null);
       showToast(message, true);
@@ -948,7 +948,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
               onClick={handleNewSession}
               disabled={creatingSession}
               className="px-2.5 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 text-xs font-bold flex items-center space-x-1 transition cursor-pointer border border-purple-200"
-              title={isVI ? 'Tạo phiên lệnh mới' : 'New session'}
+              title={isVI ? 'Tạo cuộc trò chuyện mới' : 'New session'}
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{isVI ? 'Tạo Mới' : 'New'}</span>
@@ -963,7 +963,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                 type="text"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                placeholder={isVI ? 'Tìm phiên lệnh...' : 'Search commands...'}
+                placeholder={isVI ? 'Tìm cuộc trò chuyện...' : 'Search commands...'}
                 className="w-full pl-8 pr-8 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-purple-500 font-medium"
               />
               {searchQuery && (
@@ -992,7 +992,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
               />
             ) : hasLoadedOnce && !loadingSessions && filteredSessions.length === 0 ? (
               <div className="p-6 text-center text-xs text-slate-400">
-                {isVI ? 'Không tìm thấy phiên lệnh nào' : 'No command sessions found'}
+                {isVI ? 'Không tìm thấy cuộc trò chuyện nào' : 'No command sessions found'}
               </div>
             ) : (
               <>
@@ -1023,8 +1023,8 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                           type="button"
                           onClick={(e) => requestDeleteSession(session, e)}
                           className="p-1 -m-1 rounded-lg text-slate-300 hover:text-rose-600 hover:bg-rose-50 transition opacity-0 group-hover:opacity-100 focus:opacity-100 cursor-pointer shrink-0"
-                          title={isVI ? 'Xóa phiên lệnh' : 'Delete session'}
-                          aria-label={isVI ? `Xóa phiên lệnh ${session.title}` : `Delete session ${session.title}`}
+                          title={isVI ? 'Xóa cuộc trò chuyện' : 'Delete session'}
+                          aria-label={isVI ? `Xóa cuộc trò chuyện ${session.title}` : `Delete session ${session.title}`}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1076,10 +1076,10 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                 ) : (
                   <>
                     <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
-                      {activeSession?.title || (isVI ? 'Phiên lệnh mới' : 'New command session')}
+                      {activeSession?.title || (isVI ? 'Cuộc trò chuyện mới' : 'New command session')}
                     </h3>
                     <p className="text-[11px] text-slate-500 truncate">
-                      {isVI ? 'Bộ tiếp nhận & điều phối lệnh HSMIBot' : 'HSMIBot Command & Dispatch'}
+                      {isVI ? 'Trợ lý điều khiển robot thông minh' : 'HSMIBot Command & Dispatch'}
                     </p>
                   </>
                 )}
@@ -1193,7 +1193,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                         {msg.inputType === 'VOICE' && (
                           <span className="text-[10px] text-sky-600 font-semibold flex items-center gap-1">
                             <Mic className="w-2.5 h-2.5" />
-                            <span>Voice</span>
+                            <span>{isVI ? 'Giọng nói' : 'Voice'}</span>
                           </span>
                         )}
                       </div>
@@ -1216,7 +1216,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                               'bg-amber-50 text-amber-700'
                             }`}>
                               {isVI ? ({
-                                ACCEPTED: msg.voiceCommand.executionState === 'NOT_DISPATCHED' ? 'Đã phân tích' : 'Đã tạo Mission',
+                                ACCEPTED: msg.voiceCommand.executionState === 'NOT_DISPATCHED' ? 'Đã hiểu yêu cầu' : 'Đã giao nhiệm vụ',
                                 NEEDS_CLARIFICATION: msg.voiceCommand.intent === 'SPEAK_TEXT' ? 'Cần nhập nội dung' : 'Cần chọn vị trí',
                                 NEEDS_CONFIRMATION: 'Cần xác nhận', REJECTED: 'Không hỗ trợ',
                               } as const)[msg.voiceCommand.status] : msg.voiceCommand.status.replaceAll('_', ' ')}
@@ -1235,15 +1235,19 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                             <p className="text-slate-600">
                               {isVI ? 'Vị trí nhận dạng:' : 'Resolved location:'}{' '}
                               <strong>{msg.voiceCommand.resolvedTarget.label}</strong>
-                              <span className="ml-1 text-slate-400">({msg.voiceCommand.resolvedTarget.type})</span>
+                              <span className="ml-1 text-slate-400">
+                                ({isVI
+                                  ? ({ ZONE: 'Khu vực', ENDPOINT: 'Điểm đến', ROBOT: 'Robot' } as const)[msg.voiceCommand.resolvedTarget.type] ?? msg.voiceCommand.resolvedTarget.type
+                                  : msg.voiceCommand.resolvedTarget.type})
+                              </span>
                             </p>
                           )}
                           <p className="text-slate-500">
                             {isVI ? 'Trạng thái:' : 'Status:'}{' '}
                             {isVI ? ({
-                              NOT_DISPATCHED: 'Chưa gửi xuống Robot', QUEUED: 'Đang chờ', RUNNING: 'Đã bắt đầu',
-                              COMPLETED: 'Hoàn tất', FAILED: 'Thất bại', CANCELLED: 'Đã hủy', RECONCILING: 'Đang xác minh kết quả',
-                            } as const)[msg.voiceCommand.executionState] ?? msg.voiceCommand.executionState
+                              NOT_DISPATCHED: 'Chờ xác nhận thực hiện', QUEUED: 'Đang chờ thực hiện', RUNNING: 'Đang thực hiện',
+                              COMPLETED: 'Đã hoàn tất', FAILED: 'Không thực hiện được', CANCELLED: 'Đã hủy', RECONCILING: 'Đang kiểm tra kết quả',
+                            } as const)[msg.voiceCommand.executionState] ?? 'Đang cập nhật'
                               : msg.voiceCommand.executionState.replaceAll('_', ' ')}
                           </p>
                           {msg.voiceCommand.intent === 'SPEAK_TEXT' && msg.voiceCommand.executionState === 'NOT_DISPATCHED' && (
@@ -1257,7 +1261,6 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                                 maxLength={200}
                                 rows={2}
                                 onChange={event => setSpeechDrafts(prev => ({ ...prev, [msg.id]: event.target.value }))}
-                                placeholder={isVI ? 'Nhập câu muốn Robot đọc…' : 'Enter what you want the Robot to say…'}
                                 className="w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
                               />
                               <div className="flex items-center justify-between gap-3">
@@ -1562,12 +1565,12 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
               </div>
               <div className="min-w-0 flex-1 space-y-1">
                 <h3 id="delete-command-session-title" className="text-sm font-extrabold text-slate-900">
-                  {isVI ? 'Xác nhận xóa phiên lệnh' : 'Delete Command Session'}
+                  {isVI ? 'Xác nhận xóa cuộc trò chuyện' : 'Delete Command Session'}
                 </h3>
                 <p className="text-xs text-slate-600 leading-relaxed">
                   {isVI ? (
                     <>
-                      Bạn có chắc chắn muốn xóa phiên lệnh <span className="font-bold text-slate-900">"{pendingDeleteSession.title}"</span>? Toàn bộ lịch sử lệnh trong phiên này sẽ bị xóa vĩnh viễn.
+                      Bạn có chắc chắn muốn xóa cuộc trò chuyện <span className="font-bold text-slate-900">"{pendingDeleteSession.title}"</span>? Toàn bộ lịch sử trong cuộc trò chuyện này sẽ bị xóa vĩnh viễn.
                     </>
                   ) : (
                     <>
@@ -1595,7 +1598,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
               >
                 {deletingSessionId
                   ? (isVI ? 'Đang xóa...' : 'Deleting...')
-                  : (isVI ? 'Xóa phiên lệnh' : 'Delete Session')}
+                  : (isVI ? 'Xóa cuộc trò chuyện' : 'Delete Session')}
               </button>
             </div>
           </div>

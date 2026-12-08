@@ -54,10 +54,10 @@ test('quick navigation composite keeps endpoint/WAIT order, activates on save an
     assert.deepEqual(step.inputContract, {});
     assert.deepEqual(step.outputMapping, {});
   }
-  assert.throws(() => buildQuickNavigationComposite('x', [{ kind: 'WAIT' }]), /Endpoint/);
+  assert.throws(() => buildQuickNavigationComposite('x', [{ kind: 'WAIT' }]), /điểm đến/);
   assert.throws(() => buildQuickNavigationComposite(' ', [{ kind: 'MOVE', endpointKey: 'A' }]), /tên/);
   assert.throws(() => buildQuickNavigationComposite('x', [{ kind: 'MOVE', endpointKey: ' ' }]), /Bước 1/);
-  assert.throws(() => buildQuickNavigationComposite('x', [{ kind: 'MOVE', endpointKey: 'A' }], { maxSpeed: 0.3 }), /maxSpeed/);
+  assert.throws(() => buildQuickNavigationComposite('x', [{ kind: 'MOVE', endpointKey: 'A' }], { maxSpeed: 0.3 }), /0,2 m\/s/);
 });
 
 test('error helper turns Robot/Backend codes into Vietnamese messages while keeping the raw code', () => {

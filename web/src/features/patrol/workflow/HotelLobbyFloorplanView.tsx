@@ -111,7 +111,7 @@ export const HotelLobbyFloorplanView: React.FC<HotelLobbyFloorplanViewProps> = (
         <line x1="66" y1="41" x2="77" y2="41" stroke="#111827" strokeWidth="0.7" />
 
         <text x="71.5" y="36.5" fill="#1E293B" fontSize="1.7" fontFamily="sans-serif" fontWeight="bold" textAnchor="middle">
-          Front Desk
+          Quầy Trực
         </text>
         <g transform="translate(71.5, 48)">
           <circle cx="0" cy="-2" r="0.9" fill="none" stroke="#64748B" strokeWidth="0.4" />
@@ -120,7 +120,7 @@ export const HotelLobbyFloorplanView: React.FC<HotelLobbyFloorplanViewProps> = (
           </text>
         </g>
         <text x="86" y="44" fill="#1E293B" fontSize="2" fontFamily="sans-serif" fontWeight="bold" textAnchor="middle">
-          Staff Only
+          Khu Nhân Viên
         </text>
 
         {/* 4. RECEPTION COUNTER (L-SHAPE) */}
@@ -224,13 +224,10 @@ export const HotelLobbyFloorplanView: React.FC<HotelLobbyFloorplanViewProps> = (
               strokeWidth="0.4"
               filter="drop-shadow(0px 2px 4px rgba(0,0,0,0.12))"
             />
-            {/* Header: NAV ĐIỀU HƯỚNG */}
+            {/* Header: ĐIỀU HƯỚNG */}
             <g transform="translate(2, 2.6)">
-              <rect x="0" y="-1.4" width="4.2" height="2" rx="0.4" fill="#E2E8F0" />
-              <text x="2.1" y="0.1" fill="#475569" fontSize="1.1" fontFamily="sans-serif" fontWeight="bold" textAnchor="middle">
-                NAV
-              </text>
-              <text x="5.2" y="0.1" fill="#64748B" fontSize="1.1" fontFamily="sans-serif" fontWeight="bold">
+              <circle cx="1.2" cy="-0.4" r="0.8" fill="#0284C7" />
+              <text x="3" y="0.1" fill="#64748B" fontSize="1.1" fontFamily="sans-serif" fontWeight="bold">
                 ĐIỀU HƯỚNG
               </text>
             </g>

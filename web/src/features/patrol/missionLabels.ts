@@ -6,7 +6,7 @@ export const STEP_STATUS_LABELS: Record<string, { vi: string; en: string }> = {
   DISPATCHED: { vi: 'Đã gửi, chờ Robot xác nhận', en: 'Dispatched' },
   RUNNING: { vi: 'Robot đang thực hiện', en: 'Running' },
   CANCEL_REQUESTED: { vi: 'Đang chờ Robot dừng', en: 'Cancel requested' },
-  RECONCILING: { vi: 'Chưa rõ kết quả (đang đối soát)', en: 'Reconciling' },
+  RECONCILING: { vi: 'Đang xác minh kết quả', en: 'Reconciling' },
   COMPLETED: { vi: 'Hoàn thành', en: 'Completed' },
   SUCCEEDED: { vi: 'Hoàn thành', en: 'Succeeded' },
   FAILED: { vi: 'Thất bại', en: 'Failed' },

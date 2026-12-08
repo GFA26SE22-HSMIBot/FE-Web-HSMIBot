@@ -125,8 +125,8 @@ test('badges: Active / Previous / Pending come from the activation view, not the
 
 test('viewing a non-active map shows a banner naming both maps', () => {
   assert.equal(selectedMapBanner(item(1), item(1)), null);
-  assert.equal(selectedMapBanner(item(2), item(1)), 'Đang xem Map 2; Robot đang dùng Map 1. Chỉnh sửa ở đây không ảnh hưởng tới Active Map.');
-  assert.match(selectedMapBanner(item(2), null)!, /chưa có Active Map/);
+  assert.equal(selectedMapBanner(item(2), item(1)), 'Đang xem Map 2; Robot đang dùng Map 1. Chỉnh sửa ở đây không ảnh hưởng tới bản đồ chính.');
+  assert.match(selectedMapBanner(item(2), null)!, /chưa có bản đồ chính/);
   assert.equal(selectedMapBanner(null, item(1)), null);
 });
 
@@ -137,21 +137,21 @@ test('activation status: pending until the Backend confirms; telemetry MAP_APPLI
   assert.equal(deriveActivationStatus(pending('PENDING'), tracked).phase, 'pending');
   const applied = deriveActivationStatus(pending('PENDING', 'MAP_APPLY_REQUESTED'), tracked, mode({ lastRequestId: REQ, lastResult: 'MAP_APPLIED', activeMap: 'map_2' }));
   assert.equal(applied.phase, 'pending', 'Robot MAP_APPLIED never changes the Active Map by itself');
-  assert.match(applied.message, /chờ Backend xác nhận/);
+  assert.match(applied.message, /chờ hệ thống xác nhận/);
   assert.equal(deriveActivationStatus(pending('PENDING'), null).phase, 'pending', 'a Backend pending request is shown even after a reload');
   assert.equal(deriveActivationStatus(pending('FAILED', 'ROBOT_MAP_MISMATCH'), null).phase, 'idle', 'an old terminal request of someone else is not re-announced');
 
   const failed = deriveActivationStatus(pending('FAILED', 'MAP_HASH_MISMATCH'), tracked);
   assert.equal(failed.phase, 'failed');
   assert.ok(failed.message.includes(MISSION_ERROR_MESSAGES.MAP_HASH_MISMATCH));
-  assert.match(failed.message, /Active Map không thay đổi/);
+  assert.match(failed.message, /Bản đồ chính không thay đổi/);
   assert.equal(deriveActivationStatus(pending('FAILED', 'MAP_APPLY_FAILED_ROLLED_BACK'), tracked).code, 'MAP_APPLY_FAILED_ROLLED_BACK');
   assert.match(deriveActivationStatus(pending('EXPIRED'), tracked).message, /180 giây/);
   assert.equal(deriveActivationStatus(pending('REJECTED', 'ROBOT_BUSY'), tracked).phase, 'failed');
 
   const confirmed = deriveActivationStatus(activation({ activeMapId: 2, previousActiveMapId: 1 }), tracked);
   assert.equal(confirmed.phase, 'confirmed');
-  assert.match(confirmed.message, /Initial Pose.*START.*Xác nhận định vị/);
+  assert.match(confirmed.message, /đặt lại vị trí hiện tại.*Lưu làm điểm xuất phát.*Xác nhận định vị/);
   assert.equal(deriveActivationStatus(activation({ activeMapId: 2, pending: { mapId: 2, requestId: REQ, status: 'CONFIRMED', code: 'MAP_APPLIED', sentAt: 'x' } }), tracked).phase, 'confirmed');
   assert.equal(deriveActivationStatus(activation({ activeMapId: 1 }), tracked).phase, 'failed', 'request gone and Active Map unchanged');
   assert.equal(deriveActivationStatus(null, tracked).phase, 'pending');
@@ -204,7 +204,7 @@ test('activate / rollback / delete gating', () => {
 test('ROBOT_MAP_MISMATCH: live name or SHA-256 differs from the Active Map', () => {
   const active = item(1);
   assert.equal(robotMapMismatch(active, mode()), null);
-  assert.match(robotMapMismatch(active, mode({ activeMap: 'map_2' }))!, /Active Map: map_1 · Robot: map_2/);
+  assert.match(robotMapMismatch(active, mode({ activeMap: 'map_2' }))!, /Bản đồ chính: Map 1 · Robot đang dùng: map_2/);
   assert.ok(robotMapMismatch(active, mode({ activeMapSha256: SHA_B })), 'same name with another hash is a mismatch');
   assert.equal(robotMapMismatch(active, mode({ activeMapSha256: SHA_A.toUpperCase() })), null);
   assert.equal(robotMapMismatch(active, mode({ activeMapSha256: undefined })), null, 'older Robot without a hash: name only');
@@ -227,7 +227,7 @@ test('workflows use their own map; Start is blocked when it is not the Active Ma
   assert.equal(workflowMapBlock({ mapId: 2 }, null, false), null, 'not judged before the maps are loaded');
   assert.equal(workflowMapName({ mapId: 2 }, [item(2)]), 'Map 2');
   assert.equal(workflowMapName({ mapId: 2, mapName: 'Tầng 2' }, []), 'Tầng 2');
-  assert.equal(workflowMapName({ mapId: 9 }, []), 'Map #9');
+  assert.equal(workflowMapName({ mapId: 9 }, []), 'Bản đồ #9');
   assert.equal(workflowMapName({ mapId: null }, [item(1)]), null);
 });
 

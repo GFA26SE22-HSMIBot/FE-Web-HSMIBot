@@ -23,7 +23,7 @@ interface DeleteZoneModalProps {
 export const DeleteZoneModal: React.FC<DeleteZoneModalProps> = ({
   isOpen,
   zone,
-  houseName = 'House A',
+  houseName = 'Ngôi nhà',
   onClose,
   onConfirmDelete
 }) => {
@@ -52,7 +52,7 @@ export const DeleteZoneModal: React.FC<DeleteZoneModalProps> = ({
       onClose();
     } catch (err: any) {
       console.error('Delete zone failed:', err);
-      setErrorMsg(err.message || 'Không thể xóa khu vực khỏi cơ sở dữ liệu. Vui lòng kiểm tra lại kết nối mạng.');
+      setErrorMsg(err.message || (isVI ? 'Không thể xóa khu vực này. Vui lòng kiểm tra lại kết nối mạng.' : 'Unable to delete zone. Please check your connection.'));
     } finally {
       setIsDeleting(false);
     }
@@ -74,8 +74,8 @@ export const DeleteZoneModal: React.FC<DeleteZoneModalProps> = ({
               <Trash2 className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900">Xác Nhận Xóa Khu Vực</h3>
-              <p className="text-xs text-slate-500">Xóa vĩnh viễn cấu hình vùng khỏi cơ sở dữ liệu</p>
+              <h3 className="text-base font-bold text-slate-900">{isVI ? 'Xác Nhận Xóa Khu Vực' : 'Confirm Delete Zone'}</h3>
+              <p className="text-xs text-slate-500">{isVI ? 'Xóa vĩnh viễn khu vực này khỏi hệ thống' : 'Permanently delete zone configuration'}</p>
             </div>
           </div>
           <button 
@@ -117,7 +117,7 @@ export const DeleteZoneModal: React.FC<DeleteZoneModalProps> = ({
               </div>
               <div className="bg-white p-2 rounded-lg border border-slate-200">
                 <span className="text-[10px] text-slate-400 block font-mono">{isVI ? 'Số đỉnh đa giác:' : 'Polygon vertices:'}</span>
-                <span className="font-bold text-slate-800 text-xs">{zone.polygon?.length || 0} đỉnh [map]</span>
+                <span className="font-bold text-slate-800 text-xs">{zone.polygon?.length || 0} {isVI ? 'điểm góc' : 'vertices [map]'}</span>
               </div>
               <div className="bg-white p-2 rounded-lg border border-slate-200">
                 <span className="text-[10px] text-slate-400 block font-mono">{isVI ? 'Ngôi nhà:' : 'Home:'}</span>
@@ -173,7 +173,7 @@ export const DeleteZoneModal: React.FC<DeleteZoneModalProps> = ({
             ) : (
               <>
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Xác Nhận Xóa Khu Vực</span>
+                <span>{isVI ? 'Xác Nhận Xóa Khu Vực' : 'Confirm Delete'}</span>
               </>
             )}
           </button>

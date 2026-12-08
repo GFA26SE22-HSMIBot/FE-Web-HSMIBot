@@ -61,7 +61,8 @@ test('route view keeps plan order, groups targets per zone step and never invent
   assert.equal(summaries[1].status, null);
   const statuses = targetStatuses(view, plan);
   assert.equal(statuses.get(3)?.status, 'PLANNED', 'targets without Backend evidence stay unclassified');
-  assert.equal(ruleLabel(plan.policies[0], true), 'Giới hạn tốc độ ≤ 0.10 m/s · ≤ 0.60 rad/s');
+  assert.equal(ruleLabel(plan.policies[0], true), 'Giới hạn tốc độ ≤ 0.10 m/s');
+  assert.equal(ruleLabel(plan.policies[0], false), 'Speed limit ≤ 0.10 m/s · ≤ 0.60 rad/s');
   assert.equal(uniqueIssues(plan.warnings, plan.warnings).length, 1);
 });
 

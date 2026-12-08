@@ -6,7 +6,7 @@ const FIRE_COLOR = '#ef4444';
 const textFor = (track: LiveFireTrack, vi?: boolean) => {
   const pct = Number.isFinite(track.confidence) ? ` ${(track.confidence * 100).toFixed(0)}%` : '';
   const life = track.lifecycle && track.lifecycle !== 'NORMAL' && track.lifecycle !== 'RESOLVED'
-    ? ` · ${track.lifecycle === 'SUSPECTED' ? (vi ? 'NGHI' : 'SUS') : (vi ? 'XN' : 'OK')}`
+    ? ` · ${track.lifecycle === 'SUSPECTED' ? (vi ? 'Nghi ngờ' : 'SUS') : (vi ? 'Đã xác nhận' : 'OK')}`
     : '';
   return `${vi ? 'LỬA' : 'FIRE'}${pct}${life}`;
 };
@@ -49,11 +49,11 @@ export const FireOverlay: React.FC<{
       const contentY = imageRect.top - rect.top + (imageRect.height - contentHeight) / 2;
       if (lifecycle && lifecycle !== 'NORMAL' && tracks.length === 0) {
         const badge = lifecycle === 'SUSPECTED'
-          ? (vi ? 'NGHI NGỜ CHÁY' : 'FIRE SUSPECTED')
+          ? (vi ? 'Nghi ngờ có cháy' : 'FIRE SUSPECTED')
           : lifecycle === 'CONFIRMED'
-            ? (vi ? 'ĐÃ XÁC NHẬN' : 'CONFIRMED')
+            ? (vi ? 'Xác nhận có cháy' : 'CONFIRMED')
             : lifecycle === 'RESOLVED'
-              ? (vi ? 'HẾT QUAN SÁT' : 'OBSERVATION ENDED')
+              ? (vi ? 'Đã hết nguy cơ cháy' : 'OBSERVATION ENDED')
               : lifecycle;
         ctx.fillStyle = 'rgba(0,0,0,0.55)';
         ctx.fillRect(8, 8, Math.min(220, ctx.measureText(badge).width + 24), 28);

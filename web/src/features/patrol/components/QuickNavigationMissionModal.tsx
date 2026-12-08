@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowDown, ArrowUp, Check, Clock3, LoaderCircle, MapPin, Navigation, Play, Plus, Trash2, X } from 'lucide-react';
 import { EndpointView, MapView, mappingApi } from '../../../services/mappingApi';
-import { codeMessage } from '../../../services/apiErrors';
+import { codeMessage, describeError } from '../../../services/apiErrors';
 import { robotMapMismatch } from '../../mapping/multiMap';
 import { HouseRobotSummary, MissionView, missionApi } from '../../../services/missionApi';
 import { WorkflowDefinition, workflowApi } from '../../../services/workflowApi';
@@ -25,6 +25,22 @@ interface Props {
 
 const rowId = () => Math.random().toString(36).slice(2);
 
+function robotStatusLabel(status: string, vi: boolean): string {
+  if (!vi) return status;
+  const labels: Record<string, string> = {
+    IDLE: 'Sẵn sàng',
+    ONLINE: 'Trực tuyến',
+    RUNNING: 'Đang hoạt động',
+    BUSY: 'Đang bận',
+    CHARGING: 'Đang sạc',
+    PAUSED: 'Tạm dừng',
+    OFFLINE: 'Ngoại tuyến',
+    ERROR: 'Đang gặp lỗi',
+    FAULTED: 'Đang gặp lỗi',
+  };
+  return labels[status] ?? status;
+}
+
 export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionReady }: Props) {
   const [endpoints, setEndpoints] = useState<EndpointView[]>([]);
   /** Quick missions always use the House Active Map; null = not set (ACTIVE_MAP_NOT_SET). */
@@ -32,7 +48,7 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
   const [robots, setRobots] = useState<HouseRobotSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
-  const [name, setName] = useState(() => `${vi ? 'Navigation nhanh' : 'Quick navigation'} ${new Date().toLocaleTimeString(vi ? 'vi-VN' : 'en-US', { hour: '2-digit', minute: '2-digit' })}`);
+  const [name, setName] = useState(() => `${vi ? 'Di chuyển nhanh' : 'Quick navigation'} ${new Date().toLocaleTimeString(vi ? 'vi-VN' : 'en-US', { hour: '2-digit', minute: '2-digit' })}`);
   const [robotId, setRobotId] = useState('');
   const [rows, setRows] = useState<Row[]>([]);
   const [pickKey, setPickKey] = useState('');
@@ -56,14 +72,14 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
       setPickKey(eps[0]?.endpointKey ?? '');
       setRobotId(String(rbs[0]?.robotId ?? ''));
     }).catch(cause => {
-      if (current) setLoadError(cause instanceof Error ? cause.message : (vi ? 'Không thể tải bản đồ/Endpoint của nhà.' : 'Cannot load house map/endpoints.'));
+      if (current) setLoadError(cause instanceof Error ? (describeError(cause.message, vi)?.message || cause.message) : (vi ? 'Không thể tải bản đồ hoặc điểm đến của nhà.' : 'Cannot load house map/endpoints.'));
     }).finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
   }, [houseId, vi]);
 
   const live = useLiveRobotStatus(houseId, true);
   const modeBlock = live.status && String(live.status.robotId) === robotId ? navigationModeBlock(live.status.mode) : null;
-  const mapBlock = loading || loadError ? null : !activeMap ? codeMessage('ACTIVE_MAP_NOT_SET')
+  const mapBlock = loading || loadError ? null : !activeMap ? codeMessage('ACTIVE_MAP_NOT_SET', vi)
     : live.status && String(live.status.robotId) === robotId ? robotMapMismatch(activeMap, live.status.mode) : null;
   const busy = Object.values(phases).includes('busy');
   const started = phases.start === 'done';
@@ -93,7 +109,7 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
     if (mapBlock) { setError(mapBlock); return; }
     let composite;
     try { composite = buildQuickNavigationComposite(name, rows.map(r => r.item), { mapId: activeMap?.mapId }); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); return; }
+    catch (cause) { setError(cause instanceof Error ? (describeError(cause.message, vi)?.message || cause.message) : String(cause)); return; }
 
     let current: Phase = 'workflow';
     try {
@@ -121,7 +137,7 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
       onMissionReady(startedMission);
     } catch (cause) {
       setPhase(current, 'error');
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(cause instanceof Error ? (describeError(cause.message, vi)?.message || cause.message) : String(cause));
     }
   };
 
@@ -168,7 +184,7 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
                   <span>{vi ? 'Robot *' : 'Robot *'}</span>
                   <select value={robotId} disabled={locked} onChange={e => setRobotId(e.target.value)} className="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 font-medium text-slate-800 disabled:bg-slate-50">
                     {robots.length === 0 && <option value="">{vi ? 'Nhà chưa có Robot' : 'No robot in house'}</option>}
-                    {robots.map(r => <option key={r.robotId} value={r.robotId}>{r.robotName || `Robot #${r.robotId}`}{r.status ? ` · ${r.status}` : ''}</option>)}
+                    {robots.map(r => <option key={r.robotId} value={r.robotId}>{r.robotName || `Robot #${r.robotId}`}{r.status ? ` · ${robotStatusLabel(r.status, vi)}` : ''}</option>)}
                   </select>
                 </label>
               </div>
@@ -183,7 +199,7 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
                       <li key={row.id} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2">
                         <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-slate-800 text-[11px] font-bold text-white">{index + 1}</span>
                         {row.item.kind === 'MOVE' ? (
-                          <span className="flex min-w-0 flex-1 items-center gap-1.5 font-semibold text-slate-800"><MapPin className="h-3.5 w-3.5 shrink-0 text-sky-600" /><span className="truncate">{vi ? 'Đi tới' : 'Go to'} {row.item.label || row.item.endpointKey}</span><span className="font-mono text-[10px] text-slate-400">{row.item.endpointKey}</span></span>
+                          <span className="flex min-w-0 flex-1 items-center gap-1.5 font-semibold text-slate-800"><MapPin className="h-3.5 w-3.5 shrink-0 text-sky-600" /><span className="truncate">{vi ? 'Đi tới' : 'Go to'} {row.item.label || row.item.endpointKey}</span>{!vi && <span className="font-mono text-[10px] text-slate-400">{row.item.endpointKey}</span>}</span>
                         ) : (
                           <span className="flex flex-1 items-center gap-1.5 font-semibold text-slate-700"><Clock3 className="h-3.5 w-3.5 text-amber-600" />{vi ? 'Chờ 1 giây' : 'Wait 1 second'}</span>
                         )}
@@ -198,7 +214,7 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
                   <div className="flex flex-wrap items-center gap-2">
                     <select value={pickKey} onChange={e => setPickKey(e.target.value)} className="h-9 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 font-medium text-slate-800">
                       {endpoints.length === 0 && <option value="">{vi ? 'Bản đồ chưa có điểm đến' : 'Map has no destinations'}</option>}
-                      {endpoints.map(ep => <option key={ep.endpointKey} value={ep.endpointKey}>{ep.name || ep.endpointKey} ({ep.endpointKey})</option>)}
+                      {endpoints.map(ep => <option key={ep.endpointKey} value={ep.endpointKey}>{vi ? (ep.name || ep.endpointKey) : `${ep.name || ep.endpointKey} (${ep.endpointKey})`}</option>)}
                     </select>
                     <button type="button" onClick={addEndpoint} disabled={!pickKey} className="inline-flex h-9 items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-3 font-semibold text-sky-700 hover:bg-sky-100 disabled:opacity-40"><Plus className="h-3.5 w-3.5" />{vi ? 'Thêm điểm đến' : 'Add endpoint'}</button>
                     <button type="button" onClick={addWait} className="inline-flex h-9 items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-3 font-semibold text-amber-800 hover:bg-amber-100"><Clock3 className="h-3.5 w-3.5" />{vi ? 'Chờ 1 giây' : 'Wait 1 second'}</button>
@@ -244,7 +260,7 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
             <button type="button" onClick={run} disabled={busy || loading || !!loadError || rows.length === 0 || robots.length === 0 || !!mapBlock || !!modeBlock}
               className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-2xs hover:bg-emerald-700 disabled:opacity-50">
               {busy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
-              {workflowRef.current ? (vi ? 'Thử lại bước lỗi' : 'Retry failed phase') : (vi ? 'Tạo & bắt đầu Mission' : 'Create & start mission')}
+              {workflowRef.current ? (vi ? 'Thử lại bước lỗi' : 'Retry failed phase') : (vi ? 'Tạo & bắt đầu ngay' : 'Create & start mission')}
             </button>
           )}
         </footer>

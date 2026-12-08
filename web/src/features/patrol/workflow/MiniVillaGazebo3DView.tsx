@@ -389,8 +389,8 @@ export const MiniVillaGazebo3DView: React.FC<MiniVillaGazebo3DViewProps> = ({
       <div className="absolute top-3 left-3 right-3 flex items-center justify-between z-10 pointer-events-none">
         <div className="flex items-center space-x-2 bg-white/95 backdrop-blur-md px-3 py-1.5 rounded-xl border border-slate-200 text-slate-800 shadow-sm pointer-events-auto">
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span className="text-[11px] font-mono font-bold text-slate-800">
-            GAZEBO 3D VIEWPORT
+          <span className="text-[11px] font-bold text-slate-800">
+            MÔ PHỎNG 3D
           </span>
           <span className="text-[10px] text-slate-500 font-mono">
             (5m × 6m)

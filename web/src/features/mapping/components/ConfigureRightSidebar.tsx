@@ -175,7 +175,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
   const [snapMode, setSnapMode] = useState<'snap5cm' | 'free'>('snap5cm');
 
   // Custom zone creation form state
-  const [formZoneName, setFormZoneName] = useState('Zone D - Assembly');
+  const [formZoneName, setFormZoneName] = useState(isVI ? 'Khu vực D' : 'Zone D - Assembly');
   const [formZoneType, setFormZoneType] = useState<ZoneType>('restricted');
   const [formZoneColor, setFormZoneColor] = useState('#EF4444');
 
@@ -184,7 +184,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
   const [newToWp, setNewToWp] = useState<string>('');
 
   // SLAM tuning state
-  const [scanMatcher, setScanMatcher] = useState('Correlative Scan Matcher (CSM)');
+  const [scanMatcher, setScanMatcher] = useState('csm');
   const [maxRange, setMaxRange] = useState(25.0);
   const [loopClosureScore, setLoopClosureScore] = useState(0.65);
   const [gridResolution, setGridResolution] = useState(0.05);
@@ -250,7 +250,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
       return {
         category: 'wall' as const,
         id: w.id,
-        name: w.name || `Virtual Wall #${walls.filter(x => x.isVirtual).findIndex(x => x.id === w.id) + 1}`,
+        name: w.name || (isVI ? `Tường ảo #${walls.filter(x => x.isVirtual).findIndex(x => x.id === w.id) + 1}` : `Virtual Wall #${walls.filter(x => x.isVirtual).findIndex(x => x.id === w.id) + 1}`),
         type: t('slam:virtualWallBarrier'),
         x1: w.x1,
         y1: w.y1,
@@ -274,13 +274,13 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
         category: 'keepout' as const,
         id: kz.id,
         name: kz.name,
-        type: 'Keep-Out (Vùng cấm)',
+        type: isVI ? 'Vùng cấm' : 'Keep-Out',
         x: kz.x,
         y: kz.y,
         w: kz.w,
         h: kz.h,
         color: '#EF4444',
-        reason: kz.reason || '100% Obstacle Avoidance',
+        reason: kz.reason || (isVI ? 'Robot tuyệt đối không đi vào' : '100% Obstacle Avoidance'),
         speedLimit: 0
       };
     }
@@ -291,30 +291,38 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
         category: 'speed' as const,
         id: sz.id,
         name: sz.name,
-        type: 'Slow Speed (Vùng giảm tốc)',
+        type: isVI ? 'Vùng đi chậm' : 'Slow Speed',
         x: sz.x,
         y: sz.y,
         w: sz.w,
         h: sz.h,
         color: '#EAB308',
-        reason: `Tốc độ giới hạn: ${sz.maxSpeed}m/s`,
+        reason: isVI ? `Tốc độ giới hạn: ${sz.maxSpeed} m/s` : `Speed limit: ${sz.maxSpeed} m/s`,
         speedLimit: sz.maxSpeed
       };
     }
     if (selectedZone.category === 'custom') {
       const cz = customZones.find(c => c.id === selectedZone.id);
       if (!cz) return null;
+      const customTypeLabelsVI: Record<string, string> = {
+        restricted: 'Khu vực hạn chế',
+        slow_speed: 'Vùng đi chậm',
+        workstation: 'Bàn làm việc',
+        storage: 'Kệ đồ',
+        charging: 'Khu vực sạc',
+        custom: 'Tùy chỉnh'
+      };
       return {
         category: 'custom' as const,
         id: cz.id,
         name: cz.name,
-        type: cz.type,
+        type: isVI ? (customTypeLabelsVI[cz.type] || cz.type) : cz.type,
         x: cz.x,
         y: cz.y,
         w: cz.w,
         h: cz.h,
         color: cz.color || '#38BDF8',
-        reason: cz.reason || cz.description || 'Khu vực người dùng',
+        reason: cz.reason || cz.description || (isVI ? 'Khu vực người dùng' : 'Custom zone'),
         speedLimit: cz.speedLimit || 0
       };
     }
@@ -368,7 +376,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
       const newW: WallLine = {
         ...orig,
         id: newId,
-        name: `${orig.name || 'Virtual Wall'} (Copy)`,
+        name: `${orig.name || (isVI ? 'Tường ảo' : 'Virtual Wall')} (${isVI ? 'Bản sao' : 'Copy'})`,
         x1: orig.x1 + 4,
         y1: orig.y1 + 4,
         x2: orig.x2 + 4,
@@ -384,7 +392,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
       const newK: KeepoutZone = {
         ...orig,
         id: newId,
-        name: `${orig.name} (Copy)`,
+        name: `${orig.name} (${isVI ? 'Bản sao' : 'Copy'})`,
         x: orig.x + 3,
         y: orig.y + 3
       };
@@ -400,7 +408,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
     const virtualCount = walls.filter(w => w.isVirtual).length + 1;
     const newW: WallLine = {
       id: newId,
-      name: `Virtual Wall #${virtualCount}`,
+      name: isVI ? `Tường ảo #${virtualCount}` : `Virtual Wall #${virtualCount}`,
       x1: 30 + Math.round(Math.random() * 10),
       y1: 45 + Math.round(Math.random() * 10),
       x2: 45 + Math.round(Math.random() * 10),
@@ -413,18 +421,18 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
     setSelectedZone({ id: newId, category: 'wall' });
     setActiveConfigTool('select');
     setActiveDrawingTool('select');
-    onToast(isVI ? `Đã thêm Tường ảo hồng: ${newW.name}` : `Added Virtual Wall: ${newW.name}`);
+    onToast(isVI ? `Đã thêm tường ảo hồng: ${newW.name}` : `Added Virtual Wall: ${newW.name}`);
   };
 
   const handleQuickAddKeepout = () => {
     const newKz: KeepoutZone = {
       id: `kz_${Date.now()}`,
-      name: `FORBIDDEN-${keepoutZones.length + 1}`,
+      name: isVI ? `Vùng cấm #${keepoutZones.length + 1}` : `FORBIDDEN-${keepoutZones.length + 1}`,
       x: 35 + Math.round(Math.random() * 10),
       y: 50 + Math.round(Math.random() * 10),
       w: 12,
       h: 8,
-      reason: '100% Obstacle Avoidance'
+      reason: isVI ? 'Robot tuyệt đối không đi vào' : '100% Obstacle Avoidance'
     };
     setKeepoutZones(prev => [...prev, newKz]);
     setSelectedZone({ id: newKz.id, category: 'keepout' });
@@ -436,7 +444,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
   const handleQuickAddSlowSpeed = () => {
     const newSz: SpeedZone = {
       id: `sz_${Date.now()}`,
-      name: `Speed Zone #${speedZones.length + 1}`,
+      name: isVI ? `Vùng đi chậm #${speedZones.length + 1}` : `Speed Zone #${speedZones.length + 1}`,
       x: 25 + Math.round(Math.random() * 15),
       y: 45 + Math.round(Math.random() * 15),
       w: 16,
@@ -453,7 +461,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
   const handleQuickAddOneWay = () => {
     const newL: TrafficLane = {
       id: `lane_${Date.now()}`,
-      name: `One-Way Flow #${trafficLanes.length + 1}`,
+      name: isVI ? `Lối đi 1 chiều #${trafficLanes.length + 1}` : `One-Way Flow #${trafficLanes.length + 1}`,
       x1: 22 + Math.round(Math.random() * 10),
       y1: 52 + Math.round(Math.random() * 10),
       x2: 68 + Math.round(Math.random() * 10),
@@ -468,14 +476,14 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
   const handleQuickAddStorageRack = () => {
     const newCz: CustomZone = {
       id: `cz_${Date.now()}`,
-      name: `Storage Rack #${customZones.length + 1}`,
+      name: isVI ? `Khu vực kệ đồ #${customZones.length + 1}` : `Storage Rack #${customZones.length + 1}`,
       type: 'storage',
       x: 32 + Math.round(Math.random() * 15),
       y: 48 + Math.round(Math.random() * 15),
       w: 16,
       h: 9,
       color: '#10B981',
-      description: 'Automated warehouse aisle'
+      description: isVI ? 'Lối đi khu vực kệ chứa đồ' : 'Automated warehouse aisle'
     };
     setCustomZones(prev => [...prev, newCz]);
     setSelectedZone({ id: newCz.id, category: 'custom' });
@@ -485,16 +493,26 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
   };
 
   const handleCreateCustomZoneFromForm = () => {
+    const formZoneTypeLabelsVI: Record<ZoneType, string> = {
+      keepout: 'cấm vào',
+      oneway: 'một chiều',
+      restricted: 'hạn chế',
+      slow_speed: 'đi chậm',
+      workstation: 'bàn làm việc',
+      storage: 'kệ đồ',
+      charging: 'khu vực sạc',
+      custom: 'tùy chỉnh'
+    };
     const newCz: CustomZone = {
       id: `cz_${Date.now()}`,
-      name: formZoneName.trim() || `Zone #${customZones.length + 1}`,
+      name: formZoneName.trim() || (isVI ? `Khu vực #${customZones.length + 1}` : `Zone #${customZones.length + 1}`),
       type: formZoneType,
       x: 36 + Math.round(Math.random() * 12),
       y: 44 + Math.round(Math.random() * 12),
       w: 14,
       h: 10,
       color: formZoneColor,
-      description: `Khu vực ${formZoneType}`
+      description: isVI ? `Khu vực ${formZoneTypeLabelsVI[formZoneType] || formZoneType}` : `Zone ${formZoneType}`
     };
     setCustomZones(prev => [...prev, newCz]);
     setSelectedZone({ id: newCz.id, category: 'custom' });
@@ -538,11 +556,11 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
     const newId = `wp-${Date.now()}`;
     const newWp: Waypoint = {
       id: newId,
-      name: `WP-${newWpIndex < 10 ? '0' + newWpIndex : newWpIndex}`,
+      name: isVI ? `Điểm đến ${newWpIndex < 10 ? '0' + newWpIndex : newWpIndex}` : `WP-${newWpIndex < 10 ? '0' + newWpIndex : newWpIndex}`,
       x: 35 + Math.round(Math.random() * 25),
       y: 40 + Math.round(Math.random() * 25),
       dwellSec: 5,
-      action: 'Inspection Check'
+      action: isVI ? 'Kiểm tra khu vực' : 'Inspection Check'
     };
     setWaypoints(prev => [...prev, newWp]);
     if (setPatrolLinks && waypoints.length > 0) {
@@ -618,14 +636,14 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                 <label className="flex items-center justify-between text-slate-200 hover:text-white cursor-pointer py-0.5 group">
                   <div className="flex items-center space-x-2.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0 shadow-[0_0_8px_rgba(16,185,129,0.7)]" />
-                    <span className="font-medium text-slate-200 group-hover:text-white">Occupancy Grid</span>
+                    <span className="font-medium text-slate-200 group-hover:text-white">{isVI ? 'Mặt bằng ngôi nhà' : 'Occupancy Grid'}</span>
                   </div>
                   <input
                     type="checkbox"
                     checked={showOccupancyGrid}
                     onChange={(e) => {
                       if (setShowOccupancyGrid) setShowOccupancyGrid(e.target.checked);
-                      onToast(e.target.checked ? 'Đã bật Occupancy Grid' : 'Đã ẩn Occupancy Grid');
+                      onToast(e.target.checked ? (isVI ? 'Đã bật lớp mặt bằng ngôi nhà' : 'Occupancy Grid shown') : (isVI ? 'Đã ẩn lớp mặt bằng ngôi nhà' : 'Occupancy Grid hidden'));
                     }}
                     className="w-4 h-4 rounded bg-[#0e1828] border-slate-700 text-sky-500 focus:ring-0 focus:ring-offset-0 cursor-pointer accent-sky-500"
                   />
@@ -635,14 +653,14 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                 <label className="flex items-center justify-between text-slate-200 hover:text-white cursor-pointer py-0.5 group">
                   <div className="flex items-center space-x-2.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0 shadow-[0_0_8px_rgba(244,63,94,0.7)]" />
-                    <span className="font-medium text-slate-200 group-hover:text-white">Virtual Walls (Tường ảo hồng)</span>
+                    <span className="font-medium text-slate-200 group-hover:text-white">{isVI ? 'Tường ảo (rào ngăn hồng)' : 'Virtual Walls'}</span>
                   </div>
                   <input
                     type="checkbox"
                     checked={showVirtualWalls}
                     onChange={(e) => {
                       setShowVirtualWalls(e.target.checked);
-                      onToast(e.target.checked ? 'Đã bật Tường ảo' : 'Đã ẩn Tường ảo');
+                      onToast(e.target.checked ? (isVI ? 'Đã bật tường ảo' : 'Virtual Walls shown') : (isVI ? 'Đã ẩn tường ảo' : 'Virtual Walls hidden'));
                     }}
                     className="w-4 h-4 rounded bg-[#0e1828] border-slate-700 text-sky-500 focus:ring-0 focus:ring-offset-0 cursor-pointer accent-sky-500"
                   />
@@ -652,14 +670,14 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                 <label className="flex items-center justify-between text-slate-200 hover:text-white cursor-pointer py-0.5 group">
                   <div className="flex items-center space-x-2.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0 shadow-[0_0_8px_rgba(251,191,36,0.7)]" />
-                    <span className="font-medium text-slate-200 group-hover:text-white">Keep-Out Zones (Vùng cấm)</span>
+                    <span className="font-medium text-slate-200 group-hover:text-white">{isVI ? 'Vùng cấm' : 'Keep-Out Zones'}</span>
                   </div>
                   <input
                     type="checkbox"
                     checked={showKeepoutZones}
                     onChange={(e) => {
                       setShowKeepoutZones(e.target.checked);
-                      onToast(e.target.checked ? 'Đã bật Vùng cấm Keep-out' : 'Đã ẩn Vùng cấm Keep-out');
+                      onToast(e.target.checked ? (isVI ? 'Đã bật vùng cấm' : 'Keep-Out Zones shown') : (isVI ? 'Đã ẩn vùng cấm' : 'Keep-Out Zones hidden'));
                     }}
                     className="w-4 h-4 rounded bg-[#0e1828] border-slate-700 text-sky-500 focus:ring-0 focus:ring-offset-0 cursor-pointer accent-sky-500"
                   />
@@ -669,14 +687,14 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                 <label className="flex items-center justify-between text-slate-200 hover:text-white cursor-pointer py-0.5 group">
                   <div className="flex items-center space-x-2.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0 shadow-[0_0_8px_rgba(14,165,233,0.7)]" />
-                    <span className="font-medium text-slate-200 group-hover:text-white">Traffic Lanes (Làn phân luồng)</span>
+                    <span className="font-medium text-slate-200 group-hover:text-white">{isVI ? 'Lối đi quy định' : 'Traffic Lanes'}</span>
                   </div>
                   <input
                     type="checkbox"
                     checked={showLanes}
                     onChange={(e) => {
                       setShowLanes(e.target.checked);
-                      onToast(e.target.checked ? 'Đã bật Làn phân luồng' : 'Đã ẩn Làn phân luồng');
+                      onToast(e.target.checked ? (isVI ? 'Đã bật lối đi quy định' : 'Traffic Lanes shown') : (isVI ? 'Đã ẩn lối đi quy định' : 'Traffic Lanes hidden'));
                     }}
                     className="w-4 h-4 rounded bg-[#0e1828] border-slate-700 text-sky-500 focus:ring-0 focus:ring-offset-0 cursor-pointer accent-sky-500"
                   />
@@ -686,14 +704,14 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                 <label className="flex items-center justify-between text-slate-200 hover:text-white cursor-pointer py-0.5 group">
                   <div className="flex items-center space-x-2.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 shrink-0 shadow-[0_0_8px_rgba(34,211,238,0.7)]" />
-                    <span className="font-medium text-slate-200 group-hover:text-white">Patrol Route & Waypoints</span>
+                    <span className="font-medium text-slate-200 group-hover:text-white">{isVI ? 'Lộ trình & Điểm tuần tra' : 'Patrol Route & Waypoints'}</span>
                   </div>
                   <input
                     type="checkbox"
                     checked={showWaypoints}
                     onChange={(e) => {
                       setShowWaypoints(e.target.checked);
-                      onToast(e.target.checked ? 'Đã bật Tuyến đường tuần tra' : 'Đã ẩn Tuyến đường tuần tra');
+                      onToast(e.target.checked ? (isVI ? 'Đã bật lộ trình tuần tra' : 'Patrol Route shown') : (isVI ? 'Đã ẩn lộ trình tuần tra' : 'Patrol Route hidden'));
                     }}
                     className="w-4 h-4 rounded bg-[#0e1828] border-slate-700 text-sky-500 focus:ring-0 focus:ring-offset-0 cursor-pointer accent-sky-500"
                   />
@@ -704,10 +722,10 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
               <div className="border-t border-slate-800/90 pt-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-mono font-bold text-slate-400 uppercase tracking-wider">
-                    GRID SNAPPING
+                    {isVI ? 'CĂN CHỈNH THEO LƯỚI' : 'GRID SNAPPING'}
                   </span>
                   <span className="text-[10px] font-mono font-bold bg-sky-950/80 text-sky-400 border border-sky-600/50 px-2 py-0.5 rounded">
-                    {snapMode === 'snap5cm' ? 'SNAP 5CM ACTIVE' : 'FREE DRAG ACTIVE'}
+                    {snapMode === 'snap5cm' ? (isVI ? 'ĐANG BẬT Ô 5 CM' : 'SNAP 5CM ACTIVE') : (isVI ? 'KÉO TỰ DO' : 'FREE DRAG ACTIVE')}
                   </span>
                 </div>
 
@@ -724,7 +742,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                     }`}
                   >
                     <Grid className="w-3.5 h-3.5" />
-                    <span>Snap 5cm</span>
+                    <span>{isVI ? 'Bắt dính 5 cm' : 'Snap 5cm'}</span>
                   </button>
 
                   <button
@@ -739,7 +757,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                     }`}
                   >
                     <Move className="w-3.5 h-3.5" />
-                    <span>Free Drag</span>
+                    <span>{isVI ? 'Kéo tự do' : 'Free Drag'}</span>
                   </button>
                 </div>
               </div>
@@ -797,12 +815,12 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                         </label>
                         <div className="flex items-center space-x-2">
                           {[
-                            { name: 'Rose', color: '#F43F5E' },
-                            { name: 'Coral Red', color: '#EF4444' },
-                            { name: 'Amber', color: '#F59E0B' },
-                            { name: 'Purple', color: '#A855F7' },
-                            { name: 'Sky', color: '#0EA5E9' },
-                            { name: 'Emerald', color: '#10B981' }
+                            { name: isVI ? 'Hồng' : 'Rose', color: '#F43F5E' },
+                            { name: isVI ? 'Đỏ san hô' : 'Coral Red', color: '#EF4444' },
+                            { name: isVI ? 'Vàng hổ phách' : 'Amber', color: '#F59E0B' },
+                            { name: isVI ? 'Tím' : 'Purple', color: '#A855F7' },
+                            { name: isVI ? 'Xanh dương' : 'Sky', color: '#0EA5E9' },
+                            { name: isVI ? 'Xanh ngọc' : 'Emerald', color: '#10B981' }
                           ].map(c => (
                             <button
                               key={c.color}
@@ -1084,7 +1102,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                 <div className="flex items-center space-x-2 text-sky-400">
                   <Pencil className="w-4 h-4" />
                   <span className="text-xs font-bold tracking-wider uppercase text-slate-100 font-mono">
-                    MAP DRAWING & ZONE TOOLS
+                    {isVI ? 'CÔNG CỤ VẼ & CHIA KHU VỰC' : 'MAP DRAWING & ZONE TOOLS'}
                   </span>
                 </div>
                 <button onClick={() => setActiveConfigTool(null)} className="text-slate-500 hover:text-slate-200 p-1">
@@ -1095,7 +1113,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
               {/* 1. SELECT ACTIVE DRAWING TOOL */}
               <div className="space-y-2.5">
                 <span className="text-[11px] font-mono uppercase text-slate-400 font-bold tracking-wider block">
-                  1. SELECT ACTIVE DRAWING TOOL
+                  {isVI ? '1. CHỌN CÔNG CỤ VẼ' : '1. SELECT ACTIVE DRAWING TOOL'}
                 </span>
 
                 <div className="grid grid-cols-2 gap-2">
@@ -1114,7 +1132,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                     }`}
                   >
                     <MousePointer2 className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">Select & Edit</span>
+                    <span className="truncate">{isVI ? 'Chọn & Chỉnh sửa' : 'Select & Edit'}</span>
                   </button>
 
                   {/* Virtual Wall */}
@@ -1130,7 +1148,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                     }`}
                   >
                     <CornerDownRight className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                    <span className="truncate">Virtual Wall</span>
+                    <span className="truncate">{isVI ? 'Tường ảo' : 'Virtual Wall'}</span>
                   </button>
 
                   {/* Waypoint Adder */}
@@ -1146,7 +1164,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                     }`}
                   >
                     <Target className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                    <span className="truncate">+ Waypoint</span>
+                    <span className="truncate">{isVI ? '+ Điểm đến' : '+ Waypoint'}</span>
                   </button>
 
                   {/* Keep-Out Zone */}
@@ -1162,7 +1180,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                     }`}
                   >
                     <ShieldBan className="w-3.5 h-3.5 text-red-400 shrink-0" />
-                    <span className="truncate">Keep-Out Zone</span>
+                    <span className="truncate">{isVI ? 'Vùng cấm' : 'Keep-Out Zone'}</span>
                   </button>
 
                   {/* Custom Zone */}
@@ -1178,7 +1196,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                     }`}
                   >
                     <Square className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    <span className="truncate">Custom Zone</span>
+                    <span className="truncate">{isVI ? 'Vùng tùy chỉnh' : 'Custom Zone'}</span>
                   </button>
 
                   {/* Metric Ruler */}
@@ -1194,7 +1212,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                     }`}
                   >
                     <Ruler className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                    <span className="truncate">Metric Ruler</span>
+                    <span className="truncate">{isVI ? 'Thước đo (mét)' : 'Metric Ruler'}</span>
                   </button>
 
                   {/* Eraser Tool */}
@@ -1219,7 +1237,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
               {/* 2. QUICK ADD PRESET ZONES */}
               <div className="space-y-2.5">
                 <span className="text-[11px] font-mono uppercase text-slate-400 font-bold tracking-wider block">
-                  2. QUICK ADD PRESET ZONES & WALLS
+                  {isVI ? '2. THÊM NHANH VÙNG & TƯỜNG MẪU' : '2. QUICK ADD PRESET ZONES & WALLS'}
                 </span>
 
                 <div className="grid grid-cols-2 gap-2">
@@ -1231,7 +1249,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                   >
                     <div className="flex items-center space-x-1.5 text-rose-400 text-xs font-bold">
                       <CornerDownRight className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">Virtual Wall</span>
+                      <span className="truncate">{isVI ? 'Tường ảo' : 'Virtual Wall'}</span>
                     </div>
                     <span className="text-[10px] text-slate-400 mt-1 block">
                       {t('slam:laserBarrier')}
@@ -1245,10 +1263,10 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                   >
                     <div className="flex items-center space-x-1.5 text-red-400 text-xs font-bold">
                       <ShieldBan className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">Keep-Out</span>
+                      <span className="truncate">{isVI ? 'Vùng cấm' : 'Keep-Out'}</span>
                     </div>
                     <span className="text-[10px] text-slate-400 mt-1 block">
-                      100% Avoidance
+                      {isVI ? 'Tránh hoàn toàn' : '100% Avoidance'}
                     </span>
                   </button>
 
@@ -1259,10 +1277,10 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                   >
                     <div className="flex items-center space-x-1.5 text-amber-400 text-xs font-bold">
                       <Gauge className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">Slow Speed</span>
+                      <span className="truncate">{isVI ? 'Đi chậm' : 'Slow Speed'}</span>
                     </div>
                     <span className="text-[10px] text-slate-400 mt-1 block">
-                      Capped 0.3m/s
+                      {isVI ? 'Tối đa 0,3 m/s' : 'Capped 0.3m/s'}
                     </span>
                   </button>
 
@@ -1273,10 +1291,10 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                   >
                     <div className="flex items-center space-x-1.5 text-sky-400 text-xs font-bold">
                       <Compass className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">One-Way Lane</span>
+                      <span className="truncate">{isVI ? 'Lối đi 1 chiều' : 'One-Way Lane'}</span>
                     </div>
                     <span className="text-[10px] text-slate-400 mt-1 block">
-                      Traffic flow
+                      {isVI ? 'Điều hướng luồng đi' : 'Traffic flow'}
                     </span>
                   </button>
                 </div>
@@ -1285,19 +1303,18 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
               {/* 3. CUSTOM ZONE CREATION FORM */}
               <div className="space-y-2.5">
                 <span className="text-[11px] font-mono uppercase text-slate-400 font-bold tracking-wider block">
-                  3. CUSTOM ZONE CREATION FORM
+                  {isVI ? '3. TẠO KHU VỰC TÙY CHỈNH' : '3. CUSTOM ZONE CREATION FORM'}
                 </span>
 
                 <div className="bg-[#0C1424] border border-slate-800 rounded-xl p-3.5 space-y-3">
                   <div className="space-y-1">
                     <label className="text-[10px] font-mono uppercase text-slate-400 font-bold">
-                      Zone Name
+                      {isVI ? 'Tên khu vực' : 'Zone Name'}
                     </label>
                     <input
                       type="text"
                       value={formZoneName}
                       onChange={(e) => setFormZoneName(e.target.value)}
-                      placeholder="Zone D - Assembly"
                       className="w-full bg-[#070D18] border border-slate-700 focus:border-sky-500 rounded-lg px-3 py-1.5 text-xs text-white outline-none"
                     />
                   </div>
@@ -1305,25 +1322,25 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                   <div className="grid grid-cols-3 gap-2">
                     <div className="col-span-2 space-y-1">
                       <label className="text-[10px] font-mono uppercase text-slate-400 font-bold">
-                        Zone Type
+                        {isVI ? 'Loại khu vực' : 'Zone Type'}
                       </label>
                       <select
                         value={formZoneType}
                         onChange={(e) => setFormZoneType(e.target.value as ZoneType)}
                         className="w-full bg-[#070D18] border border-slate-700 focus:border-sky-500 rounded-lg px-2 py-1.5 text-xs text-white outline-none cursor-pointer"
                       >
-                        <option value="restricted">Restricted</option>
-                        <option value="slow_speed">Caution (Speed Limit)</option>
-                        <option value="workstation">Workstation</option>
-                        <option value="storage">Storage Rack</option>
-                        <option value="charging">Charging Bay</option>
-                        <option value="custom">Custom</option>
+                        <option value="restricted">{isVI ? 'Khu vực hạn chế' : 'Restricted'}</option>
+                        <option value="slow_speed">{isVI ? 'Đi chậm (giới hạn tốc độ)' : 'Caution (Speed Limit)'}</option>
+                        <option value="workstation">{isVI ? 'Bàn làm việc' : 'Workstation'}</option>
+                        <option value="storage">{isVI ? 'Kệ chứa đồ' : 'Storage Rack'}</option>
+                        <option value="charging">{isVI ? 'Khu vực sạc' : 'Charging Bay'}</option>
+                        <option value="custom">{isVI ? 'Tùy chỉnh' : 'Custom'}</option>
                       </select>
                     </div>
 
                     <div className="space-y-1">
                       <label className="text-[10px] font-mono uppercase text-slate-400 font-bold">
-                        Color
+                        {isVI ? 'Màu sắc' : 'Color'}
                       </label>
                       <input
                         type="color"
@@ -1339,7 +1356,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                     className="w-full py-2.5 bg-[#2B7FFF] hover:bg-[#206FE8] text-white rounded-lg text-xs font-bold flex items-center justify-center space-x-2 transition shadow-lg shadow-blue-600/30 cursor-pointer active:scale-98 mt-1"
                   >
                     <Plus className="w-4 h-4" />
-                    <span>+ Add Zone to Map</span>
+                    <span>{isVI ? '+ Thêm khu vực lên bản đồ' : '+ Add Zone to Map'}</span>
                   </button>
                 </div>
               </div>
@@ -1400,7 +1417,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                     {t('slam:patrolSimulation')}
                   </span>
                   <span className="text-[10px] font-mono font-bold text-emerald-400 bg-emerald-950/80 px-2 py-0.5 rounded border border-emerald-800/60">
-                    {isSimulatingPatrol ? 'RUNNING' : 'STANDBY'}
+                    {isSimulatingPatrol ? (isVI ? 'ĐANG CHẠY' : 'RUNNING') : (isVI ? 'CHỜ' : 'STANDBY')}
                   </span>
                 </div>
 
@@ -1490,7 +1507,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                         {isSelected && (
                           <div className="pt-2 border-t border-slate-800/80 grid grid-cols-2 gap-2 text-[11px] font-mono">
                             <div>
-                              <span className="text-slate-500 text-[10px] block">Dwell Time:</span>
+                              <span className="text-slate-500 text-[10px] block">{isVI ? 'Thời gian dừng:' : 'Dwell Time:'}</span>
                               <div className="flex items-center space-x-1">
                                 <input
                                   type="number"
@@ -1592,7 +1609,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
                   {FACTORY_DOORWAYS.map(door => (
                     <div key={door.id} className="flex justify-between items-center py-1 border-b border-slate-800/60 last:border-none">
                       <span className="text-slate-300">🚪 {door.name}</span>
-                      <span className="text-emerald-400 text-[10px] font-bold">Clear (Rộng {door.width * 0.48}m)</span>
+                      <span className="text-emerald-400 text-[10px] font-bold">{isVI ? `Thông thoáng (Rộng ${door.width * 0.48} m)` : `Clear (Rộng ${door.width * 0.48}m)`}</span>
                     </div>
                   ))}
                 </div>
@@ -1620,20 +1637,20 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
 
               <div className="bg-[#0C1424] border border-slate-800 rounded-xl p-3.5 space-y-2.5 font-mono text-xs">
                 <div className="flex justify-between py-1 border-b border-slate-800/60">
-                  <span className="text-slate-400">Resolution:</span>
-                  <span className="text-sky-400 font-bold">0.05 m/pixel (5cm)</span>
+                  <span className="text-slate-400">{isVI ? 'Độ chi tiết bản đồ:' : 'Resolution:'}</span>
+                  <span className="text-sky-400 font-bold">{isVI ? '0,05 m/ô (5 cm)' : '0.05 m/pixel (5cm)'}</span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-slate-800/60">
-                  <span className="text-slate-400">Dimensions:</span>
+                  <span className="text-slate-400">{isVI ? 'Kích thước mặt bằng:' : 'Dimensions:'}</span>
                   <span className="text-white font-bold">48.2m × 36.4m</span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-slate-800/60">
-                  <span className="text-slate-400">Origin (X, Y, Yaw):</span>
+                  <span className="text-slate-400">{isVI ? 'Gốc tọa độ & hướng:' : 'Origin (X, Y, Yaw):'}</span>
                   <span className="text-white">[-12.5, -8.2, 0.0]</span>
                 </div>
                 <div className="flex justify-between py-1">
-                  <span className="text-slate-400">Total Waypoints:</span>
-                  <span className="text-sky-400 font-bold">{waypoints.length} nodes</span>
+                  <span className="text-slate-400">{isVI ? 'Tổng số điểm tuần tra:' : 'Total Waypoints:'}</span>
+                  <span className="text-sky-400 font-bold">{waypoints.length} {isVI ? 'điểm' : 'nodes'}</span>
                 </div>
               </div>
 
@@ -1666,21 +1683,21 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
 
               <div className="space-y-3 font-sans text-xs">
                 <div className="space-y-1">
-                  <label className="text-[11px] text-slate-400">Scan Matcher Method:</label>
+                  <label className="text-[11px] text-slate-400">{isVI ? 'Chế độ ghép bản đồ:' : 'Scan Matcher Method:'}</label>
                   <select 
                     value={scanMatcher}
                     onChange={(e) => setScanMatcher(e.target.value)}
                     className="w-full bg-[#070D18] border border-slate-700 rounded-lg p-2 text-white focus:border-sky-500 outline-none"
                   >
-                    <option>Correlative Scan Matcher (CSM)</option>
-                    <option>Ceres Non-Linear Solver</option>
-                    <option>Iterative Closest Point (ICP)</option>
+                    <option value="csm">{isVI ? 'Ghép nhanh theo vùng lân cận' : 'Correlative Scan Matcher (CSM)'}</option>
+                    <option value="ceres">{isVI ? 'Tối ưu đường nét mịn' : 'Ceres Non-Linear Solver'}</option>
+                    <option value="icp">{isVI ? 'Đối chiếu từng điểm chi tiết' : 'Iterative Closest Point (ICP)'}</option>
                   </select>
                 </div>
 
                 <div className="space-y-1">
                   <div className="flex justify-between text-[11px]">
-                    <span className="text-slate-400">LiDAR Max Range (m):</span>
+                    <span className="text-slate-400">{isVI ? 'Tầm quét cảm biến tối đa (m):' : 'LiDAR Max Range (m):'}</span>
                     <span className="text-sky-400 font-mono font-bold">{maxRange.toFixed(1)}m</span>
                   </div>
                   <input
@@ -1696,7 +1713,7 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
 
                 <div className="space-y-1">
                   <div className="flex justify-between text-[11px]">
-                    <span className="text-slate-400">Loop Closure Threshold:</span>
+                    <span className="text-slate-400">{isVI ? 'Độ khít khi nối vòng phòng:' : 'Loop Closure Threshold:'}</span>
                     <span className="text-sky-400 font-mono font-bold">{loopClosureScore.toFixed(2)}</span>
                   </div>
                   <input
@@ -1733,24 +1750,24 @@ export const ConfigureRightSidebar: React.FC<ConfigureRightSidebarProps> = ({
               <div className="space-y-3 text-xs">
                 <div className="bg-[#0C1424] p-3 rounded-xl border border-slate-800 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-200">LiDAR 360° RPLidar S2</span>
-                    <span className="text-[10px] font-mono text-emerald-400 bg-emerald-950 px-1.5 py-0.5 rounded">ONLINE</span>
+                    <span className="font-bold text-slate-200">{isVI ? 'Cảm biến quét 360°' : 'LiDAR 360° RPLidar S2'}</span>
+                    <span className="text-[10px] font-mono text-emerald-400 bg-emerald-950 px-1.5 py-0.5 rounded">{isVI ? 'TRỰC TUYẾN' : 'ONLINE'}</span>
                   </div>
                   <div className="text-[11px] text-slate-400 font-mono space-y-0.5">
-                    <div>Rate: 25.0 Hz (18,400 pts/s)</div>
-                    <div>FOV: 360° Horizontal</div>
-                    <div>Laser Safety: Class 1 FDA</div>
+                    <div>{isVI ? 'Tần suất quét: 25,0 Hz (18.400 điểm/giây)' : 'Rate: 25.0 Hz (18,400 pts/s)'}</div>
+                    <div>{isVI ? 'Góc quét: 360° toàn phòng' : 'FOV: 360° Horizontal'}</div>
+                    <div>{isVI ? 'An toàn tia quét: Chuẩn mắt người (Class 1)' : 'Laser Safety: Class 1 FDA'}</div>
                   </div>
                 </div>
 
                 <div className="bg-[#0C1424] p-3 rounded-xl border border-slate-800 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-200">Depth Camera RealSense D435i</span>
-                    <span className="text-[10px] font-mono text-emerald-400 bg-emerald-950 px-1.5 py-0.5 rounded">30 FPS</span>
+                    <span className="font-bold text-slate-200">{isVI ? 'Camera đo độ sâu' : 'Depth Camera RealSense D435i'}</span>
+                    <span className="text-[10px] font-mono text-emerald-400 bg-emerald-950 px-1.5 py-0.5 rounded">{isVI ? '30 khung hình/s' : '30 FPS'}</span>
                   </div>
                   <div className="text-[11px] text-slate-400 font-mono space-y-0.5">
-                    <div>RGB: 1920x1080 @ 30fps</div>
-                    <div>Depth: 1280x720 active IR</div>
+                    <div>{isVI ? 'Hình ảnh màu: 1920×1080 @ 30fps' : 'RGB: 1920x1080 @ 30fps'}</div>
+                    <div>{isVI ? 'Cảm biến độ sâu: 1280×720 hồng ngoại' : 'Depth: 1280x720 active IR'}</div>
                   </div>
                 </div>
               </div>

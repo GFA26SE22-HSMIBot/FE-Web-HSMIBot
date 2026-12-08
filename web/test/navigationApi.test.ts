@@ -84,7 +84,7 @@ test('pose body is rounded, yaw-normalized and re-validated against the map', ()
   assert.deepEqual(buildPoseBody(map, { x: 1.23456, y: -0.40004, yaw: 2 * Math.PI + 0.5 }), { mapId: 101, x: 1.235, y: -0.4, yaw: 0.5 });
   const maxX = map.originX + map.width * map.resolution;
   assert.throws(() => buildPoseBody(map, { x: maxX - 0.0001, y: 0, yaw: 0 }), /ngoài/);
-  assert.throws(() => buildPoseBody({ ...map, originYaw: 0.3 }, { x: 0, y: 0, yaw: 0 }), /originYaw/);
+  assert.throws(() => buildPoseBody({ ...map, originYaw: 0.3 }, { x: 0, y: 0, yaw: 0 }), /xoay góc gốc/);
   assert.throws(() => buildPoseBody(map, null), /Chưa chọn/);
 });
 

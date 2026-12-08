@@ -41,6 +41,11 @@ import {
   RobotStatusResponse,
   robotApi
 } from '../../../services';
+import {
+  getCachedFireSensors,
+  invalidateCachedFireSensors,
+  setCachedFireSensors,
+} from '../../../services/houseDataCaches';
 import { useLiveEnvironment } from '../../dashboard/useLiveEnvironment';
 import { useEnvironmentMeasurement } from '../../dashboard/useEnvironmentMeasurement';
 import {
@@ -181,6 +186,39 @@ const DEFAULT_STANDARD_SENSORS: LocalSensorItem[] = [
   },
 ];
 
+function buildSensorsFromRaw(
+  beMetrics: Record<string, SensorMetric>,
+  beThresholds: SensorThresholdView[]
+): { sensors: LocalSensorItem[]; hasCatalog: boolean } {
+  const metricsCount = Object.keys(beMetrics).length;
+  const mergedList: LocalSensorItem[] = DEFAULT_STANDARD_SENSORS.filter(std => beMetrics[std.metricType]).map(std => {
+    const beMeta = beMetrics[std.metricType];
+    return {
+      ...std,
+      unit: beMeta?.unit || std.unit,
+      sensorType: beMeta?.sensorType || std.sensorType,
+      minimum: beMeta?.minimum !== undefined ? Number(beMeta.minimum) : std.minimum,
+      maximum: beMeta?.maximum !== undefined ? Number(beMeta.maximum) : std.maximum,
+    };
+  });
+
+  beThresholds.forEach(tView => {
+    const match = mergedList.find(s => s.metricType === tView.metricType);
+    if (match && tView.configuration) {
+      match.thresholdId = tView.thresholdId;
+      match.warningThreshold = Number(tView.configuration.warningThreshold);
+      match.criticalThreshold = Number(tView.configuration.criticalThreshold);
+      match.unit = tView.configuration.unit || match.unit;
+      match.enabled = Boolean(tView.configuration.enabled);
+    }
+  });
+
+  return {
+    sensors: mergedList.filter(s => (HARDWARE_METRICS as readonly string[]).includes(s.metricType)),
+    hasCatalog: metricsCount > 0,
+  };
+}
+
 export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
   lang,
   selectedHouse,
@@ -216,44 +254,50 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
     if (!readings) return null;
     switch (metricType) {
       case 'TEMPERATURE':
-        return readings.temperatureC ? { value: readings.temperatureC.value, unit: unitLabel('CELSIUS'), status: readings.temperatureC.status } : null;
+        return readings.temperatureC ? { value: readings.temperatureC.value, unit: unitLabel('CELSIUS', isVI), status: readings.temperatureC.status } : null;
       case 'SMOKE':
-        return readings.mq2RawAdc ? { value: readings.mq2RawAdc.value, unit: unitLabel('ADC_COUNT'), status: readings.mq2RawAdc.status } : null;
+        return readings.mq2RawAdc ? { value: readings.mq2RawAdc.value, unit: unitLabel('ADC_COUNT', isVI), status: readings.mq2RawAdc.status } : null;
       case 'SMOKE_PPM': {
         if (!readings.mq2RawAdc) return null;
         const gas = displayGasReading(readings.mq2RawAdc, liveEnvironment.view.environment?.mq2 ?? null);
-        return gas.value !== null ? { value: gas.value, unit: unitLabel('PPM'), status: readings.mq2RawAdc.status } : null;
+        return gas.value !== null ? { value: gas.value, unit: unitLabel('PPM', isVI), status: readings.mq2RawAdc.status } : null;
       }
       case 'AIR_QUALITY':
-        return readings.mq135RawAdc ? { value: readings.mq135RawAdc.value, unit: unitLabel('ADC_COUNT'), status: readings.mq135RawAdc.status } : null;
+        return readings.mq135RawAdc ? { value: readings.mq135RawAdc.value, unit: unitLabel('ADC_COUNT', isVI), status: readings.mq135RawAdc.status } : null;
       case 'AIR_QUALITY_PPM': {
         if (!readings.mq135RawAdc) return null;
         const gas = displayGasReading(readings.mq135RawAdc, liveEnvironment.view.environment?.mq135 ?? null);
-        return gas.value !== null ? { value: gas.value, unit: unitLabel('PPM'), status: readings.mq135RawAdc.status } : null;
+        return gas.value !== null ? { value: gas.value, unit: unitLabel('PPM', isVI), status: readings.mq135RawAdc.status } : null;
       }
       case 'HUMIDITY':
-        return readings.humidityPct ? { value: readings.humidityPct.value, unit: unitLabel('PERCENT'), status: readings.humidityPct.status } : null;
+        return readings.humidityPct ? { value: readings.humidityPct.value, unit: unitLabel('PERCENT', isVI), status: readings.humidityPct.status } : null;
       default:
         return null;
     }
   };
 
-  // State
-  const [sensors, setSensors] = useState<LocalSensorItem[]>([]);
-  const [originalSensors, setOriginalSensors] = useState<LocalSensorItem[]>([]);
+  // State (warmed synchronously from shared SWR cache when available to eliminate skeletons)
+  const initialFireCache = houseId ? getCachedFireSensors(houseId) : undefined;
+  const initialBuilt = initialFireCache
+    ? buildSensorsFromRaw(initialFireCache.metrics, initialFireCache.thresholds)
+    : null;
+  const [sensors, setSensors] = useState<LocalSensorItem[]>(() => initialBuilt?.sensors || []);
+  const [originalSensors, setOriginalSensors] = useState<LocalSensorItem[]>(() => (
+    initialBuilt?.sensors.map(item => ({ ...item })) || []
+  ));
   const [comparingSensor, setComparingSensor] = useState<LocalSensorItem | null>(null);
   const [showResetModal, setShowResetModal] = useState<boolean>(false);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(() => Boolean(houseId) && !initialBuilt);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [loadedHouseId, setLoadedHouseId] = useState<number | null>(null);
+  const [loadedHouseId, setLoadedHouseId] = useState<number | null>(() => (initialBuilt && houseId ? houseId : null));
   const [savingMetric, setSavingMetric] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'error' | 'info' } | null>(null);
-  const [hasHardwareCatalog, setHasHardwareCatalog] = useState<boolean>(false);
+  const [hasHardwareCatalog, setHasHardwareCatalog] = useState<boolean>(() => Boolean(initialBuilt?.hasCatalog));
   const [showFaq, setShowFaq] = useState<boolean>(false);
   const loadGeneration = useRef(0);
   const isVIRef = useRef(isVI);
   isVIRef.current = isVI;
-  const loadedHouseIdRef = useRef<number | null>(null);
+  const loadedHouseIdRef = useRef<number | null>(initialBuilt && houseId ? houseId : null);
 
   const showToast = (text: string, type: 'success' | 'error' | 'info' = 'success') => {
     setToastMessage({ text, type });
@@ -266,10 +310,21 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
   const loadSensorData = useCallback(async () => {
     if (!houseId) return;
     const generation = ++loadGeneration.current;
+    const cached = getCachedFireSensors(houseId);
     const isSwitchingHouse = loadedHouseIdRef.current !== houseId;
     if (isSwitchingHouse) {
-      setIsLoading(true);
-      setSensors([]);
+      if (cached) {
+        const built = buildSensorsFromRaw(cached.metrics, cached.thresholds);
+        setSensors(built.sensors);
+        setOriginalSensors(built.sensors.map(item => ({ ...item })));
+        setHasHardwareCatalog(built.hasCatalog);
+        loadedHouseIdRef.current = houseId;
+        setLoadedHouseId(houseId);
+        setIsLoading(false);
+      } else {
+        setIsLoading(true);
+        setSensors([]);
+      }
     }
     setLoadError(null);
 
@@ -281,39 +336,15 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
       ]);
       if (generation !== loadGeneration.current) return;
 
-      const metricsCount = Object.keys(beMetrics).length;
-      setHasHardwareCatalog(metricsCount > 0);
-
-      // Xây dựng danh sách cảm biến hiển thị
-      // 1. Khởi tạo từ danh mục 4 cảm biến phần cứng chuẩn
-      let mergedList: LocalSensorItem[] = DEFAULT_STANDARD_SENSORS.filter(std => beMetrics[std.metricType]).map(std => {
-        const beMeta = beMetrics[std.metricType];
-        return {
-          ...std,
-          unit: beMeta?.unit || std.unit,
-          sensorType: beMeta?.sensorType || std.sensorType,
-          minimum: beMeta?.minimum !== undefined ? Number(beMeta.minimum) : std.minimum,
-          maximum: beMeta?.maximum !== undefined ? Number(beMeta.maximum) : std.maximum,
-        };
+      setCachedFireSensors(houseId, {
+        metrics: beMetrics,
+        thresholds: beThresholds,
+        cachedAt: Date.now(),
       });
-
-      // 2. Gắn các ngưỡng đã lưu từ backend (nếu có)
-      beThresholds.forEach(tView => {
-        const match = mergedList.find(s => s.metricType === tView.metricType);
-        if (match && tView.configuration) {
-          match.thresholdId = tView.thresholdId;
-          match.warningThreshold = Number(tView.configuration.warningThreshold);
-          match.criticalThreshold = Number(tView.configuration.criticalThreshold);
-          match.unit = tView.configuration.unit || match.unit;
-          match.enabled = Boolean(tView.configuration.enabled);
-        }
-      });
-
-      // 4. Lọc nghiêm ngặt: chỉ giữ 4 cảm biến phần cứng thực tế
-      const filteredSensors = mergedList.filter(s => (HARDWARE_METRICS as readonly string[]).includes(s.metricType));
-
-      setSensors(filteredSensors);
-      setOriginalSensors(filteredSensors.map(item => ({ ...item })));
+      const built = buildSensorsFromRaw(beMetrics, beThresholds);
+      setHasHardwareCatalog(built.hasCatalog);
+      setSensors(built.sensors);
+      setOriginalSensors(built.sensors.map(item => ({ ...item })));
       loadedHouseIdRef.current = houseId;
       setLoadedHouseId(houseId);
     } catch (err: any) {
@@ -352,7 +383,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
       return t('fire:ruleCriticalMustBeHigher');
     }
     if (item.warningThreshold < item.minimum || item.criticalThreshold > item.maximum) {
-      return `${t('fire:ruleMustBeWithinRange')} (${item.minimum} - ${item.maximum} ${unitLabel(item.unit)})`;
+      return `${t('fire:ruleMustBeWithinRange')} (${item.minimum} - ${item.maximum} ${unitLabel(item.unit, isVI)})`;
     }
     return null;
   };
@@ -421,6 +452,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
         return s;
       }));
 
+      invalidateCachedFireSensors(selectedHouse.house.houseId);
       showToast(t('fire:saveSuccess'), 'success');
       setComparingSensor(null);
     } catch (err: any) {
@@ -602,8 +634,8 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                   {isVI ? 'Kết quả kiểm tra trong chuyến tuần tra gần nhất' : 'Last Patrol Inspection Snapshot'}
                 </span>
                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-slate-700 font-mono text-[11px]">
-                  {environment.view.measurement.temperature != null && <span>Nhiệt độ: <strong>{environment.view.measurement.temperature}{unitLabel('CELSIUS')}</strong></span>}
-                  {environment.view.measurement.humidity != null && <span>Độ ẩm: <strong>{environment.view.measurement.humidity}{unitLabel('PERCENT')}</strong></span>}
+                  {environment.view.measurement.temperature != null && <span>{isVI ? 'Nhiệt độ' : 'Temperature'}: <strong>{environment.view.measurement.temperature}{unitLabel('CELSIUS', isVI)}</strong></span>}
+                  {environment.view.measurement.humidity != null && <span>{isVI ? 'Độ ẩm' : 'Humidity'}: <strong>{environment.view.measurement.humidity}{unitLabel('PERCENT', isVI)}</strong></span>}
                 </div>
               </div>
             )}
@@ -658,12 +690,12 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
           const warningPct = Math.min(100, Math.max(0, ((item.warningThreshold - item.minimum) / totalSpan) * 100));
           const criticalPct = Math.min(100, Math.max(0, ((item.criticalThreshold - item.minimum) / totalSpan) * 100));
 
-          const displayName = t(item.nameKey) !== item.nameKey ? t(item.nameKey) : item.metricType;
+          const displayName = t(item.nameKey) !== item.nameKey ? t(item.nameKey) : (isVI ? 'Cảm biến' : item.metricType);
           const displayDesc = t(item.descKey) !== item.descKey ? t(item.descKey) : '';
 
           const orig = originalSensors.find(s => s.metricType === item.metricType);
           const liveReading = getLiveSensorReading(item.metricType);
-          const displayUnit = unitLabel(item.unit);
+          const displayUnit = unitLabel(item.unit, isVI);
           const hasChanges = Boolean(
             orig && (
               !Object.is(orig.warningThreshold, item.warningThreshold) ||
@@ -689,9 +721,11 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                         <h3 className="text-sm font-extrabold text-slate-900">
                           {displayName}
                         </h3>
-                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold ${item.badgeColor}`}>
-                          {item.sensorType}
-                        </span>
+                        {!isVI && (
+                          <span className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold ${item.badgeColor}`}>
+                            {item.sensorType}
+                          </span>
+                        )}
                       </div>
                       <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
                         {displayDesc}
@@ -744,7 +778,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                     </span>
                     <span className="font-mono font-black text-slate-700">
                       {liveReading.value} {liveReading.unit}
-                      {liveReading.status !== 'LIVE' ? ` (${isVI ? 'Dữ liệu cũ' : 'Stale'})` : ''}
+                      {liveReading.status !== 'LIVE' ? ` (${isVI ? 'Chưa cập nhật mới' : 'Stale'})` : ''}
                     </span>
                   </div>
                 )}
@@ -974,9 +1008,11 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                     <h3 className="text-sm font-extrabold text-slate-900">
                       {t(comparingSensor.nameKey)}
                     </h3>
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${comparingSensor.badgeColor}`}>
-                      {comparingSensor.sensorType}
-                    </span>
+                    {!isVI && (
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${comparingSensor.badgeColor}`}>
+                        {comparingSensor.sensorType}
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs text-slate-500 mt-0.5 font-medium">
                     {t('fire:comparisonModalTitle')}
@@ -1008,7 +1044,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                 const diffCritical = comparingSensor.criticalThreshold - prevCritical;
 
                 // Tỉ lệ phần trăm cho thanh preview
-                const modalUnit = unitLabel(comparingSensor.unit);
+                const modalUnit = unitLabel(comparingSensor.unit, isVI);
                 const totalSpan = comparingSensor.maximum - comparingSensor.minimum || 100;
                 const warningPct = Math.min(100, Math.max(0, ((comparingSensor.warningThreshold - comparingSensor.minimum) / totalSpan) * 100));
                 const criticalPct = Math.min(100, Math.max(0, ((comparingSensor.criticalThreshold - comparingSensor.minimum) / totalSpan) * 100));
@@ -1230,18 +1266,20 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                                 <p className="font-bold text-slate-900 leading-tight">
                                   {t(curr.nameKey)}
                                 </p>
-                                <span className="text-[10px] text-slate-400 font-mono">
-                                  {curr.sensorType}
-                                </span>
+                                {!isVI && (
+                                  <span className="text-[10px] text-slate-400 font-mono">
+                                    {curr.sensorType}
+                                  </span>
+                                )}
                               </div>
                             </div>
                             <div className="text-right text-[11px] font-mono space-y-0.5">
                               <div className="text-slate-500">
-                                <span className="text-amber-700 font-bold">{curr.warningThreshold}</span> / <span className="text-red-700 font-bold">{curr.criticalThreshold}</span> {unitLabel(curr.unit)}
+                                <span className="text-amber-700 font-bold">{curr.warningThreshold}</span> / <span className="text-red-700 font-bold">{curr.criticalThreshold}</span> {unitLabel(curr.unit, isVI)}
                               </div>
                               <div className="text-blue-600 font-extrabold flex items-center justify-end space-x-1">
                                 <ArrowRight className="w-3 h-3 inline" />
-                                <span>{def.warningThreshold} / {def.criticalThreshold} {unitLabel(def.unit)}</span>
+                                <span>{def.warningThreshold} / {def.criticalThreshold} {unitLabel(def.unit, isVI)}</span>
                               </div>
                             </div>
                           </div>

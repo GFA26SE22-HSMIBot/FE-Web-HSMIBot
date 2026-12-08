@@ -440,7 +440,6 @@ export const ScheduleBuilderView: React.FC<ScheduleBuilderViewProps> = ({
                   setNameVI(e.target.value);
                   if (validationError) setValidationError('');
                 }}
-                placeholder={t('scheduler:egNightPatrolLoop0100')}
                 className="w-full text-xs font-bold text-[#0F172A] border border-[#CBD5E1] rounded-xl px-3 py-2 focus:outline-hidden focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7] transition bg-white"
               />
             </div>
@@ -454,7 +453,6 @@ export const ScheduleBuilderView: React.FC<ScheduleBuilderViewProps> = ({
                 id="input-schedule-name-en"
                 value={nameEN}
                 onChange={e => setNameEN(e.target.value)}
-                placeholder={t('scheduler:egNightPatrolLoop')}
                 className="w-full text-xs font-semibold text-[#0F172A] border border-[#CBD5E1] rounded-xl px-3 py-2 focus:outline-hidden focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7] transition bg-white"
               />
             </div>
@@ -480,7 +478,7 @@ export const ScheduleBuilderView: React.FC<ScheduleBuilderViewProps> = ({
                 </option>
                 {workflowTemplates.map(wf => (
                   <option key={wf.id} value={wf.id}>
-                    [{wf.type}] {wf.name} ({wf.steps.length} {t('scheduler:steps')})
+                    [{lang === 'vi' ? (wf.type === 'DEFAULT' ? 'Mặc định' : wf.type === 'CUSTOM' ? 'Tùy chỉnh' : wf.type) : wf.type}] {wf.name} ({wf.steps.length} {t('scheduler:steps')})
                   </option>
                 ))}
               </select>
@@ -496,8 +494,8 @@ export const ScheduleBuilderView: React.FC<ScheduleBuilderViewProps> = ({
               </label>
               <div className="grid grid-cols-3 gap-2">
                 {[
-                  { id: 'stealth', labelVI: 'Tàng hình', labelEN: 'Stealth' },
-                  { id: 'deterrent', labelVI: 'Răn đe', labelEN: 'Deterrent' },
+                  { id: 'stealth', labelVI: 'Êm ái', labelEN: 'Stealth' },
+                  { id: 'deterrent', labelVI: 'Cảnh báo', labelEN: 'Deterrent' },
                   { id: 'quick', labelVI: 'Nhanh', labelEN: 'Quick' }
                 ].map(m => (
                   <button

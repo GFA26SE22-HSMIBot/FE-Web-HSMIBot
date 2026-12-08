@@ -54,7 +54,7 @@ export const SlamMapModal: React.FC<SlamMapModalProps> = ({
 
   // Form state for creating a new map
   const [newMapName, setNewMapName] = useState('');
-  const [newFloor, setNewFloor] = useState('Tầng 1 (Khu A)');
+  const [newFloor, setNewFloor] = useState('Tầng 1');
   const [selectedTemplate, setSelectedTemplate] = useState<'blank' | 'warehouse' | 'villa' | 'office'>('blank');
   const [newArea, setNewArea] = useState(480);
   const [formError, setFormError] = useState('');
@@ -169,7 +169,7 @@ export const SlamMapModal: React.FC<SlamMapModalProps> = ({
                 <span>{t('slam:clickAMapBelowTo')}</span>
                 <span className="font-mono text-[11px] text-emerald-400 flex items-center space-x-1.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>ROS2 Nav2 Map Server Online</span>
+                  <span>{isVI ? 'Hệ thống bản đồ đang sẵn sàng' : 'ROS2 Nav2 Map Server Online'}</span>
                 </span>
               </div>
 
@@ -371,7 +371,6 @@ export const SlamMapModal: React.FC<SlamMapModalProps> = ({
                     setNewMapName(e.target.value);
                     if (formError) setFormError('');
                   }}
-                  placeholder={t('slam:egBuildingBRdLab')}
                   className="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500"
                   autoFocus
                 />
@@ -388,12 +387,12 @@ export const SlamMapModal: React.FC<SlamMapModalProps> = ({
                     onChange={(e) => setNewFloor(e.target.value)}
                     className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-sky-500"
                   >
-                    <option value="Tầng Trệt (Ground Floor)">{t('slam:groundFloor')}</option>
-                    <option value="Tầng 1 (Floor 1)">{t('slam:floor1')}</option>
-                    <option value="Tầng 2 (Floor 2)">{t('slam:floor2')}</option>
-                    <option value="Tầng 3 (Floor 3)">{t('slam:floor3')}</option>
-                    <option value="Tầng Hầm B1 (Basement)">{t('slam:basementB1')}</option>
-                    <option value="Sân Thượng (Rooftop)">{t('slam:rooftop')}</option>
+                    <option value={isVI ? 'Tầng Trệt' : 'Tầng Trệt (Ground Floor)'}>{t('slam:groundFloor')}</option>
+                    <option value={isVI ? 'Tầng 1' : 'Tầng 1 (Floor 1)'}>{t('slam:floor1')}</option>
+                    <option value={isVI ? 'Tầng 2' : 'Tầng 2 (Floor 2)'}>{t('slam:floor2')}</option>
+                    <option value={isVI ? 'Tầng 3' : 'Tầng 3 (Floor 3)'}>{t('slam:floor3')}</option>
+                    <option value={isVI ? 'Tầng Hầm B1' : 'Tầng Hầm B1 (Basement)'}>{t('slam:basementB1')}</option>
+                    <option value={isVI ? 'Sân Thượng' : 'Sân Thượng (Rooftop)'}>{t('slam:rooftop')}</option>
                   </select>
                 </div>
 
@@ -505,12 +504,12 @@ export const SlamMapModal: React.FC<SlamMapModalProps> = ({
                 <div className="flex items-center space-x-2.5">
                   <Radio className="w-4 h-4 text-emerald-400 animate-pulse" />
                   <div>
-                    <div className="font-bold text-slate-200">Google Cartographer 2D / SLAM Toolbox</div>
-                    <div className="text-[11px] text-slate-400 font-mono">ROS2 Humble • Occupancy Grid Resolution: 0.05m/cell</div>
+                    <div className="font-bold text-slate-200">{isVI ? 'Quét bản đồ 2D thông minh' : 'Google Cartographer 2D / SLAM Toolbox'}</div>
+                    <div className="text-[11px] text-slate-400 font-mono">{isVI ? 'Độ chi tiết mặt bằng: 0,05 m/ô' : 'ROS2 Humble • Occupancy Grid Resolution: 0.05m/cell'}</div>
                   </div>
                 </div>
                 <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                  Ready
+                  {isVI ? 'Sẵn sàng' : 'Ready'}
                 </span>
               </div>
 

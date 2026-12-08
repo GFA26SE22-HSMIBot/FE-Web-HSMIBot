@@ -185,7 +185,7 @@ test('a held key with no Gateway ACK becomes an error after the timeout instead 
   clock = 1_001 + ACK_TIMEOUT_MS;
   queue.tick();
   assert.equal(queue.phase, 'ERROR');
-  assert.match(queue.errorMessage, /ACK/);
+  assert.match(queue.errorMessage, /không phản hồi lệnh điều khiển/);
   const sentBefore = sent.length;
   clock += 100;
   queue.tick();

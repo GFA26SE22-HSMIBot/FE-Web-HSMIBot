@@ -23,11 +23,11 @@ export const HotelWorkflowStepsList: React.FC<HotelWorkflowStepsListProps> = ({
   const currentStep = steps[currentStepIndex];
   const activeStatusText = 
     status === 'PASSED' ? 'HOÀN THÀNH' :
-    currentStep?.type === 'NAVIGATE' ? 'NAV' :
-    currentStep?.type === 'INTERACT_ALERT' ? 'GREET' :
-    currentStep?.type === 'SERVICE_DELIVER' ? 'SHOW' :
-    currentStep?.type === 'SECURITY_SCAN' ? 'LISTEN' :
-    'NAV';
+    currentStep?.type === 'NAVIGATE' ? 'Đang di chuyển' :
+    currentStep?.type === 'INTERACT_ALERT' ? 'Đang chào hỏi' :
+    currentStep?.type === 'SERVICE_DELIVER' ? 'Đang hiển thị' :
+    currentStep?.type === 'SECURITY_SCAN' ? 'Đang quan sát' :
+    'Đang di chuyển';
 
   return (
     <div className="lg:col-span-4 bg-white rounded-2xl border border-[#E2E8F0] shadow-xs overflow-hidden flex flex-col">

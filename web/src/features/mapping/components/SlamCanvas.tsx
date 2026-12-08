@@ -24,7 +24,9 @@ interface SlamCanvasProps {
   showDimensions?: boolean;
   showMetricGrid?: boolean;
   showZones?: boolean;
+  showZoneLabels?: boolean;
   showEndpoints?: boolean;
+  showEndpointLabels?: boolean;
   mapDisplayMode?: 'slam' | 'human' | 'overlay';
   hasCustomBlueprint?: boolean;
   customBlueprint?: BlueprintDocumentV1 | null;
@@ -93,7 +95,9 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
   showDimensions = true,
   showMetricGrid = true,
   showZones = true,
+  showZoneLabels = true,
   showEndpoints = true,
+  showEndpointLabels = true,
   mapDisplayMode = 'slam',
   hasCustomBlueprint = true,
   customBlueprint = undefined,
@@ -131,6 +135,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
 }) => {
   const canvasRef = useRef<HTMLDivElement>(null);
   const coordinateSvgRef = useRef<SVGSVGElement>(null);
+  const [hoveredEndpointId, setHoveredEndpointId] = React.useState<number | null>(null);
   const draftSvgRef = useRef<SVGSVGElement>(null);
   const draftDragRef = useRef<DraftDrag | null>(null);
   const markerDragRef = useRef<MarkerDrag | null>(null);
@@ -281,7 +286,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
           onDraftEndpointPositionChange?.(lastValidEndpointPosRef.current);
         }
         if (onToast) {
-          onToast(val.message || (isVI ? '⚠️ Vị trí không hợp lệ: Điểm chỉ được đặt trong khu vực màu trắng!' : '⚠️ Invalid waypoint position!'));
+          onToast(val.message || (isVI ? '⚠️ Vị trí không hợp lệ: Điểm chỉ được đặt trong khu vực thông thoáng!' : '⚠️ Invalid waypoint position!'));
         }
       } else {
         lastValidEndpointPosRef.current = draftEndpointPosition;
@@ -318,7 +323,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
   // Click on canvas for measurement or nav goal
   const handleCanvasClick = (e: React.MouseEvent) => {
     if (hasNonZeroYaw) {
-      if (onToast) onToast('⚠️ Bản đồ có originYaw ≠ 0 chưa được hỗ trợ thao tác trực tiếp.');
+      if (onToast) onToast(isVI ? '⚠️ Bản đồ bị xoay góc gốc nên chưa hỗ trợ thao tác trực tiếp.' : '⚠️ Maps with non-zero origin yaw do not support direct interaction yet.');
       return;
     }
     const metric = pointerToMetric(e.clientX, e.clientY);
@@ -330,7 +335,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
     if (draftEndpointPosition && onDraftEndpointPositionChange) {
       const val = validateEndpointPlacement(geometry, mapPixelBuffer ?? null, clearanceField, metricX, metricY, isVI);
       if (!val.valid) {
-        if (onToast) onToast(val.message || (isVI ? '⚠️ Vị trí không hợp lệ: Điểm chỉ được đặt trong khu vực màu trắng!' : '⚠️ Invalid waypoint position!'));
+        if (onToast) onToast(val.message || (isVI ? '⚠️ Vị trí không hợp lệ: Điểm chỉ được đặt trong khu vực thông thoáng!' : '⚠️ Invalid waypoint position!'));
         return;
       }
       lastValidEndpointPosRef.current = { x: metricX, y: metricY };
@@ -402,9 +407,11 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
       />
       {hasNonZeroYaw && (
         <div className="absolute top-3 left-3 right-3 z-30 rounded-xl border border-amber-300 bg-amber-50/95 p-3 text-xs text-amber-900 shadow-md backdrop-blur-xs">
-          <p className="font-bold">⚠️ Bản đồ có góc xoay gốc (originYaw = {backendMap?.originYaw} rad):</p>
+          <p className="font-bold">⚠️ {isVI ? 'Bản đồ bị xoay góc gốc:' : `Rotated map origin (originYaw = ${backendMap?.originYaw} rad):`}</p>
           <p className="mt-0.5 text-[11px]">
-            Hệ thống hiện tại yêu cầu bản đồ chính thức có originYaw = 0 rad để đảm bảo độ chính xác điều hướng 2D. Các thao tác chỉnh sửa vị trí trên bản đồ xoay tạm thời bị vô hiệu hóa.
+            {isVI
+              ? 'Hệ thống hiện yêu cầu bản đồ chính thức không bị xoay góc gốc để đảm bảo độ chính xác khi robot di chuyển. Các thao tác chỉnh sửa vị trí tạm thời được khóa.'
+              : 'The current system requires an official map with originYaw = 0 rad to ensure 2D navigation accuracy. Position editing on rotated maps is temporarily disabled.'}
           </p>
         </div>
       )}
@@ -420,12 +427,12 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
           {mapRasterUrl ? (
             <img
               src={mapRasterUrl}
-              alt="Bản đồ SLAM gốc của robot"
+              alt={isVI ? 'Bản đồ gốc của robot' : 'Robot original map'}
               className="w-full h-full object-fill [image-rendering:pixelated] rounded-xl shadow-inner"
             />
           ) : (
             <div className="w-full h-full bg-slate-50 flex items-center justify-center text-slate-400 font-mono text-xs rounded-xl">
-              Đang tải ảnh quét SLAM từ Backend...
+              {isVI ? 'Đang tải hình ảnh bản đồ...' : 'Loading map image...'}
             </div>
           )}
         </div>
@@ -454,15 +461,21 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
         selectedZoneId={selectedZoneId}
         onSelectZone={onSelectBackendZone}
         selectedEndpointId={selectedEndpointId}
+        hoveredEndpointId={hoveredEndpointId}
+        onHoverEndpoint={setHoveredEndpointId}
         editingEndpointId={isReadOnly ? null : selectedEndpointId}
         onSelectEndpoint={onSelectBackendEndpoint}
         showFurniture={showFurniture}
         showDimensions={showDimensions && !isReadOnly}
         showZones={showZones}
+        showZoneLabels={showZoneLabels}
         showEndpoints={showEndpoints}
+        showEndpointLabels={showEndpointLabels}
         isRobotModeOnly={mapDisplayMode === 'slam'}
         isOverlayMode={mapDisplayMode === 'overlay'}
+        zoomLevel={zoomLevel}
         mapRotation={mapRotation}
+        isVI={isVI}
         isInteractive
       />
 
@@ -505,7 +518,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
                 onPointerMove={handleMarkerPointerMove}
                 onPointerUp={finishMarkerDrag}
                 onPointerCancel={finishMarkerDrag}
-                title={isVI ? "Kéo để xoay hướng điểm đến (Yaw)" : "Drag to rotate heading"}
+                title={isVI ? "Kéo để xoay hướng điểm đến" : "Drag to rotate heading"}
               >
                 <div className={`w-7 h-7 rounded-full bg-white border-2 shadow-lg flex items-center justify-center transition-colors ${
                   isDraftEndpointValid ? 'border-rose-600 text-rose-600 ring-2 ring-rose-200' : 'border-red-600 text-red-600 ring-2 ring-red-200'
@@ -524,7 +537,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
               onPointerCancel={finishMarkerDrag}
               title={isDraftEndpointValid
                 ? (isVI ? "Kéo điểm đến tới vị trí mong muốn" : "Drag waypoint to desired position")
-                : (isVI ? "Vị trí không hợp lệ (ngoài vùng trắng)" : "Invalid position (outside white area)")
+                : (isVI ? "Vị trí không hợp lệ (ngoài khu vực đi được)" : "Invalid position (outside white area)")
               }
             >
               <span className={`flex h-9 w-9 items-center justify-center rounded-full border-2 border-white text-white shadow-xl ring-2 transition-colors ${
@@ -539,10 +552,10 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
               isDraftEndpointValid ? 'bg-white/95 border-slate-200' : 'bg-red-50/95 border-red-300'
             }`}>
               <div className={`text-[11px] font-bold leading-tight ${isDraftEndpointValid ? 'text-slate-800' : 'text-red-700'}`}>
-                {isDraftEndpointValid ? draftEndpointLabel : (isVI ? '⚠️ Ngoài vùng trắng' : '⚠️ Outside white area')}
+                {isDraftEndpointValid ? draftEndpointLabel : (isVI ? '⚠️ Không đặt được ở đây' : '⚠️ Invalid position')}
               </div>
               <div className={`text-[9px] font-semibold leading-tight ${isDraftEndpointValid ? 'text-rose-600' : 'text-red-500'}`}>
-                {((draftEndpointYaw * 180 / Math.PI + 360) % 360).toFixed(0)}° ({draftEndpointYaw.toFixed(2)} rad)
+                {isVI ? 'Hướng:' : 'Heading:'} {((draftEndpointYaw * 180 / Math.PI + 360) % 360).toFixed(0)}°
               </div>
             </div>
           </div>
@@ -631,12 +644,14 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
             style={{ left: `${position.x}%`, top: `${position.y}%` }}
             onPointerDown={event => event.stopPropagation()}
             onMouseDown={event => event.stopPropagation()}
+            onMouseEnter={() => setHoveredEndpointId(endpoint.endpointId)}
+            onMouseLeave={() => setHoveredEndpointId(prev => prev === endpoint.endpointId ? null : prev)}
             onClick={event => {
               event.stopPropagation();
               onSelectBackendEndpoint?.(endpoint.endpointId);
             }}
             title={endpoint.name}
-            aria-label={`Chọn endpoint ${endpoint.name}`}
+            aria-label={isVI ? `Chọn điểm đến ${endpoint.name}` : `Select endpoint ${endpoint.name}`}
           />
         );
       })}
@@ -667,7 +682,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
 
             {/* Origin Center Point */}
             <circle cx="0" cy="0" r="0.8" fill="#FFFFFF" stroke="#0284C7" strokeWidth="0.35" />
-            <text x="1.5" y="2.5" fill="#0369A1" fontSize="0.8" fontWeight="bold" fontFamily="monospace">(0, 0)m [map]</text>
+            <text x="1.5" y="2.5" fill="#0369A1" fontSize="0.8" fontWeight="bold" fontFamily="monospace">{isVI ? 'Gốc (0, 0)' : 'Origin (0, 0)'}</text>
           </g>
         </svg>
       )}
@@ -692,7 +707,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
           <div
             className="absolute z-[26] -translate-x-1/2 -translate-y-1/2 pointer-events-none"
             style={{ left: `${planPct[planPct.length - 1].x}%`, top: `${planPct[planPct.length - 1].y}%` }}
-            title="Đích Nav2"
+            title={isVI ? 'Đích di chuyển' : 'Nav2 goal'}
           >
             <span className="block w-3 h-3 rounded-full bg-sky-500 ring-4 ring-sky-200 shadow" />
           </div>
@@ -713,7 +728,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
         onPointerUp={isRobotLocked ? undefined : finishMarkerDrag}
         onPointerCancel={isRobotLocked ? undefined : finishMarkerDrag}
         onClick={(event) => event.stopPropagation()}
-        title={isRobotLive ? 'Vị trí robot thực (telemetry)' : isReadOnly ? 'Vị trí robot' : 'Kéo để di chuyển robot'}
+        title={isRobotLive ? (isVI ? 'Vị trí hiện tại của Robot' : 'Live robot position') : isReadOnly ? (isVI ? 'Vị trí Robot' : 'Robot position') : (isVI ? 'Kéo để di chuyển Robot' : 'Drag to move robot')}
       >
         <div className="relative flex items-center justify-center">
           {/* Pulsing Lidar Aura */}

@@ -52,8 +52,8 @@ test('timeout leaves durable request pending and ends active polling',async()=>{
 });
 test('status panel renders real versions, offline, error, OWNER button and no fake APPLIED',()=>{
   const render=(owner:boolean)=>renderToStaticMarkup(<ConfigurationSyncDetails view={{status:fixture,error:null,submitting:false}} owner={owner} sync={()=>{}} refresh={()=>{}}/>);
-  const markup=render(true);assert.match(markup,/Backend: 8/);assert.match(markup,/Robot: 7/);assert.match(markup,/ROBOT_OFFLINE/);assert.match(markup,/Sync Now/);assert.doesNotMatch(markup,/APPLIED/);
-  assert.doesNotMatch(render(false),/Sync Now<\/button>/);
+  const markup=render(true);assert.match(markup,/Hệ thống: 8/);assert.match(markup,/Robot: 7/);assert.match(markup,/Robot ngoại tuyến/);assert.match(markup,/Cập nhật cho robot/);assert.doesNotMatch(markup,/Đã đồng bộ/);
+  assert.doesNotMatch(render(false),/Cập nhật cho robot<\/button>/);
 });
 test('real CRUD and Sync services use scoped routes; Save never sends config sync',async()=>{
   const original=authApi.authFetch;const calls:Array<{url:string;method?:string}>=[];

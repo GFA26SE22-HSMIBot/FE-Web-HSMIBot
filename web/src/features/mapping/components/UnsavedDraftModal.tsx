@@ -17,10 +17,10 @@ export const UnsavedDraftModal: React.FC<UnsavedDraftModalProps> = ({
   if (!isOpen) return null;
 
   const isZone = targetType === 'zone';
-  const title = isZone ? 'Xác nhận thay đổi Khu vực' : 'Xác nhận thay đổi Điểm điều hướng';
+  const title = isZone ? 'Chưa lưu thay đổi khu vực' : 'Chưa lưu thay đổi điểm đến';
   const description = isZone
-    ? 'Bạn đang có thông tin Khu vực (Zone) đang tạo hoặc chỉnh sửa nhưng chưa lưu. Bạn có muốn hủy bỏ các thay đổi này để chuyển tab không?'
-    : 'Bạn đang có thông tin Điểm đến (Endpoint) đang tạo hoặc chỉnh sửa nhưng chưa lưu. Bạn có muốn hủy bỏ các thay đổi này để chuyển tab không?';
+    ? 'Bạn đang có thông tin khu vực vừa tạo hoặc chỉnh sửa nhưng chưa lưu. Bạn có muốn hủy bỏ các thay đổi này để chuyển mục không?'
+    : 'Bạn đang có thông tin điểm đến vừa tạo hoặc chỉnh sửa nhưng chưa lưu. Bạn có muốn hủy bỏ các thay đổi này để chuyển mục không?';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in duration-150">

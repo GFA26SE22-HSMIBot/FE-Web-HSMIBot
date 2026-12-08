@@ -61,7 +61,8 @@ test('the initial REST snapshot is read straight from the ENV-02 contract withou
   assert.equal(environment.readings.temperatureC.unit, 'CELSIUS');
   assert.equal(environment.readings.humidityPct.unit, 'PERCENT');
   // Raw ADC counts stay raw: no ppm or AQI label is ever synthesised.
-  assert.equal(unitLabel('ADC_COUNT'), 'ADC raw');
+  assert.equal(unitLabel('ADC_COUNT'), 'Chỉ số đo');
+  assert.equal(unitLabel('ADC_COUNT', false), 'ADC raw');
   assert.equal(unitLabel('CELSIUS'), '°C');
   assert.equal(unitLabel('PERCENT'), '%');
 });
@@ -557,6 +558,14 @@ test('a HIGH environment alert is rendered as a warning in the notification list
     id: '12', metric: 'SMOKE', type: 'SMOKE_DETECTED', severity: 'CRITICAL', status: 'OPEN', title: 'Smoke',
   }]} />);
   assert.ok(critical.includes('bg-red-50'));
+  const viMarkup = renderToStaticMarkup(<EnvironmentAlertSummary vi alerts={[{
+    id: '13', metric: 'AIR_QUALITY', type: 'AIR_QUALITY_POOR', severity: 'HIGH', status: 'OPEN', title: 'Chất lượng không khí xấu',
+  }]} />);
+  assert.ok(viMarkup.includes('Cảnh báo môi trường'));
+  assert.ok(viMarkup.includes('Cảnh báo cao'));
+  assert.ok(viMarkup.includes('Chất lượng không khí xấu'));
+  assert.ok(!viMarkup.includes('từ Backend'));
+  assert.ok(!viMarkup.includes('>AIR_QUALITY_POOR<'));
 });
 
 // ---------- MQ gas estimate display (production, no invented ppm) ----------

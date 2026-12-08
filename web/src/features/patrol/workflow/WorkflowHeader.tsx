@@ -117,7 +117,6 @@ export const WorkflowHeader: React.FC<WorkflowHeaderProps> = ({
               value={workflow.name}
               onChange={(e) => onUpdateWorkflow(wf => ({ ...wf, name: e.target.value }))}
               className="w-full text-base font-bold text-[#0F172A] bg-[#F8FAFC] border border-[#CBD5E1] rounded-xl px-3.5 py-2 hover:border-[#94A3B8] focus:bg-white focus:border-[#0284C7] focus:ring-2 focus:ring-[#0284C7]/20 focus:outline-none transition"
-              placeholder={t('workflow:egMainDoorSecuritySweep')}
             />
           </div>
 
@@ -131,7 +130,6 @@ export const WorkflowHeader: React.FC<WorkflowHeaderProps> = ({
               value={workflow.description || ''}
               onChange={(e) => onUpdateWorkflow(wf => ({ ...wf, description: e.target.value }))}
               className="w-full text-xs text-slate-700 bg-[#F8FAFC] border border-[#CBD5E1] rounded-xl px-3.5 py-1.5 hover:border-[#94A3B8] focus:bg-white focus:border-[#0284C7] focus:ring-1 focus:ring-[#0284C7]/20 focus:outline-none transition"
-              placeholder={t('workflow:describePurposeSecurityRequirementsAnd')}
             />
           </div>
         </div>

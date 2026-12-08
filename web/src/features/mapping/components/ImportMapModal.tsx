@@ -66,7 +66,7 @@ export const ImportMapModal: React.FC<ImportMapModalProps> = ({
       return;
     }
     if (!pgmFile || !yamlFile) {
-      setErrorMsg(isVI ? 'Cần chọn đủ cả 2 file .yaml và .pgm từ máy tính.' : 'Both .yaml and .pgm files are required.');
+      setErrorMsg(isVI ? 'Cần chọn đủ cả 2 tệp thông số (.yaml) và ảnh bản đồ (.pgm) từ máy tính.' : 'Both .yaml and .pgm files are required.');
       return;
     }
 
@@ -160,7 +160,6 @@ export const ImportMapModal: React.FC<ImportMapModalProps> = ({
               type="text"
               value={mapName}
               onChange={(e) => setMapName(e.target.value)}
-              placeholder={isVI ? 'Ví dụ: Tầng 1 Khu A, Lớp học 1...' : 'e.g., 1st Floor, Classroom 1...'}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition"
               required
             />
@@ -185,10 +184,10 @@ export const ImportMapModal: React.FC<ImportMapModalProps> = ({
               />
               <FileCode2 className={`w-6 h-6 mb-1.5 ${yamlFile ? 'text-emerald-600' : 'text-slate-400'}`} />
               <span className="text-xs font-bold text-slate-800">
-                {yamlFile ? yamlFile.name : (isVI ? 'Chọn file .yaml' : 'Select .yaml')}
+                {yamlFile ? yamlFile.name : (isVI ? 'Chọn tệp thông số (.yaml)' : 'Select .yaml')}
               </span>
               <span className="text-[10px] text-slate-400 mt-0.5">
-                {yamlFile ? `${(yamlFile.size / 1024).toFixed(1)} KB` : 'Metadata cấu hình'}
+                {yamlFile ? `${(yamlFile.size / 1024).toFixed(1)} KB` : (isVI ? 'Thông số kích thước & tỷ lệ' : 'Map metadata')}
               </span>
             </div>
 
@@ -208,10 +207,10 @@ export const ImportMapModal: React.FC<ImportMapModalProps> = ({
               />
               <FileImage className={`w-6 h-6 mb-1.5 ${pgmFile ? 'text-emerald-600' : 'text-slate-400'}`} />
               <span className="text-xs font-bold text-slate-800 truncate max-w-[130px]">
-                {pgmFile ? pgmFile.name : (isVI ? 'Chọn file .pgm' : 'Select .pgm')}
+                {pgmFile ? pgmFile.name : (isVI ? 'Chọn tệp ảnh (.pgm)' : 'Select .pgm')}
               </span>
               <span className="text-[10px] text-slate-400 mt-0.5">
-                {pgmFile ? `${(pgmFile.size / 1024).toFixed(1)} KB` : 'Ảnh lưới bản đồ'}
+                {pgmFile ? `${(pgmFile.size / 1024).toFixed(1)} KB` : (isVI ? 'Hình ảnh mặt bằng bản đồ' : 'Map grid image')}
               </span>
             </div>
 
@@ -221,7 +220,7 @@ export const ImportMapModal: React.FC<ImportMapModalProps> = ({
             <Info className="w-3.5 h-3.5 mt-0.5 shrink-0 text-indigo-500" />
             <span>
               {isVI
-                ? `Bản đồ được THÊM vào danh sách bản đồ của nhà, không thay thế bản đồ nào và không đổi Active Map. robotMapKey lấy theo tên file YAML${yamlFile ? ` (${yamlFile.name.replace(/\.[^/.]+$/, '').trim().replace(/[^a-zA-Z0-9_-]/g, '_') || 'map_imported'})` : ''}; trùng với bản đồ đã có sẽ bị từ chối (MAP_KEY_EXISTS).`
+                ? `Bản đồ mới sẽ được THÊM vào danh sách của ngôi nhà, không ghi đè bản đồ cũ và không tự động đổi bản đồ chính. Tên nhận diện được lấy từ tệp thông số${yamlFile ? ` (${yamlFile.name.replace(/\.[^/.]+$/, '').trim().replace(/[^a-zA-Z0-9_-]/g, '_') || 'map_imported'})` : ''}; nếu trùng với bản đồ đã có thì hệ thống sẽ không lưu lại.`
                 : `The map is ADDED to the house map list; no map is replaced and the Active Map does not change. robotMapKey comes from the YAML file name; a duplicate is rejected (MAP_KEY_EXISTS).`}
             </span>
           </p>

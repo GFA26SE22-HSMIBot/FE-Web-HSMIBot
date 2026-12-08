@@ -18,25 +18,39 @@ import {
   BellOff,
   PlusCircle,
   Clock,
-  ChevronRight
+  ChevronRight,
+  Image as ImageIcon,
+  MapPin,
+  Wind,
+  Thermometer,
+  Bot,
+  Loader2
 } from 'lucide-react';
 import { Language, SecurityIncident } from '../../types';
 import { formatTimeOnly } from '../../utils/dateTime';
 import { alertApi, AlertResponse } from '../../services/alertApi';
 import { alertSeverityTone } from '../../services/alertSeverity';
 import { REALTIME_EVENT, RealtimeEvent } from '../../services/realtimeClient';
+import {
+  formatIncidentSourceLabel,
+  formatRelativeIncidentTime,
+} from '../../features/dashboard/components/DashboardIncidentsFeed';
+import {
+  IncidentPhotoPreviewModal,
+  IncidentPhotoPreviewTarget,
+} from '../../components/ui/IncidentPhotoPreviewModal';
 
 interface NotificationsDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   incidents: SecurityIncident[];
-  onResolveIncident: (id: string) => void;
+  onResolveIncident: (id: string) => void | Promise<void>;
   onDispatchRobot: (incident: SecurityIncident) => void;
   lang: Language;
   hasHouses?: boolean;
   selectedHouseId?: number;
   onOpenCreateHouse?: () => void;
-  onNavigateToAlert?: (alertId: number | string) => void;
+  onNavigateToAlert?: (alertId: number | string, snapshot?: AlertResponse | null) => void;
   onRefreshUnreadCount?: () => void;
 }
 
@@ -47,6 +61,110 @@ const formatDrawerSource = (source?: string, vi = true): string => {
   if (s === 'SYSTEM') return vi ? 'Hệ thống' : 'System';
   if (s === 'MANUAL') return vi ? 'Người dùng' : 'User';
   return source || (vi ? 'Robot tuần tra' : 'Patrol Robot');
+};
+
+const resolveAlertPrimaryEvidence = (alert: AlertResponse) => {
+  const list = alert.evidence || [];
+  const imageEv = list.find(ev => {
+    if (ev.mediaType !== 'IMAGE') return false;
+    const st = (ev.uploadStatus || '').toUpperCase();
+    return st === 'AVAILABLE' || !st;
+  });
+  const videoEv = list.find(ev => ev.mediaType === 'VIDEO');
+  const thumbnailPath = imageEv
+    ? (imageEv.thumbnailUrl || (imageEv.mediaId ? `/api/media/${imageEv.mediaId}/thumbnail` : null))
+    : null;
+  return {
+    thumbnailPath,
+    mediaId: imageEv?.mediaId ?? videoEv?.mediaId ?? null,
+    hasVideo: Boolean(videoEv),
+  };
+};
+
+const DrawerAlertVisual: React.FC<{
+  type: string;
+  severity?: string;
+  thumbnailPath?: string | null;
+  title: string;
+  onPreviewPhoto?: (e: React.MouseEvent) => void;
+}> = ({ type, severity, thumbnailPath, title, onPreviewPhoto }) => {
+  const [thumbUrl, setThumbUrl] = useState<string | null>(() =>
+    thumbnailPath ? alertApi.getCachedThumbnailBlobUrl(thumbnailPath) ?? null : null
+  );
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+    if (!thumbnailPath) {
+      setThumbUrl(null);
+      return;
+    }
+    const cached = alertApi.getCachedThumbnailBlobUrl(thumbnailPath);
+    if (cached) {
+      setThumbUrl(cached);
+      return;
+    }
+    let active = true;
+    alertApi
+      .fetchMediaThumbnailBlobUrl(thumbnailPath)
+      .then((url) => {
+        if (active) setThumbUrl(url);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [thumbnailPath]);
+
+  if (thumbnailPath && !failed) {
+    return (
+      <button
+        type="button"
+        onClick={onPreviewPhoto}
+        title={title}
+        className="group/dthumb relative h-12 w-16 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 cursor-pointer hover:ring-2 hover:ring-blue-400 transition"
+      >
+        {thumbUrl ? (
+          <img
+            src={thumbUrl}
+            alt={title}
+            className="h-full w-full object-cover group-hover/dthumb:scale-105 transition-transform"
+            onError={() => setFailed(true)}
+          />
+        ) : (
+          <div className="h-full w-full animate-shimmer" />
+        )}
+        <span className="absolute bottom-0.5 right-0.5 flex h-4 w-4 items-center justify-center rounded-md bg-slate-900/75 text-white">
+          <ImageIcon className="h-2.5 w-2.5" />
+        </span>
+      </button>
+    );
+  }
+
+  const tLower = (type || '').toLowerCase();
+  const tone = alertSeverityTone(severity || '');
+  const boxTone =
+    tone === 'critical'
+      ? 'bg-rose-100 text-rose-600 border-rose-200'
+      : tone === 'warning'
+        ? 'bg-amber-100 text-amber-700 border-amber-200'
+        : 'bg-slate-100 text-slate-600 border-slate-200';
+
+  let Icon = AlertTriangle;
+  if (tLower.includes('fire')) Icon = Flame;
+  else if (tLower.includes('smoke') || tLower.includes('gas') || tLower.includes('air_quality')) Icon = Wind;
+  else if (tLower.includes('temp') || tLower.includes('humid')) Icon = Thermometer;
+  else if (tLower.includes('intruder') || tLower.includes('face') || tLower.includes('person')) Icon = UserX;
+  else if (tLower.includes('door') || tLower.includes('window')) Icon = DoorOpen;
+  else if (tLower.includes('patrol') || tLower.includes('stuck') || tLower.includes('obstacle') || tLower.includes('navigation')) Icon = Bot;
+
+  return (
+    <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border ${boxTone}`}>
+      <Icon className="h-5 w-5" />
+    </div>
+  );
 };
 
 export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
@@ -71,6 +189,9 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   const [hasMore, setHasMore] = useState(false);
   const [hasClickedLoadMoreOnce, setHasClickedLoadMoreOnce] = useState(false);
   const [markingAllRead, setMarkingAllRead] = useState(false);
+  const [markingAlertIds, setMarkingAlertIds] = useState<Set<number>>(() => new Set());
+  const [markingFallbackIds, setMarkingFallbackIds] = useState<Set<string>>(() => new Set());
+  const [previewTarget, setPreviewTarget] = useState<IncidentPhotoPreviewTarget | null>(null);
 
   const fetchAlerts = useCallback(async () => {
     if (!hasHouses) {
@@ -179,12 +300,44 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
 
   const handleMarkAlertRead = async (alertId: number, e?: React.MouseEvent) => {
     e?.stopPropagation();
+    if (markingAlertIds.has(alertId)) return;
+    setMarkingAlertIds(prev => {
+      const next = new Set(prev);
+      next.add(alertId);
+      return next;
+    });
     try {
-      await alertApi.markAlertRead(alertId);
-      setRealAlerts(prev => prev.map(a => a.id === alertId ? { ...a, readAt: new Date().toISOString() } : a));
+      const updated = await alertApi.markAlertRead(alertId);
+      const readAt = updated?.readAt || new Date().toISOString();
+      setRealAlerts(prev => prev.map(a => a.id === alertId ? { ...a, readAt } : a));
       onRefreshUnreadCount?.();
     } catch {
       // fallback
+    } finally {
+      setMarkingAlertIds(prev => {
+        const next = new Set(prev);
+        next.delete(alertId);
+        return next;
+      });
+    }
+  };
+
+  const handleMarkFallbackRead = async (incidentId: string, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    if (markingFallbackIds.has(incidentId)) return;
+    setMarkingFallbackIds(prev => {
+      const next = new Set(prev);
+      next.add(incidentId);
+      return next;
+    });
+    try {
+      await Promise.resolve(onResolveIncident(incidentId));
+    } finally {
+      setMarkingFallbackIds(prev => {
+        const next = new Set(prev);
+        next.delete(incidentId);
+        return next;
+      });
     }
   };
 
@@ -206,10 +359,10 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
 
   const handleAlertClick = (alert: AlertResponse) => {
     if (!alert.readAt) {
-      handleMarkAlertRead(alert.id);
+      void handleMarkAlertRead(alert.id);
     }
     onClose();
-    onNavigateToAlert?.(alert.id);
+    onNavigateToAlert?.(alert.id, alert);
   };
 
   const handleIncidentClick = (incident: SecurityIncident) => {
@@ -305,14 +458,18 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                     onClick={handleMarkAllRead}
                     disabled={markingAllRead || unreadAlertsCount === 0}
                     title={isVI ? 'Đánh dấu tất cả là đã đọc' : 'Mark all as read'}
-                    className={`py-1.5 px-2.5 rounded-lg text-xs font-bold transition flex items-center space-x-1 border cursor-pointer ${
+                    className={`py-1.5 px-2.5 rounded-lg text-xs font-bold transition flex items-center space-x-1 border cursor-pointer disabled:opacity-60 ${
                       unreadAlertsCount > 0
                         ? 'bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200 shadow-2xs'
                         : 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
                     }`}
                   >
-                    <CheckCheck className={`w-3.5 h-3.5 ${markingAllRead ? 'animate-pulse' : ''}`} />
-                    <span>{isVI ? 'Đọc tất cả' : 'Read all'}</span>
+                    {markingAllRead ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
+                    ) : (
+                      <CheckCheck className="w-3.5 h-3.5" />
+                    )}
+                    <span>{markingAllRead ? (isVI ? 'Đang xử lý...' : 'Updating...') : (isVI ? 'Đọc tất cả' : 'Read all')}</span>
                   </button>
                 )}
                 <button
@@ -365,72 +522,123 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                 </div>
               ) : realAlerts.length > 0 ? (
                 <>
-                  {realAlerts.map(alert => (
-                    <div
-                      key={alert.id}
-                      onClick={() => handleAlertClick(alert)}
-                      className={`pt-3 first:pt-0 p-3.5 rounded-xl border transition-all cursor-pointer hover:shadow-md ${
-                        alert.readAt
-                          ? 'bg-slate-50/60 border-slate-200 opacity-75 hover:opacity-100'
-                          : alertSeverityTone(alert.severity) === 'critical'
-                          ? 'bg-red-50/60 border-red-200 shadow-2xs hover:bg-red-50'
-                          : alertSeverityTone(alert.severity) === 'warning'
-                          ? 'bg-amber-50/60 border-amber-200 shadow-2xs hover:bg-amber-50'
-                          : 'bg-white border-slate-200 shadow-2xs hover:bg-slate-50/80'
-                      }`}
-                    >
-                      {/* Top row */}
-                      <div className="flex items-center justify-between mb-1.5">
-                        <div className="flex items-center space-x-2">
-                          <div className="p-1.5 rounded-lg bg-white shadow-2xs border border-slate-200">
-                            {getAlertIcon(alert.type)}
+                  {realAlerts.map(alert => {
+                    const { thumbnailPath, mediaId } = resolveAlertPrimaryEvidence(alert);
+                    const realPlace = (alert.zoneNameSnapshot || alert.location?.zoneName || '').trim() || formatIncidentSourceLabel(alert.source, isVI);
+                    const smartTime = formatRelativeIncidentTime(alert.createdAt, formatTimeOnly(alert.createdAt, isVI), isVI);
+
+                    const openDrawerPhotoModal = (e: React.MouseEvent) => {
+                      e.stopPropagation();
+                      setPreviewTarget({
+                        id: alert.id,
+                        title: alert.title,
+                        desc: alert.message,
+                        placeLabel: realPlace,
+                        timeLabel: smartTime,
+                        thumbnailPath,
+                        mediaId,
+                      });
+                    };
+
+                    return (
+                      <div
+                        key={alert.id}
+                        onClick={() => handleAlertClick(alert)}
+                        className={`p-3 rounded-xl border transition-all cursor-pointer hover:shadow-md ${
+                          alert.readAt
+                            ? 'bg-slate-50/70 border-slate-200 opacity-80 hover:opacity-100'
+                            : alertSeverityTone(alert.severity) === 'critical'
+                            ? 'bg-red-50/60 border-red-200 shadow-2xs hover:bg-red-50'
+                            : alertSeverityTone(alert.severity) === 'warning'
+                            ? 'bg-amber-50/60 border-amber-200 shadow-2xs hover:bg-amber-50'
+                            : 'bg-white border-slate-200 shadow-2xs hover:bg-slate-50/80'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5">
+                          <DrawerAlertVisual
+                            type={alert.type}
+                            severity={alert.severity}
+                            thumbnailPath={thumbnailPath}
+                            title={alert.title}
+                            onPreviewPhoto={thumbnailPath ? openDrawerPhotoModal : undefined}
+                          />
+
+                          <div className="min-w-0 flex-1">
+                            {/* Top row */}
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="text-xs font-bold text-slate-900 line-clamp-1">
+                                {alert.title}
+                              </span>
+                              <div className="shrink-0">
+                                {getSeverityBadge(alert.severity)}
+                              </div>
+                            </div>
+
+                            {/* Description */}
+                            <p className="mt-1 text-[11px] text-slate-600 leading-relaxed line-clamp-2">
+                              {alert.message}
+                            </p>
+
+                            {/* Metadata */}
+                            <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 font-medium">
+                              <span className="inline-flex items-center truncate max-w-[160px]" title={realPlace}>
+                                <MapPin className="w-3 h-3 mr-0.5 text-slate-400 shrink-0" />
+                                <span className="truncate">{realPlace}</span>
+                              </span>
+                              <span className="text-slate-300">•</span>
+                              <span className="inline-flex items-center text-[10px] text-slate-500">
+                                <Clock className="w-3 h-3 mr-0.5 text-slate-400" />
+                                {smartTime}
+                              </span>
+                            </div>
                           </div>
-                          <span className="text-xs font-bold text-slate-900 line-clamp-1">
-                            {alert.title}
-                          </span>
                         </div>
-                        {getSeverityBadge(alert.severity)}
-                      </div>
 
-                      {/* Description */}
-                      <p className="text-xs text-slate-600 mb-2 leading-relaxed line-clamp-2">
-                        {alert.message}
-                      </p>
-
-                      {/* Metadata */}
-                      <div className="flex items-center justify-between text-[11px] text-slate-600 font-medium mb-2.5">
-                        <span className="bg-slate-100 px-2 py-0.5 rounded text-slate-700 text-[10px] font-semibold">
-                          {isVI ? 'Nguồn:' : 'Source:'} {formatDrawerSource(alert.source, isVI)}
-                        </span>
-                        <span className="text-[10px] text-slate-400 font-mono">
-                          {formatTimeOnly(alert.createdAt, isVI)}
-                        </span>
-                      </div>
-
-                      {/* Actions */}
-                      <div className="flex items-center justify-between pt-1 border-t border-slate-100/80">
-                        <span className="text-[11px] text-blue-600 font-semibold flex items-center space-x-0.5 hover:underline">
-                          <span>{isVI ? 'Xem chi tiết' : 'View details'}</span>
-                          <ChevronRight className="w-3.5 h-3.5" />
-                        </span>
-
-                        {!alert.readAt ? (
-                          <button
-                            type="button"
-                            onClick={(e) => handleMarkAlertRead(alert.id, e)}
-                            className="py-1 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-semibold transition cursor-pointer shadow-2xs"
-                          >
-                            {isVI ? 'Đánh dấu đã đọc' : 'Mark as read'}
-                          </button>
-                        ) : (
-                          <div className="flex items-center text-[11px] font-semibold text-emerald-600 space-x-1">
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>{isVI ? 'Đã đọc' : 'Read'}</span>
+                        {/* Actions */}
+                        <div className="mt-2.5 flex items-center justify-between gap-2 pt-2 border-t border-slate-100/80">
+                          <div className="flex items-center gap-2">
+                            {thumbnailPath && (
+                              <button
+                                type="button"
+                                onClick={openDrawerPhotoModal}
+                                className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-bold text-blue-700 hover:bg-blue-100 transition cursor-pointer"
+                              >
+                                <ImageIcon className="w-3 h-3" />
+                                <span>{isVI ? 'Xem ảnh' : 'View photo'}</span>
+                              </button>
+                            )}
+                            <span className="text-[11px] text-blue-600 font-semibold flex items-center space-x-0.5 hover:underline">
+                              <span>{isVI ? 'Xem chi tiết' : 'View details'}</span>
+                              <ChevronRight className="w-3.5 h-3.5" />
+                            </span>
                           </div>
-                        )}
+
+                          {!alert.readAt ? (
+                            <button
+                              type="button"
+                              disabled={markingAlertIds.has(alert.id) || markingAllRead}
+                              onClick={(e) => handleMarkAlertRead(alert.id, e)}
+                              className="inline-flex items-center gap-1.5 py-1 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-semibold transition cursor-pointer shadow-2xs disabled:opacity-70 disabled:cursor-not-allowed"
+                            >
+                              {markingAlertIds.has(alert.id) && (
+                                <Loader2 className="w-3 h-3 animate-spin text-blue-600" />
+                              )}
+                              <span>
+                                {markingAlertIds.has(alert.id)
+                                  ? (isVI ? 'Đang cập nhật...' : 'Updating...')
+                                  : (isVI ? 'Đánh dấu đã đọc' : 'Mark as read')}
+                              </span>
+                            </button>
+                          ) : (
+                            <div className="flex items-center text-[11px] font-semibold text-emerald-600 space-x-1">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>{isVI ? 'Đã đọc' : 'Read'}</span>
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
 
                   {/* Nút 'Xem thông báo trước đó' chỉ hiển thị lần đầu khi kéo hết 10 thông báo */}
                   {!hasClickedLoadMoreOnce && hasMore && (
@@ -474,17 +682,30 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                 </div>
               ) : (
                 incidents.map((incident) => {
-                  const title = lang === 'vi' ? incident.titleVI : incident.titleEN;
-                  const desc = lang === 'vi' ? incident.descVI : incident.descEN;
-                  const zone = lang === 'vi' ? incident.zoneVI : incident.zoneEN;
+                  const title = incident.title || (lang === 'vi' ? incident.titleVI : incident.titleEN);
+                  const desc = incident.desc || (lang === 'vi' ? incident.descVI : incident.descEN);
+                  const zone = (incident.zone || (lang === 'vi' ? incident.zoneVI : incident.zoneEN) || '').trim() || formatIncidentSourceLabel(incident.source, isVI);
+                  const smartTime = formatRelativeIncidentTime(incident.createdAt, incident.timestamp, isVI);
+                  const openFallbackPhotoModal = (e: React.MouseEvent) => {
+                    e.stopPropagation();
+                    setPreviewTarget({
+                      id: incident.id,
+                      title,
+                      desc,
+                      placeLabel: zone,
+                      timeLabel: smartTime,
+                      thumbnailPath: incident.thumbnailPath,
+                      mediaId: incident.mediaId,
+                    });
+                  };
 
                   return (
                     <div
                       key={incident.id}
                       onClick={() => handleIncidentClick(incident)}
-                      className={`pt-3 first:pt-0 p-3.5 rounded-xl border transition-all cursor-pointer hover:shadow-md ${
+                      className={`p-3 rounded-xl border transition-all cursor-pointer hover:shadow-md ${
                         incident.resolved
-                          ? 'bg-slate-50/60 border-slate-200 opacity-60'
+                          ? 'bg-slate-50/70 border-slate-200 opacity-75'
                           : incident.severity === 'danger'
                             ? 'bg-red-50/50 border-red-200'
                             : incident.severity === 'warning'
@@ -492,62 +713,75 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                               : 'bg-white border-slate-200 shadow-2xs'
                       }`}
                     >
-                      {/* Top row */}
-                      <div className="flex items-center justify-between mb-1.5">
-                        <div className="flex items-center space-x-2">
-                          <div className="p-1.5 rounded-lg bg-white shadow-2xs border border-slate-200">
-                            <Flame className="w-4 h-4 text-red-500" />
+                      <div className="flex items-start gap-2.5">
+                        <DrawerAlertVisual
+                          type={incident.alertType || ''}
+                          severity={incident.alertSeverity || incident.severity}
+                          thumbnailPath={incident.thumbnailPath}
+                          title={title}
+                          onPreviewPhoto={incident.thumbnailPath ? openFallbackPhotoModal : undefined}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="text-xs font-bold text-slate-900 line-clamp-1">
+                              {title}
+                            </span>
+                            {getSeverityBadge(incident.severity)}
                           </div>
-                          <span className="text-xs font-bold text-slate-900">
-                            {title}
-                          </span>
+                          <p className="mt-1 text-[11px] text-slate-600 leading-relaxed line-clamp-2">
+                            {desc}
+                          </p>
+                          <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-500 font-medium">
+                            <span className="inline-flex items-center truncate max-w-[160px]">
+                              <MapPin className="w-3 h-3 mr-0.5 text-slate-400 shrink-0" />
+                              <span className="truncate">{zone}</span>
+                            </span>
+                            <span className="text-[10px] text-slate-500">{smartTime}</span>
+                          </div>
                         </div>
-                        {getSeverityBadge(incident.severity)}
-                      </div>
-
-                      {/* Description */}
-                      <p className="text-xs text-slate-600 mb-2 leading-relaxed">
-                        {desc}
-                      </p>
-
-                      {/* Metadata */}
-                      <div className="flex items-center justify-between text-[11px] text-slate-600 font-medium mb-3">
-                        <span className="bg-slate-100 px-2 py-0.5 rounded text-slate-700 font-semibold">
-                          📍 {zone}
-                        </span>
-                        <span>{incident.timestamp}</span>
                       </div>
 
                       {/* Action buttons */}
-                      {!incident.resolved ? (
-                        <div className="flex items-center space-x-2 pt-1">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onDispatchRobot(incident);
-                            }}
-                            className="flex-1 py-1.5 px-2.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700 text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-xs cursor-pointer"
-                          >
-                            <Send className="w-3.5 h-3.5" />
-                            <span>{isVI ? 'Điều động Robot tới hiện trường' : 'Dispatch Robot to Zone'}</span>
-                          </button>
-
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onResolveIncident(incident.id);
-                            }}
-                            className="py-1.5 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold transition cursor-pointer"
-                          >
-                            {isVI ? 'Bỏ qua' : 'Dismiss'}
-                          </button>
+                      <div className="mt-2.5 flex items-center justify-between gap-2 pt-2 border-t border-slate-100/80">
+                        <div className="flex items-center gap-2">
+                          {incident.thumbnailPath && (
+                            <button
+                              type="button"
+                              onClick={openFallbackPhotoModal}
+                              className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-bold text-blue-700 hover:bg-blue-100 transition cursor-pointer"
+                            >
+                              <ImageIcon className="w-3 h-3" />
+                              <span>{isVI ? 'Xem ảnh' : 'View photo'}</span>
+                            </button>
+                          )}
+                          <span className="text-[11px] text-blue-600 font-semibold flex items-center space-x-0.5 hover:underline">
+                            <span>{isVI ? 'Xem chi tiết' : 'View details'}</span>
+                            <ChevronRight className="w-3.5 h-3.5" />
+                          </span>
                         </div>
-                      ) : (
-                        <div className="flex items-center text-xs font-semibold text-emerald-600 space-x-1">
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>{isVI ? 'Đã xử lý & An toàn' : 'Resolved & Secured'}</span>
-                        </div>
-                      )}
+                        {!incident.resolved ? (
+                          <button
+                            type="button"
+                            disabled={markingFallbackIds.has(incident.id) || markingAllRead}
+                            onClick={(e) => handleMarkFallbackRead(incident.id, e)}
+                            className="inline-flex items-center gap-1.5 py-1 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-semibold transition cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
+                          >
+                            {markingFallbackIds.has(incident.id) && (
+                              <Loader2 className="w-3 h-3 animate-spin text-blue-600" />
+                            )}
+                            <span>
+                              {markingFallbackIds.has(incident.id)
+                                ? (isVI ? 'Đang cập nhật...' : 'Updating...')
+                                : (isVI ? 'Đánh dấu đã xem' : 'Mark read')}
+                            </span>
+                          </button>
+                        ) : (
+                          <div className="flex items-center text-[11px] font-semibold text-emerald-600 space-x-1">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>{isVI ? 'Đã đọc' : 'Read'}</span>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   );
                 })
@@ -564,15 +798,37 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                   type="button"
                   onClick={handleMarkAllRead}
                   disabled={markingAllRead || unreadAlertsCount === 0}
-                  className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center space-x-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center space-x-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <CheckCheck className={`w-4 h-4 ${markingAllRead ? 'animate-pulse' : ''}`} />
-                  <span>{isVI ? 'Đã đọc tất cả' : 'Mark all as read'}</span>
+                  {markingAllRead ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <CheckCheck className="w-4 h-4" />
+                  )}
+                  <span>{markingAllRead ? (isVI ? 'Đang xử lý...' : 'Updating...') : (isVI ? 'Đã đọc tất cả' : 'Mark all as read')}</span>
                 </button>
               )}
             </div>
           </motion.div>
         </div>
+
+        <IncidentPhotoPreviewModal
+          target={previewTarget}
+          vi={isVI}
+          onClose={() => setPreviewTarget(null)}
+          onViewDetails={(alertId) => {
+            const numericId = Number(alertId);
+            let matched: AlertResponse | null = null;
+            if (Number.isSafeInteger(numericId) && numericId > 0) {
+              matched = realAlerts.find((a) => a.id === numericId) ?? null;
+              if (matched && !matched.readAt) {
+                void handleMarkAlertRead(numericId);
+              }
+            }
+            onClose();
+            onNavigateToAlert?.(alertId, matched);
+          }}
+        />
       </div>
     </AnimatePresence>
   );

@@ -167,7 +167,6 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
                   maxLength={100}
                   value={houseName}
                   onChange={(e) => setHouseName(e.target.value)}
-                  placeholder={isVI ? "Ví dụ: Căn hộ 1204 - Vinhomes..." : "e.g. Apt 1204 - Vinhomes..."}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-sm font-medium text-slate-900 transition outline-none"
                 />
               </div>
@@ -182,7 +181,6 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
                   maxLength={255}
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
-                  placeholder={isVI ? "Ví dụ: 720A Điện Biên Phủ, P.22, Bình Thạnh..." : "e.g. 720A Dien Bien Phu..."}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-sm font-medium text-slate-900 transition outline-none"
                 />
               </div>
@@ -197,7 +195,6 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
                   maxLength={500}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder={isVI ? "Mô tả số tầng, khu vực sinh hoạt..." : "Describe floors, living areas..."}
                   className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-sm font-medium text-slate-900 transition outline-none resize-none"
                 />
               </div>
@@ -212,7 +209,7 @@ export const HouseSettingsModal: React.FC<HouseSettingsModalProps> = ({
                     }}
                     className="inline-flex items-center space-x-1.5 text-xs font-bold text-blue-600 hover:text-blue-800 transition cursor-pointer"
                   >
-                    <span>{isVI ? 'Quản lý thành viên & Away Mode' : 'Manage members & Away Mode'}</span>
+                    <span>{isVI ? 'Quản lý thành viên & Chế độ vắng nhà' : 'Manage members & Away Mode'}</span>
                     <ExternalLink className="w-3.5 h-3.5" />
                   </button>
                 )}

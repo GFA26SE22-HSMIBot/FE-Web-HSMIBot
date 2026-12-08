@@ -19,7 +19,8 @@ import {
   Bell,
   Globe2,
   PanelRightClose,
-  PanelRightOpen
+  PanelRightOpen,
+  Tag
 } from 'lucide-react';
 import { Language, RobotTelemetry } from '../../../types';
 import { HouseDetail } from '../../../services/houseApi';
@@ -56,6 +57,27 @@ function nextDemoKey(prefix: 'ZONE' | 'EP', keys: string[]) {
     return match ? Math.max(max, Number(match[1])) : max;
   }, 0);
   return `${prefix}_${String(highest + 1).padStart(4, '0')}`;
+}
+
+/** Reads a persisted boolean layer toggle from storage with a safe fallback. */
+export function readStoredLayerFlag(key: string, defaultValue: boolean): boolean {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === 'true') return true;
+    if (raw === 'false') return false;
+  } catch {}
+  return defaultValue;
+}
+
+function usePersistedLayerToggle(key: string, defaultValue: boolean): [boolean, (next: boolean) => void] {
+  const [value, setValue] = useState<boolean>(() => readStoredLayerFlag(key, defaultValue));
+  const setPersisted = useCallback((next: boolean) => {
+    setValue(next);
+    try {
+      localStorage.setItem(key, String(next));
+    } catch {}
+  }, [key]);
+  return [value, setPersisted];
 }
 import { ImportMapModal } from '../components/ImportMapModal';
 import { useLiveRobotStatus } from '../hooks/useLiveRobotStatus';
@@ -330,15 +352,23 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
         customBlueprintDoc.editorPrefs?.cleanSlamWalls !== false)
   );
   const effectiveMapDisplayMode: 'human' | 'slam' | 'overlay' = !hasCustomMap2D ? 'slam' : mapDisplayMode;
-  const [showFurniture, setShowFurniture] = useState<boolean>(true);
-  const [showDimensions, setShowDimensions] = useState<boolean>(true);
-  const [showMetricGrid, setShowMetricGrid] = useState<boolean>(true);
-  const [showZones, setShowZones] = useState<boolean>(true);
-  const [showEndpoints, setShowEndpoints] = useState<boolean>(true);
+  const [showFurniture, setShowFurniture] = usePersistedLayerToggle('hsmibot_layer_furniture', true);
+  const [showDimensions, setShowDimensions] = usePersistedLayerToggle('hsmibot_layer_dimensions', true);
+  const [showMetricGrid, setShowMetricGrid] = usePersistedLayerToggle('hsmibot_layer_metric_grid', true);
+  const [showZones, setShowZones] = usePersistedLayerToggle('hsmibot_layer_zones', true);
+  const [showZoneLabels, setShowZoneLabels] = usePersistedLayerToggle('hsmibot_layer_zone_labels', true);
+  const [showEndpoints, setShowEndpoints] = usePersistedLayerToggle('hsmibot_layer_endpoints', true);
+  const [showEndpointLabels, setShowEndpointLabels] = usePersistedLayerToggle('hsmibot_show_endpoint_labels', true);
   // Separate visibility for Map 2D in Navigation mode (defaults to false for a clean architectural floorplan)
-  const [showZonesIn2DNav, setShowZonesIn2DNav] = useState<boolean>(false);
-  const [showEndpointsIn2DNav, setShowEndpointsIn2DNav] = useState<boolean>(false);
-  const [showCoordinateHud, setShowCoordinateHud] = useState<boolean>(true);
+  const [showZonesIn2DNav, setShowZonesIn2DNav] = usePersistedLayerToggle('hsmibot_layer_2d_nav_zones', false);
+  const [showEndpointsIn2DNav, setShowEndpointsIn2DNav] = usePersistedLayerToggle('hsmibot_layer_2d_nav_endpoints', false);
+  const [showCoordinateHud, setShowCoordinateHud] = usePersistedLayerToggle('hsmibot_layer_coordinate_hud', true);
+  const anyMapLabelsVisible = showEndpointLabels || showZoneLabels;
+  const handleToggleAllLabels = () => {
+    const next = !anyMapLabelsVisible;
+    setShowEndpointLabels(next);
+    setShowZoneLabels(next);
+  };
 
   const isNav2D = activeViewMode === 'navigate' && effectiveMapDisplayMode === 'human';
   const effectiveShowZones = isNav2D ? showZonesIn2DNav : showZones;
@@ -403,9 +433,9 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     const status = liveRobot.status;
     if (liveRobot.error) return isVI ? 'Lỗi tải trạng thái robot' : 'Robot status unavailable';
     if (!status) return isVI ? 'Nhà chưa có robot' : 'No robot in this house';
-    if (!status.online) return isVI ? 'Robot offline' : 'Robot offline';
+    if (!status.online) return isVI ? 'Robot ngoại tuyến' : 'Robot offline';
     if (!status.pose) return isVI ? 'Robot chưa định vị' : 'Robot not localized';
-    return `LIVE${status.batteryVoltage != null ? ` · ${Number(status.batteryVoltage).toFixed(2)}V` : ''}`;
+    return `${isVI ? 'Trực tiếp' : 'LIVE'}${status.batteryVoltage != null ? ` · ${Number(status.batteryVoltage).toFixed(2)}V` : ''}`;
   })();
   const isLiveRobotHealthy = !!liveRobot.status?.online && !!livePose && !liveRobot.error;
   const livePlan = isLiveMap && showsActiveMap ? liveRobot.status?.plan?.points ?? null : null;
@@ -468,7 +498,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
       setIsMapDropdownOpen(false);
       localStorage.setItem('hsmibot_active_map_key', 'no_map');
       localStorage.removeItem('hsmibot_user_selected_demo');
-      showToast(isVI ? '👀 Chế độ xem: Chưa có bản đồ (Empty State)' : '👀 Viewing Empty Map State');
+      showToast(isVI ? '👀 Xem thử giao diện khi chưa có bản đồ' : '👀 Viewing Empty Map State');
       return;
     }
     setIsDemoSelected(true);
@@ -694,7 +724,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   const handleUpdateEndpoint = async (endpointId: number, req: EndpointUpdateRequest) => {
     const val = validateEndpointPlacement(mapGeometry, mapPixelBuffer, activeClearance, req.x, req.y, isVI);
     if (!val.valid) {
-      showToast(val.message || (isVI ? '❌ Điểm phải nằm trong khu vực màu trắng của bản đồ!' : '❌ Waypoint must be located in white area!'));
+      showToast(val.message || (isVI ? '❌ Điểm đặt phải nằm trong khu vực robot di chuyển được!' : '❌ Waypoint must be located in white area!'));
       throw new Error(val.message || 'Invalid endpoint location');
     }
 
@@ -788,7 +818,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
       // Re-fetch from DB to guarantee sync with cache bypass
       const updatedZones = await mappingApi.listZones(backendMap.mapId, true);
       setBackendZones(updatedZones);
-      showToast(isVI ? `🗑️ Đã xóa vùng thành công khỏi Backend!` : `🗑️ Deleted zone from Backend!`);
+      showToast(isVI ? `🗑️ Đã xóa khu vực thành công!` : `🗑️ Deleted zone from Backend!`);
     } catch (err: any) {
       console.error('handleDeleteZone failed:', err);
       // If BE already deleted it (e.g. 404 or "không thuộc Map"), remove from state and invalidate cache
@@ -799,7 +829,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
         showToast(isVI ? `🗑️ Đã xóa vùng khỏi bản đồ!` : `🗑️ Zone removed from map!`);
         return;
       }
-      showToast(`❌ Lỗi xóa vùng: ${err.message || 'Không thể xóa vùng khỏi Backend'}`);
+      showToast(`❌ Không thể xóa khu vực: ${err.message || 'Vui lòng thử lại.'}`);
       throw err;
     } finally {
       setIsSaving(false);
@@ -809,7 +839,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
   const handleCreateEndpoint = async (req: EndpointCreateRequest) => {
     const val = validateEndpointPlacement(mapGeometry, mapPixelBuffer, activeClearance, req.x, req.y, isVI);
     if (!val.valid) {
-      showToast(val.message || (isVI ? '❌ Điểm phải nằm trong khu vực màu trắng của bản đồ!' : '❌ Waypoint must be located in white area!'));
+      showToast(val.message || (isVI ? '❌ Điểm đặt phải nằm trong khu vực robot di chuyển được!' : '❌ Waypoint must be located in white area!'));
       throw new Error(val.message || 'Invalid endpoint location');
     }
 
@@ -911,7 +941,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
       URL.revokeObjectURL(url);
       showToast(isVI ? '✅ Đã tải cấu hình robot (ZIP) thành công!' : '✅ Downloaded robot config package!');
     } catch (err: any) {
-      showToast(`Lỗi: ${err.message || 'Không thể export'}`);
+      showToast(`Lỗi: ${err.message || (isVI ? 'Không thể xuất tệp bản đồ.' : 'Export failed')}`);
     }
   };
 
@@ -1054,8 +1084,8 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                   {currentMapDisplayName}
                 </span>
                 {!isDemoSelected && backendMap && activeMapKey !== 'no_map' && showsActiveMap && (
-                  <span className="px-1 py-0.2 rounded bg-emerald-100 text-emerald-800 text-[9px] font-bold font-mono">
-                    ACTIVE
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-bold">
+                    {isVI ? 'Đang dùng' : 'ACTIVE'}
                   </span>
                 )}
               </div>
@@ -1067,11 +1097,13 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                   onChange={event => selectHouseMap(Number(event.target.value))}
                   className="h-6 rounded-full border border-slate-200 bg-white px-2 text-[11px] font-bold text-slate-700"
                   aria-label={isVI ? 'Chọn bản đồ để xem/chỉnh sửa' : 'Select map to view/edit'}
-                  title={isVI ? 'Chọn bản đồ để xem/chỉnh sửa (không đổi Active Map)' : 'Select a map to view/edit (does not change the Active Map)'}
+                  title={isVI ? 'Chọn bản đồ để xem/sửa (không đổi bản đồ chính)' : 'Select a map to view/edit (does not change the Active Map)'}
                 >
                   {[...houseMaps.maps].sort((a, b) => a.mapId - b.mapId).map((item, index) => (
                     <option key={item.mapId} value={item.mapId}>
-                      {`Map ${index + 1}: ${item.mapName}${item.mapId === houseMaps.activeMapId ? ' (Active)' : ''}`}
+                      {isVI
+                        ? `Bản đồ ${index + 1}: ${item.mapName}${item.mapId === houseMaps.activeMapId ? ' (Đang dùng)' : ''}`
+                        : `Map ${index + 1}: ${item.mapName}${item.mapId === houseMaps.activeMapId ? ' (Active)' : ''}`}
                     </option>
                   ))}
                 </select>
@@ -1082,7 +1114,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
               {effectiveHouse?.house.houseName ? `${effectiveHouse.house.houseName} · ` : ''}
               {activeViewMode === 'navigate'
                 ? (isVI ? 'Điều khiển vị trí đích và theo dõi lộ trình di chuyển của Robot' : 'Dispatch target poses and monitor live Robot navigation')
-                : (isVI ? 'Thiết lập khu vực (Zones), điểm đích (Endpoints) và trạm sạc trên bản đồ' : 'Configure spatial zones, endpoints, and docking stations on the map')}
+                : (isVI ? 'Thiết lập phòng, điểm đến và trạm sạc trên bản đồ' : 'Configure rooms, waypoints, and charging stations on the map')}
             </p>
           </div>
         </div>
@@ -1106,8 +1138,8 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
             />
             <span>
               {(isLiveMap ? Boolean(liveRobot.status?.online) : Boolean(telemetry?.ros2Connected))
-                ? (isVI ? 'ROS2 Active' : 'ROS2 Active')
-                : (isVI ? 'ROS2 Offline' : 'ROS2 Offline')}
+                ? (isVI ? 'Robot sẵn sàng' : 'Robot Ready')
+                : (isVI ? 'Robot ngoại tuyến' : 'Robot Offline')}
             </span>
           </div>
 
@@ -1176,10 +1208,10 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
           ) : activeMapMissing && !isDemoSelected ? (
             <div className="z-10 max-w-md rounded-2xl border border-amber-300 bg-white p-6 text-center shadow-xs space-y-3" role="alert">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600"><Navigation className="h-6 w-6" /></div>
-              <h3 className="text-sm font-bold text-slate-900">{isVI ? 'Nhà chưa có Active Map' : 'No Active Map'}</h3>
+              <h3 className="text-sm font-bold text-slate-900">{isVI ? 'Nhà chưa chọn bản đồ chính' : 'No Active Map'}</h3>
               <p className="text-xs leading-5 text-slate-600">
                 {codeMessage('ACTIVE_MAP_NOT_SET')}
-                {isVI ? ' Điều hướng, Direct Goal và Initial Pose chỉ dùng Active Map; sau khi kích hoạt cần định vị lại Robot.' : ''}
+                {isVI ? ' Chế độ điều hướng, đi tới điểm và đặt vị trí ban đầu chỉ hoạt động trên bản đồ chính; sau khi kích hoạt cần xác định lại vị trí Robot.' : ''}
               </p>
               <a href="#map_management" className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-xs font-bold text-white hover:bg-sky-700">
                 {isVI ? 'Mở Quản lý bản đồ' : 'Open Map Management'}
@@ -1191,7 +1223,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
               onStartSlamScan={() => {
                 showToast(
                   isVI
-                    ? '🤖 Đang kết nối ROS2 Robot để bắt đầu phiên quét SLAM LiDAR...'
+                    ? '🤖 Đang kết nối với Robot để bắt đầu quét bản đồ...'
                     : '🤖 Connecting to ROS2 Robot for SLAM LiDAR scan...'
                 );
               }}
@@ -1237,7 +1269,9 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                 showDimensions={showDimensions}
                 showMetricGrid={showMetricGrid}
                 showZones={effectiveShowZones}
+                showZoneLabels={showZoneLabels}
                 showEndpoints={effectiveShowEndpoints}
+                showEndpointLabels={showEndpointLabels}
                 mapDisplayMode={effectiveMapDisplayMode}
                 hasCustomBlueprint={hasCustomMap2D}
                 customBlueprint={isDemoSelected ? null : customBlueprintDoc}
@@ -1285,7 +1319,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                       }`}
                       title={isVI ? 'Bản đồ 2D kiến trúc thẳng đẹp từ Chỉnh giao diện 2D' : 'Clean 2D architectural floorplan'}
                     >
-                      {isVI ? 'Map 2D' : '2D Map'}
+                      {isVI ? 'Bản đồ 2D' : '2D Map'}
                     </button>
                   )}
                   <button
@@ -1296,9 +1330,9 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                         ? 'bg-sky-600 text-white shadow-xs'
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
-                    title={isVI ? 'Bản đồ quét LiDAR SLAM gốc của Robot' : 'Raw Robot LiDAR SLAM occupancy grid'}
+                    title={isVI ? 'Bản đồ quét gốc từ cảm biến của Robot' : 'Raw Robot LiDAR occupancy map'}
                   >
-                    {isVI ? 'Map Robot' : 'Robot SLAM'}
+                    {isVI ? 'Bản đồ quét' : 'Robot Map'}
                   </button>
                 </div>
 
@@ -1315,6 +1349,22 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                   aria-expanded={isMapLayersOpen}
                 >
                   <Layers className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleToggleAllLabels}
+                  className={`px-2 h-8 rounded-lg flex items-center gap-1 text-xs font-bold transition cursor-pointer ${
+                    anyMapLabelsVisible
+                      ? 'bg-sky-50 text-sky-700 border border-sky-200/80 hover:bg-sky-100'
+                      : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
+                  }`}
+                  title={isVI ? 'Bật / tắt toàn bộ nhãn tên điểm & vùng (rê chuột vẫn xem được chi tiết)' : 'Toggle all endpoint & zone labels (hover always previews)'}
+                  aria-label={isVI ? 'Bật hoặc tắt nhãn tên điểm và vùng' : 'Toggle endpoint and zone labels'}
+                  aria-pressed={anyMapLabelsVisible}
+                >
+                  <Tag className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{isVI ? 'Nhãn' : 'Labels'}</span>
                 </button>
 
                 <button
@@ -1401,7 +1451,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                   </div>
                   <div className="space-y-1">
                     <label className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-2 text-xs text-slate-700 hover:bg-slate-50">
-                      <span>Khu vực (Zones) <span className="text-slate-400">{backendZones.length}</span></span>
+                      <span>{isVI ? 'Khu vực' : 'Zones'} <span className="text-slate-400">{backendZones.length}</span></span>
                       <input
                         type="checkbox"
                         checked={effectiveShowZones}
@@ -1416,7 +1466,16 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                       />
                     </label>
                     <label className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-2 text-xs text-slate-700 hover:bg-slate-50">
-                      <span>Điểm đến (Endpoints) <span className="text-slate-400">{backendEndpoints.length}</span></span>
+                      <span>{isVI ? 'Tên khu vực' : 'Zone names'}</span>
+                      <input
+                        type="checkbox"
+                        checked={showZoneLabels}
+                        onChange={event => setShowZoneLabels(event.target.checked)}
+                        className="h-4 w-4 accent-sky-600"
+                      />
+                    </label>
+                    <label className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-2 text-xs text-slate-700 hover:bg-slate-50">
+                      <span>{isVI ? 'Điểm đến' : 'Waypoints'} <span className="text-slate-400">{backendEndpoints.length}</span></span>
                       <input
                         type="checkbox"
                         checked={effectiveShowEndpoints}
@@ -1431,15 +1490,24 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                       />
                     </label>
                     <label className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-2 text-xs text-slate-700 hover:bg-slate-50">
+                      <span>{isVI ? 'Tên điểm đến' : 'Point names'}</span>
+                      <input
+                        type="checkbox"
+                        checked={showEndpointLabels}
+                        onChange={event => setShowEndpointLabels(event.target.checked)}
+                        className="h-4 w-4 accent-sky-600"
+                      />
+                    </label>
+                    <label className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-2 text-xs text-slate-700 hover:bg-slate-50">
                       <span>{isVI ? 'Vùng an toàn đặt điểm' : 'Endpoint safe area'} <span className="text-slate-400">≥ {SAFE_CLEARANCE_M} m</span></span>
                       <input type="checkbox" checked={isSafeAreaEnabled} onChange={event => handleToggleSafeArea(event.target.checked)} className="h-4 w-4 accent-emerald-600" />
                     </label>
                     <label className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-2 text-xs text-slate-700 hover:bg-slate-50">
-                      <span>Lưới & trục X/Y</span>
+                      <span>{isVI ? 'Lưới đo khoảng cách (m)' : 'Metric grid'}</span>
                       <input type="checkbox" checked={showMetricGrid} onChange={event => setShowMetricGrid(event.target.checked)} className="h-4 w-4 accent-emerald-600" />
                     </label>
                     <label className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-2 text-xs text-slate-700 hover:bg-slate-50">
-                      <span>Thanh tọa độ X/Y</span>
+                      <span>{isVI ? 'Thanh thông tin Robot' : 'Robot status bar'}</span>
                       <input type="checkbox" checked={showCoordinateHud} onChange={event => setShowCoordinateHud(event.target.checked)} className="h-4 w-4 accent-emerald-600" />
                     </label>
                   </div>
@@ -1451,7 +1519,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                 <div className="bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-xl px-3.5 py-2 flex items-center gap-3 text-xs font-mono shadow-md text-slate-700">
                   <div className="flex items-center gap-1.5 text-sky-700">
                     <Bot className="w-3.5 h-3.5" />
-                    <span className="font-bold">Robot Pose:</span>
+                    <span className="font-bold">{isVI ? 'Vị trí Robot:' : 'Robot Position:'}</span>
                     <span className="font-semibold">
                       {displayedPose
                         ? `[${displayedPose.x.toFixed(2)}m, ${displayedPose.y.toFixed(2)}m, ${(displayedPose.heading * 57.3).toFixed(1)}°]`
@@ -1481,7 +1549,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                   </div>
                   <span className="text-slate-300">|</span>
                   <div className="text-emerald-700 text-[11px] font-bold">
-                    {((backendMap ? Number(backendMap.resolution) : activeCatalog.resolution) * 100).toFixed(0)}cm/pixel
+                    {((backendMap ? Number(backendMap.resolution) : activeCatalog.resolution) * 100).toFixed(0)} {isVI ? 'cm/ô' : 'cm/cell'}
                   </div>
                 </div>
               </div>}
@@ -1550,8 +1618,12 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
               setShowMetricGrid={setShowMetricGrid}
               showZones={showZones}
               setShowZones={setShowZones}
+              showZoneLabels={showZoneLabels}
+              setShowZoneLabels={setShowZoneLabels}
               showEndpoints={showEndpoints}
               setShowEndpoints={setShowEndpoints}
+              showEndpointLabels={showEndpointLabels}
+              setShowEndpointLabels={setShowEndpointLabels}
               showCoordinateHud={showCoordinateHud}
               setShowCoordinateHud={setShowCoordinateHud}
               navigationOps={activeViewMode === 'navigate' && effectiveHouse ? {
@@ -1577,7 +1649,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
               onSetNavGoal={setNavGoal}
               onActivateTargetTool={() => {
                 setActiveFloatingTool('target');
-                showToast(isVI ? '🎯 Chế độ điều hướng: Click vị trí trên bản đồ để đặt mục tiêu' : '🎯 Click map to set target goal');
+                showToast(isVI ? '🎯 Nhấn vào một vị trí trên bản đồ để đưa robot tới đó' : '🎯 Click map to set target goal');
               }}
               telemetry={telemetry}
               isOwner={isHouseOwner}
@@ -1604,7 +1676,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
           setDraftEndpointPosition(null);
           setEditingZoneId(null);
           setSelectedZoneId(null);
-          showToast(isVI ? '🎉 Đã thêm bản đồ mới vào nhà. Active Map chưa thay đổi.' : '🎉 Map added. The Active Map did not change.');
+          showToast(isVI ? '🎉 Đã thêm bản đồ mới vào nhà. Bản đồ chính hiện tại vẫn giữ nguyên.' : '🎉 Map added. The Active Map did not change.');
           localStorage.removeItem('hsmibot_user_selected_demo');
           setIsDemoSelected(false);
           if (newMap?.mapId) selectHouseMap(newMap.mapId);

@@ -154,7 +154,7 @@ export const DEFAULT_QUICK_ROUTES: DashboardQuickRouteItem[] = [
 export const DEFAULT_SCHEDULE_OVERVIEW: DashboardScheduleSummaryData = {
   nextPatrolTime: '22:00',
   countdownMinutes: 45,
-  routeTitleVI: 'Tuần tra An ninh Ban đêm (Night Security Sweep)',
+  routeTitleVI: 'Tuần tra An ninh Ban đêm',
   routeTitleEN: 'Night Guard Security Sweep',
   routeLocationVI: 'Phòng khách, Bếp, Cửa chính',
   routeLocationEN: 'Living Room, Kitchen, Main Entrance',

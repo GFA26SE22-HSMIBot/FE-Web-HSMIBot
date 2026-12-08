@@ -84,10 +84,10 @@ export function arrowRotationDeg(yaw: number): number {
 
 /** Validates a pose for the Backend Direct Goal / Initial Pose contract; returns a Vietnamese reason or null. */
 export function poseProblem(map: MapGeometry | null | undefined, pose: { x: number; y: number; yaw: number } | null | undefined): string | null {
-  if (!map) return 'Chưa có bản đồ READY của nhà.';
-  if (isRotatedMap(map)) return 'Bản đồ có góc xoay gốc (originYaw ≠ 0) nên không hỗ trợ chọn điểm.';
+  if (!map) return 'Ngôi nhà này chưa có bản đồ sẵn sàng sử dụng.';
+  if (isRotatedMap(map)) return 'Bản đồ này bị xoay góc gốc nên chưa hỗ trợ chọn điểm.';
   if (!pose) return 'Chưa chọn vị trí trên bản đồ.';
-  if (!Number.isFinite(pose.yaw) || Math.abs(pose.yaw) > Math.PI) return 'Hướng (yaw) không hợp lệ.';
+  if (!Number.isFinite(pose.yaw) || Math.abs(pose.yaw) > Math.PI) return 'Hướng quay của robot không hợp lệ.';
   if (!isInsideMap(map, pose.x, pose.y)) return 'Vị trí nằm ngoài phạm vi bản đồ.';
   return null;
 }

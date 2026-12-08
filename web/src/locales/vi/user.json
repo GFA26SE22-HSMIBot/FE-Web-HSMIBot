@@ -1,6 +1,6 @@
 {
   "profileTitle": "Hồ Sơ & Bảo Mật Tài Khoản",
-  "profileSubtitle": "Quản lý thông tin định danh của chính tài khoản đang đăng nhập; tài khoản không lưu role.",
+  "profileSubtitle": "Quản lý thông tin cá nhân và bảo mật cho tài khoản đang đăng nhập.",
   "accountIdLabel": "Mã tài khoản",
   "statusLabel": "Trạng thái tài khoản",
   "statusActive": "Hoạt động",
@@ -15,7 +15,7 @@
   "hasPasswordYes": "Đã thiết lập mật khẩu",
   "hasPasswordNo": "Chưa có mật khẩu (Đăng nhập Google)",
   "cannotChangeEmailNotice": "Email là định danh cố định không thể thay đổi.",
-  "avatarUrlLabel": "URL ảnh đại diện",
+  "avatarUrlLabel": "Đường dẫn ảnh đại diện",
   "avatarUrlPlaceholder": "https://example.com/avatar.png",
   "btnUpdatePassword": "Cập Nhật Mật Khẩu",
   "updatingPassword": "Đang cập nhật mật khẩu...",
@@ -23,15 +23,15 @@
   "passwordChangedReLogin": "Đã đổi mật khẩu thành công! Vui lòng đăng nhập lại.",
   "pwdModalTitle": "Đổi Mật Khẩu Thành Công!",
   "pwdModalSubtitle": "Mật khẩu của bạn đã được cập nhật an toàn trên toàn hệ thống.",
-  "pwdModalSecurityNote": "Theo chính sách bảo mật an toàn của HSMIBot OS, toàn bộ các phiên làm việc và Token trước đó đã bị thu hồi tự động.",
+  "pwdModalSecurityNote": "Theo chính sách bảo mật an toàn của HSMIBot OS, toàn bộ các phiên đăng nhập trước đó đã bị thu hồi tự động.",
   "pwdModalInstruction": "Bạn cần đăng nhập lại bằng mật khẩu mới để tiếp tục truy cập trung tâm điều khiển.",
   "pwdModalBtnLogin": "Đăng Nhập Lại Ngay",
   "pwdModalBtnClose": "Đã hiểu & Đóng",
   "pwdModalAutoRedirect": "Tự động chuyển về trang đăng nhập sau {{seconds}} giây...",
   "googleIdentityTitle": "Liên Kết Tài Khoản Google",
-  "googleIdentityDesc": "Liên kết Google ID Token với tài khoản hiện tại. Yêu cầu nhập mật khẩu hiện tại để xác thực.",
-  "googleIdTokenLabel": "Google ID Token",
-  "googleIdTokenPlaceholder": "Dán chuỗi Google ID Token từ SDK...",
+  "googleIdentityDesc": "Liên kết tài khoản Google cùng email để đăng nhập nhanh hơn.",
+  "googleIdTokenLabel": "Tài khoản Google",
+  "googleIdTokenPlaceholder": "Chọn tài khoản Google...",
   "googleCurrentPasswordLabel": "Mật khẩu hiện tại để xác nhận",
   "googleCurrentPasswordPlaceholder": "Nhập mật khẩu hiện tại của tài khoản...",
   "btnLinkGoogle": "Xác nhận Liên kết Google",
@@ -50,5 +50,5 @@
   "updatingProfile": "Đang lưu thay đổi...",
   "profileUpdatedSuccessfully": "Hồ sơ tài khoản đã được cập nhật thành công!",
   "avatarPresetChoice": "Hoặc chọn từ avatar có sẵn:",
-  "enterDirectAvatarUrl": "Nhập trực tiếp URL ảnh HTTP/HTTPS:"
+  "enterDirectAvatarUrl": "Nhập trực tiếp đường dẫn ảnh (http:// hoặc https://):"
 }

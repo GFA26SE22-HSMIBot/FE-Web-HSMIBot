@@ -19,8 +19,8 @@ export interface QuickNavigationOptions {
  */
 export function buildQuickNavigationComposite(name: string, items: QuickNavigationItem[], options: QuickNavigationOptions = {}): WorkflowCompositeWrite {
   const trimmedName = name.trim();
-  if (!trimmedName) throw new Error('Vui lòng nhập tên Mission.');
-  if (!items.some(item => item.kind === 'MOVE')) throw new Error('Cần chọn ít nhất một Endpoint để Robot di chuyển tới.');
+  if (!trimmedName) throw new Error('Vui lòng nhập tên nhiệm vụ.');
+  if (!items.some(item => item.kind === 'MOVE')) throw new Error('Cần chọn ít nhất một điểm đến để Robot di chuyển tới.');
   const maxSpeed = options.maxSpeed ?? 0.2;
   const timeoutSeconds = options.timeoutSeconds ?? MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS;
   let moveNo = 0;
@@ -28,7 +28,7 @@ export function buildQuickNavigationComposite(name: string, items: QuickNavigati
     if (item.kind === 'WAIT') return waitStepWrite(item.seconds);
     moveNo += 1;
     const endpointKey = item.endpointKey.trim();
-    if (!endpointKey) throw new Error(`Bước ${index + 1}: chưa chọn Endpoint.`);
+    if (!endpointKey) throw new Error(`Bước ${index + 1}: chưa chọn điểm đến.`);
     return stepWrite('MOVE_TO_POINT', 'NAVIGATE', `Đi tới ${item.label?.trim() || endpointKey}`, { endpointKey, maxSpeed }, timeoutSeconds);
   });
   steps.forEach((step, index) => {

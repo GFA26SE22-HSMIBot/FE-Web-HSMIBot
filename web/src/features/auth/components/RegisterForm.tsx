@@ -533,7 +533,6 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
                       type="text"
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
-                      placeholder={t.fullNamePlaceholder}
                       required
                       className="w-full pl-10 pr-3.5 py-2.5 bg-white rounded-xl border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-blue-600 focus:ring-3 focus:ring-blue-500/15 transition shadow-2xs font-medium"
                     />
@@ -551,7 +550,6 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="user@example.com"
                       required
                       className={`w-full pl-10 pr-3.5 py-2.5 bg-white rounded-xl border text-sm text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-3 transition shadow-2xs font-medium ${
                         email && !isEmailValid
@@ -573,7 +571,6 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
                       type="tel"
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
-                      placeholder={t('auth:phoneNumberPlaceholder')}
                       className="w-full pl-10 pr-3.5 py-2.5 bg-white rounded-xl border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-blue-600 focus:ring-3 focus:ring-blue-500/15 transition shadow-2xs font-medium"
                     />
                   </div>
@@ -590,7 +587,6 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
                       type={showPassword ? 'text' : 'password'}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••••••"
                       required
                       minLength={8}
                       className="w-full pl-10 pr-10 py-2.5 bg-white rounded-xl border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-blue-600 focus:ring-3 focus:ring-blue-500/15 transition shadow-2xs font-medium"
@@ -638,7 +634,6 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
                       type={showConfirmPassword ? 'text' : 'password'}
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="••••••••••••"
                       required
                       className={`w-full pl-10 pr-10 py-2.5 bg-white rounded-xl border text-sm text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-3 transition shadow-2xs font-medium ${
                         isPasswordMatch === false

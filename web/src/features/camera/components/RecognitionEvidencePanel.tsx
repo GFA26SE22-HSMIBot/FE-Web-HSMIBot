@@ -69,18 +69,18 @@ export const RecognitionEvidencePanel: React.FC<{
           </h2>
           <p className="mt-0.5 text-[11px] text-slate-500">
             {vi
-              ? 'Ảnh từ nhận diện live (AI). Danh sách trong phiên: reload trang sẽ lấy lại tối đa vài sự kiện gần nhất từ server.'
+              ? 'Ảnh chụp khi robot phát hiện người lạ. Khi tải lại trang, hệ thống sẽ hiển thị lại các sự kiện mới nhất.'
               : 'Live-recognition evidence (AI). Session list: a full reload re-seeds only the latest server events.'}
           </p>
         </div>
         <span className="shrink-0 rounded-lg bg-rose-50 px-2 py-1 text-[10px] font-bold text-rose-700">
-          UNKNOWN · {unknowns.length}
+          {vi ? `Người lạ · ${unknowns.length}` : `UNKNOWN · ${unknowns.length}`}
         </span>
       </div>
 
       {!houseId && (
         <p className="py-6 text-center text-xs text-slate-400">
-          {vi ? 'Chọn House để xem bằng chứng.' : 'Select a House to view evidence.'}
+          {vi ? 'Chọn ngôi nhà để xem bằng chứng.' : 'Select a House to view evidence.'}
         </p>
       )}
 
@@ -88,7 +88,7 @@ export const RecognitionEvidencePanel: React.FC<{
         <div className="flex flex-col items-center gap-2 py-8 text-slate-400">
           <ImageOff className="h-6 w-6" />
           <p className="text-xs font-semibold">
-            {vi ? 'Chưa có sự kiện người lạ trong phiên này.' : 'No stranger events in this session yet.'}
+            {vi ? 'Chưa ghi nhận trường hợp người lạ nào.' : 'No stranger events in this session yet.'}
           </p>
         </div>
       )}

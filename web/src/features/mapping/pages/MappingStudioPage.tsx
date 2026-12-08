@@ -51,10 +51,20 @@ type Confirm = { kind: 'stop' }
 const visible = () => document.visibilityState === 'visible';
 const isAbort = (cause: unknown) => (cause as Error)?.name === 'AbortError';
 
-const ErrorBox: React.FC<{ error: Failure | null }> = ({ error }) => error ? (
+const MISSION_STATUS_VI: Record<string, string> = {
+  PENDING: 'Đang chờ',
+  QUEUED: 'Trong hàng chờ',
+  DISPATCHED: 'Đã gửi tới robot',
+  RUNNING: 'Đang thực hiện',
+  CANCELING: 'Đang hủy',
+  PAUSED: 'Tạm dừng',
+  RECONCILING: 'Đang kiểm tra kết quả',
+};
+
+const ErrorBox: React.FC<{ error: Failure | null; vi?: boolean }> = ({ error, vi = true }) => error ? (
   <p role="alert" className="flex items-start gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-[11px] leading-4 text-rose-700">
     <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-    <span>{error.message}{error.code && <span className="ml-1 font-mono text-[10px] text-rose-500">({error.code})</span>}</span>
+    <span>{error.message}{!vi && error.code && <span className="ml-1 font-mono text-[10px] text-rose-500">({error.code})</span>}</span>
   </p>
 ) : null;
 
@@ -224,7 +234,7 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
     if (outcome?.final) { refreshStudio(); refreshSaved(); }
   }, [outcome?.final, outcome?.code]);
 
-  const busyReason = activeMission ? (vi ? `Robot đang thực hiện nhiệm vụ #${activeMission.id} (${activeMission.status}) chưa kết thúc.` : `Robot is busy with mission #${activeMission.id} (${activeMission.status}).`) : null;
+  const busyReason = activeMission ? (vi ? `Robot đang thực hiện nhiệm vụ #${activeMission.id} (${MISSION_STATUS_VI[activeMission.status] ?? 'đang chạy'}) chưa kết thúc.` : `Robot is busy with mission #${activeMission.id} (${activeMission.status}).`) : null;
   const ctx: StudioContext = { hasRobot: !!robot, online, isOwner, mode: modeView, busyReason, requestPending };
   const block = (action: StudioAction, name?: string) => actionBlock(action, ctx, { name });
   const activation = houseMaps.activation;
@@ -333,10 +343,10 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
       {!isOwner && (
         <p className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
           <Radar className="h-4 w-4 text-violet-600" />
-          {vi ? 'Chỉ chủ nhà (OWNER) mới có quyền tạo và quản lý bản đồ. Bạn đang xem ở chế độ thành viên.' : 'Only house owners can create and manage maps. You are viewing as a member.'}
+          {vi ? 'Chỉ chủ nhà mới có quyền tạo và quản lý bản đồ. Bạn đang xem ở chế độ thành viên.' : 'Only house owners can create and manage maps. You are viewing as a member.'}
         </p>
       )}
-      {live.error && <ErrorBox error={{ message: live.error }} />}
+      {live.error && <ErrorBox error={{ message: live.error }} vi={vi} />}
       {!robot && !live.error && (
         live.loading ? (
           <div className="rounded-xl border border-slate-200/80 bg-white px-3 py-2.5 flex items-center gap-3" role="status" aria-label={vi ? 'Đang tải trạng thái Robot...' : 'Loading robot status...'}>
@@ -356,7 +366,7 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
           {vi ? (
             <>
               Bản đồ chính của nhà chưa khớp với bản đồ Robot đang sử dụng: các nhiệm vụ di chuyển tạm thời bị từ chối cho tới khi Robot nạp xong bản đồ chính.
-              <span className="font-mono font-normal"> (Bản đồ chính: {studio.houseMap?.robotMapKey ?? '—'} · Robot: {modeView?.activeMap ?? '—'})</span>
+              <span className="font-mono font-normal"> (Bản đồ chính: {studio.houseMap?.mapName ?? studio.houseMap?.robotMapKey ?? '—'} · Robot: {houseMapByRobotKey(houseMaps.maps, modeView?.activeMap)?.mapName ?? modeView?.activeMap ?? '—'})</span>
             </>
           ) : (
             <>
@@ -383,10 +393,10 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
               {mode.reported && !mode.live && <span className="text-[10px] text-amber-700">{vi ? 'Thông tin chế độ đã cũ; hệ thống tạm coi là Chế độ di chuyển cho tới khi có tin mới.' : 'Mode status is stale; treating as Navigation until updated.'}</span>}
             </div>
             <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] sm:grid-cols-4">
-              <div><dt className="text-slate-400">{vi ? 'Bản đồ đang dùng' : 'Active map'}</dt><dd className="font-mono font-semibold">{modeView?.activeMap ?? '—'}</dd></div>
-              <div><dt className="text-slate-400">{vi ? 'Bản đồ trước đó' : 'Previous map'}</dt><dd className="font-mono font-semibold">{modeView?.previousMap ?? '—'}</dd></div>
+              <div><dt className="text-slate-400">{vi ? 'Bản đồ đang dùng' : 'Active map'}</dt><dd className="font-mono font-semibold">{vi ? (houseMapByRobotKey(houseMaps.maps, modeView?.activeMap)?.mapName ?? modeView?.activeMap ?? '—') : (modeView?.activeMap ?? '—')}</dd></div>
+              <div><dt className="text-slate-400">{vi ? 'Bản đồ trước đó' : 'Previous map'}</dt><dd className="font-mono font-semibold">{vi ? (houseMapByRobotKey(houseMaps.maps, modeView?.previousMap)?.mapName ?? modeView?.previousMap ?? '—') : (modeView?.previousMap ?? '—')}</dd></div>
               <div><dt className="text-slate-400">{vi ? 'Thời gian cập nhật' : 'Age'}</dt><dd className="font-semibold">{modeView?.ageMs != null ? `${(modeView.ageMs / 1000).toFixed(1)} s` : '—'}</dd></div>
-              <div><dt className="text-slate-400">{vi ? 'Kết quả gần nhất' : 'Last result'}</dt><dd className="font-mono font-semibold">{modeView?.lastResult ?? '—'}</dd></div>
+              <div><dt className="text-slate-400">{vi ? 'Kết quả gần nhất' : 'Last result'}</dt><dd className="font-semibold">{vi ? (lastResult?.message ?? 'Chưa có') : (modeView?.lastResult ?? '—')}</dd></div>
             </dl>
             {lastResult && !outcome?.final && (
               <p className={`rounded-lg px-2.5 py-1.5 text-[11px] ${lastResult.tone === 'success' ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-700'}`}>{lastResult.message}</p>
@@ -411,11 +421,11 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
                 <span className="font-bold">{(vi ? OPERATION_LABELS[request.operation as keyof typeof OPERATION_LABELS] : OPERATION_LABELS_EN[request.operation as keyof typeof OPERATION_LABELS_EN]) ?? request.operation}: </span>
                 {outcome.tone === 'pending' && <LoaderCircle className="mr-1 inline h-3 w-3 animate-spin" />}
                 {outcome.message}
-                {outcome.code && <span className="ml-1 font-mono text-[10px] opacity-70">({outcome.code})</span>}
+                {!vi && outcome.code && <span className="ml-1 font-mono text-[10px] opacity-70">({outcome.code})</span>}
               </div>
             )}
-            <ErrorBox error={actionError} />
-            <ErrorBox error={studioError} />
+            <ErrorBox error={actionError} vi={vi} />
+            <ErrorBox error={studioError} vi={vi} />
           </Card>
 
           <Card title={vi ? 'Bản đồ quét trực tiếp' : 'Live Map Preview'} icon={<MapIcon className="h-4 w-4 text-violet-600" />}
@@ -425,7 +435,7 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
                 : gridState === 'ERROR' ? 'bg-rose-50 text-rose-700'
                 : gridState === 'STALE' || gridState === 'WAITING' ? 'bg-amber-50 text-amber-800'
                 : 'bg-slate-100 text-slate-600'}`}>{(vi ? PREVIEW_STATE_LABELS : PREVIEW_STATE_LABELS_EN)[gridState]}</span>
-              {meta && mapping && <span className="font-mono text-[10px] text-slate-500">{meta.width}×{meta.height} px · {Number(meta.resolution).toFixed(3)} m/px{previewAgeS != null ? ` · ${previewAgeS.toFixed(1)} s` : ''}</span>}
+              {meta && mapping && <span className="font-mono text-[10px] text-slate-500">{vi ? `${(meta.width * Number(meta.resolution)).toFixed(1)} × ${(meta.height * Number(meta.resolution)).toFixed(1)} m` : `${meta.width}×${meta.height} px · ${Number(meta.resolution).toFixed(3)} m/px`}{previewAgeS != null ? ` · ${previewAgeS.toFixed(1)} s` : ''}</span>}
             </span>}>
             {!mapping ? (
               <p className="rounded-xl border border-dashed border-slate-200 px-3 py-6 text-center text-slate-500">{vi ? 'Bản đồ quét trực tiếp chỉ hiển thị khi Robot ở chế độ quét bản đồ.' : 'Live map preview is only available in Mapping mode.'}</p>
@@ -472,7 +482,7 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
               />
             )}
             {mapping && preview && !marker && <p className="text-[10px] text-slate-500">{vi ? 'Chưa xác định được vị trí Robot trên bản đồ.' : 'Unable to determine robot location on map.'}</p>}
-            <ErrorBox error={previewError} />
+            <ErrorBox error={previewError} vi={vi} />
           </Card>
         </div>
 
@@ -495,7 +505,7 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
               <input value={mapName} onChange={e => setMapName(e.target.value.trim())} disabled={!mapping || !isOwner} maxLength={48}
                 className="h-9 w-full rounded-xl border border-slate-200 px-3 font-mono text-slate-800 outline-none focus:border-emerald-500 disabled:bg-slate-50" />
             </label>
-            <p className="text-[10px] text-slate-500">{vi ? '3–48 ký tự: bắt đầu bằng chữ thường, chỉ gồm chữ cái a-z, số 0-9 và dấu gạch dưới "_". Bản đồ đã lưu sẽ không bị ghi đè.' : '3–48 chars: lowercase letters a-z, numbers 0-9, and underscores "_". Saved maps are never overwritten.'}</p>
+            <p className="text-[10px] text-slate-500">{vi ? 'Đặt tên 3–48 ký tự viết liền không dấu: bắt đầu bằng chữ thường (a–z), có thể dùng thêm số (0–9) và dấu gạch dưới "_". Bản đồ đã lưu sẽ không bị ghi đè.' : '3–48 chars: lowercase letters a-z, numbers 0-9, and underscores "_". Saved maps are never overwritten.'}</p>
             <div className="flex gap-2">
               <button type="button" onClick={saveMap} disabled={!!block('save', mapName) || sending}
                 className={`${actionButton} flex-1 bg-emerald-600 text-white hover:bg-emerald-700`}>
@@ -517,8 +527,8 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
                   return (
                     <li key={name} className="flex items-center gap-2 rounded-xl border border-slate-200 px-2.5 py-1.5">
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate font-mono font-semibold text-slate-800">{name}</span>
-                        <span className="block truncate text-[10px] text-slate-400">{houseMap ? `${vi ? 'Bản đồ nhà' : 'House'}: ${houseMap.mapName} (#${houseMap.mapId})` : (vi ? 'Chưa lưu vào danh sách Nhà' : 'Not added to House')}</span>
+                        <span className="block truncate font-mono font-semibold text-slate-800">{vi && houseMap ? houseMap.mapName : name}</span>
+                        <span className="block truncate text-[10px] text-slate-400">{houseMap ? (vi ? 'Đã lưu trong danh sách Nhà' : `House: ${houseMap.mapName} (#${houseMap.mapId})`) : (vi ? 'Chưa lưu vào danh sách Nhà' : 'Not added to House')}</span>
                       </span>
                       {name === modeView?.activeMap && <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">{vi ? 'Đang sử dụng' : 'Current'}</span>}
                       {houseMap && houseMap.mapId === houseMaps.activeMapId && <span className="rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-700">{vi ? 'Bản đồ chính' : 'Active Map'}</span>}
@@ -542,10 +552,10 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
                 <span className="font-bold">{vi ? 'Đặt bản đồ chính: ' : 'Map Activation: '}</span>
                 {activationStatus.tone === 'pending' && <LoaderCircle className="mr-1 inline h-3 w-3 animate-spin" />}
                 {activationStatus.message}
-                {activationStatus.code && <span className="ml-1 font-mono text-[10px] opacity-70">({activationStatus.code})</span>}
+                {!vi && activationStatus.code && <span className="ml-1 font-mono text-[10px] opacity-70">({activationStatus.code})</span>}
               </div>
             )}
-            <ErrorBox error={activationError} />
+            <ErrorBox error={activationError} vi={vi} />
           </Card>
 
           <Card title={vi ? 'Bản đồ đã tải lên hệ thống' : 'Maps Uploaded to System'} icon={<CloudUpload className="h-4 w-4 text-indigo-600" />}>
@@ -556,11 +566,11 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
                   return (
                     <li key={saved.name} className="flex items-center gap-2 rounded-xl border border-slate-200 px-2.5 py-1.5">
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate font-mono font-semibold text-slate-800">{saved.name}</span>
-                        <span className="block font-mono text-[10px] text-slate-400">{saved.width}×{saved.height} px · {Number(saved.resolution).toFixed(3)} m/px{saved.receivedAt ? ` · ${new Date(saved.receivedAt).toLocaleString(vi ? 'vi-VN' : 'en-US')}` : ''}</span>
+                        <span className="block truncate font-mono font-semibold text-slate-800">{vi && registered ? registered.mapName : saved.name}</span>
+                        <span className="block font-mono text-[10px] text-slate-400">{vi ? `${(saved.width * Number(saved.resolution)).toFixed(1)} × ${(saved.height * Number(saved.resolution)).toFixed(1)} m` : `${saved.width}×${saved.height} px · ${Number(saved.resolution).toFixed(3)} m/px`}{saved.receivedAt ? ` · ${new Date(saved.receivedAt).toLocaleString(vi ? 'vi-VN' : 'en-US')}` : ''}</span>
                       </span>
                       {registered ? (
-                        <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700" title={`House Map #${registered.mapId}`}>{vi ? `Đã lưu vào Nhà: ${registered.mapName}` : `Registered: ${registered.mapName}`}</span>
+                        <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700" title={vi ? registered.mapName : `House Map #${registered.mapId}`}>{vi ? 'Đã lưu vào Nhà' : `Registered: ${registered.mapName}`}</span>
                       ) : (
                         <button type="button" onClick={() => setConfirm({ kind: 'register', name: saved.name })} disabled={!!block('register') || registering !== null}
                           className="rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-40">
@@ -575,7 +585,7 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
             <Hint reason={savedMaps.length ? block('register') : null} />
             {registerResult && (
               <p className={`rounded-lg px-2.5 py-1.5 text-[11px] leading-4 ${registerResult.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-700'}`}>
-                {registerResult.message}{registerResult.code && <span className="ml-1 font-mono text-[10px] opacity-70">({registerResult.code})</span>}
+                {registerResult.message}{!vi && registerResult.code && <span className="ml-1 font-mono text-[10px] opacity-70">({registerResult.code})</span>}
               </p>
             )}
           </Card>

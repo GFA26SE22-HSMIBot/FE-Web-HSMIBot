@@ -101,7 +101,7 @@ export class WorkflowService {
       type: 'CUSTOM',
       status: 'DRAFT',
       trigger: payload.trigger || 'manual',
-      schedule: payload.schedule?.trim() || 'Manual / On-demand',
+      schedule: payload.schedule?.trim() || 'Chạy thủ công khi cần',
       steps: payload.steps || [],
       updatedAt: 'Vừa tạo'
     };
@@ -156,7 +156,7 @@ export class WorkflowService {
     const duplicatedWf: WorkflowDefinition = {
       ...source,
       id: newId,
-      name: `${source.name} (Custom)`,
+      name: `${source.name} (Bản sao)`,
       description: `Bản sao tùy biến từ kịch bản "${source.name}"`,
       type: 'CUSTOM', // Always CUSTOM when duplicated!
       status: 'DRAFT',
@@ -184,7 +184,7 @@ export class WorkflowService {
     }
 
     if (target.type === 'DEFAULT' || this.DEFAULT_WORKFLOW_IDS.includes(id)) {
-      throw new Error('Không thể xóa Workflow mặc định của hệ thống (System Default). Vui lòng nhân bản để tùy chỉnh.');
+      throw new Error('Không thể xóa kịch bản mặc định của hệ thống. Vui lòng tạo bản sao để tùy chỉnh.');
     }
 
     const filtered = list.filter(w => w.id !== id);
@@ -217,7 +217,7 @@ export class WorkflowService {
       workflowId: wf.id,
       workflowName: wf.name,
       robotId: payload.robotId,
-      robotName: payload.robotId === 'robot_alpha_01' ? 'HSMIBot Alpha Sentry' : 'OTTO 100 Domestic AMR',
+      robotName: payload.robotId === 'robot_alpha_01' ? 'HSMIBot Alpha' : 'HSMIBot Pro',
       status: 'RUNNING',
       progress: wf.steps.length > 0 ? Math.round(100 / wf.steps.length) : 10,
       currentStepIndex: 1,

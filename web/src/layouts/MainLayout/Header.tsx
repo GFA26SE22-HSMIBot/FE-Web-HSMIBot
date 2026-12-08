@@ -22,6 +22,9 @@ import {
   Settings,
   UserCheck,
   Mail,
+  Volume2,
+  VolumeX,
+  Menu,
 } from 'lucide-react';
 import { Language, RobotTelemetry } from '../../types';
 import { NavTabId } from './Sidebar';
@@ -56,6 +59,9 @@ interface HeaderProps {
   pendingInvitationsCount?: number;
   systemAdmin?: boolean;
   map2DEditorSelector?: HeaderMapSelectorState | null;
+  alertSoundEnabled?: boolean;
+  onToggleAlertSound?: () => void;
+  onOpenMobileMenu?: () => void;
 }
 
 interface TabHeaderMeta {
@@ -122,16 +128,16 @@ function getTabHeaderMeta(
       return {
         title: vi ? 'Cấu hình bản đồ' : 'Map Configuration',
         subtitle: vi
-          ? 'Thiết lập khu vực phân vùng (Zones), điểm đến và trạm sạc (Endpoints) trên bản đồ.'
+          ? 'Thiết lập khu vực, điểm đến và trạm sạc trên bản đồ.'
           : 'Configure spatial zones, waypoints, and charging dock endpoints on the map.',
         icon: <Layers className="w-5 h-5" />,
         badgeClass: 'bg-indigo-50 border-indigo-200/80 text-indigo-600',
       };
     case 'mapping_studio':
       return {
-        title: 'Mapping Studio',
+        title: vi ? 'Quét bản đồ' : 'Mapping Studio',
         subtitle: vi
-          ? 'Quét bản đồ mới bằng SLAM, lưu, áp dụng cho Robot và đồng bộ làm bản đồ của House.'
+          ? 'Quét bản đồ mới bằng Robot, lưu và chọn làm bản đồ chính cho ngôi nhà.'
           : 'Scan a new map with SLAM, save it, apply it on the robot and sync it as the House map.',
         icon: <MapIcon className="w-5 h-5" />,
         badgeClass: 'bg-violet-50 border-violet-200/80 text-violet-600',
@@ -140,16 +146,16 @@ function getTabHeaderMeta(
       return {
         title: vi ? 'Quản lý bản đồ' : 'Map Management',
         subtitle: vi
-          ? 'Xem thông số kỹ thuật, hình ảnh bản đồ SLAM và quản lý vòng đời bản đồ không gian.'
+          ? 'Xem ảnh bản đồ, thông tin chi tiết và quản lý các bản đồ của ngôi nhà.'
           : 'View technical specifications, SLAM preview, and manage spatial map lifecycle.',
         icon: <MapIcon className="w-5 h-5" />,
         badgeClass: 'bg-sky-50 border-sky-200/80 text-sky-600',
       };
     case 'map_2d_editor':
       return {
-        title: vi ? 'Chỉnh giao diện 2D' : '2D Floorplan Editor',
+        title: vi ? 'Vẽ sơ đồ mặt bằng 2D' : '2D Floorplan Editor',
         subtitle: vi
-          ? 'Vẽ tay bản đồ 2D trực quan chuẩn 1:1 theo ảnh quét SLAM từ Robot.'
+          ? 'Vẽ tay sơ đồ mặt bằng 2D rõ nét khớp với bản đồ Robot đã quét.'
           : 'Manually draw clean 1:1 2D floorplans aligned with Robot SLAM scans.',
         icon: <Layers className="w-5 h-5" />,
         badgeClass: 'bg-sky-50 border-sky-200/80 text-sky-600',
@@ -174,7 +180,7 @@ function getTabHeaderMeta(
       };
     case 'mission_list':
       return {
-        title: vi ? 'Nhiệm vụ điều phối' : 'Mission Dispatch',
+        title: vi ? 'Điều phối nhiệm vụ' : 'Mission Dispatch',
         subtitle: vi
           ? 'Theo dõi danh sách các nhiệm vụ đang thực thi và tiến độ tuần tra của Robot.'
           : 'Track active robot mission executions and patrol progression.',
@@ -203,7 +209,7 @@ function getTabHeaderMeta(
       return {
         title: vi ? 'Lịch sử nhiệm vụ' : 'Mission History',
         subtitle: vi
-          ? 'Tra cứu và kiểm toán nhật ký kết quả các nhiệm vụ đã hoàn thành hoặc thất bại.'
+          ? 'Tra cứu lịch sử và kết quả các nhiệm vụ tuần tra đã thực hiện.'
           : 'Audit log and execution records for completed and failed missions.',
         icon: <History className="w-5 h-5" />,
         badgeClass: 'bg-slate-100 border-slate-200/90 text-slate-700',
@@ -239,8 +245,8 @@ function getTabHeaderMeta(
       return {
         title: vi ? 'Cài đặt hệ thống & Không gian nhà' : 'System & Home Settings',
         subtitle: vi
-          ? 'Quản lý thông tin ngôi nhà, kết nối Robot, chế độ vắng nhà, khuôn mặt và ngôn ngữ.'
-          : 'Manage home profile, robot connection, away mode, face profiles, and language.',
+          ? 'Quản lý thông tin ngôi nhà, kết nối Robot, khuôn mặt và ngôn ngữ.'
+          : 'Manage home profile, robot connection, face profiles, and language.',
         icon: <Settings className="w-5 h-5" />,
         badgeClass: 'bg-slate-100 border-slate-200/90 text-slate-700',
       };
@@ -273,14 +279,29 @@ export const Header: React.FC<HeaderProps> = ({
   pendingInvitationsCount = 0,
   systemAdmin = false,
   map2DEditorSelector = null,
+  alertSoundEnabled = true,
+  onToggleAlertSound,
+  onOpenMobileMenu,
 }) => {
   const vi = lang === 'vi';
   const meta = getTabHeaderMeta(currentTab, vi, systemAdmin);
 
   return (
-    <header className="h-16 min-h-[64px] max-h-[64px] bg-white border-b border-slate-200 px-6 flex items-center justify-between gap-4 sticky top-0 z-30 select-none">
-      {/* 1. Left: Unified Inline Icon Badge + Tab Title + Subtitle */}
-      <div className="flex items-center gap-4 min-w-0">
+    <header className="h-16 min-h-[64px] max-h-[64px] bg-white border-b border-slate-200 px-3 sm:px-6 flex items-center justify-between gap-2.5 sm:gap-4 sticky top-0 z-30 select-none">
+      {/* 1. Left: Mobile Drawer Toggle + Unified Inline Icon Badge + Tab Title + Subtitle */}
+      <div className="flex items-center gap-2.5 sm:gap-4 min-w-0">
+        {onOpenMobileMenu && (
+          <button
+            type="button"
+            onClick={onOpenMobileMenu}
+            data-testid="header-mobile-menu-btn"
+            aria-label={vi ? 'Mở menu điều hướng' : 'Open navigation menu'}
+            title={vi ? 'Mở menu điều hướng' : 'Open navigation menu'}
+            className="md:hidden p-2 -ml-0.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 transition cursor-pointer shrink-0"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+        )}
         <div className="flex items-center gap-3 min-w-0">
           <div
             className={`w-9 h-9 rounded-xl border flex items-center justify-center shadow-2xs shrink-0 ${meta.badgeClass}`}
@@ -301,7 +322,7 @@ export const Header: React.FC<HeaderProps> = ({
           map2DEditorSelector.maps.length > 0 && (
             <div className="hidden md:flex items-center gap-2 pl-4 border-l border-slate-200 shrink-0">
               <span className="text-[11px] font-semibold text-slate-500 whitespace-nowrap">
-                {vi ? 'Bản đồ SLAM gốc:' : 'Source SLAM Map:'}
+                {vi ? 'Bản đồ gốc:' : 'Source Map:'}
               </span>
               <select
                 value={map2DEditorSelector.selectedMapId ?? ''}
@@ -327,7 +348,7 @@ export const Header: React.FC<HeaderProps> = ({
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
                 : 'bg-rose-50 border-rose-200 text-rose-700'
             }`}
-            title={telemetry.ros2Connected ? 'ROS2 Active' : 'ROS2 Offline'}
+            title={telemetry.ros2Connected ? (vi ? 'Robot trực tuyến' : 'ROS2 Active') : (vi ? 'Robot ngoại tuyến' : 'ROS2 Offline')}
           >
             <div className="flex items-center space-x-1.5">
               {telemetry.ros2Connected ? (
@@ -336,12 +357,12 @@ export const Header: React.FC<HeaderProps> = ({
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                     <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
                   </span>
-                  <span>ROS2 Active</span>
+                  <span>{vi ? 'Robot trực tuyến' : 'ROS2 Active'}</span>
                 </>
               ) : (
                 <>
                   <WifiOff className="w-3.5 h-3.5 text-rose-500" />
-                  <span>ROS2 Offline</span>
+                  <span>{vi ? 'Robot ngoại tuyến' : 'ROS2 Offline'}</span>
                 </>
               )}
             </div>
@@ -376,7 +397,7 @@ export const Header: React.FC<HeaderProps> = ({
             className="relative p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200/80 text-slate-600 hover:text-slate-900 transition border border-slate-200 cursor-pointer"
             title={
               pendingInvitationsCount > 0
-                ? (vi ? `Bạn có ${pendingInvitationsCount} lời mời tham gia ngôi nhà đang chờ duyệt!` : `You have ${pendingInvitationsCount} pending house invitations!`)
+                ? (vi ? `Bạn có ${pendingInvitationsCount} lời mời tham gia ngôi nhà đang chờ xác nhận!` : `You have ${pendingInvitationsCount} pending house invitations!`)
                 : (vi ? 'Hộp thư lời mời tham gia ngôi nhà' : 'House invitations')
             }
             aria-label={vi ? 'Lời mời tham gia nhà' : 'House invitations'}
@@ -387,6 +408,33 @@ export const Header: React.FC<HeaderProps> = ({
                 {pendingInvitationsCount > 99 ? '99+' : pendingInvitationsCount}
               </span>
             )}
+          </button>
+        )}
+
+        {/* Urgent Alert Sound Toggle */}
+        {!systemAdmin && onToggleAlertSound && (
+          <button
+            type="button"
+            onClick={onToggleAlertSound}
+            data-testid="toggle-alert-sound"
+            aria-pressed={alertSoundEnabled}
+            className={`p-1.5 rounded-lg border transition cursor-pointer ${
+              alertSoundEnabled
+                ? 'bg-slate-100 hover:bg-slate-200/80 text-slate-700 border-slate-200'
+                : 'bg-slate-100/70 hover:bg-slate-200/80 text-slate-400 border-slate-200'
+            }`}
+            title={
+              alertSoundEnabled
+                ? (vi ? 'Âm báo sự cố khẩn cấp: Đang bật (bấm để tắt)' : 'Emergency alert sound: On (click to mute)')
+                : (vi ? 'Âm báo sự cố khẩn cấp: Đang tắt (bấm để bật)' : 'Emergency alert sound: Muted (click to enable)')
+            }
+            aria-label={
+              alertSoundEnabled
+                ? (vi ? 'Tắt âm báo sự cố khẩn cấp' : 'Mute emergency alert sound')
+                : (vi ? 'Bật âm báo sự cố khẩn cấp' : 'Enable emergency alert sound')
+            }
+          >
+            {alertSoundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
           </button>
         )}
 

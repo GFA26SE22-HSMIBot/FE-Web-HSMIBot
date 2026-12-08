@@ -1,31 +1,158 @@
 import { useAppTranslation } from '../../i18n';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { WifiOff, CloudOff, RefreshCw, AlertTriangle, Save, Menu } from 'lucide-react';
 import { Language, UserProfile, RobotTelemetry, SecurityIncident } from '../../types';
 import { AdminSection, Sidebar, NavTabId } from './Sidebar';
 import { Header, HeaderMapSelectorState } from './Header';
 import { NotificationsDrawer } from './NotificationsDrawer';
-import { DashboardView } from '../../features/dashboard';
-import { SlamStudioView } from '../../features/mapping';
-import { MapManagementPage } from '../../features/mapping/pages/MapManagementPage';
-import { MappingStudioPage } from '../../features/mapping/pages/MappingStudioPage';
-import { Map2DEditorPage } from '../../features/mapping/pages/Map2DEditorPage';
-import { MissionCoordinationView } from '../../features/patrol';
+import { DashboardView } from '../../features/dashboard/pages/DashboardPage';
 import { useHouseRealtime } from '../../features/patrol/useHouseRealtime';
-import { FamilyMembersPage } from '../../features/family';
-import { FireMatrixView } from '../../features/fire';
-import { LiveTeleopVoiceView } from '../../features/camera';
-import { AiAssistantView } from '../../features/ai';
-import { IncidentsView } from '../../features/incidents';
-import { SettingsView } from '../../features/settings';
-import { UserProfileView } from '../../features/profile';
-import { houseApi, HouseDetail, alertApi, RobotStatusResponse, RobotView } from '../../services';
+import {
+  authApi,
+  BackendConnectivityState,
+  getBackendConnectivity,
+  houseApi,
+  HouseDetail,
+  alertApi,
+  AlertResponse,
+  isAlertSoundEnabled,
+  isUrgentAlertPayload,
+  playAlertTone,
+  reportBackendUnavailable,
+  requestBrowserNotificationPermission,
+  RobotStatusResponse,
+  RobotView,
+  setAlertSoundEnabled,
+  showBrowserAlertNotification,
+  subscribeBackendConnectivity,
+  unavailableMessageForReason,
+} from '../../services';
 import { robotApi } from '../../services/robotApi';
 import { REALTIME_EVENT, REALTIME_RESYNC, RealtimeEvent, TELEMETRY_EVENTS } from '../../services/realtimeClient';
 import { incidentSeverity } from '../../services/alertSeverity';
+import {
+  clearAllHouseDataCaches,
+  prefetchFamilyMembersData,
+  prefetchFireSensorsData,
+  prefetchHouseMapsData,
+  prefetchHouseMissionsData,
+  prefetchHouseRobotsSettingsData,
+  prefetchIncidentsData,
+  seedIncidentsFromAlertList,
+} from '../../services/houseDataCaches';
+import { parseBackendDate } from '../../utils/dateTime';
 import { CreateHouseModal, InvitationsModal, HouseOnboardingView, HouseSettingsModal } from '../../features/house';
+import { ShimmerBlock } from '../../components/ui/SkeletonShimmer';
 import { AppLayoutSkeleton } from './AppLayoutSkeleton';
 
-const SystemAdminPage = React.lazy(() => import('../../features/admin').then((module) => ({ default: module.SystemAdminPage })));
+const loadSlamStudioPage = () => import('../../features/mapping/pages/SlamStudioPage');
+const loadMapManagementPage = () => import('../../features/mapping/pages/MapManagementPage');
+const loadMappingStudioPage = () => import('../../features/mapping/pages/MappingStudioPage');
+const loadMap2DEditorPage = () => import('../../features/mapping/pages/Map2DEditorPage');
+const loadMissionCoordinationPage = () => import('../../features/patrol/pages/MissionCoordinationPage');
+const loadFamilyMembersPage = () => import('../../features/family/pages/FamilyMembersPage');
+const loadFireMatrixPage = () => import('../../features/fire/pages/FireMatrixPage');
+const loadLiveTeleopVoicePage = () => import('../../features/camera/pages/LiveTeleopVoicePage');
+const loadAiAssistantPage = () => import('../../features/ai/pages/AiAssistantPage');
+const loadIncidentsPage = () => import('../../features/incidents/pages/IncidentsPage');
+const preloadIncidentsPage = loadIncidentsPage;
+const loadSettingsPage = () => import('../../features/settings/pages/SettingsPage');
+const loadUserProfilePage = () => import('../../features/profile/pages/UserProfilePage');
+const loadSystemAdminPage = () => import('../../features/admin/pages/SystemAdminPage');
+
+const SlamStudioView = React.lazy(() => loadSlamStudioPage().then((m) => ({ default: m.SlamStudioView })));
+const MapManagementPage = React.lazy(() => loadMapManagementPage().then((m) => ({ default: m.MapManagementPage })));
+const MappingStudioPage = React.lazy(() => loadMappingStudioPage().then((m) => ({ default: m.MappingStudioPage })));
+const Map2DEditorPage = React.lazy(() => loadMap2DEditorPage().then((m) => ({ default: m.Map2DEditorPage })));
+const MissionCoordinationView = React.lazy(() => loadMissionCoordinationPage().then((m) => ({ default: m.MissionCoordinationView })));
+const FamilyMembersPage = React.lazy(() => loadFamilyMembersPage().then((m) => ({ default: m.FamilyMembersPage })));
+const FireMatrixView = React.lazy(() => loadFireMatrixPage().then((m) => ({ default: m.FireMatrixView })));
+const LiveTeleopVoiceView = React.lazy(() => loadLiveTeleopVoicePage().then((m) => ({ default: m.LiveTeleopVoiceView })));
+const AiAssistantView = React.lazy(() => loadAiAssistantPage().then((m) => ({ default: m.AiAssistantView })));
+const IncidentsView = React.lazy(() => loadIncidentsPage().then((m) => ({ default: m.IncidentsView })));
+const SettingsView = React.lazy(() => loadSettingsPage().then((m) => ({ default: m.SettingsView })));
+const UserProfileView = React.lazy(() => loadUserProfilePage().then((m) => ({ default: m.UserProfileView })));
+const SystemAdminPage = React.lazy(() => loadSystemAdminPage().then((m) => ({ default: m.SystemAdminPage })));
+
+const preloadedTabLoaders = new Set<() => Promise<unknown>>();
+
+function resolveTabLoader(tab: NavTabId): (() => Promise<unknown>) | null {
+  switch (tab) {
+    case 'camera':
+      return loadLiveTeleopVoicePage;
+    case 'robot_commands':
+      return loadAiAssistantPage;
+    case 'navigation':
+    case 'slam_studio':
+      return loadSlamStudioPage;
+    case 'mapping_studio':
+      return loadMappingStudioPage;
+    case 'map_management':
+      return loadMapManagementPage;
+    case 'map_2d_editor':
+      return loadMap2DEditorPage;
+    case 'mission_list':
+    case 'mission_events':
+    case 'mission_history':
+    case 'mission_test':
+    case 'mission_workflows':
+    case 'mission_schedules':
+      return loadMissionCoordinationPage;
+    case 'family_members':
+      return loadFamilyMembersPage;
+    case 'fire_matrix':
+      return loadFireMatrixPage;
+    case 'incidents':
+      return loadIncidentsPage;
+    case 'settings':
+      return loadSettingsPage;
+    case 'profile':
+      return loadUserProfilePage;
+    case 'system_admin':
+      return loadSystemAdminPage;
+    default:
+      return null;
+  }
+}
+
+export function preloadTabChunk(tab: NavTabId): void {
+  const loader = resolveTabLoader(tab);
+  if (!loader || preloadedTabLoaders.has(loader)) return;
+  preloadedTabLoaders.add(loader);
+  void loader().catch(() => {
+    preloadedTabLoaders.delete(loader);
+  });
+}
+
+/**
+ * Delays rendering the generic route skeleton by 200ms so preloaded / fast route switches
+ * never flash a generic shimmer frame before the tab's own UI mounts.
+ */
+const RouteViewFallback: React.FC<{ lang: Language }> = ({ lang }) => {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setVisible(true), 200);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  if (!visible) return null;
+
+  return (
+    <div className="p-6 space-y-5 animate-in fade-in duration-150" aria-busy="true" aria-label={lang === 'vi' ? 'Đang tải màn hình...' : 'Loading view...'}>
+      <div className="flex items-center justify-between gap-4">
+        <ShimmerBlock className="h-7 w-52 rounded-xl" />
+        <ShimmerBlock className="h-8 w-32 rounded-xl" />
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <ShimmerBlock className="h-28 rounded-2xl" />
+        <ShimmerBlock className="h-28 rounded-2xl" />
+        <ShimmerBlock className="h-28 rounded-2xl" />
+      </div>
+      <ShimmerBlock className="h-80 rounded-2xl" />
+    </div>
+  );
+};
 
 interface AppLayoutProps {
   currentUser: UserProfile;
@@ -114,16 +241,57 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     return 'dashboard';
   });
 
-  const handleSelectTab = (tab: NavTabId) => {
+  const [alertSoundEnabled, setAlertSoundState] = useState<boolean>(() => isAlertSoundEnabled());
+  const alertSoundEnabledRef = useRef(alertSoundEnabled);
+  alertSoundEnabledRef.current = alertSoundEnabled;
+
+  const handleToggleAlertSound = useCallback(() => {
+    setAlertSoundState((prev) => {
+      const next = !prev;
+      setAlertSoundEnabled(next);
+      if (next) {
+        void requestBrowserNotificationPermission();
+        playAlertTone('HIGH');
+      }
+      return next;
+    });
+  }, []);
+
+  const map2DDirtyRef = useRef(false);
+  const map2DSaveDraftRef = useRef<(() => Promise<boolean>) | null>(null);
+  const [pendingTabAfterLeave, setPendingTabAfterLeave] = useState<NavTabId | null>(null);
+  const [savingBeforeLeave, setSavingBeforeLeave] = useState(false);
+
+  const handleMap2DDirtyChange = useCallback((dirty: boolean, saveDraft?: () => Promise<boolean>) => {
+    map2DDirtyRef.current = dirty;
+    map2DSaveDraftRef.current = saveDraft ?? null;
+  }, []);
+
+  const [isTabTransitionPending, startTabTransition] = React.useTransition();
+
+  const commitTabChange = useCallback((tab: NavTabId) => {
+    setMobileNavOpen(false);
     if (isSystemAdmin && tab !== 'system_admin' && tab !== 'profile') tab = 'system_admin';
     if (!isSystemAdmin && tab === 'system_admin') tab = 'dashboard';
-    setCurrentTab(tab);
+    preloadTabChunk(tab);
+    startTabTransition(() => {
+      setCurrentTab(tab);
+    });
     localStorage.setItem('hsmibot_active_tab', tab);
     try {
       window.history.replaceState(null, '', hashForTab(tab));
     } catch (e) {
       window.location.hash = hashForTab(tab).slice(1);
     }
+  }, [isSystemAdmin]);
+
+  const handleSelectTab = (tab: NavTabId) => {
+    setMobileNavOpen(false);
+    if (currentTab === 'map_2d_editor' && tab !== 'map_2d_editor' && map2DDirtyRef.current) {
+      setPendingTabAfterLeave(tab);
+      return;
+    }
+    commitTabChange(tab);
   };
 
   useEffect(() => {
@@ -164,14 +332,33 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   }, [currentTab, isSystemAdmin]);
 
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [targetAlertId, setTargetAlertId] = useState<number | null>(null);
+  const [targetAlertSnapshot, setTargetAlertSnapshot] = useState<AlertResponse | null>(null);
+  const latestAlertsByIdRef = useRef<Map<number, AlertResponse>>(new Map());
 
-  const handleNavigateToAlert = (alertId: number | string) => {
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileNavOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileNavOpen]);
+
+  const handleNavigateToAlert = (alertId: number | string, snapshot?: AlertResponse | null) => {
     setIsDrawerOpen(false);
     const idNum = typeof alertId === 'number' ? alertId : parseInt(String(alertId), 10);
-    setTargetAlertId(Number.isFinite(idNum) ? idNum : null);
+    const validId = Number.isFinite(idNum) ? idNum : null;
+    const resolvedSnapshot = snapshot ?? (validId !== null ? latestAlertsByIdRef.current.get(validId) ?? null : null);
+    setTargetAlertId(validId);
+    setTargetAlertSnapshot(resolvedSnapshot);
     handleSelectTab('incidents');
   };
+  const navigateToAlertRef = useRef(handleNavigateToAlert);
+  navigateToAlertRef.current = handleNavigateToAlert;
+  const selectTabRef = useRef(handleSelectTab);
+  selectTabRef.current = handleSelectTab;
 
   // Active user profile state with local update ability
   const [user, setUser] = useState<UserProfile>(currentUser);
@@ -227,6 +414,96 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     }
   });
 
+  // Preload frequent lazy tab chunks + house API data politely on idle / hover
+  const handlePrefetchTab = useCallback((tab: NavTabId) => {
+    preloadTabChunk(tab);
+    if (isSystemAdmin) return;
+    const houseId = selectedHouse?.house?.houseId;
+    if (!houseId) return;
+    const isOwner = selectedHouse?.membership?.role === 'OWNER';
+
+    switch (tab) {
+      case 'family_members':
+        void prefetchFamilyMembersData(houseId, Boolean(isOwner));
+        break;
+      case 'fire_matrix':
+        void prefetchFireSensorsData(houseId);
+        break;
+      case 'navigation':
+      case 'slam_studio':
+      case 'mapping_studio':
+      case 'map_management':
+      case 'map_2d_editor':
+        void prefetchHouseMapsData(houseId);
+        break;
+      case 'mission_list':
+      case 'mission_history':
+      case 'mission_workflows':
+      case 'mission_schedules':
+        void prefetchHouseMissionsData(houseId);
+        break;
+      case 'incidents':
+        void prefetchIncidentsData(houseId);
+        break;
+      case 'settings':
+        void prefetchHouseRobotsSettingsData(houseId);
+        break;
+      default:
+        break;
+    }
+  }, [isSystemAdmin, selectedHouse?.house?.houseId, selectedHouse?.membership?.role]);
+
+  useEffect(() => {
+    if (!isSystemAdmin && isLoadingHouses) return;
+    let cancelled = false;
+    const queue: NavTabId[] = isSystemAdmin
+      ? ['system_admin', 'profile']
+      : [
+          'incidents',
+          'family_members',
+          'fire_matrix',
+          'navigation',
+          'mission_list',
+          'camera',
+          'robot_commands',
+          'map_management',
+          'map_2d_editor',
+          'settings',
+        ];
+    const timers: number[] = [];
+    const scheduleWarmup = () => {
+      queue.forEach((tab, index) => {
+        const tId = window.setTimeout(() => {
+          if (!cancelled) handlePrefetchTab(tab);
+        }, 320 * index);
+        timers.push(tId);
+      });
+    };
+
+    const winWithIdle = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    let idleId: number | null = null;
+    const startTimer = window.setTimeout(() => {
+      if (cancelled) return;
+      if (typeof winWithIdle.requestIdleCallback === 'function') {
+        idleId = winWithIdle.requestIdleCallback(scheduleWarmup, { timeout: 2000 });
+      } else {
+        scheduleWarmup();
+      }
+    }, 900);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(startTimer);
+      if (idleId !== null && typeof winWithIdle.cancelIdleCallback === 'function') {
+        winWithIdle.cancelIdleCallback(idleId);
+      }
+      timers.forEach((id) => window.clearTimeout(id));
+    };
+  }, [isSystemAdmin, isLoadingHouses, handlePrefetchTab]);
+
   const [showCreateHouseModal, setShowCreateHouseModal] = useState<boolean>(false);
   const [showInvitationsModal, setShowInvitationsModal] = useState<boolean>(false);
   const [showHouseSettingsModal, setShowHouseSettingsModal] = useState<boolean>(false);
@@ -234,6 +511,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const [unreadAlertsCount, setUnreadAlertsCount] = useState<number | null>(null);
   const [map2DEditorHeaderMaps, setMap2DEditorHeaderMaps] = useState<HeaderMapSelectorState['maps']>([]);
   const [map2DEditorSelectedMapId, setMap2DEditorSelectedMapId] = useState<number | null>(null);
+  const [backendConn, setBackendConn] = useState<BackendConnectivityState>(() => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return { unavailable: true, reason: 'offline', statusCode: null, updatedAt: Date.now() };
+    }
+    return getBackendConnectivity();
+  });
+  const [reconnectingBackend, setReconnectingBackend] = useState(false);
 
   const handleSyncMap2DSelector = useCallback(
     (maps: HeaderMapSelectorState['maps'], selectedMapId: number | null) => {
@@ -333,6 +617,59 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     };
   }, [isSystemAdmin]);
 
+  const handleRetryConnection = async () => {
+    if (reconnectingBackend) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      reportBackendUnavailable('offline', null);
+      return;
+    }
+    setReconnectingBackend(true);
+    try {
+      await authApi.getMe();
+      if (!isSystemAdmin) {
+        await loadHouses(true);
+      }
+      window.dispatchEvent(new CustomEvent(REALTIME_RESYNC));
+    } catch {
+      // authApi.authFetch updates backend connectivity state automatically
+    } finally {
+      setReconnectingBackend(false);
+    }
+  };
+
+  const handleRetryRef = useRef(handleRetryConnection);
+  handleRetryRef.current = handleRetryConnection;
+
+  useEffect(() => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      reportBackendUnavailable('offline', null);
+    }
+    setBackendConn(getBackendConnectivity());
+
+    const unsubscribe = subscribeBackendConnectivity((nextState) => {
+      setBackendConn(nextState);
+    });
+
+    const handleOffline = () => {
+      reportBackendUnavailable('offline', null);
+    };
+
+    const handleOnline = () => {
+      if (getBackendConnectivity().unavailable) {
+        void handleRetryRef.current();
+      }
+    };
+
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('online', handleOnline);
+
+    return () => {
+      unsubscribe();
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, []);
+
   const handleSelectHouse = (house: HouseDetail) => {
     setSelectedHouse(house);
     localStorage.setItem('hsmibot_selected_house_id', String(house.house.houseId));
@@ -392,7 +729,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       ? Math.max(0, Math.min(100, Math.round(level))) : null;
     const pose = initialRobotCache.status?.pose;
     const poseStr = pose && typeof pose.x === 'number' && typeof pose.y === 'number'
-      ? `Pose (${pose.x.toFixed(2)}, ${pose.y.toFixed(2)})`
+      ? `${isVI ? 'Vị trí' : 'Pose'} (${pose.x.toFixed(2)}, ${pose.y.toFixed(2)})`
       : undefined;
 
     return {
@@ -445,7 +782,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         ros2Connected: Boolean(status.online),
         cloudSync: true,
         battery: batteryPct,
-        ...(poseStr ? { currentZone: `Pose ${poseStr}` } : {}),
+        ...(poseStr ? { currentZone: `${isVI ? 'Vị trí' : 'Pose'} ${poseStr}` } : {}),
       }));
     } else {
       setTelemetry((prev) => ({
@@ -453,7 +790,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         ros2Connected: false,
       }));
     }
-  }, []);
+  }, [isVI]);
 
   // Global polling & sync trạng thái robot cho toàn bộ ứng dụng (chạy liên tục ở mọi tab)
   const pollRobotStatus = useCallback(async (houseId: number) => {
@@ -557,11 +894,38 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         setUnreadAlertsCount(typeof unreadCount.value === 'number' ? unreadCount.value : 0);
       }
       if (alertPage.status === 'fulfilled' && alertPage.value?.content) {
+        const nextMap = new Map<number, AlertResponse>();
+        for (const rawAlert of alertPage.value.content) {
+          nextMap.set(rawAlert.id, rawAlert);
+        }
+        latestAlertsByIdRef.current = nextMap;
+        if (alertPage.value.content.length > 0) {
+          seedIncidentsFromAlertList(
+            houseId,
+            alertPage.value.content,
+            alertPage.value.totalElements ?? alertPage.value.content.length
+          );
+          void preloadIncidentsPage();
+        }
         const mapped: SecurityIncident[] = alertPage.value.content.map(alert => {
           // HIGH is a real Backend severity (EnvironmentMonitoringService emits HIGH and CRITICAL),
           // so it must present as a warning, never as information. The stored value is untouched.
           const sev = incidentSeverity(alert.severity);
-          const timeStr = alert.createdAt ? new Date(alert.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+          const parsedCreated = parseBackendDate(alert.createdAt);
+          const timeStr = parsedCreated
+            ? parsedCreated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            : '';
+          const realZone = (alert.zoneNameSnapshot || alert.location?.zoneName || '').trim();
+          const evidenceList = alert.evidence || [];
+          const imageEv = evidenceList.find(ev => {
+            if (ev.mediaType !== 'IMAGE') return false;
+            const st = (ev.uploadStatus || '').toUpperCase();
+            return st === 'AVAILABLE' || !st;
+          });
+          const videoEv = evidenceList.find(ev => ev.mediaType === 'VIDEO');
+          const thumbnailPath = imageEv
+            ? (imageEv.thumbnailUrl || (imageEv.mediaId ? `/api/media/${imageEv.mediaId}/thumbnail` : null))
+            : null;
           return {
             id: String(alert.id),
             severity: sev,
@@ -573,10 +937,17 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             descEN: alert.message,
             timestamp: timeStr,
             date: alert.createdAt?.slice(0, 10),
-            zone: alert.source || 'Robot',
-            zoneVI: alert.source || 'Robot',
-            zoneEN: alert.source || 'Robot',
-            snapshotType: 'system',
+            createdAt: alert.createdAt ?? null,
+            readAt: alert.readAt ?? null,
+            source: alert.source ?? null,
+            zone: realZone,
+            zoneVI: realZone,
+            zoneEN: realZone,
+            thumbnailPath,
+            hasMedia: evidenceList.length > 0,
+            mediaType: imageEv ? 'IMAGE' : (videoEv ? 'VIDEO' : null),
+            mediaId: imageEv?.mediaId ?? videoEv?.mediaId ?? null,
+            snapshotType: imageEv || videoEv ? 'person' : 'system',
             resolved: alert.status === 'RESOLVED' || alert.readAt !== null,
             // Backend values kept verbatim so views can group alerts without re-deriving them.
             alertType: alert.type,
@@ -626,6 +997,29 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       const key = alertId === undefined || alertId === null ? `event:${detail.eventId}` : `alert:${alertId}`;
       if (seenAlertKeys.current.has(key)) return;
       seenAlertKeys.current.add(key);
+      const alertData = (detail.data && typeof detail.data === 'object' ? detail.data : null) as Record<string, unknown> | null;
+      if (isUrgentAlertPayload(alertData) && alertSoundEnabledRef.current) {
+        playAlertTone(typeof alertData?.severity === 'string' ? alertData.severity : null);
+        const alertTitle =
+          (typeof alertData?.title === 'string' && alertData.title.trim()) ||
+          (isVI ? 'Cảnh báo khẩn cấp từ Robot HSMIBot' : 'Urgent Robot Alert');
+        const alertBody =
+          typeof alertData?.message === 'string' && alertData.message.trim()
+            ? alertData.message.trim()
+            : undefined;
+        showBrowserAlertNotification({
+          title: alertTitle,
+          body: alertBody,
+          tag: key,
+          onClick: () => {
+            if (alertId !== undefined && alertId !== null) {
+              navigateToAlertRef.current(String(alertId));
+            } else {
+              selectTabRef.current('incidents');
+            }
+          },
+        });
+      }
       void fetchHouseAlerts(houseId);
     };
     window.addEventListener(REALTIME_EVENT, handleAlertEvent);
@@ -640,16 +1034,29 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const unresolvedCount = hasHouses ? (unreadAlertsCount ?? 0) : 0;
 
   const handleResolveIncident = async (id: string) => {
-    setIncidents(prev => prev.map(item => item.id === id ? { ...item, resolved: true } : item));
     const numId = Number(id);
     if (Number.isSafeInteger(numId) && numId > 0) {
       try {
-        await alertApi.markAlertRead(numId);
+        const updated = await alertApi.markAlertRead(numId);
+        const readTimestamp = updated?.readAt || new Date().toISOString();
+        setIncidents(prev => prev.map(item => (
+          item.id === id
+            ? { ...item, resolved: true, readAt: item.readAt || readTimestamp }
+            : item
+        )));
         setUnreadAlertsCount(prev => (prev && prev > 0 ? prev - 1 : 0));
+        window.dispatchEvent(new CustomEvent('hsmibot:alerts-updated'));
       } catch (err) {
         console.warn('markRead error', err);
       }
+      return;
     }
+    const readTimestamp = new Date().toISOString();
+    setIncidents(prev => prev.map(item => (
+      item.id === id
+        ? { ...item, resolved: true, readAt: item.readAt || readTimestamp }
+        : item
+    )));
   };
 
   const handleDispatchRobot = (_incident: SecurityIncident) => {
@@ -707,6 +1114,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             telemetry={telemetry}
             setTelemetry={setTelemetry}
             onOpenIncident={handleDispatchRobot}
+            onInspectIncident={(incident) => handleNavigateToAlert(incident.id)}
+            onMarkIncidentRead={handleResolveIncident}
             incidents={incidents}
             onNavigateTab={handleSelectTab}
             liveRobotStatus={liveRobotStatus}
@@ -762,6 +1171,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             externalSelectedMapId={map2DEditorSelectedMapId}
             onSyncHeaderMaps={handleSyncMap2DSelector}
             onNavigateTab={handleSelectTab}
+            onDirtyStateChange={handleMap2DDirtyChange}
           />
         );
       case 'map_management':
@@ -810,7 +1220,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             onResolveIncident={handleResolveIncident}
             onDispatchRobot={handleDispatchRobot}
             initialAlertId={targetAlertId}
-            onClearInitialAlertId={() => setTargetAlertId(null)}
+            initialAlert={targetAlertSnapshot}
+            onClearInitialAlertId={() => {
+              setTargetAlertId(null);
+              setTargetAlertSnapshot(null);
+            }}
           />
         );
       case 'settings':
@@ -857,24 +1271,30 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-slate-50 font-sans text-slate-900">
-      {/* 1. Navbar cố định bên trái (Left Sidebar - W: 260px) */}
+      {/* 1. Navbar cố định bên trái (Desktop Sidebar) + Mobile Slide-Out Drawer */}
       <Sidebar
         currentTab={currentTab}
         onSelectTab={handleSelectTab}
         adminSection={adminSection}
         onSelectAdminSection={setAdminSection}
         currentUser={user}
-        onLogout={onLogout}
+        onLogout={() => {
+          clearAllHouseDataCaches();
+          onLogout();
+        }}
         lang={lang}
         unresolvedIncidentsCount={unreadAlertsCount > 0 ? unreadAlertsCount : unresolvedCount}
         hasHouses={isSystemAdmin || houses.length > 0}
         onPromptCreateHouse={() => setShowCreateHouseModal(true)}
+        mobileOpen={mobileNavOpen}
+        onCloseMobile={() => setMobileNavOpen(false)}
+        onPrefetchTab={handlePrefetchTab}
       />
 
       {/* Main Content Column */}
-      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden relative">
         {/* 2. Header cố định phía trên (Top Header - H: 64px) - Ẩn khi ở tab Bản đồ để dùng Toolbar tích hợp của Bản đồ */}
-        {currentTab !== 'navigation' && currentTab !== 'slam_studio' && (
+        {currentTab !== 'navigation' && currentTab !== 'slam_studio' ? (
           <Header
             currentTab={currentTab}
             telemetry={telemetry}
@@ -890,6 +1310,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             onOpenHouseSettings={() => setShowHouseSettingsModal(true)}
             pendingInvitationsCount={pendingInvitationsCount}
             systemAdmin={isSystemAdmin}
+            alertSoundEnabled={alertSoundEnabled}
+            onToggleAlertSound={handleToggleAlertSound}
+            onOpenMobileMenu={() => setMobileNavOpen(true)}
             map2DEditorSelector={
               currentTab === 'map_2d_editor'
                 ? {
@@ -900,11 +1323,65 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 : null
             }
           />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen(true)}
+            data-testid="floating-mobile-menu-btn"
+            aria-label={isVI ? 'Mở menu điều hướng' : 'Open navigation menu'}
+            className="md:hidden fixed top-3 left-3 z-30 p-2.5 rounded-xl bg-white/95 backdrop-blur-md border border-slate-200 shadow-lg text-slate-700 hover:bg-white transition cursor-pointer"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+        )}
+
+        {/* Global Backend / Network Outage Banner */}
+        {backendConn.unavailable && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="shrink-0 bg-amber-50/95 border-b border-amber-200 px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-950"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              {backendConn.reason === 'offline' ? (
+                <WifiOff className="w-4 h-4 text-amber-600 shrink-0" />
+              ) : (
+                <CloudOff className="w-4 h-4 text-amber-600 shrink-0" />
+              )}
+              <span className="font-medium leading-relaxed">
+                {unavailableMessageForReason(backendConn.reason, isVI)}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleRetryConnection}
+              disabled={reconnectingBackend}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-900 font-semibold hover:bg-amber-100/70 disabled:opacity-60 disabled:cursor-not-allowed transition shrink-0"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${reconnectingBackend ? 'animate-spin' : ''}`} />
+              <span>
+                {reconnectingBackend
+                  ? (isVI ? 'Đang thử lại...' : 'Reconnecting...')
+                  : (isVI ? 'Thử kết nối lại' : 'Reconnect')}
+              </span>
+            </button>
+          </div>
         )}
 
         {/* 3. View Viewport Body */}
-        <main className={`flex-1 ${(currentTab === 'navigation' || currentTab === 'slam_studio' || currentTab === 'robot_commands') ? 'overflow-hidden bg-[#F8FAFC]' : 'overflow-y-auto bg-[#F8FAFC]'}`}>
-          {renderActiveView()}
+        <main className={`flex-1 relative ${(currentTab === 'navigation' || currentTab === 'slam_studio' || currentTab === 'robot_commands') ? 'overflow-hidden bg-[#F8FAFC]' : 'overflow-y-auto bg-[#F8FAFC]'}`}>
+          {isTabTransitionPending && (
+            <div
+              data-testid="tab-transition-bar"
+              aria-hidden="true"
+              className="pointer-events-none sticky top-0 left-0 right-0 z-40 h-0.5 w-full overflow-hidden bg-sky-100"
+            >
+              <div className="h-full w-1/2 animate-pulse rounded-full bg-linear-to-r from-sky-500 via-blue-600 to-sky-500" />
+            </div>
+          )}
+          <React.Suspense fallback={<RouteViewFallback lang={lang} />}>
+            {renderActiveView()}
+          </React.Suspense>
         </main>
       </div>
 
@@ -951,6 +1428,83 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           handleSelectTab('settings');
         }}
       />}
+
+      {/* Unsaved 2D Floorplan Guard Modal */}
+      {pendingTabAfterLeave && (
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4"
+          onClick={() => !savingBeforeLeave && setPendingTabAfterLeave(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={isVI ? 'Bạn có thay đổi chưa lưu trên sơ đồ 2D' : 'Unsaved 2D floorplan changes'}
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  {isVI ? 'Bạn có thay đổi chưa lưu trên sơ đồ 2D' : 'Unsaved changes on 2D floorplan'}
+                </h3>
+                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                  {isVI
+                    ? 'Nếu chuyển sang mục khác ngay bây giờ, các chỉnh sửa vẽ phòng hoặc gọn tường chưa lưu sẽ bị mất.'
+                    : 'If you leave now, your unsaved room edits and wall cleanups will be lost.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={savingBeforeLeave}
+                onClick={() => setPendingTabAfterLeave(null)}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer disabled:opacity-50"
+              >
+                {isVI ? 'Ở lại chỉnh tiếp' : 'Stay'}
+              </button>
+              <button
+                type="button"
+                disabled={savingBeforeLeave}
+                onClick={() => {
+                  const target = pendingTabAfterLeave;
+                  map2DDirtyRef.current = false;
+                  setPendingTabAfterLeave(null);
+                  commitTabChange(target);
+                }}
+                className="px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-700 cursor-pointer disabled:opacity-50"
+              >
+                {isVI ? 'Bỏ thay đổi' : 'Discard'}
+              </button>
+              <button
+                type="button"
+                disabled={savingBeforeLeave}
+                onClick={async () => {
+                  const target = pendingTabAfterLeave;
+                  setSavingBeforeLeave(true);
+                  const ok = await (map2DSaveDraftRef.current?.() ?? Promise.resolve(false));
+                  setSavingBeforeLeave(false);
+                  if (ok) {
+                    map2DDirtyRef.current = false;
+                    setPendingTabAfterLeave(null);
+                    commitTabChange(target);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+              >
+                <Save className="w-3.5 h-3.5" />
+                {savingBeforeLeave
+                  ? (isVI ? 'Đang lưu...' : 'Saving...')
+                  : (isVI ? 'Lưu nháp & Chuyển' : 'Save Draft & Leave')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

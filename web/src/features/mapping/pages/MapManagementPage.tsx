@@ -56,8 +56,8 @@ const BADGE_TONE: Record<MapBadge, string> = {
 
 type ActivationConfirm = { kind: 'activate'; mapId: number; mapName: string } | { kind: 'rollback'; mapId: number; mapName: string };
 
-const failureText = (cause: unknown) => cause instanceof ApiCodeError
-  ? `${cause.message}${cause.code ? ` (${cause.code})` : ''}`
+const failureText = (cause: unknown, includeCode = true) => cause instanceof ApiCodeError
+  ? `${cause.message}${includeCode && cause.code ? ` (${cause.code})` : ''}`
   : cause instanceof Error ? cause.message : String(cause);
 
 interface MapDetailCacheEntry {
@@ -272,7 +272,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
       setSelectedMapId(null);
       await houseMaps.refresh();
     } catch (err: any) {
-      showToast(isVI ? `Xóa bản đồ thất bại: ${failureText(err)}` : `Delete failed: ${failureText(err)}`);
+      showToast(isVI ? `Xóa bản đồ thất bại: ${failureText(err, false)}` : `Delete failed: ${failureText(err, true)}`);
     } finally {
       setIsDeleting(false);
     }
@@ -299,7 +299,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
       setActivationTarget(trackedFromView(current.mapId, sent));
       await houseMaps.refresh();
     } catch (cause) {
-      setActivationError(failureText(cause));
+      setActivationError(failureText(cause, !isVI));
     } finally {
       setIsSendingActivation(false);
     }
@@ -347,10 +347,10 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
           <div className="flex items-center gap-2">
             <span className="sr-only">{isVI ? 'Quản lý bản đồ' : 'Map Management'}</span>
             <span className="text-[11px] px-2.5 py-1 rounded-full font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-              {isVI ? 'Active Map:' : 'Active Map:'} {activeMap ? `${activeMap.mapName} (${activeMap.robotMapKey})` : (isVI ? 'chưa đặt' : 'not set')}
+              {isVI ? 'Bản đồ chính:' : 'Active Map:'} {activeMap ? (isVI ? activeMap.mapName : `${activeMap.mapName} (${activeMap.robotMapKey})`) : (isVI ? 'chưa chọn' : 'not set')}
             </span>
             {activation && !activation.consistent && activeMap && (
-              <span className="text-[11px] px-2.5 py-1 rounded-full font-bold bg-amber-50 text-amber-800 border border-amber-200" title={isVI ? 'Robot báo bản đồ khác Active Map' : 'Robot reports another map'}>
+              <span className="text-[11px] px-2.5 py-1 rounded-full font-bold bg-amber-50 text-amber-800 border border-amber-200" title={isVI ? 'Robot đang dùng bản đồ khác với bản đồ chính' : 'Robot reports another map'}>
                 {isVI ? 'Robot đang dùng:' : 'Robot uses:'} {activation.robotActiveMap ?? '—'}
               </span>
             )}
@@ -385,7 +385,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
               className="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer shadow-xs"
             >
               <Layers className="w-3.5 h-3.5" />
-              <span>{isVI ? 'Mở Chỉnh Sửa Bản Đồ' : 'Open Map Studio'}</span>
+              <span>{isVI ? 'Mở Cấu hình bản đồ' : 'Open Map Studio'}</span>
               <ArrowRight className="w-3.5 h-3.5 opacity-80" />
             </button>
           </div>
@@ -412,7 +412,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
               </h3>
               <p className="text-xs text-slate-500 leading-relaxed">
                 {isVI
-                  ? 'Nhập tệp YAML/PGM từ SLAM của Robot, hoặc quét bản đồ trong Mapping Studio rồi "Đăng ký vào House".'
+                  ? 'Tải tệp bản đồ của Robot từ máy tính lên, hoặc quét bản đồ mới ở mục Quét bản đồ rồi lưu vào Nhà.'
                   : 'Import a YAML/PGM map from robot SLAM, or scan one in Mapping Studio and register it.'}
               </p>
             </div>
@@ -437,7 +437,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                 <h2 className="text-sm font-bold text-slate-900">{isVI ? `Bản đồ của nhà (${maps.length})` : `House maps (${maps.length})`}</h2>
                 <p className="text-xs text-slate-500">
                   {isVI
-                    ? '"Xem/Chỉnh sửa" chỉ chọn bản đồ để xem và cấu hình, KHÔNG đổi bản đồ Robot đang dùng. Chỉ "Kích hoạt" mới đổi Active Map.'
+                    ? '"Xem/Chỉnh sửa" chỉ mở bản đồ để xem hoặc thiết lập khu vực, KHÔNG thay đổi bản đồ Robot đang dùng. Chỉ bấm "Kích hoạt" mới đổi bản đồ chính.'
                     : '"View/Edit" only selects a map; it never changes the Active Map. Only "Activate" does.'}
                 </p>
               </div>
@@ -450,7 +450,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                   className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <Undo2 className="w-3.5 h-3.5" />
-                  {isVI ? `Khôi phục Active Map trước (${previousActive.mapName})` : `Roll back to ${previousActive.mapName}`}
+                  {isVI ? `Khôi phục bản đồ chính trước đó (${previousActive.mapName})` : `Roll back to ${previousActive.mapName}`}
                 </button>
               )}
             </div>
@@ -463,7 +463,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                 <span className="font-bold">{isVI ? 'Kích hoạt bản đồ: ' : 'Map activation: '}</span>
                 {activationStatus.tone === 'pending' && <Loader2 className="mr-1 inline h-3 w-3 animate-spin" />}
                 {activationStatus.message}
-                {activationStatus.code && <span className="ml-1 font-mono text-[10px] opacity-70">({activationStatus.code})</span>}
+                {!isVI && activationStatus.code && <span className="ml-1 font-mono text-[10px] opacity-70">({activationStatus.code})</span>}
                 {activationStatus.phase === 'confirmed' && (
                   <button type="button" onClick={() => onNavigateTab && onNavigateTab('navigation')} className="ml-2 font-bold underline">
                     {isVI ? 'Mở tab Điều hướng' : 'Open Navigation'}
@@ -479,7 +479,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                 const isActive = row.badges.includes('ACTIVE');
                 return (
                   <li key={row.map.mapId} className={`flex flex-wrap items-center gap-3 px-3.5 py-2.5 ${row.selected ? 'bg-sky-50/60' : ''}`}>
-                    <span className="grid h-7 min-w-7 place-items-center rounded-lg bg-slate-800 px-1.5 text-[11px] font-bold text-white">Map {row.index}</span>
+                    <span className="grid h-7 min-w-7 place-items-center rounded-lg bg-slate-800 px-1.5 text-[11px] font-bold text-white">{isVI ? `Bản đồ ${row.index}` : `Map ${row.index}`}</span>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="truncate text-xs font-bold text-slate-900">{row.map.mapName}</span>
@@ -519,7 +519,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                         type="button"
                         onClick={() => setActivationConfirm({ kind: 'activate', mapId: row.map.mapId, mapName: row.map.mapName })}
                         disabled={isSendingActivation}
-                        title={isVI ? 'Gửi lại APPLY_MAP vì Robot đang lệch Active Map' : 'Re-send APPLY_MAP because the Robot drifted'}
+                        title={isVI ? 'Gửi lại yêu cầu cập nhật vì robot chưa chuyển sang bản đồ chính' : 'Re-send APPLY_MAP because the Robot drifted'}
                         className="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold flex items-center gap-1 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         <Power className="w-3.5 h-3.5" />{isVI ? 'Đồng bộ lại' : 'Re-sync'}
@@ -550,8 +550,8 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                 <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                   <div className="flex items-center space-x-2">
                     <span className={`w-2.5 h-2.5 rounded-full ${map.mapId === activeMapId ? 'bg-emerald-500 animate-pulse' : 'bg-slate-300'}`} />
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 font-mono">
-                      {isVI ? 'Hình Ảnh Bản Đồ Robot' : 'Robot Map Preview'}
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 font-mono">
+                      {isVI ? 'Ảnh Bản Đồ Robot' : 'Robot Map Preview'}
                     </h3>
                   </div>
                   <div className="flex items-center space-x-2">
@@ -560,10 +560,10 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                       onClick={handleExportZip}
                       disabled={isExporting}
                       className="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-700 text-[11px] font-semibold flex items-center space-x-1.5 transition cursor-pointer disabled:opacity-50"
-                      title={isVI ? 'Tải file zip chứa PGM, map.yaml, zones.yaml, endpoints.yaml' : 'Download ZIP package containing PGM, map.yaml, zones.yaml, endpoints.yaml'}
+                      title={isVI ? 'Tải tệp nén chứa ảnh bản đồ, khu vực và điểm đến' : 'Download ZIP package containing PGM, map.yaml, zones.yaml, endpoints.yaml'}
                     >
                       {isExporting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
-                      <span>{isExporting ? (isVI ? 'Đang xuất...' : 'Exporting...') : (isVI ? 'Xuất ZIP cấu hình' : 'Export ZIP')}</span>
+                      <span>{isExporting ? (isVI ? 'Đang xuất...' : 'Exporting...') : (isVI ? 'Tải gói bản đồ (.zip)' : 'Export ZIP')}</span>
                     </button>
                     {mapImageBlobUrl && (
                       <a
@@ -598,13 +598,24 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                   )}
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500 font-mono">
-                  <span>robotMapKey: {map.robotMapKey}</span>
-                  <span>Frame: {map.frameId || 'map'}</span>
-                </div>
-                <p className="mt-1 truncate font-mono text-[10px] text-slate-400" title={map.imageSha256 ?? undefined}>
-                  SHA-256: {map.imageSha256 ?? (map.imageSha256 === null ? (isVI ? 'chưa có (không kích hoạt được)' : 'unknown') : '—')}
-                </p>
+                {isVI ? (
+                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                    <span title={map.imageSha256 ?? undefined}>
+                      Tình trạng tệp: {map.imageSha256 ? 'Đã xác thực sẵn sàng' : (map.imageSha256 === null ? 'Chưa xác thực (chưa thể kích hoạt)' : '—')}
+                    </span>
+                    <span title={map.robotMapKey}>Hệ quy chiếu: Bản đồ ngôi nhà</span>
+                  </div>
+                ) : (
+                  <>
+                    <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500 font-mono">
+                      <span>robotMapKey: {map.robotMapKey}</span>
+                      <span>Frame: {map.frameId || 'map'}</span>
+                    </div>
+                    <p className="mt-1 truncate font-mono text-[10px] text-slate-400" title={map.imageSha256 ?? undefined}>
+                      SHA-256: {map.imageSha256 ?? (map.imageSha256 === null ? 'unknown' : '—')}
+                    </p>
+                  </>
+                )}
               </div>
 
               {/* Right Column: Metadata Specifications (7 cols) */}
@@ -613,7 +624,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                   <div className="flex items-center justify-between pb-4 border-b border-slate-100">
                     <div>
                       <h2 className="text-sm font-bold text-slate-900">
-                        {isVI ? 'Thông số kỹ thuật Nav2 & SLAM' : 'Nav2 & SLAM Specifications'}
+                        {isVI ? 'Thông số chi tiết bản đồ' : 'Nav2 & SLAM Specifications'}
                       </h2>
                       <p className="text-xs text-slate-500">
                         {isVI ? 'Dữ liệu cấu hình không gian ngôi nhà' : 'Extracted from home space configuration'}
@@ -632,7 +643,6 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                         value={editName}
                         onChange={(e) => setEditName(e.target.value)}
                         disabled={!isOwner}
-                        placeholder={isVI ? 'Nhập tên bản đồ...' : 'Enter map name...'}
                         className="flex-1 px-3 py-2 bg-white rounded-xl border border-slate-300 text-xs text-slate-900 font-medium focus:outline-hidden focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 disabled:bg-slate-50"
                       />
                       {isOwner && (
@@ -657,24 +667,24 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                         <span className="text-[11px] font-semibold">{isVI ? 'Độ phân giải' : 'Resolution'}</span>
                       </div>
                       <span className="text-sm font-bold font-mono text-slate-800">
-                        {map.resolution} <span className="text-xs font-normal text-slate-500">m/cell</span>
+                        {map.resolution} <span className="text-xs font-normal text-slate-500">{isVI ? 'm/ô' : 'm/cell'}</span>
                       </span>
                     </div>
 
                     <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
                       <div className="flex items-center space-x-1.5 text-slate-500 mb-1">
                         <Layers className="w-3.5 h-3.5 text-sky-600" />
-                        <span className="text-[11px] font-semibold">{isVI ? 'Kích thước lưới' : 'Grid Dimensions'}</span>
+                        <span className="text-[11px] font-semibold">{isVI ? 'Kích thước bản đồ' : 'Grid Dimensions'}</span>
                       </div>
                       <span className="text-sm font-bold font-mono text-slate-800">
-                        {map.width} × {map.height} <span className="text-xs font-normal text-slate-500">px</span>
+                        {map.width} × {map.height} <span className="text-xs font-normal text-slate-500">{isVI ? 'ô' : 'px'}</span>
                       </span>
                     </div>
 
                     <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
                       <div className="flex items-center space-x-1.5 text-slate-500 mb-1">
                         <Target className="w-3.5 h-3.5 text-sky-600" />
-                        <span className="text-[11px] font-semibold">{isVI ? 'Gốc tọa độ X, Y' : 'Origin (X, Y)'}</span>
+                        <span className="text-[11px] font-semibold">{isVI ? 'Điểm gốc (X, Y)' : 'Origin (X, Y)'}</span>
                       </div>
                       <span className="text-sm font-bold font-mono text-slate-800">
                         ({map.originX}, {map.originY}) <span className="text-xs font-normal text-slate-500">m</span>
@@ -684,7 +694,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                     <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
                       <div className="flex items-center space-x-1.5 text-slate-500 mb-1">
                         <Compass className="w-3.5 h-3.5 text-sky-600" />
-                        <span className="text-[11px] font-semibold">{isVI ? 'Góc quay Yaw' : 'Origin Yaw'}</span>
+                        <span className="text-[11px] font-semibold">{isVI ? 'Góc xoay gốc' : 'Origin Yaw'}</span>
                       </div>
                       <span className="text-sm font-bold font-mono text-slate-800">
                         {map.originYaw}°
@@ -694,7 +704,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                     <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
                       <div className="flex items-center space-x-1.5 text-slate-500 mb-1">
                         <FolderKanban className="w-3.5 h-3.5 text-sky-600" />
-                        <span className="text-[11px] font-semibold">{isVI ? 'Số phân vùng' : 'Zone Count'}</span>
+                        <span className="text-[11px] font-semibold">{isVI ? 'Số khu vực' : 'Zone Count'}</span>
                       </div>
                       <span className="text-sm font-bold font-mono text-slate-800">
                         {dependencies ? dependencies.zoneCount : (map.zoneCount ?? 0)}
@@ -715,7 +725,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
 
                 <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between">
                   <span className="text-xs text-slate-500">
-                    {isVI ? 'Cập nhật phân vùng & điểm tuần tra của bản đồ đang xem:' : 'Edit zones & patrol points of this map:'}
+                    {isVI ? 'Cập nhật khu vực & điểm đến của bản đồ đang xem:' : 'Edit zones & patrol points of this map:'}
                   </span>
                   <button
                     type="button"
@@ -723,7 +733,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                     className="px-4 py-2 rounded-xl bg-sky-50 text-sky-700 hover:bg-sky-100 text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer"
                   >
                     <Layers className="w-3.5 h-3.5" />
-                    <span>{isVI ? 'Tới trang Cấu hình bản đồ' : 'Open Map Studio'}</span>
+                    <span>{isVI ? 'Mở Cấu hình bản đồ' : 'Open Map Studio'}</span>
                   </button>
                 </div>
               </div>
@@ -733,11 +743,11 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
             <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-6">
               <div className="border-b border-slate-100 pb-4">
                 <h2 className="text-sm font-bold text-slate-900">
-                  {isVI ? `Ràng buộc & Phụ thuộc của "${map.mapName}"` : 'Map Dependencies & References'}
+                  {isVI ? `Dữ liệu đang gắn với "${map.mapName}"` : 'Map Dependencies & References'}
                 </h2>
                 <p className="text-xs text-slate-500">
                   {isVI
-                    ? 'Chỉ các thực thể thuộc bản đồ đang xem; dữ liệu của bản đồ khác không bị ảnh hưởng'
+                    ? 'Chỉ tính các mục thuộc bản đồ này; dữ liệu của bản đồ khác không bị ảnh hưởng'
                     : 'Only entities of the viewed map; other maps are unaffected'}
                 </p>
               </div>
@@ -749,11 +759,11 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                   <span className="text-base font-bold font-mono text-slate-800">{dependencies ? dependencies.activeMissionCount : 0}</span>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
-                  <span className="block text-[11px] text-slate-500 mb-1">{isVI ? 'Vùng hoạt động' : 'Active Zones'}</span>
+                  <span className="block text-[11px] text-slate-500 mb-1">{isVI ? 'Khu vực đang dùng' : 'Active Zones'}</span>
                   <span className="text-base font-bold font-mono text-slate-800">{dependencies ? dependencies.activeZoneCount : 0}</span>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
-                  <span className="block text-[11px] text-slate-500 mb-1">{isVI ? 'Điểm hoạt động' : 'Active EPs'}</span>
+                  <span className="block text-[11px] text-slate-500 mb-1">{isVI ? 'Điểm đang dùng' : 'Active EPs'}</span>
                   <span className="text-base font-bold font-mono text-slate-800">{dependencies ? dependencies.activeEndpointCount : 0}</span>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
@@ -765,7 +775,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                   <span className="text-base font-bold font-mono text-slate-800">{dependencies?.workflowCount ?? 0}</span>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-center">
-                  <span className="block text-[11px] text-slate-500 mb-1">{isVI ? 'Lịch sử sự kiện' : 'Events Ref'}</span>
+                  <span className="block text-[11px] text-slate-500 mb-1">{isVI ? 'Lịch sử đã chạy' : 'Events Ref'}</span>
                   <span className="text-base font-bold font-mono text-slate-800">{dependencies ? dependencies.historyReferenceCount : 0}</span>
                 </div>
               </div>
@@ -775,12 +785,12 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                 <div className="pt-6 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4">
                   <div className="space-y-1">
                     <h4 className="text-xs font-bold text-slate-800">
-                      {isVI ? 'Điều khiển vòng đời bản đồ (Dành cho Chủ Nhà)' : 'Map Lifecycle Controls (Owner Only)'}
+                      {isVI ? 'Quản lý trạng thái bản đồ (Dành cho Chủ Nhà)' : 'Map Lifecycle Controls (Owner Only)'}
                     </h4>
                     <p className="text-[11px] text-slate-500">
                       {deleteReason
                         ?? (isVI
-                          ? 'Xóa chỉ ảnh hưởng tới bản đồ đang xem. Backend từ chối (MAP_IN_USE) nếu bản đồ này còn được tham chiếu.'
+                          ? 'Xóa chỉ ảnh hưởng tới bản đồ đang xem. Hệ thống sẽ không cho xóa nếu bản đồ này vẫn đang được sử dụng.'
                           : 'Deleting only affects the viewed map; the Backend refuses (MAP_IN_USE) while it is referenced.')}
                     </p>
                   </div>
@@ -811,7 +821,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                 </div>
               ) : (
                 <div className="pt-6 border-t border-slate-100 text-xs text-slate-400 italic">
-                  {isVI ? '* Thao tác kích hoạt, vô hiệu hóa và xóa bản đồ chỉ dành cho Chủ Nhà (OWNER).' : '* Activation, deactivation and deletion are restricted to House Owner.'}
+                  {isVI ? '* Thao tác kích hoạt, tạm ngừng và xóa bản đồ chỉ dành cho Chủ Nhà.' : '* Activation, deactivation and deletion are restricted to House Owner.'}
                 </div>
               )}
             </div>
@@ -827,7 +837,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
           houseId={houseId}
           houseName={houseName || 'Ngôi nhà'}
           onImportSuccess={(newMap) => {
-            showToast(isVI ? `Đã thêm bản đồ mới${newMap ? ` "${newMap.mapName}"` : ''}. Active Map chưa thay đổi.` : 'Map added. The Active Map did not change.');
+            showToast(isVI ? `Đã thêm bản đồ mới${newMap ? ` "${newMap.mapName}"` : ''}. Bản đồ chính hiện tại vẫn giữ nguyên.` : 'Map added. The Active Map did not change.');
             if (newMap?.mapId) selectMap(newMap.mapId);
             void houseMaps.refresh();
           }}
@@ -835,7 +845,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
       )}
 
       {/* ============================================================== */}
-      {/* MODAL: XÁC NHẬN KÍCH HOẠT / KHÔI PHỤC ACTIVE MAP               */}
+      {/* MODAL: XÁC NHẬN KÍCH HOẠT / KHÔI PHỤC BẢN ĐỒ CHÍNH              */}
       {/* ============================================================== */}
       {activationConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -844,12 +854,12 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
             <div className="flex items-start justify-between gap-2">
               <h3 className="text-sm font-bold text-slate-900">
                 {activationConfirm.kind === 'activate'
-                  ? (isVI ? `Kích hoạt "${activationConfirm.mapName}" làm Active Map?` : `Activate "${activationConfirm.mapName}"?`)
-                  : (isVI ? `Khôi phục Active Map trước "${activationConfirm.mapName}"?` : `Roll back to "${activationConfirm.mapName}"?`)}
+                  ? (isVI ? `Kích hoạt "${activationConfirm.mapName}" làm bản đồ chính?` : `Activate "${activationConfirm.mapName}"?`)
+                  : (isVI ? `Khôi phục bản đồ chính trước "${activationConfirm.mapName}"?` : `Roll back to "${activationConfirm.mapName}"?`)}
               </h3>
               <button type="button" onClick={() => setActivationConfirm(null)} aria-label={isVI ? 'Đóng' : 'Close'} className="rounded p-1 text-slate-400 hover:bg-slate-100"><X className="h-4 w-4" /></button>
             </div>
-            <p>{isVI ? 'Active Map hiện tại:' : 'Current Active Map:'} <b>{activeMap ? `${activeMap.mapName} (${activeMap.robotMapKey})` : (isVI ? 'chưa đặt' : 'not set')}</b></p>
+            <p>{isVI ? 'Bản đồ chính hiện tại:' : 'Current Active Map:'} <b>{activeMap ? (isVI ? activeMap.mapName : `${activeMap.mapName} (${activeMap.robotMapKey})`) : (isVI ? 'chưa chọn' : 'not set')}</b></p>
             <ul className="list-disc space-y-1 pl-4 leading-5">
               {ACTIVATION_NOTES.map(note => <li key={note}>{note}</li>)}
             </ul>
@@ -882,7 +892,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
               </h3>
               <p className="text-xs text-slate-500">
                 {isVI
-                  ? 'Bản đồ sẽ chuyển sang trạng thái INACTIVE. Robot không thể điều hướng trên bản đồ này cho đến khi được kích hoạt lại.'
+                  ? 'Bản đồ sẽ tạm ngừng sử dụng. Robot không thể di chuyển theo bản đồ này cho đến khi được kích hoạt lại.'
                   : 'Map status will change to INACTIVE.'}
               </p>
             </div>
@@ -940,7 +950,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
               </h3>
               <p className="text-xs text-slate-500">
                 {isVI
-                  ? 'Hành động này không thể hoàn tác. Chỉ bản đồ này và tệp của nó bị xóa; Active Map và các bản đồ khác giữ nguyên.'
+                  ? 'Hành động này không thể hoàn tác. Chỉ bản đồ này và tệp của nó bị xóa; bản đồ chính và các bản đồ khác giữ nguyên.'
                   : 'This action cannot be undone. Only this map is removed; other maps are untouched.'}
               </p>
             </div>
@@ -949,11 +959,11 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
               <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 space-y-1">
                 <div className="flex items-center space-x-1.5 font-bold">
                   <AlertTriangle className="w-4 h-4 text-amber-600" />
-                  <span>{isVI ? 'Bản đồ này vẫn còn dữ liệu phụ thuộc!' : 'Map has active dependencies!'}</span>
+                  <span>{isVI ? 'Bản đồ này vẫn còn dữ liệu đang liên kết!' : 'Map has active dependencies!'}</span>
                 </div>
                 <p className="text-[11px] leading-relaxed">
                   {isVI
-                    ? 'Backend không xóa dây chuyền: nếu bản đồ này còn được Workflow/Mission tham chiếu, thao tác sẽ bị từ chối (MAP_IN_USE). Dữ liệu của các bản đồ khác không cần thay đổi.'
+                    ? 'Hệ thống sẽ từ chối xóa nếu bản đồ này vẫn đang được gắn với quy trình hoặc nhiệm vụ tuần tra. Các bản đồ khác giữ nguyên.'
                     : 'The Backend never cascades: it refuses (MAP_IN_USE) while this map is referenced. Other maps need no change.'}
                 </p>
               </div>
@@ -969,7 +979,6 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                 type="text"
                 value={deleteInputName}
                 onChange={(e) => setDeleteInputName(e.target.value)}
-                placeholder={map.mapName}
                 className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900 focus:bg-white focus:outline-hidden focus:border-red-500 focus:ring-2 focus:ring-red-500/20"
               />
             </div>

@@ -22,7 +22,7 @@ test('Mission create preserves a caller idempotency key and sends the current wo
 test('endpoint failure points to DB Endpoint configuration and never asks for unnecessary Sync Now', async () => {
   const original=authApi.authFetch;
   authApi.authFetch=async()=>Response.json({code:'WORKFLOW_ENDPOINT_NOT_FOUND',message:'Endpoint missing'},{status:409});
-  try {await assert.rejects(missionApi.start(7),error=>error instanceof Error && /endpointKey/.test(error.message) && !/Sync Now/.test(error.message));}
+  try {await assert.rejects(missionApi.start(7),error=>error instanceof Error && /điểm đến/.test(error.message) && !/(Sync Now|Cập nhật cho robot)/.test(error.message));}
   finally {authApi.authFetch=original;}
 });
 test('event polling uses authenticated current routes, forwards abort, and surfaces authorization failures', async () => {

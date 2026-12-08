@@ -496,19 +496,68 @@ export function moveRoomEdge(
  * squares off the 1:1 outer perimeter into closed 90-degree rectangular walls, straightens orthogonal
  * internal partition walls, and dims interior non-structural black obstacle blobs by `interiorObstacleOpacity`.
  */
+export interface SlamWallSegment {
+  id: string;
+  orientation: 'h' | 'v';
+  x1Px: number;
+  y1Px: number;
+  x2Px: number;
+  y2Px: number;
+  x1Pct: number;
+  y1Pct: number;
+  x2Pct: number;
+  y2Pct: number;
+  lengthPx: number;
+  isSpur: boolean;
+}
+
+/**
+ * Cleans exterior black LiDAR obstacle artifacts (floating outside the building walls in unknown space),
+ * squares off the 1:1 outer perimeter into closed 90-degree rectangular walls, straightens orthogonal
+ * internal partition walls, dims interior non-structural black obstacle blobs by `interiorObstacleOpacity`,
+ * and optionally strips protruding dead-end LiDAR spurs (`spurTrimPx`) or user-clicked wall segments (`hiddenWallIds`).
+ */
 export function cleanAndStraightenSlamRaster(
   buffer: MapPixelBuffer | null,
-  options?: { interiorObstacleOpacity?: number }
+  options?: {
+    interiorObstacleOpacity?: number;
+    hiddenWallIds?: readonly string[];
+    spurTrimPx?: number;
+    erasedPixels?: readonly string[];
+  }
 ): {
   dataUrl: string;
   cleanedBuffer: MapPixelBuffer | null;
+  wallSegments: SlamWallSegment[];
+  trimmedSpurCount: number;
 } {
   if (!buffer || buffer.width < 4 || buffer.height < 4) {
-    return { dataUrl: '', cleanedBuffer: null };
+    return { dataUrl: '', cleanedBuffer: null, wallSegments: [], trimmedSpurCount: 0 };
   }
 
   const interiorObstacleOpacity = Math.max(0, Math.min(100, options?.interiorObstacleOpacity ?? 20));
   const obsAlpha = interiorObstacleOpacity / 100;
+  const hiddenWallSet = new Set(
+    (options?.hiddenWallIds ?? []).filter((id): id is string => typeof id === 'string' && id.length > 0)
+  );
+  const spurTrimPx = Math.max(0, Math.min(12, Math.round(options?.spurTrimPx ?? 0)));
+  const totalPixels = buffer.width * buffer.height;
+  const erasedMask = new Uint8Array(totalPixels);
+  let erasedCount = 0;
+  for (const key of options?.erasedPixels ?? []) {
+    if (typeof key !== 'string') continue;
+    const parts = key.split(',');
+    if (parts.length !== 2) continue;
+    const ex = Number.parseInt(parts[0], 10);
+    const ey = Number.parseInt(parts[1], 10);
+    if (Number.isInteger(ex) && Number.isInteger(ey) && ex >= 0 && ex < buffer.width && ey >= 0 && ey < buffer.height) {
+      const idx = ey * buffer.width + ex;
+      if (!erasedMask[idx]) {
+        erasedMask[idx] = 1;
+        erasedCount++;
+      }
+    }
+  }
 
   const { data, width, height } = buffer;
   const total = width * height;
@@ -865,6 +914,123 @@ export function cleanAndStraightenSlamRaster(
     }
   }
 
+  // 2b. Collinear wall alignment: eliminate 1-2px LiDAR step-offs/jogs along straight perimeter/partition walls
+  // while keeping genuine >= 3px alcoves and >= 2px doorways untouched.
+  interface AxisCluster {
+    pos: number;
+    start: number;
+    end: number;
+    thickness: number;
+  }
+  const alignCollinear = (
+    items: AxisCluster[]
+  ): { aligned: AxisCluster[]; bridges: { posMin: number; posMax: number; atStart: number; atEnd: number }[] } => {
+    const visited = new Uint8Array(items.length);
+    const aligned: AxisCluster[] = [];
+    const bridges: { posMin: number; posMax: number; atStart: number; atEnd: number }[] = [];
+
+    for (let i = 0; i < items.length; i++) {
+      if (visited[i]) continue;
+      const group: AxisCluster[] = [];
+      const q = [i];
+      visited[i] = 1;
+      while (q.length > 0) {
+        const cur = items[q.pop()!];
+        group.push(cur);
+        for (let j = 0; j < items.length; j++) {
+          if (visited[j]) continue;
+          const other = items[j];
+          const posDiff = Math.abs(cur.pos - other.pos);
+          const axisGap = Math.max(0, Math.max(cur.start, other.start) - Math.min(cur.end, other.end));
+          if (posDiff <= 2 && axisGap <= 3) {
+            visited[j] = 1;
+            q.push(j);
+          }
+        }
+      }
+
+      if (group.length === 1) {
+        aligned.push(group[0]);
+        continue;
+      }
+
+      let weightedPos = 0;
+      let totalLen = 0;
+      let minPos = Infinity;
+      let maxPos = -Infinity;
+      for (const g of group) {
+        const len = Math.max(1, g.end - g.start + 1);
+        weightedPos += g.pos * len;
+        totalLen += len;
+        if (g.pos < minPos) minPos = g.pos;
+        if (g.pos > maxPos) maxPos = g.pos;
+      }
+      const dominantPos = Math.round(weightedPos / totalLen);
+      const sorted = [...group].sort((a, b) => a.start - b.start);
+
+      let cur: AxisCluster = { ...sorted[0], pos: dominantPos };
+      for (let k = 1; k < sorted.length; k++) {
+        const next = sorted[k];
+        if (next.start <= cur.end + 1) {
+          if (minPos < maxPos) {
+            bridges.push({
+              posMin: minPos,
+              posMax: maxPos,
+              atStart: Math.min(cur.end, next.start) - 2,
+              atEnd: Math.max(cur.end, next.start) + 2,
+            });
+          }
+          cur.end = Math.max(cur.end, next.end);
+          cur.thickness = Math.max(cur.thickness, next.thickness);
+        } else {
+          aligned.push(cur);
+          cur = { ...next, pos: dominantPos };
+        }
+      }
+      aligned.push(cur);
+    }
+
+    return { aligned, bridges };
+  };
+
+  const hResult = alignCollinear(
+    hClusters.map((c) => ({ pos: c.avgY, start: c.minX, end: c.maxX, thickness: c.spanY }))
+  );
+  hClusters.length = 0;
+  for (const c of hResult.aligned) {
+    hClusters.push({ avgY: c.pos, minX: c.start, maxX: c.end, spanX: c.end - c.start + 1, spanY: c.thickness });
+  }
+  const filteredV = vClusters.filter(
+    (v) =>
+      !(
+        v.maxY - v.minY + 1 <= 3 &&
+        hResult.bridges.some(
+          (b) => v.minY >= b.posMin - 1 && v.maxY <= b.posMax + 1 && v.avgX >= b.atStart && v.avgX <= b.atEnd
+        )
+      )
+  );
+  vClusters.length = 0;
+  for (const v of filteredV) vClusters.push(v);
+
+  const vResult = alignCollinear(
+    vClusters.map((c) => ({ pos: c.avgX, start: c.minY, end: c.maxY, thickness: c.spanX }))
+  );
+  vClusters.length = 0;
+  for (const c of vResult.aligned) {
+    vClusters.push({ avgX: c.pos, minY: c.start, maxY: c.end, spanX: c.thickness, spanY: c.end - c.start + 1 });
+  }
+  const filteredH = hClusters.filter(
+    (h) =>
+      !(
+        h.maxX - h.minX + 1 <= 3 &&
+        vResult.bridges.some(
+          (b) => h.minX >= b.posMin - 1 && h.maxX <= b.posMax + 1 && h.avgY >= b.atStart && h.avgY <= b.atEnd
+        )
+      )
+  );
+  hClusters.length = 0;
+  for (const h of filteredH) hClusters.push(h);
+
   // 3. Snap corners: where horizontal and vertical wall segments meet within 3px, bridge to exact 90-degree corner
   for (const hSeg of hClusters) {
     for (const vSeg of vClusters) {
@@ -881,23 +1047,223 @@ export function cleanAndStraightenSlamRaster(
     }
   }
 
-  // 4. Render straightened walls with uniform 2px thickness (or 1px for compact maps)
-  const structuralWall = new Uint8Array(total);
-  const wallThick = width >= 48 && height >= 48 ? 2 : 1;
+  // 3b. Auto-trim tiny 1-2px dead-end ears protruding past 90-degree L-corners
   for (const hSeg of hClusters) {
-    for (let x = hSeg.minX; x <= hSeg.maxX; x++) {
-      for (let t = 0; t < wallThick; t++) {
-        const y = hSeg.avgY + t;
-        if (y >= 0 && y < height) structuralWall[y * width + x] = 1;
+    for (const vSeg of vClusters) {
+      if (hSeg.minX === vSeg.avgX || hSeg.maxX === vSeg.avgX) {
+        if (vSeg.minY < hSeg.avgY && hSeg.avgY - vSeg.minY <= 2) {
+          const hasHAbove = hClusters.some(
+            (other) =>
+              other !== hSeg &&
+              other.avgY < hSeg.avgY &&
+              vSeg.avgX >= other.minX - 2 &&
+              vSeg.avgX <= other.maxX + 2
+          );
+          if (!hasHAbove) vSeg.minY = hSeg.avgY;
+        }
+        if (vSeg.maxY > hSeg.avgY && vSeg.maxY - hSeg.avgY <= 2) {
+          const hasHBelow = hClusters.some(
+            (other) =>
+              other !== hSeg &&
+              other.avgY > hSeg.avgY &&
+              vSeg.avgX >= other.minX - 2 &&
+              vSeg.avgX <= other.maxX + 2
+          );
+          if (!hasHBelow) vSeg.maxY = hSeg.avgY;
+        }
+      }
+      if (vSeg.minY === hSeg.avgY || vSeg.maxY === hSeg.avgY) {
+        if (hSeg.minX < vSeg.avgX && vSeg.avgX - hSeg.minX <= 2) {
+          const hasVLeft = vClusters.some(
+            (other) =>
+              other !== vSeg &&
+              other.avgX < vSeg.avgX &&
+              hSeg.avgY >= other.minY - 2 &&
+              hSeg.avgY <= other.maxY + 2
+          );
+          if (!hasVLeft) hSeg.minX = vSeg.avgX;
+        }
+        if (hSeg.maxX > vSeg.avgX && hSeg.maxX - vSeg.avgX <= 2) {
+          const hasVRight = vClusters.some(
+            (other) =>
+              other !== vSeg &&
+              other.avgX > vSeg.avgX &&
+              hSeg.avgY >= other.minY - 2 &&
+              hSeg.avgY <= other.maxY + 2
+          );
+          if (!hasVRight) hSeg.maxX = vSeg.avgX;
+        }
       }
     }
   }
-  for (const vSeg of vClusters) {
-    for (let y = vSeg.minY; y <= vSeg.maxY; y++) {
-      for (let t = 0; t < wallThick; t++) {
-        const x = vSeg.avgX + t;
-        if (x >= 0 && x < width) structuralWall[y * width + x] = 1;
+
+  // 4. Split walls at T-junctions / crossings into atomic clickable segments, filter hidden/spurs, then render
+  const wallThick = width >= 48 && height >= 48 ? 2 : 1;
+
+  interface AtomicSegment {
+    id: string;
+    orientation: 'h' | 'v';
+    x1Px: number;
+    y1Px: number;
+    x2Px: number;
+    y2Px: number;
+    lengthPx: number;
+    isSpur: boolean;
+  }
+
+  const rawSegments: AtomicSegment[] = [];
+
+  for (const hSeg of hClusters) {
+    const splitSet = new Set<number>([hSeg.minX, hSeg.maxX]);
+    for (const vSeg of vClusters) {
+      if (
+        vSeg.avgX > hSeg.minX + 1 &&
+        vSeg.avgX < hSeg.maxX - (wallThick - 1) &&
+        hSeg.avgY >= vSeg.minY - 2 &&
+        hSeg.avgY <= vSeg.maxY + 2
+      ) {
+        splitSet.add(vSeg.avgX);
       }
+    }
+    const pts = Array.from(splitSet).sort((a, b) => a - b);
+    for (let k = 0; k < pts.length - 1; k++) {
+      const x1 = pts[k];
+      const x2 = pts[k + 1];
+      if (x2 <= x1) continue;
+      rawSegments.push({
+        id: `h:${hSeg.avgY}:${x1}-${x2}`,
+        orientation: 'h',
+        x1Px: x1,
+        y1Px: hSeg.avgY,
+        x2Px: x2,
+        y2Px: hSeg.avgY,
+        lengthPx: x2 - x1 + 1,
+        isSpur: false,
+      });
+    }
+  }
+
+  for (const vSeg of vClusters) {
+    const splitSet = new Set<number>([vSeg.minY, vSeg.maxY]);
+    for (const hSeg of hClusters) {
+      if (
+        hSeg.avgY > vSeg.minY + 1 &&
+        hSeg.avgY < vSeg.maxY - (wallThick - 1) &&
+        vSeg.avgX >= hSeg.minX - 2 &&
+        vSeg.avgX <= hSeg.maxX + 2
+      ) {
+        splitSet.add(hSeg.avgY);
+      }
+    }
+    const pts = Array.from(splitSet).sort((a, b) => a - b);
+    for (let k = 0; k < pts.length - 1; k++) {
+      const y1 = pts[k];
+      const y2 = pts[k + 1];
+      if (y2 <= y1) continue;
+      rawSegments.push({
+        id: `v:${vSeg.avgX}:${y1}-${y2}`,
+        orientation: 'v',
+        x1Px: vSeg.avgX,
+        y1Px: y1,
+        x2Px: vSeg.avgX,
+        y2Px: y2,
+        lengthPx: y2 - y1 + 1,
+        isSpur: false,
+      });
+    }
+  }
+
+  const endpointHasNeighbor = (px: number, py: number, selfId: string, list: readonly AtomicSegment[]): boolean => {
+    for (const other of list) {
+      if (other.id === selfId) continue;
+      if (
+        px >= other.x1Px - 2 &&
+        px <= other.x2Px + 2 &&
+        py >= other.y1Px - 2 &&
+        py <= other.y2Px + 2
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const flagSpurs = (list: AtomicSegment[]): AtomicSegment[] =>
+    list.map((seg) => {
+      const c1 = endpointHasNeighbor(seg.x1Px, seg.y1Px, seg.id, list);
+      const c2 = endpointHasNeighbor(seg.x2Px, seg.y2Px, seg.id, list);
+      return { ...seg, isSpur: !c1 || !c2 };
+    });
+
+  // Track all pre-filter straightened wall pixels so erased segments never fall back to obstacle noise
+  const allStraightWall = new Uint8Array(total);
+  const paintSegment = (mask: Uint8Array, seg: AtomicSegment) => {
+    if (seg.orientation === 'h') {
+      const xEnd = Math.min(width - 1, seg.x2Px + wallThick - 1);
+      for (let x = seg.x1Px; x <= xEnd; x++) {
+        for (let t = 0; t < wallThick; t++) {
+          const y = seg.y1Px + t;
+          if (y >= 0 && y < height) mask[y * width + x] = 1;
+        }
+      }
+    } else {
+      const yEnd = Math.min(height - 1, seg.y2Px + wallThick - 1);
+      for (let y = seg.y1Px; y <= yEnd; y++) {
+        for (let t = 0; t < wallThick; t++) {
+          const x = seg.x1Px + t;
+          if (x >= 0 && x < width) mask[y * width + x] = 1;
+        }
+      }
+    }
+  };
+  for (const seg of rawSegments) paintSegment(allStraightWall, seg);
+
+  let activeSegments = flagSpurs(rawSegments.filter((seg) => !hiddenWallSet.has(seg.id)));
+  let trimmedSpurCount = 0;
+  if (spurTrimPx > 0) {
+    for (let pass = 0; pass < 4; pass++) {
+      const next: AtomicSegment[] = [];
+      let removedInPass = 0;
+      for (const seg of activeSegments) {
+        if (seg.isSpur && seg.lengthPx <= spurTrimPx) {
+          removedInPass++;
+        } else {
+          next.push(seg);
+        }
+      }
+      trimmedSpurCount += removedInPass;
+      activeSegments = flagSpurs(next);
+      if (removedInPass === 0) break;
+    }
+  }
+
+  const wallSegments: SlamWallSegment[] = activeSegments.map((seg) => {
+    if (seg.orientation === 'h') {
+      const yPct = clampPct(((seg.y1Px + wallThick * 0.5) / height) * 100);
+      return {
+        ...seg,
+        x1Pct: clampPct(((seg.x1Px + 0.5) / width) * 100),
+        y1Pct: yPct,
+        x2Pct: clampPct(((seg.x2Px + 0.5) / width) * 100),
+        y2Pct: yPct,
+      };
+    }
+    const xPct = clampPct(((seg.x1Px + wallThick * 0.5) / width) * 100);
+    return {
+      ...seg,
+      x1Pct: xPct,
+      y1Pct: clampPct(((seg.y1Px + 0.5) / height) * 100),
+      x2Pct: xPct,
+      y2Pct: clampPct(((seg.y2Px + 0.5) / height) * 100),
+    };
+  });
+
+  // Render surviving straightened walls, then apply pinpoint pixel erasures
+  const structuralWall = new Uint8Array(total);
+  for (const seg of activeSegments) paintSegment(structuralWall, seg);
+  if (erasedCount > 0) {
+    for (let i = 0; i < total; i++) {
+      if (erasedMask[i]) structuralWall[i] = 0;
     }
   }
 
@@ -926,10 +1292,32 @@ export function cleanAndStraightenSlamRaster(
     rectFloor.set(nextFloor);
   }
 
+  // Fill removed interior wall stubs / erased pixels cleanly with white floor when bordered by interior floor
+  if (hiddenWallSet.size > 0 || trimmedSpurCount > 0 || erasedCount > 0) {
+    for (let y = 1; y < height - 1; y++) {
+      for (let x = 1; x < width - 1; x++) {
+        const i = y * width + x;
+        if ((!allStraightWall[i] && !erasedMask[i]) || structuralWall[i] || rectFloor[i]) continue;
+        let floorNeighbors = 0;
+        for (let dy = -2; dy <= 2; dy++) {
+          const ny = y + dy;
+          if (ny < 0 || ny >= height) continue;
+          for (let dx = -2; dx <= 2; dx++) {
+            const nx = x + dx;
+            if (nx >= 0 && nx < width && rectFloor[ny * width + nx]) {
+              floorNeighbors++;
+            }
+          }
+        }
+        if (floorNeighbors >= 4) rectFloor[i] = 1;
+      }
+    }
+  }
+
   // 6. Identify interior obstacles (furniture/non-structural objects) inside the floor area
   const interiorObstacle = new Uint8Array(total);
   for (let i = 0; i < total; i++) {
-    if (wall[i] && !structuralWall[i]) {
+    if (wall[i] && !allStraightWall[i] && !erasedMask[i]) {
       const x = i % width;
       const y = (i - x) / width;
       let nearStraight = false;
@@ -938,7 +1326,7 @@ export function cleanAndStraightenSlamRaster(
         if (ny < 0 || ny >= height) continue;
         for (let dx = -2; dx <= 2; dx++) {
           const nx = x + dx;
-          if (nx >= 0 && nx < width && structuralWall[ny * width + nx]) {
+          if (nx >= 0 && nx < width && allStraightWall[ny * width + nx]) {
             nearStraight = true;
             break;
           }
@@ -1026,5 +1414,7 @@ export function cleanAndStraightenSlamRaster(
   return {
     dataUrl,
     cleanedBuffer: { data: bufData, width, height },
+    wallSegments,
+    trimmedSpurCount,
   };
 }

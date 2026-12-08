@@ -129,8 +129,12 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>{t('scheduler:backToSchedules')}</span>
             </button>
-            <span className="text-slate-300">/</span>
-            <span className="text-slate-400 font-mono text-[11px]">{schedule.id}</span>
+            {lang !== 'vi' && (
+              <>
+                <span className="text-slate-300">/</span>
+                <span className="text-slate-400 font-mono text-[11px]">{schedule.id}</span>
+              </>
+            )}
             <span className="text-slate-300">/</span>
             <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-sky-50 text-[#0284C7] border border-sky-200">
               {t('scheduler:viewMode')}
@@ -154,7 +158,7 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
               }`}
             >
               {lang === 'vi' 
-                ? (schedule.mode === 'stealth' ? 'CHẾ ĐỘ TÀNG HÌNH' : schedule.mode === 'deterrent' ? 'CHẾ ĐỘ RĂN ĐE' : 'CHẾ ĐỘ TIÊU CHUẨN')
+                ? (schedule.mode === 'stealth' ? 'CHẾ ĐỘ ÊM ÁI' : schedule.mode === 'deterrent' ? 'CHẾ ĐỘ CẢNH BÁO' : 'CHẾ ĐỘ TIÊU CHUẨN')
                 : `${(schedule.mode || 'STANDARD').toUpperCase()} MODE`}
             </span>
 
@@ -290,6 +294,7 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
           <div className="flex flex-wrap gap-1 mt-1.5">
             {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => {
               const isSelected = schedule.days?.includes(day);
+              const dayLabelsVi: Record<string, string> = { Mon: 'T2', Tue: 'T3', Wed: 'T4', Thu: 'T5', Fri: 'T6', Sat: 'T7', Sun: 'CN' };
               return (
                 <span
                   key={day}
@@ -299,7 +304,7 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
                       : 'bg-slate-100 text-slate-400'
                   }`}
                 >
-                  {day}
+                  {lang === 'vi' ? (dayLabelsVi[day] || day) : day}
                 </span>
               );
             })}
@@ -460,7 +465,7 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
                       {/* Config summary & Parameters */}
                       <div className="mt-2 text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100 font-medium">
                         <div className="flex items-center justify-between text-[11px] text-slate-500 font-mono mb-1">
-                          <span>{t('scheduler:dwell')} <strong>{step.dwellSeconds}s</strong></span>
+                          <span>{t('scheduler:dwell')} <strong>{step.dwellSeconds}{lang === 'vi' ? ' giây' : 's'}</strong></span>
                           <span>{t('scheduler:speed_1')} <strong>{step.speedLimit} m/s</strong></span>
                           <span>{t('scheduler:pos')} <strong>({step.x}%, {step.y}%)</strong></span>
                         </div>
@@ -471,7 +476,7 @@ export const ScheduleDetailView: React.FC<ScheduleDetailViewProps> = ({
                           <div className="mt-2 pt-2 border-t border-slate-200 text-[11px] font-mono space-y-1">
                             <div className="text-amber-800 font-bold">
                               {t('scheduler:if')} {step.conditionalConfig.ifCondition}
-                              {step.conditionalConfig.secondCondition && ` OR ${step.conditionalConfig.secondCondition}`}
+                              {step.conditionalConfig.secondCondition && `${lang === 'vi' ? ' HOẶC ' : ' OR '}${step.conditionalConfig.secondCondition}`}
                             </div>
                             <div className="text-emerald-700">
                               ├── {t('scheduler:true')} → {step.conditionalConfig.thenAction}

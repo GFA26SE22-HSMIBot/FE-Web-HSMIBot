@@ -84,10 +84,10 @@ test('rotated maps are rejected and poses are validated', () => {
   assert.equal(isRotatedMap({ originYaw: null }), false);
   assert.equal(isRotatedMap({ originYaw: 0.00005 }), false);
   assert.equal(isRotatedMap({ originYaw: 0.1 }), true);
-  assert.match(poseProblem({ ...map, originYaw: 0.5 }, { x: 0, y: 0, yaw: 0 })!, /originYaw/);
+  assert.match(poseProblem({ ...map, originYaw: 0.5 }, { x: 0, y: 0, yaw: 0 })!, /xoay góc gốc/);
   assert.match(poseProblem(null, { x: 0, y: 0, yaw: 0 })!, /bản đồ/);
   assert.match(poseProblem(map, null)!, /Chưa chọn/);
   assert.match(poseProblem(map, { x: 100, y: 0, yaw: 0 })!, /ngoài/);
-  assert.match(poseProblem(map, { x: 0, y: 0, yaw: 4 })!, /yaw/);
+  assert.match(poseProblem(map, { x: 0, y: 0, yaw: 4 })!, /Hướng quay/);
   assert.equal(poseProblem(map, { x: 0, y: 0, yaw: 0 }), null);
 });

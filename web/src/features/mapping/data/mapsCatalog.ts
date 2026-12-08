@@ -25,8 +25,8 @@ export interface MapCatalogItem {
 export const MAPS_CATALOG: Record<string, MapCatalogItem> = {
   map_classroom_2: {
     key: 'map_classroom_2',
-    name: 'Phòng Học Classroom 2',
-    description: 'Bản đồ phòng học lớn (SLAM Thực Tế)',
+    name: 'Phòng Học Số 2',
+    description: 'Bản đồ phòng học lớn (Quét thực tế)',
     robotMapKey: 'map_classroom_2',
     frameId: 'map',
     resolution: 0.05,

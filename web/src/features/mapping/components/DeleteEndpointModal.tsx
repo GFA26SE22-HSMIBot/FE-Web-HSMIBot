@@ -21,7 +21,7 @@ interface DeleteEndpointModalProps {
 export const DeleteEndpointModal: React.FC<DeleteEndpointModalProps> = ({
   isOpen,
   endpoint,
-  houseName = 'House A',
+  houseName = 'Ngôi nhà',
   onClose,
   onConfirmDelete
 }) => {
@@ -39,7 +39,7 @@ export const DeleteEndpointModal: React.FC<DeleteEndpointModalProps> = ({
       onClose();
     } catch (err: any) {
       console.error('Delete endpoint failed:', err);
-      setErrorMsg(err.message || 'Không thể xóa điểm khỏi cơ sở dữ liệu. Vui lòng kiểm tra lại kết nối mạng.');
+      setErrorMsg(err.message || (isVI ? 'Không thể xóa điểm này. Vui lòng kiểm tra lại kết nối mạng.' : 'Unable to delete endpoint. Please check your connection.'));
     } finally {
       setIsDeleting(false);
     }
@@ -93,14 +93,14 @@ export const DeleteEndpointModal: React.FC<DeleteEndpointModalProps> = ({
 
             <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200 text-xs">
               <div className="bg-white p-2 rounded-lg border border-slate-200">
-                <span className="text-[10px] text-slate-400 block font-mono">{isVI ? 'Tọa độ [map]:' : 'Coordinates [map]:'}</span>
+                <span className="text-[10px] text-slate-400 block font-mono">{isVI ? 'Vị trí trên bản đồ:' : 'Coordinates [map]:'}</span>
                 <span className="font-bold text-slate-800 text-xs font-mono">
                   [{endpoint.x.toFixed(2)}m, {endpoint.y.toFixed(2)}m]
                 </span>
               </div>
               <div className="bg-white p-2 rounded-lg border border-slate-200">
-                <span className="text-[10px] text-slate-400 block font-mono">{isVI ? 'Góc quay (Yaw):' : 'Orientation (Yaw):'}</span>
-                <span className="font-bold text-slate-800 text-xs font-mono">{endpoint.yaw.toFixed(2)} rad</span>
+                <span className="text-[10px] text-slate-400 block font-mono">{isVI ? 'Hướng quay:' : 'Orientation (Yaw):'}</span>
+                <span className="font-bold text-slate-800 text-xs font-mono">{isVI ? `${Math.round(endpoint.yaw * 180 / Math.PI)}°` : `${endpoint.yaw.toFixed(2)} rad`}</span>
               </div>
               <div className="bg-white p-2 rounded-lg border border-slate-200 col-span-2">
                 <span className="text-[10px] text-slate-400 block font-mono">{isVI ? 'Ngôi nhà:' : 'Home:'}</span>
@@ -115,7 +115,7 @@ export const DeleteEndpointModal: React.FC<DeleteEndpointModalProps> = ({
             <div className="space-y-0.5">
               <span className="font-bold block text-amber-900">{isVI ? 'Cảnh báo hệ thống:' : 'System Notice:'}</span>
               <p className="text-[11px] leading-relaxed text-amber-800">
-                {isVI ? 'Điểm đến này sẽ bị xóa khỏi hệ thống. Nếu điểm này nằm trong danh sách nhóm trạm tuần tra (Endpoint Group), nó cũng sẽ bị loại khỏi lộ trình của robot.' : 'This endpoint will be deleted. If included in an Endpoint Group, it will also be excluded from robot patrol routes.'}
+                {isVI ? 'Điểm đến này sẽ bị xóa khỏi hệ thống. Nếu điểm này đang nằm trong nhóm điểm tuần tra, nó cũng sẽ bị loại khỏi lộ trình của robot.' : 'This endpoint will be deleted. If included in an Endpoint Group, it will also be excluded from robot patrol routes.'}
               </p>
             </div>
           </div>

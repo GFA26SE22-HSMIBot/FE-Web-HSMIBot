@@ -85,7 +85,7 @@ export const SupportModal: React.FC<SupportModalProps> = ({ isOpen, onClose, lan
                 <div className="flex items-center space-x-2.5">
                   <Mail className="w-4 h-4 text-slate-700" />
                   <div>
-                    <div className="font-bold text-slate-900">Email Support</div>
+                    <div className="font-bold text-slate-900">{isVI ? 'Hỗ trợ qua Email' : 'Email Support'}</div>
                     <div className="text-[11px] text-slate-500">support@hsmibot.io</div>
                   </div>
                 </div>

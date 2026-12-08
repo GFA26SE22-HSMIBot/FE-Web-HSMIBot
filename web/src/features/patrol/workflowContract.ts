@@ -19,13 +19,13 @@ export function visionConfig(draft: VisionDraft): Record<string, unknown> {
   delete config.max_age_seconds;
   delete config.onDetect;
   if (detectionMode(draft.visionMode)) {
-    if (!Number.isFinite(draft.minConfidence) || draft.minConfidence < 0 || draft.minConfidence > 1) throw new Error('minConfidence: 0..1');
+    if (!Number.isFinite(draft.minConfidence) || draft.minConfidence < 0 || draft.minConfidence > 1) throw new Error('Độ tin cậy nhận diện phải nằm trong khoảng từ 0 đến 1.');
     config.minConfidence = draft.minConfidence;
   }
-  if (!integerInRange(draft.maxAgeSeconds, 1, 10)) throw new Error('maxAgeSeconds: 1..10');
+  if (!integerInRange(draft.maxAgeSeconds, 1, 10)) throw new Error('Thời gian giữ kết quả nhận diện phải là số nguyên từ 1 đến 10 giây.');
   if (draft.visionMode === 'PERSON_DETECTION' && draft.evidenceEnabled) {
-    if (!integerInRange(draft.evidenceDurationSeconds, 1, 10)) throw new Error('onDetect.durationSeconds: 1..10');
-    if (!integerInRange(draft.evidenceMaxImages, 1, 3)) throw new Error('onDetect.maxImages: 1..3');
+    if (!integerInRange(draft.evidenceDurationSeconds, 1, 10)) throw new Error('Thời gian ghi hình khi phát hiện người phải từ 1 đến 10 giây.');
+    if (!integerInRange(draft.evidenceMaxImages, 1, 3)) throw new Error('Số ảnh chụp tối đa khi phát hiện người phải từ 1 đến 3 ảnh.');
     config.onDetect = {
       ...(draft.originalStaticConfig?.onDetect as Record<string, unknown> | undefined),
       captureEvidence: true, captureMode: 'BEST_SHOT', upload: true,
@@ -101,46 +101,63 @@ export function stepWrite(action: string, stepType: string, name: string, config
 
 export function validateStepWrite(step: WorkflowStepWrite): string[] {
   const errors: string[] = [], c = step.staticConfig;
-  const integer = (key: string, min: number, max: number) => { if (!integerInRange(Number(c[key]), min, max)) errors.push(`${key}: ${min}..${max} (integer)`); };
-  const text = (key: string, max: number) => { if (typeof c[key] !== 'string' || !c[key].trim() || c[key].length > max) errors.push(`${key}: 1..${max}`); };
-  if (!EDITABLE_ACTIONS.has(step.action)) errors.push('Action chưa được editor hỗ trợ / Unsupported action');
-  if (!integerInRange(step.timeoutSeconds ?? maxTimeoutSeconds(step.action), 1, maxTimeoutSeconds(step.action))) errors.push('timeoutSeconds không hợp lệ / Invalid timeout');
-  if (step.retryCount !== 0 || step.retryDelaySeconds !== 0) errors.push('Automatic step retry is unavailable');
-  if (Object.keys(step.inputContract).length || Object.keys(step.outputMapping).length) errors.push('Input/output mapping is unavailable');
+  const fieldNames: Record<string, string> = {
+    endpointKey: 'Điểm đến',
+    dockEndpointKey: 'Điểm đỗ hoặc trạm sạc',
+    zoneKey: 'Khu vực tuần tra',
+    durationSeconds: 'Thời gian thực hiện',
+    sampleIntervalMs: 'Chu kỳ đo cảm biến',
+    maxAgeSeconds: 'Thời gian giữ kết quả nhận diện',
+    content: 'Lời nói phát qua loa',
+    description: 'Mô tả sự kiện',
+    message: 'Nội dung cảnh báo',
+  };
+  const fieldLabel = (key: string) => fieldNames[key] || key;
+  const integer = (key: string, min: number, max: number) => {
+    if (!integerInRange(Number(c[key]), min, max)) errors.push(`${fieldLabel(key)} phải là số nguyên từ ${min} đến ${max}.`);
+  };
+  const text = (key: string, max: number) => {
+    if (typeof c[key] !== 'string' || !c[key].trim() || c[key].length > max) errors.push(`${fieldLabel(key)} không được để trống và tối đa ${max} ký tự.`);
+  };
+  if (!EDITABLE_ACTIONS.has(step.action)) errors.push('Thao tác này hiện chưa được hỗ trợ chỉnh sửa.');
+  if (!integerInRange(step.timeoutSeconds ?? maxTimeoutSeconds(step.action), 1, maxTimeoutSeconds(step.action))) errors.push('Thời gian tối đa thực hiện bước không hợp lệ.');
+  if (step.retryCount !== 0 || step.retryDelaySeconds !== 0) errors.push('Chế độ tự động thử lại bước hiện chưa được hỗ trợ.');
+  if (Object.keys(step.inputContract).length || Object.keys(step.outputMapping).length) errors.push('Cấu hình liên kết dữ liệu giữa các bước hiện chưa được hỗ trợ.');
   if (step.action === 'MOVE_TO_POINT' || step.action === 'PATROL_ZONE' || step.action === 'DOCK') {
     text(step.action === 'PATROL_ZONE' ? 'zoneKey' : step.action === 'DOCK' ? 'dockEndpointKey' : 'endpointKey', 255);
-    if (typeof c.maxSpeed !== 'number' || !Number.isFinite(c.maxSpeed) || c.maxSpeed <= 0 || c.maxSpeed > 0.2) errors.push('maxSpeed: >0..0.2 m/s');
+    if (typeof c.maxSpeed !== 'number' || !Number.isFinite(c.maxSpeed) || c.maxSpeed <= 0 || c.maxSpeed > 0.2) errors.push('Tốc độ di chuyển tối đa phải lớn hơn 0 và không vượt quá 0,2 m/s.');
   }
-  if (step.action === 'PATROL_ZONE' && 'returnToStart' in c && typeof c.returnToStart !== 'boolean') errors.push('returnToStart: true / false');
-  if (step.action === 'PATROL_ZONE' && 'dwellSeconds' in c && !(Number.isInteger(c.dwellSeconds) && (c.dwellSeconds as number) >= PATROL_DWELL_MIN_SECONDS && (c.dwellSeconds as number) <= PATROL_DWELL_MAX_SECONDS)) errors.push(`dwellSeconds: ${PATROL_DWELL_MIN_SECONDS}..${PATROL_DWELL_MAX_SECONDS}`);
+  if (step.action === 'PATROL_ZONE' && 'returnToStart' in c && typeof c.returnToStart !== 'boolean') errors.push('Tùy chọn quay về điểm xuất phát không hợp lệ.');
+  if (step.action === 'PATROL_ZONE' && 'dwellSeconds' in c && !(Number.isInteger(c.dwellSeconds) && (c.dwellSeconds as number) >= PATROL_DWELL_MIN_SECONDS && (c.dwellSeconds as number) <= PATROL_DWELL_MAX_SECONDS)) errors.push(`Thời gian dừng quan sát tại mỗi điểm phải là số nguyên từ ${PATROL_DWELL_MIN_SECONDS} đến ${PATROL_DWELL_MAX_SECONDS} giây.`);
   if (step.action === 'WAIT') {
-    if ('duration_seconds' in c) errors.push('WAIT: durationSeconds only');
-    if (typeof c.durationSeconds !== 'number') errors.push(`durationSeconds: ${WAIT_MIN_SECONDS}..${WAIT_MAX_SECONDS} (integer)`);
+    if ('duration_seconds' in c) errors.push('Cấu hình bước chờ không hợp lệ.');
+    if (typeof c.durationSeconds !== 'number') errors.push(`Thời gian chờ phải là số nguyên từ ${WAIT_MIN_SECONDS} đến ${WAIT_MAX_SECONDS} giây.`);
     else integer('durationSeconds', WAIT_MIN_SECONDS, WAIT_MAX_SECONDS);
   }
   if (step.action === 'READ_ENVIRONMENT' || step.action === 'PATROL_ZONE') {
     const sensors = c.sensors;
     // PATROL_ZONE may omit sensors: the Backend then logs all four at every stop.
-    if (!(step.action === 'PATROL_ZONE' && sensors === undefined) && (!Array.isArray(sensors) || !sensors.length || new Set(sensors).size !== sensors.length || sensors.some(s => !['SMOKE','TEMPERATURE','HUMIDITY','AIR_QUALITY'].includes(s)))) errors.push('sensors không hợp lệ / Invalid sensors');
+    if (!(step.action === 'PATROL_ZONE' && sensors === undefined) && (!Array.isArray(sensors) || !sensors.length || new Set(sensors).size !== sensors.length || sensors.some(s => !['SMOKE','TEMPERATURE','HUMIDITY','AIR_QUALITY'].includes(s)))) errors.push('Danh sách cảm biến được chọn chưa hợp lệ.');
     if (step.action === 'READ_ENVIRONMENT') { integer('durationSeconds', 1, 60); integer('sampleIntervalMs', 100, 10000); }
-    if (step.action === 'PATROL_ZONE' && ('pathPattern' in c || 'coverageRequired' in c)) errors.push('PATROL_ZONE uses ordered Zone endpoints, not path patterns');
+    if (step.action === 'PATROL_ZONE' && ('pathPattern' in c || 'coverageRequired' in c)) errors.push('Tuần tra khu vực chạy theo thứ tự các điểm đã đặt trong khu vực.');
   }
   if (step.action === 'ANALYZE_VISION') {
-    if (!['PERSON_DETECTION','FACE_DETECTION','FACE_RECOGNITION','MOTION'].includes(String(c.mode))) errors.push('Invalid vision mode');
-    if ('minConfidence' in c && (!detectionMode(String(c.mode)) || typeof c.minConfidence !== 'number' || !Number.isFinite(c.minConfidence) || c.minConfidence < 0 || c.minConfidence > 1)) errors.push('minConfidence chỉ dùng cho detection / Detection modes only');
+    if (!['PERSON_DETECTION','FACE_DETECTION','FACE_RECOGNITION','MOTION'].includes(String(c.mode))) errors.push('Chế độ quan sát camera chưa hợp lệ.');
+    if ('minConfidence' in c && (!detectionMode(String(c.mode)) || typeof c.minConfidence !== 'number' || !Number.isFinite(c.minConfidence) || c.minConfidence < 0 || c.minConfidence > 1)) errors.push('Độ tin cậy chỉ áp dụng cho chế độ phát hiện người hoặc khuôn mặt (từ 0 đến 1).');
     integer('maxAgeSeconds', 1, 10);
   }
   if (step.action === 'CAPTURE_MEDIA') {
-    if (!['SNAPSHOT','VIDEO'].includes(String(c.mode))) errors.push('mode: SNAPSHOT / VIDEO');
+    if (!['SNAPSHOT','VIDEO'].includes(String(c.mode))) errors.push('Chế độ ghi hình chỉ hỗ trợ chụp ảnh hoặc quay video.');
     if (c.mode === 'VIDEO') integer('durationSeconds', 1, 15);
   }
-  if (step.action === 'PLAY_AUDIO') { if (c.mode !== 'TTS') errors.push('mode: TTS'); text('content', 200); }
+  if (step.action === 'PLAY_AUDIO') { if (c.mode !== 'TTS') errors.push('Chế độ phát âm thanh chỉ hỗ trợ đọc văn bản thành giọng nói.'); text('content', 200); }
   if (step.action === 'LOG_EVENT' || step.action === 'PUSH_ALERT') {
     const code = step.action === 'LOG_EVENT' ? 'eventType' : 'alertType';
-    if (typeof c[code] !== 'string' || !/^[A-Z][A-Z0-9_]{0,79}$/.test(c[code])) errors.push(`${code}: A-Z, 0-9, _; 1..80`);
-    if (!['INFO','LOW','MEDIUM','HIGH','WARNING','CRITICAL'].includes(String(c.severity))) errors.push('Invalid severity');
+    const codeLabel = step.action === 'LOG_EVENT' ? 'Mã loại sự kiện' : 'Mã loại cảnh báo';
+    if (typeof c[code] !== 'string' || !/^[A-Z][A-Z0-9_]{0,79}$/.test(c[code])) errors.push(`${codeLabel} phải bắt đầu bằng chữ in hoa, chỉ gồm chữ cái không dấu (A–Z), số (0–9) và dấu gạch dưới (_), dài 1–80 ký tự.`);
+    if (!['INFO','LOW','MEDIUM','HIGH','WARNING','CRITICAL'].includes(String(c.severity))) errors.push('Mức độ sự kiện hoặc cảnh báo không hợp lệ.');
     text(step.action === 'LOG_EVENT' ? 'description' : 'message', step.action === 'LOG_EVENT' ? 2000 : 1000);
-    if (c.title !== undefined && (typeof c.title !== 'string' || !c.title.trim() || c.title.length > 255)) errors.push('title: 1..255');
+    if (c.title !== undefined && (typeof c.title !== 'string' || !c.title.trim() || c.title.length > 255)) errors.push('Tiêu đề không được để trống và tối đa 255 ký tự.');
   }
   return errors;
 }

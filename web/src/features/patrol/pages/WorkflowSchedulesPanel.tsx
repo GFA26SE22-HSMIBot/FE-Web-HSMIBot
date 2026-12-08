@@ -6,6 +6,7 @@ import {
   Check, ChevronRight, AlertTriangle
 } from 'lucide-react';
 import { Language } from '../../../types';
+import { describeError } from '../../../services/apiErrors';
 import { parseBackendDate } from '../../../utils/dateTime';
 import { KpiCardsSkeleton, ScheduleGridSkeleton, ScheduleHistorySkeleton, ShimmerBlock } from '../../../components/ui/SkeletonShimmer';
 import { PaginationBar } from '../../../components/ui/PaginationBar';
@@ -94,7 +95,7 @@ function toScheduleLocal(value: string | null | undefined, timeZone: string): st
 
 function skipReason(reason: string, vi: boolean): string {
   const labels: Record<string, [string, string]> = {
-    ROBOT_OFFLINE: ['Robot mất kết nối', 'Robot offline'],
+    ROBOT_OFFLINE: ['Robot ngoại tuyến', 'Robot offline'],
     ROBOT_BUSY: ['Robot đang bận', 'Robot busy'],
     ROBOT_ERROR: ['Robot gặp lỗi', 'Robot error'],
     ROBOT_STATUS_UNKNOWN: ['Chưa rõ trạng thái Robot', 'Robot status unknown'],
@@ -162,8 +163,78 @@ interface ScheduleMemoryCache {
   stats: ScheduleStats;
   workflows: WorkflowDefinition[];
   robots: HouseRobotSummary[];
+  fetchedAt?: number;
 }
 const scheduleMemoryCache = new Map<string, ScheduleMemoryCache>();
+const schedulePanelPrefetchInFlight = new Map<number, Promise<void>>();
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('hsmibot:session-expired', () => {
+    scheduleMemoryCache.clear();
+    schedulePanelPrefetchInFlight.clear();
+  });
+}
+
+export async function prefetchWorkflowSchedules(houseId: number): Promise<void> {
+  if (!houseId) return;
+  const baseKey = `${houseId}_0_ALL_`;
+  const existing = scheduleMemoryCache.get(baseKey);
+  if (existing?.fetchedAt && Date.now() - existing.fetchedAt < 45_000) return;
+
+  const inflight = schedulePanelPrefetchInFlight.get(houseId);
+  if (inflight) return inflight;
+
+  const task = Promise.all([
+    scheduleApi.list(houseId, 0, SCHEDULE_PAGE_SIZE, 'createdAt,desc', { status: 'ALL', search: '' }),
+    workflowApi.list(houseId, 0, 100, 'ACTIVE').catch(() => ({ items: [], content: [] })),
+    missionApi.listRobots(houseId).catch(() => []),
+  ])
+    .then(async ([schedPage, wfPage, robotList]) => {
+      const nextS = schedPage.content || [];
+      const nextTotalPages = Math.max(0, schedPage.totalPages || 0);
+      const nextTotalElements = schedPage.totalElements ?? nextS.length;
+
+      let nextStats: ScheduleStats;
+      if (nextTotalPages <= 1) {
+        nextStats = {
+          total: nextTotalElements,
+          active: nextS.filter(s => s.status === 'ACTIVE').length,
+          paused: nextS.filter(s => s.status === 'PAUSED').length,
+        };
+      } else {
+        const [activeMeta, pausedMeta] = await Promise.all([
+          scheduleApi.list(houseId, 0, 1, 'createdAt,desc', { status: 'ACTIVE' }).catch(() => null),
+          scheduleApi.list(houseId, 0, 1, 'createdAt,desc', { status: 'PAUSED' }).catch(() => null),
+        ]);
+        nextStats = {
+          total: nextTotalElements,
+          active: activeMeta?.totalElements ?? 0,
+          paused: pausedMeta?.totalElements ?? 0,
+        };
+      }
+
+      const nextW = wfPage.items || wfPage.content || [];
+      const nextR = robotList || [];
+      scheduleMemoryCache.set(baseKey, {
+        schedules: nextS,
+        totalPages: nextTotalPages,
+        totalElements: nextTotalElements,
+        stats: nextStats,
+        workflows: nextW,
+        robots: nextR,
+        fetchedAt: Date.now(),
+      });
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      if (schedulePanelPrefetchInFlight.get(houseId) === task) {
+        schedulePanelPrefetchInFlight.delete(houseId);
+      }
+    });
+
+  schedulePanelPrefetchInFlight.set(houseId, task);
+  return task;
+}
 
 export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
   lang,
@@ -352,6 +423,7 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
         stats: nextStats,
         workflows: nextW,
         robots: nextR,
+        fetchedAt: Date.now(),
       });
       if (nextTotalPages > schedulePage + 1) {
         prefetchSchedulePage(schedulePage + 1, { stats: nextStats, workflows: nextW, robots: nextR });
@@ -373,6 +445,9 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
       setRobots(c.robots);
       setHasLoadedOnce(true);
       setLoading(false);
+      if (c.fetchedAt && Date.now() - c.fetchedAt < 30_000) {
+        return;
+      }
     } else if (!hasLoadedOnce) {
       setSchedules([]);
       setScheduleTotalPages(0);
@@ -983,7 +1058,6 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                         maxLength={120}
                         value={formData.name}
                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                        placeholder={vi ? 'Nhập tên lịch trình' : 'Schedule name'}
                         className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                       />
                     </div>
@@ -1055,7 +1129,6 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                         maxLength={500}
                         value={formData.description || ''}
                         onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                        placeholder={vi ? 'Ghi chú ngắn (tùy chọn)' : 'Short note (optional)'}
                         className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                       />
                     </div>
@@ -1168,7 +1241,7 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
 
                     {repeatMode === 'RAW' && (
                       <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-800">
-                        {vi ? `Lịch này đang dùng cron ${formData.cronExpression}. Chọn Hằng ngày hoặc Theo thứ để thay bằng lịch mới; các lần đã ghi không đổi.` : `This schedule uses cron ${formData.cronExpression}. Choose Daily or Weekly to replace future slots.`}
+                        {vi ? 'Lịch này đang dùng lịch lặp nâng cao. Chọn Hằng ngày hoặc Theo thứ để thay bằng lịch mới; các lần đã ghi không đổi.' : `This schedule uses cron ${formData.cronExpression}. Choose Daily or Weekly to replace future slots.`}
                       </div>
                     )}
 
@@ -1294,7 +1367,9 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                                   : 'bg-sky-50 text-sky-700'
                               }`}
                             >
-                              {item.status === 'SKIPPED' ? (vi ? 'Bỏ qua' : 'Skipped') : item.status === 'TRIGGERED' ? (vi ? 'Đã chạy' : 'Triggered') : item.status}
+                              {vi
+  ? ({ SKIPPED: 'Bỏ qua', TRIGGERED: 'Đã chạy', FAILED: 'Thất bại', CANCELLED: 'Đã hủy', COMPLETED: 'Hoàn thành', PENDING: 'Đang chờ' }[item.status] || item.status)
+  : (item.status === 'SKIPPED' ? 'Skipped' : item.status === 'TRIGGERED' ? 'Triggered' : item.status)}
                             </span>
                             <span className="font-semibold text-slate-800">
                               {formatDateTime(item.scheduledAt, vi)}
@@ -1308,7 +1383,7 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                           )}
                           {item.errorMessage && (
                             <div className={`text-[11px] ${item.status === 'SKIPPED' ? 'text-amber-700' : 'text-rose-600'}`}>
-                              {item.status === 'SKIPPED' ? skipReason(item.errorMessage, vi) : item.errorMessage}
+                              {item.status === 'SKIPPED' ? skipReason(item.errorMessage, vi) : (vi ? (describeError(item.errorMessage, true)?.message || item.errorMessage) : item.errorMessage)}
                             </div>
                           )}
                         </div>

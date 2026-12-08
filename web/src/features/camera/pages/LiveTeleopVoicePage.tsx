@@ -5,6 +5,7 @@ import {
 import type { Language } from '../../../types';
 import type { HouseDetail } from '../../../services/houseApi';
 import { RobotCameraFeed } from '../components/RobotCameraFeed';
+import { CameraMiniMapPip } from '../components/CameraMiniMapPip';
 import { TeleopPad } from '../components/TeleopPad';
 import { useLiveRecognition } from '../hooks/useLiveRecognition';
 import { useLiveFire } from '../hooks/useLiveFire';
@@ -57,7 +58,7 @@ const CameraWorkspace: React.FC<{
 
   return (
     <div className="mx-auto max-w-[1700px] p-4 lg:p-6 space-y-6" data-testid="camera-workspace">
-      <h1 className="sr-only">{vi ? 'Camera Giám Sát & Điều Khiển Teleop' : 'Surveillance Camera & Teleop Control'}</h1>
+      <h1 className="sr-only">{vi ? 'Camera Giám Sát & Điều Khiển Robot' : 'Surveillance Camera & Teleop Control'}</h1>
 
       {notice && (
         <div className="px-4 py-2.5 rounded-2xl bg-blue-50 border border-blue-200 text-xs text-blue-800 font-semibold flex items-center space-x-2 animate-in fade-in">
@@ -66,10 +67,10 @@ const CameraWorkspace: React.FC<{
         </div>
       )}
 
-      {/* Live Camera Viewport & Teleop Motion Controller */}
-      <div className="grid min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+      {/* Live Camera Viewport & Right Control Column (Compact Teleop + External 2D Map) */}
+      <div className="grid min-w-0 grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,0.95fr)]">
 
-        {/* Left Column: Live Camera Viewport. Streaming is independent of Teleop and of any Mission. */}
+        {/* Left Column: Live Camera Viewport (unobstructed). Streaming is independent of Teleop and of any Mission. */}
         <section
           aria-label={vi ? 'Camera trực tiếp' : 'Live camera'}
           ref={viewport}
@@ -97,7 +98,9 @@ const CameraWorkspace: React.FC<{
             <div className="rounded-xl border border-white/10 bg-black/60 px-3.5 py-2 font-mono text-[11px] text-slate-400" data-testid="camera-pose">
               <div className="flex items-center gap-2 text-xs font-bold text-white">
                 <Navigation className="h-4 w-4 text-blue-400" />
-                X: {pose ? pose.x.toFixed(2) : '—'} m | Y: {pose ? pose.y.toFixed(2) : '—'} m
+                {vi
+                  ? `Vị trí hiện tại: ${pose ? `(${pose.x.toFixed(2)}, ${pose.y.toFixed(2)}) m` : '—'}`
+                  : `X: ${pose ? pose.x.toFixed(2) : '—'} m | Y: ${pose ? pose.y.toFixed(2) : '—'} m`}
               </div>
               <p className="mt-1">
                 {vi ? 'Hướng' : 'Heading'}: {heading === null ? '—' : heading.toFixed(0)}°
@@ -111,33 +114,43 @@ const CameraWorkspace: React.FC<{
           </div>
         </section>
 
-        {/* Right Column: Teleop Motion Controller — the shared pad, identical to Mapping Studio's. */}
-        <section aria-labelledby="teleop-title" className="space-y-5 rounded-3xl border border-slate-200/90 bg-white p-5 shadow-2xs">
-          <div className="flex min-w-0 items-center gap-3 border-b border-slate-100 pb-4">
-            <div className="shrink-0 rounded-2xl bg-blue-50 p-2.5 text-blue-600">
-              <SlidersHorizontal className="h-5 w-5" />
+        {/* Right Column: Compact Teleop Motion Controller + Standalone 2D Map */}
+        <div className="space-y-4 min-w-0">
+          <section aria-labelledby="teleop-title" className="space-y-3 rounded-3xl border border-slate-200/90 bg-white p-4 shadow-2xs">
+            <div className="flex min-w-0 items-center gap-2.5 border-b border-slate-100 pb-2.5">
+              <div className="shrink-0 rounded-xl bg-blue-50 p-2 text-blue-600">
+                <SlidersHorizontal className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <h2 id="teleop-title" className="text-xs sm:text-sm font-extrabold text-slate-900">
+                  {vi ? 'Điều khiển hướng di chuyển robot' : 'Robot Motion Controller (Teleop D-Pad)'}
+                </h2>
+                <p className="mt-0.5 text-[10px] leading-3.5 text-slate-500">
+                  {vi
+                    ? 'Nhấn giữ để di chuyển, thả tay để dừng. Nút DỪNG sẽ tạm dừng robot từ ứng dụng; để ngắt ngay lập tức, hãy dùng nút dừng trên thân robot.'
+                    : 'Hold to drive, release to stop. STOP is a software stop over the network (zero velocity), not a hardware E-stop; the Robot keeps its own watchdog.'}
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 id="teleop-title" className="text-sm font-extrabold text-slate-900">
-                {vi ? 'Bộ Điều Khiển Chuyển Động Robot (Teleop D-Pad)' : 'Robot Motion Controller (Teleop D-Pad)'}
-              </h2>
-              <p className="mt-0.5 text-[11px] leading-4 text-slate-500">
-                {vi
-                  ? 'Nhấn giữ để đi, thả để dừng. Nút DỪNG là dừng mềm qua mạng (vận tốc 0), không phải E-Stop cứng; Robot vẫn có watchdog riêng.'
-                  : 'Hold to drive, release to stop. STOP is a software stop over the network (zero velocity), not a hardware E-stop; the Robot keeps its own watchdog.'}
-              </p>
-            </div>
-          </div>
 
-          <TeleopPad
-            vi={vi}
+            <TeleopPad
+              vi={vi}
+              houseId={houseId}
+              robotId={status?.robotId ?? null}
+              online={!!status?.online}
+              limits={status?.teleop ?? null}
+              density="compact"
+            />
+          </section>
+
+          <CameraMiniMapPip
             houseId={houseId}
-            robotId={status?.robotId ?? null}
-            online={!!status?.online}
-            limits={status?.teleop ?? null}
-            density="comfortable"
+            pose={pose}
+            online={Boolean(status?.online)}
+            lang={lang}
+            variant="card"
           />
-        </section>
+        </div>
 
       </div>
     </div>

@@ -155,7 +155,7 @@ export const WorkflowOrchestratorView: React.FC<WorkflowOrchestratorViewProps> =
       y: 84,
       dwellSeconds: 20,
       speedLimit: 0.7,
-      configSummary: '20s • FaceNet Scan • Log Unknown',
+      configSummary: lang === 'vi' ? '20 giây • Nhận diện khuôn mặt • Ghi nhận người lạ' : '20s • FaceNet Scan • Log Unknown',
       securityConfig: {
         scanMode: '360',
         faceRecognition: true,
@@ -210,15 +210,25 @@ export const WorkflowOrchestratorView: React.FC<WorkflowOrchestratorViewProps> =
         const updated = { ...s, ...partial };
         // Generate automatic config summary if needed
         if (updated.type === 'SECURITY_SCAN' && updated.securityConfig) {
-          updated.configSummary = `${updated.dwellSeconds}s • ${updated.securityConfig.scanMode}° Scan • ${updated.securityConfig.faceRecognition ? 'Face ID' : 'Basic'}`;
+          updated.configSummary = lang === 'vi'
+            ? `${updated.dwellSeconds} giây • Quét ${updated.securityConfig.scanMode}° • ${updated.securityConfig.faceRecognition ? 'Nhận diện khuôn mặt' : 'Cơ bản'}`
+            : `${updated.dwellSeconds}s • ${updated.securityConfig.scanMode}° Scan • ${updated.securityConfig.faceRecognition ? 'Face ID' : 'Basic'}`;
         } else if (updated.type === 'ENVIRONMENT_SENSE' && updated.environmentConfig) {
-          updated.configSummary = `${updated.dwellSeconds}s • Gas > ${updated.environmentConfig.gasThresholdPpm}ppm • Temp > ${updated.environmentConfig.tempThresholdCelsius}°C`;
+          updated.configSummary = lang === 'vi'
+            ? `${updated.dwellSeconds} giây • Gas > ${updated.environmentConfig.gasThresholdPpm} ppm • Nhiệt độ > ${updated.environmentConfig.tempThresholdCelsius}°C`
+            : `${updated.dwellSeconds}s • Gas > ${updated.environmentConfig.gasThresholdPpm}ppm • Temp > ${updated.environmentConfig.tempThresholdCelsius}°C`;
         } else if (updated.type === 'CONDITIONAL_BRANCH' && updated.conditionalConfig) {
-          updated.configSummary = `IF ${updated.conditionalConfig.ifCondition}`;
+          updated.configSummary = lang === 'vi'
+            ? `Nếu ${updated.conditionalConfig.ifCondition}`
+            : `IF ${updated.conditionalConfig.ifCondition}`;
         } else if (updated.type === 'DOCK_CHARGE') {
-          updated.configSummary = 'Auto-Dock • Target 100% • ROS2 Diagnostics';
+          updated.configSummary = lang === 'vi'
+            ? 'Về trạm sạc • Mục tiêu pin 100% • Tự kiểm tra'
+            : 'Auto-Dock • Target 100% • ROS2 Diagnostics';
         } else if (updated.type === 'NAVIGATE') {
-          updated.configSummary = `Max Speed ${updated.speedLimit}m/s • ${updated.navigateConfig?.obstacleStrategy || 'Dynamic Reroute'}`;
+          updated.configSummary = lang === 'vi'
+            ? `Tốc độ tối đa ${updated.speedLimit} m/s • ${updated.navigateConfig?.obstacleStrategy || 'Tự động tránh vật cản'}`
+            : `Max Speed ${updated.speedLimit}m/s • ${updated.navigateConfig?.obstacleStrategy || 'Dynamic Reroute'}`;
         }
         return updated;
       })
@@ -240,7 +250,7 @@ export const WorkflowOrchestratorView: React.FC<WorkflowOrchestratorViewProps> =
       y: defaultEndpoint.y,
       dwellSeconds: type === 'DOCK_CHARGE' ? 60 : type === 'SECURITY_SCAN' ? 15 : 20,
       speedLimit: 0.7,
-      configSummary: `${meta.category} step initialized`,
+      configSummary: lang === 'vi' ? `Đã khởi tạo bước ${meta.labelVI.toLowerCase()}` : `${meta.category} step initialized`,
       securityConfig: type === 'SECURITY_SCAN' ? {
         scanMode: '360',
         faceRecognition: true,
@@ -252,10 +262,10 @@ export const WorkflowOrchestratorView: React.FC<WorkflowOrchestratorViewProps> =
         tempThresholdCelsius: 60
       } : undefined,
       conditionalConfig: type === 'CONDITIONAL_BRANCH' ? {
-        ifCondition: 'Gas > 400 ppm',
-        secondCondition: 'Temperature > 60°C',
-        thenAction: 'Trigger Fire Alert',
-        elseAction: 'Continue Workflow'
+        ifCondition: lang === 'vi' ? 'Khí gas > 400 ppm' : 'Gas > 400 ppm',
+        secondCondition: lang === 'vi' ? 'Nhiệt độ > 60°C' : 'Temperature > 60°C',
+        thenAction: lang === 'vi' ? 'Báo cháy & gửi cảnh báo khẩn' : 'Trigger Fire Alert',
+        elseAction: lang === 'vi' ? 'Tiếp tục kịch bản' : 'Continue Workflow'
       } : undefined,
       dockConfig: type === 'DOCK_CHARGE' ? {
         stationEndpoint: 'Trạm Sạc Tự Động',
@@ -303,7 +313,7 @@ export const WorkflowOrchestratorView: React.FC<WorkflowOrchestratorViewProps> =
       return { ...wf, steps: renumbered };
     });
 
-    onToast('Đã xóa bước khỏi workflow.');
+    onToast('Đã xóa bước khỏi kịch bản.');
   };
 
   // Reorder steps inside the builder
@@ -404,7 +414,7 @@ export const WorkflowOrchestratorView: React.FC<WorkflowOrchestratorViewProps> =
         triggerDisplayVI: savedWf.schedule || 'Thủ công',
         triggerDisplayEN: savedWf.schedule || 'Manual',
         time: '12:00',
-        frequencyVI: 'Đã kích hoạt từ Workflow Builder',
+        frequencyVI: 'Đã kích hoạt từ trình thiết kế kịch bản',
         frequencyEN: 'Deployed from Workflow Builder',
         days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
         zonesVI: Array.from(new Set(savedWf.steps.map(s => s.endpointName))),

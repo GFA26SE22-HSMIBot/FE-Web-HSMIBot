@@ -111,7 +111,7 @@ export function previewState(input: {
 }
 
 export const PREVIEW_STATE_LABELS: Record<PreviewState, string> = {
-  OFFLINE: 'Robot offline',
+  OFFLINE: 'Robot ngoại tuyến',
   ERROR: 'Lỗi tải bản đồ',
   IDLE: 'Chưa ở chế độ quét',
   WAITING: 'Đang chờ khung đầu tiên',
@@ -158,7 +158,7 @@ export type StudioAction = 'start' | 'stop' | 'save' | 'apply' | 'rollback' | 'r
 export function actionBlock(action: StudioAction, ctx: StudioContext, extra: { name?: string } = {}): string | null {
   const mode = effectiveMode(ctx.mode);
   if (!ctx.hasRobot) return 'Nhà chưa có Robot.';
-  if (action !== 'teleop' && !ctx.isOwner) return 'Chỉ chủ nhà (OWNER) mới có quyền thực hiện thao tác này.';
+  if (action !== 'teleop' && !ctx.isOwner) return 'Chỉ chủ nhà mới có quyền thực hiện thao tác này.';
   // Registering a saved bundle only adds a House Map on the Backend; no Robot operation.
   if (action === 'register') return null;
   if (!ctx.online) return 'Robot đang ngoại tuyến.';
@@ -232,13 +232,13 @@ export function describeRequest(request: OperationRequestView | null | undefined
     return { tone: 'error', message: 'Hết thời gian chờ, Robot không phản hồi. Trạng thái Robot không thay đổi theo yêu cầu này.', code: request.code ?? null, final: true };
   }
   if (request.status === 'REJECTED') {
-    return { tone: 'error', message: `Robot từ chối: ${codeMessage(request.code) ?? request.code ?? 'không rõ lý do'}`, code: request.code ?? null, final: true };
+    return { tone: 'error', message: `Robot từ chối: ${codeMessage(request.code) ?? 'không rõ lý do'}`, code: request.code ?? null, final: true };
   }
   if (mode && mode.lastRequestId === request.requestId && mode.lastResult) {
     const ok = mode.lastResult in MODE_RESULT_MESSAGES;
     return {
       tone: ok ? 'success' : 'error',
-      message: codeMessage(mode.lastResult) ?? mode.lastResult,
+      message: codeMessage(mode.lastResult) ?? (ok ? 'Robot đã hoàn tất yêu cầu.' : 'Không thể hoàn tất yêu cầu trên Robot.'),
       code: mode.lastResult,
       final: true,
     };
@@ -251,7 +251,8 @@ export function describeRequest(request: OperationRequestView | null | undefined
 /** Human wording for a telemetry lastResult code without a tracked request. */
 export function resultMessage(result: string | null | undefined): { tone: 'success' | 'error'; message: string } | null {
   if (!result) return null;
-  return { tone: result in MODE_RESULT_MESSAGES ? 'success' : 'error', message: codeMessage(result) ?? result };
+  const ok = result in MODE_RESULT_MESSAGES;
+  return { tone: ok ? 'success' : 'error', message: codeMessage(result) ?? (ok ? 'Robot đã hoàn tất thao tác.' : 'Robot báo thao tác chưa thành công.') };
 }
 
 export const MODE_LABELS: Record<string, string> = {

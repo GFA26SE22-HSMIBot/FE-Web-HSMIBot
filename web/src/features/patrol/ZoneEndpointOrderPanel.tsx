@@ -94,7 +94,7 @@ export const ZoneEndpointOrderPanel: React.FC<{
       <div className="flex items-center justify-between border-b border-slate-100 pb-2">
         <div className="flex items-center gap-1.5 font-bold text-slate-800">
           <Navigation className="h-3.5 w-3.5 text-sky-600" />
-          <span>{vi ? 'Điểm tuần tra thuộc Zone' : 'Zone Patrol Waypoints'}</span>
+          <span>{vi ? 'Điểm tuần tra thuộc khu vực' : 'Zone Patrol Waypoints'}</span>
         </div>
         <span className="font-mono text-[10px] text-slate-400">
           {ordered.length}/16 {vi ? 'điểm' : 'pts'}
@@ -123,9 +123,11 @@ export const ZoneEndpointOrderPanel: React.FC<{
                       <span className="font-bold text-slate-900 truncate block text-[11px]">
                         {endpoint.name}
                       </span>
-                      <span className="font-mono text-[9px] text-slate-400 block truncate">
-                        {endpoint.endpointKey}
-                      </span>
+                      {!vi && (
+                        <span className="font-mono text-[9px] text-slate-400 block truncate">
+                          {endpoint.endpointKey}
+                        </span>
+                      )}
                     </div>
                   </div>
 
@@ -156,7 +158,7 @@ export const ZoneEndpointOrderPanel: React.FC<{
                       aria-label={`Remove ${endpoint.endpointKey}`}
                       onClick={() => change(ordered.filter((e) => e.endpointId !== endpoint.endpointId))}
                       className="rounded p-1 text-rose-500 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-20 cursor-pointer"
-                      title={vi ? 'Xóa khỏi Zone' : 'Remove from zone'}
+                      title={vi ? 'Xóa khỏi khu vực' : 'Remove from zone'}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -168,7 +170,7 @@ export const ZoneEndpointOrderPanel: React.FC<{
             <div className="rounded-lg border border-dashed border-amber-200 bg-amber-50/60 p-2.5 text-center text-[11px] text-amber-800">
               <p className="font-semibold">{vi ? 'Chưa có điểm tuần tra nào' : 'No patrol waypoints yet'}</p>
               <p className="mt-0.5 text-[10px] text-amber-700/80">
-                {vi ? 'Cần ít nhất 1 Endpoint để chạy PATROL_ZONE.' : 'At least 1 endpoint is required for PATROL_ZONE.'}
+                {vi ? 'Cần ít nhất 1 điểm đến để chạy tuần tra khu vực.' : 'At least 1 endpoint is required for PATROL_ZONE.'}
               </p>
             </div>
           )}
@@ -176,13 +178,13 @@ export const ZoneEndpointOrderPanel: React.FC<{
           {zoneType && zoneType === 'KEEP_OUT' ? (
             <p className="rounded-lg bg-rose-50 p-2 text-[11px] text-rose-700">
               {vi
-                ? 'Zone cấm vào không nhận điểm tuần tra: Robot không được đi vào Zone này.'
+                ? 'Khu vực cấm vào không nhận điểm tuần tra: Robot không được đi vào khu vực này.'
                 : 'A keep-out Zone takes no patrol waypoints: the robot may not enter it.'}
             </p>
           ) : (
             <div className="space-y-1 pt-1">
               <select
-                aria-label={vi ? 'Thêm Endpoint vào Zone' : 'Add endpoint to Zone'}
+                aria-label={vi ? 'Thêm điểm đến vào khu vực' : 'Add endpoint to Zone'}
                 className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-sky-500"
                 value=""
                 disabled={saving || loadFailed || ordered.length >= 16 || candidates.length === 0}
@@ -193,18 +195,18 @@ export const ZoneEndpointOrderPanel: React.FC<{
               >
                 <option value="">
                   {candidates.length === 0
-                    ? vi ? 'Không còn waypoint nào nằm trong Zone' : 'No more waypoints inside this Zone'
-                    : vi ? '+ Thêm waypoint nằm trong Zone...' : '+ Add a waypoint inside this Zone...'}
+                    ? vi ? 'Không còn điểm tuần tra nào nằm trong khu vực' : 'No more waypoints inside this Zone'
+                    : vi ? '+ Thêm điểm tuần tra nằm trong khu vực...' : '+ Add a waypoint inside this Zone...'}
                 </option>
                 {candidates.map((e) => (
                   <option key={e.endpointId} value={e.endpointId}>
-                    {e.name} ({e.endpointKey})
+                    {vi ? e.name : `${e.name} (${e.endpointKey})`}
                   </option>
                 ))}
               </select>
               <p className="text-[10px] text-slate-400">
                 {vi
-                  ? 'Chỉ hiện waypoint nằm trong Zone trên bản đồ; dock, điểm dừng và waypoint của Zone khác không hiện.'
+                  ? 'Chỉ hiện điểm tuần tra nằm trong khu vực trên bản đồ; trạm sạc, điểm dừng và điểm của khu vực khác không hiện.'
                   : 'Only waypoints inside this Zone on the map; docks, stop points and other Zones’ waypoints are hidden.'}
               </p>
             </div>

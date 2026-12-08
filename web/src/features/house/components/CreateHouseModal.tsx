@@ -104,7 +104,6 @@ export const CreateHouseModal: React.FC<CreateHouseModalProps> = ({
                 disabled={loading}
                 value={houseName}
                 onChange={(e) => setHouseName(e.target.value)}
-                placeholder={isVI ? "VD: Căn hộ 1204 Masteri, Nhà riêng Q.7..." : "e.g. Apt 1204 Masteri, Private House..."}
                 className="w-full pl-10 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-slate-900 transition font-medium"
               />
             </div>
@@ -125,7 +124,6 @@ export const CreateHouseModal: React.FC<CreateHouseModalProps> = ({
                 disabled={loading}
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                placeholder={isVI ? "VD: Số 123 Đường Nguyễn Huệ, Phường Bến Nghé, Quận 1" : "e.g. 123 Nguyen Hue Street, District 1"}
                 className="w-full pl-10 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-slate-900 transition font-medium"
               />
             </div>
@@ -146,7 +144,6 @@ export const CreateHouseModal: React.FC<CreateHouseModalProps> = ({
                 disabled={loading}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder={isVI ? "VD: Nhà 2 tầng gồm 3 phòng ngủ, có nuôi thú cưng..." : "e.g. 2-story home with 3 bedrooms, domestic pets..."}
                 className="w-full pl-10 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-slate-900 transition font-medium resize-none"
               />
             </div>

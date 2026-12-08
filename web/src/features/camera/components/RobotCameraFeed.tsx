@@ -82,12 +82,12 @@ export const RobotCameraFeed: React.FC<RobotCameraFeedProps> = ({
           </span>
         ) : (
           <span className="px-2.5 py-1 rounded-lg bg-slate-800/90 text-slate-300 font-bold text-[10px] shadow-md border border-slate-700/60">
-            {isStreamActive ? 'CONNECTING' : 'STANDBY'}
+            {isStreamActive ? (isVI ? 'Đang kết nối' : 'CONNECTING') : (isVI ? 'Đang chờ' : 'STANDBY')}
           </span>
         )}
         {live && (
           <span className="px-2 py-1 rounded-lg bg-black/60 backdrop-blur-md text-slate-300 border border-white/10 text-[11px]">
-            MJPEG • {fps} fps
+            {isVI ? 'Đang phát trực tiếp' : `MJPEG • ${fps} fps`}
           </span>
         )}
         {live && fireTracks.some((tr) => tr.label.toLowerCase() === 'fire') && (
@@ -104,10 +104,10 @@ export const RobotCameraFeed: React.FC<RobotCameraFeedProps> = ({
             type="button"
             onClick={() => handleToggleStream(false)}
             className="px-3 py-1 rounded-lg bg-slate-900/80 hover:bg-rose-900/60 text-slate-200 hover:text-rose-200 border border-slate-700/80 hover:border-rose-500/50 text-[11px] font-bold flex items-center space-x-1.5 transition cursor-pointer backdrop-blur-md shadow-md"
-            title={isVI ? 'Dừng phát stream' : 'Stop stream'}
+            title={isVI ? 'Tắt camera' : 'Stop stream'}
           >
             <Square className="w-3 h-3 fill-current text-rose-400" />
-            <span>{isVI ? 'Dừng Stream' : 'Stop Stream'}</span>
+            <span>{isVI ? 'Tắt camera' : 'Stop Stream'}</span>
           </button>
         </div>
       )}
@@ -121,7 +121,7 @@ export const RobotCameraFeed: React.FC<RobotCameraFeedProps> = ({
             className="px-6 py-3 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold transition shadow-lg shadow-blue-600/30 flex items-center space-x-2.5 cursor-pointer active:scale-95"
           >
             <Play className="w-4 h-4 fill-current" />
-            <span>{isVI ? 'Kích hoạt Stream Camera' : 'Start Camera Stream'}</span>
+            <span>{isVI ? 'Xem camera trực tiếp' : 'Start Camera Stream'}</span>
           </button>
         </div>
       )}
@@ -148,7 +148,7 @@ export const RobotCameraFeed: React.FC<RobotCameraFeedProps> = ({
                   className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 text-xs font-bold flex items-center space-x-1.5 cursor-pointer"
                 >
                   <Square className="w-3 h-3" />
-                  <span>{isVI ? 'Đóng Stream' : 'Close Stream'}</span>
+                  <span>{isVI ? 'Đóng camera' : 'Close Stream'}</span>
                 </button>
               </div>
             </>
@@ -168,7 +168,7 @@ export const RobotCameraFeed: React.FC<RobotCameraFeedProps> = ({
             <>
               <Loader2 className="w-8 h-8 animate-spin text-blue-400" />
               <p className="text-sm font-semibold">{state === 'reconnecting' ? t.cameraReconnecting : t.cameraConnecting}</p>
-              <p className="text-xs text-slate-400 max-w-xs">{isVI ? 'Đang thiết lập kết nối luồng STREAM với robot...' : 'Establishing STREAM connection with robot...'}</p>
+              <p className="text-xs text-slate-400 max-w-xs">{isVI ? 'Đang kết nối tới camera của robot...' : 'Establishing STREAM connection with robot...'}</p>
             </>
           )}
         </div>

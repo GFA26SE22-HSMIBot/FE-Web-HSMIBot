@@ -89,15 +89,15 @@ export const FloatingGazeboSimWindow: React.FC<FloatingGazeboSimWindowProps> = (
       >
         <div className="flex items-center space-x-2">
           <Bot className="w-4 h-4 text-sky-200" />
-          <span className="font-bold text-xs tracking-wide">Phòng giả lập gazebo (3D View)</span>
+          <span className="font-bold text-xs tracking-wide">Không gian mô phỏng 3D</span>
           {isRosConnected ? (
-            <span className="flex items-center space-x-1 px-2 py-0.5 bg-white/20 rounded-full text-[10px] font-mono text-white">
+            <span className="flex items-center space-x-1 px-2 py-0.5 bg-white/20 rounded-full text-[10px] text-white">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              <span>ROS: {rosUrl.replace('ws://', '')}</span>
+              <span>Đã kết nối trực tiếp</span>
             </span>
           ) : (
-            <span className="flex items-center space-x-1 px-2 py-0.5 bg-white/15 rounded-full text-[10px] font-mono text-sky-100">
-              <span>Web Sim 3D</span>
+            <span className="flex items-center space-x-1 px-2 py-0.5 bg-white/15 rounded-full text-[10px] text-sky-100">
+              <span>Mô phỏng 3D</span>
             </span>
           )}
         </div>
