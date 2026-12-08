@@ -73,11 +73,18 @@ export function playAlertTone(severity?: string | null): boolean {
   }
 }
 
-export async function requestBrowserNotificationPermission(): Promise<NotificationPermission | 'unsupported'> {
+export function getBrowserNotificationPermission(): NotificationPermission | 'unsupported' {
   if (typeof window === 'undefined' || typeof Notification === 'undefined') return 'unsupported';
+  if ('isSecureContext' in window && window.isSecureContext === false) return 'unsupported';
+  return Notification.permission;
+}
+
+export async function requestBrowserNotificationPermission(): Promise<NotificationPermission | 'unsupported'> {
+  const permission = getBrowserNotificationPermission();
+  if (permission === 'unsupported') return 'unsupported';
   try {
-    if (Notification.permission === 'granted' || Notification.permission === 'denied') {
-      return Notification.permission;
+    if (permission === 'granted' || permission === 'denied') {
+      return permission;
     }
     return await Notification.requestPermission();
   } catch {
@@ -89,11 +96,12 @@ export function showBrowserAlertNotification(options: {
   title: string;
   body?: string;
   tag?: string;
+  allowWhenFocused?: boolean;
   onClick?: () => void;
 }): boolean {
   if (typeof window === 'undefined' || typeof Notification === 'undefined') return false;
   if (Notification.permission !== 'granted') return false;
-  if (document.visibilityState === 'visible' && document.hasFocus()) return false;
+  if (!options.allowWhenFocused && document.visibilityState === 'visible' && document.hasFocus()) return false;
 
   try {
     const notif = new Notification(options.title, {

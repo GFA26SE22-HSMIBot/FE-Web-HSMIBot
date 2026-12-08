@@ -15,6 +15,7 @@ import {
   HouseDetail,
   alertApi,
   AlertResponse,
+  getBrowserNotificationPermission,
   isAlertSoundEnabled,
   isUrgentAlertPayload,
   playAlertTone,
@@ -306,6 +307,38 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       return next;
     });
   }, []);
+
+  useEffect(() => {
+    if (isSystemAdmin || !alertSoundEnabled) return;
+    if (getBrowserNotificationPermission() !== 'default') return;
+    let alreadyPrompted = false;
+    try {
+      alreadyPrompted = sessionStorage.getItem('hsmibot_notif_perm_prompted') === '1';
+    } catch {
+      alreadyPrompted = false;
+    }
+    if (alreadyPrompted) return;
+
+    const triggerPermissionRequest = () => {
+      window.removeEventListener('pointerdown', triggerPermissionRequest);
+      window.removeEventListener('keydown', triggerPermissionRequest);
+      try {
+        sessionStorage.setItem('hsmibot_notif_perm_prompted', '1');
+      } catch {
+        /* ignore storage restrictions */
+      }
+      if (alertSoundEnabledRef.current && getBrowserNotificationPermission() === 'default') {
+        void requestBrowserNotificationPermission();
+      }
+    };
+
+    window.addEventListener('pointerdown', triggerPermissionRequest, { passive: true });
+    window.addEventListener('keydown', triggerPermissionRequest);
+    return () => {
+      window.removeEventListener('pointerdown', triggerPermissionRequest);
+      window.removeEventListener('keydown', triggerPermissionRequest);
+    };
+  }, [isSystemAdmin, alertSoundEnabled]);
 
   const map2DDirtyRef = useRef(false);
   const map2DSaveDraftRef = useRef<(() => Promise<boolean>) | null>(null);
@@ -1053,6 +1086,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           title: alertTitle,
           body: alertBody,
           tag: key,
+          allowWhenFocused: true,
           onClick: () => {
             if (alertId !== undefined && alertId !== null) {
               navigateToAlertRef.current(String(alertId));
@@ -1369,7 +1403,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             lang={lang}
             onLanguageChange={onLanguageChange}
             unresolvedIncidentsCount={unresolvedCount}
-            onOpenNotifications={() => setIsDrawerOpen(true)}
+            onOpenNotifications={() => {
+              if (!isSystemAdmin && alertSoundEnabledRef.current && getBrowserNotificationPermission() === 'default') {
+                void requestBrowserNotificationPermission();
+              }
+              setIsDrawerOpen(true);
+            }}
             houses={houses}
             selectedHouse={selectedHouse}
             onSelectHouse={handleSelectHouse}
