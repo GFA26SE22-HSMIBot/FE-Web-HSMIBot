@@ -1,5 +1,13 @@
-import { authApi, BackendAccount } from './authApi';
+import { authApi, BackendAccount, resolveApiUrl } from './authApi';
 import { formatCatchErrorMessage, formatHttpFailureMessage } from './backendConnectivity';
+
+export function resolveWebAvatarUrl(avatarUrl?: string | null): string | null {
+  if (!avatarUrl) return null;
+  if (avatarUrl.startsWith('/api/')) {
+    return String(resolveApiUrl(avatarUrl));
+  }
+  return avatarUrl;
+}
 
 export interface UpdateProfileRequest {
   fullName: string;
@@ -83,6 +91,37 @@ export const accountApi = {
       return resJson.data as BackendAccount;
     } catch (err) {
       throw new Error(formatCatchErrorMessage(err, 'Cập nhật hồ sơ không thành công.'));
+    }
+  },
+
+  /**
+   * Tải ảnh đại diện từ máy tính lên Backend (JPG/PNG, tối đa 5 MB)
+   * Method: POST /api/accounts/me/avatar (multipart/form-data)
+   */
+  async uploadAvatar(file: File): Promise<BackendAccount> {
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const res = await authApi.authFetch('/api/accounts/me/avatar', {
+        method: 'POST',
+        body: formData,
+      });
+
+      const resJson = await res.json().catch(() => null);
+      if (!res.ok) {
+        let errorMsg = resJson?.message;
+        if (res.status === 413 || resJson?.code === 'FILE_TOO_LARGE') {
+          errorMsg = 'Ảnh đại diện quá lớn. Vui lòng chọn ảnh tối đa 5 MB.';
+        } else if (res.status === 415 || resJson?.code === 'UNSUPPORTED_IMAGE_TYPE') {
+          errorMsg = 'Chỉ hỗ trợ ảnh định dạng JPG hoặc PNG.';
+        }
+        throw new Error(formatHttpFailureMessage(res, errorMsg, 'Không thể tải ảnh đại diện lên.'));
+      }
+
+      return resJson.data as BackendAccount;
+    } catch (err) {
+      throw new Error(formatCatchErrorMessage(err, 'Không thể tải ảnh đại diện lên.'));
     }
   },
 

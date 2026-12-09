@@ -26,7 +26,7 @@ import {
 import { Language, UserProfile } from '../../../types';
 import { formatDateTime } from '../../../utils/dateTime';
 import { BackendAccount, authApi } from '../../../services/authApi';
-import { accountApi } from '../../../services/accountApi';
+import { accountApi, resolveWebAvatarUrl } from '../../../services/accountApi';
 import { BACKEND_RECOVERED_EVENT } from '../../../services/backendConnectivity';
 import { UserProfileSkeleton } from '../../../components/ui/SkeletonShimmer';
 
@@ -199,6 +199,9 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
   const [showAvatarPickerModal, setShowAvatarPickerModal] = useState(false);
   const [tempAvatarInput, setTempAvatarInput] = useState('');
   const [avatarInputError, setAvatarInputError] = useState<string | null>(null);
+  const [selectedAvatarFile, setSelectedAvatarFile] = useState<File | null>(null);
+  const [selectedAvatarPreview, setSelectedAvatarPreview] = useState<string | null>(null);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
 
   const showToast = (msg: string, type: 'success' | 'error' = 'success') => {
     setToastMessage(msg);
@@ -228,7 +231,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
       onUpdateUser({
         name: data.fullName || data.email,
         email: data.email,
-        avatar: data.avatarUrl || currentUser.avatar,
+        avatar: resolveWebAvatarUrl(data.avatarUrl) || currentUser.avatar,
       });
     } catch (err: any) {
       setLoadError(err?.message || t('user:loadProfileFailed'));
@@ -290,7 +293,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
       setAccount(updated);
       onUpdateUser({
         name: updated.fullName,
-        avatar: updated.avatarUrl || currentUser.avatar,
+        avatar: resolveWebAvatarUrl(updated.avatarUrl) || currentUser.avatar,
       });
       setIsEditing(false);
       showToast(t('user:profileUpdatedSuccessfully'));
@@ -318,7 +321,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
         setAccount(updated);
         onUpdateUser({
           name: updated.fullName,
-          avatar: updated.avatarUrl || toAbsoluteUrl('/avatars/robot-blue.jpg'),
+          avatar: resolveWebAvatarUrl(updated.avatarUrl) || toAbsoluteUrl('/avatars/robot-blue.jpg'),
         });
         showToast(isVI ? 'Đã đổi ảnh đại diện thành công.' : 'Avatar updated successfully.');
       } catch (err: any) {
@@ -326,6 +329,52 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
       } finally {
         setIsSaving(false);
       }
+    }
+  };
+
+  const handleAvatarFileChosen = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    setAvatarInputError(null);
+    if (!file) return;
+    const validType = file.type === 'image/jpeg' || file.type === 'image/png' || /\.(jpe?g|png)$/i.test(file.name);
+    if (!validType) {
+      setAvatarInputError(isVI ? 'Chỉ hỗ trợ ảnh JPG hoặc PNG.' : 'Only JPG or PNG images are supported.');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setAvatarInputError(isVI ? 'Ảnh vượt quá giới hạn 5 MB.' : 'Image exceeds the 5 MB limit.');
+      return;
+    }
+    if (selectedAvatarPreview) {
+      URL.revokeObjectURL(selectedAvatarPreview);
+    }
+    setSelectedAvatarFile(file);
+    setSelectedAvatarPreview(URL.createObjectURL(file));
+  };
+
+  const handleUploadAvatarFile = async () => {
+    if (!selectedAvatarFile) return;
+    setIsUploadingAvatar(true);
+    setAvatarInputError(null);
+    try {
+      const updated = await accountApi.uploadAvatar(selectedAvatarFile);
+      setAccount(updated);
+      setEditForm(prev => ({ ...prev, avatarUrl: updated.avatarUrl || '' }));
+      onUpdateUser({
+        name: updated.fullName,
+        avatar: resolveWebAvatarUrl(updated.avatarUrl) || toAbsoluteUrl('/avatars/robot-blue.jpg'),
+      });
+      if (selectedAvatarPreview) {
+        URL.revokeObjectURL(selectedAvatarPreview);
+      }
+      setSelectedAvatarFile(null);
+      setSelectedAvatarPreview(null);
+      setShowAvatarPickerModal(false);
+      showToast(isVI ? 'Đã tải ảnh đại diện lên thành công.' : 'Avatar uploaded successfully.');
+    } catch (err: any) {
+      setAvatarInputError(err?.message || (isVI ? 'Tải ảnh đại diện thất bại.' : 'Avatar upload failed.'));
+    } finally {
+      setIsUploadingAvatar(false);
     }
   };
 
@@ -540,7 +589,7 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
               <div className="relative group">
                 <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl overflow-hidden border-4 border-white shadow-xl bg-slate-100 ring-1 ring-slate-200">
                   <img
-                    src={account.avatarUrl || toAbsoluteUrl('/avatars/robot-blue.jpg')}
+                    src={resolveWebAvatarUrl(account.avatarUrl) || toAbsoluteUrl('/avatars/robot-blue.jpg')}
                     alt={account.fullName || 'User Avatar'}
                     referrerPolicy="no-referrer"
                     onError={(e) => {
@@ -1155,6 +1204,42 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({
             </div>
 
             <div className="space-y-2">
+              <div className="text-xs font-bold text-slate-700">{isVI ? 'Chọn ảnh từ máy tính' : 'Choose image from computer'}</div>
+              <div className="flex items-center gap-3 p-3 bg-slate-50 border border-dashed border-slate-300 rounded-2xl">
+                {selectedAvatarPreview ? (
+                  <img src={selectedAvatarPreview} alt="Avatar preview" className="w-12 h-12 rounded-xl object-cover shrink-0 border border-slate-200" />
+                ) : (
+                  <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                    <Camera className="w-5 h-5" />
+                  </div>
+                )}
+                <div className="flex-1 min-w-0">
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png"
+                    onChange={handleAvatarFileChosen}
+                    disabled={isUploadingAvatar}
+                    className="block w-full text-xs text-slate-600 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer"
+                  />
+                  <div className="text-[11px] text-slate-400 mt-1">
+                    {isVI ? 'Định dạng JPG hoặc PNG, tối đa 5 MB' : 'JPG or PNG, max 5 MB'}
+                  </div>
+                </div>
+                {selectedAvatarFile && (
+                  <button
+                    type="button"
+                    disabled={isUploadingAvatar}
+                    onClick={() => void handleUploadAvatarFile()}
+                    className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white rounded-xl text-xs font-bold transition cursor-pointer shadow-xs flex items-center gap-1.5 shrink-0"
+                  >
+                    {isUploadingAvatar && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>{isUploadingAvatar ? (isVI ? 'Đang tải...' : 'Uploading...') : (isVI ? 'Lưu ảnh' : 'Save')}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 space-y-2">
               <div className="text-xs font-bold text-slate-700">{t('user:avatarPresetChoice')}</div>
               <div className="grid grid-cols-5 gap-2.5">
                 {AVATAR_PRESETS.map((url, idx) => (
