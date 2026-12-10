@@ -10,6 +10,7 @@ import { TeleopPad } from '../components/TeleopPad';
 import { useLiveRecognition } from '../hooks/useLiveRecognition';
 import { useLiveFire } from '../hooks/useLiveFire';
 import { useLiveRobotStatus } from '../../mapping/hooks/useLiveRobotStatus';
+import { robotPositionFreshness } from '../../../services/robotLocation';
 
 interface Props {
   lang: Language;
@@ -38,7 +39,9 @@ const CameraWorkspace: React.FC<{
   const [notice, setNotice] = useState('');
   const viewport = useRef<HTMLDivElement>(null);
   const { status, error } = useLiveRobotStatus(houseId, houseId !== null);
-  const pose = !error && status?.online && status.source === 'MQTT' ? status.pose : null;
+  const pose = !error ? status?.pose ?? null : null;
+  const poseFresh = !error && robotPositionFreshness(status) === 'CURRENT';
+  const poseObservedAt = status?.lastSeenAt ? new Date(status.lastSeenAt).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-GB') : null;
   const heading = pose ? ((pose.yaw * 180 / Math.PI) % 360 + 360) % 360 : null;
   // Overlay tracks only; stranger/fire evidence lives in Nhật ký sự cố.
   const { tracks } = useLiveRecognition(houseId, true);
@@ -99,11 +102,12 @@ const CameraWorkspace: React.FC<{
               <div className="flex items-center gap-2 text-xs font-bold text-white">
                 <Navigation className="h-4 w-4 text-blue-400" />
                 {vi
-                  ? `Vị trí hiện tại: ${pose ? `(${pose.x.toFixed(2)}, ${pose.y.toFixed(2)}) m` : '—'}`
-                  : `X: ${pose ? pose.x.toFixed(2) : '—'} m | Y: ${pose ? pose.y.toFixed(2) : '—'} m`}
+                  ? `${poseFresh ? 'Vị trí hiện tại' : pose ? 'Vị trí gần nhất (cũ)' : 'Chưa có dữ liệu vị trí'}: ${pose ? `(${pose.x.toFixed(2)}, ${pose.y.toFixed(2)}) m` : '—'}`
+                  : `${poseFresh ? 'Current position' : pose ? 'Last known position (stale)' : 'Position unavailable'}: ${pose ? `(${pose.x.toFixed(2)}, ${pose.y.toFixed(2)}) m` : '—'}`}
               </div>
               <p className="mt-1">
                 {vi ? 'Hướng' : 'Heading'}: {heading === null ? '—' : heading.toFixed(0)}°
+                {poseObservedAt && <span> · {vi ? 'telemetry' : 'telemetry'} {poseObservedAt}</span>}
               </p>
             </div>
 
