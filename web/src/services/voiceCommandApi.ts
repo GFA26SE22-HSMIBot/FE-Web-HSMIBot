@@ -1,8 +1,9 @@
 import { authApi } from './authApi';
 
-export type VoiceCommandStatus = 'ACCEPTED' | 'NEEDS_CLARIFICATION' | 'NEEDS_CONFIRMATION' | 'REJECTED';
+export type VoiceCommandStatus = 'ACCEPTED' | 'READY_FOR_LOCALIZATION' | 'NEEDS_CLARIFICATION' | 'NEEDS_CONFIRMATION' | 'NEEDS_CANCELLATION_CONFIRMATION' | 'CANCELLATION_PENDING' | 'CANCELLATION_DECLINED' | 'CANCELLATION_FAILED' | 'REJECTED';
 export type VoiceCommandExecutionState = 'NOT_DISPATCHED' | 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'CANCELLED' | 'RECONCILING';
-export type VoiceCommandIntent = 'PATROL_LOCATION' | 'INSPECT_LOCATION' | 'GO_TO_LOCATION' | 'RETURN_TO_DOCK' | 'SPEAK_TEXT';
+export type VoiceCommandStage = 'ANALYZING' | 'NEEDS_CLARIFICATION' | 'AWAITING_CONFIRMATION' | 'AWAITING_CANCELLATION_CONFIRMATION' | 'CANCELLING' | 'CANCELLATION_DECLINED' | 'CANCELLATION_CONFIRMED' | 'CANCELLATION_FAILED' | 'LOCALIZING' | 'LOCALIZATION_REJECTED' | 'LOCALIZATION_CONFIRMED' | 'EXECUTING' | 'COMPLETED' | 'FAILED';
+export type VoiceCommandIntent = 'PATROL_LOCATION' | 'INSPECT_LOCATION' | 'GO_TO_LOCATION' | 'RETURN_TO_DOCK' | 'RETURN_TO_WAIT' | 'SPEAK_TEXT';
 
 export interface VoiceCommandOption {
   id: string;
@@ -22,6 +23,10 @@ export interface VoiceCommandResult {
   missionId?: number | null;
   missionStatus?: string | null;
   speechText?: string | null;
+  stage?: VoiceCommandStage;
+  correlationId?: string | null;
+  nextAction?: string | null;
+  activeMission?: { id: number; robotId: number; name: string; status: string } | null;
 }
 
 export interface AnalyzeVoiceCommandRequest {
@@ -32,6 +37,11 @@ export interface AnalyzeVoiceCommandRequest {
   robotId?: number | null;
   workflowId?: number | null;
   speechText?: string | null;
+  prepareOnly?: boolean;
+  correlationId?: string;
+  cancelMissionId?: number | null;
+  cancelConfirmed?: boolean;
+  cancelDeclined?: boolean;
 }
 
 export async function analyzeVoiceCommand(
@@ -48,6 +58,11 @@ export async function analyzeVoiceCommand(
       robotId: request.robotId ?? null,
       workflowId: request.workflowId ?? null,
       speechText: request.speechText ?? null,
+      prepareOnly: request.prepareOnly ?? false,
+      correlationId: request.correlationId ?? null,
+      cancelMissionId: request.cancelMissionId ?? null,
+      cancelConfirmed: request.cancelConfirmed ?? false,
+      cancelDeclined: request.cancelDeclined ?? false,
     }),
   });
   const body = await response.json().catch(() => null);
@@ -60,6 +75,11 @@ export async function analyzeVoiceCommand(
   }
   return {
     ...result,
+    stage: result.stage ?? (result.status === 'NEEDS_CLARIFICATION' ? 'NEEDS_CLARIFICATION'
+      : result.status === 'READY_FOR_LOCALIZATION' ? 'LOCALIZING'
+      : result.status === 'REJECTED' ? 'FAILED' : 'ANALYZING'),
+    correlationId: result.correlationId ?? request.correlationId ?? null,
+    activeMission: result.activeMission ?? null,
     resolvedTarget: result.resolvedTarget ? {
       ...result.resolvedTarget,
       label: result.resolvedTarget.name,
