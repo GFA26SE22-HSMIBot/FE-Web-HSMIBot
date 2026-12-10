@@ -26,6 +26,9 @@ import {
 import { analyzeVoiceCommand, type VoiceCommandResult, type VoiceCommandStage } from '../../../services/voiceCommandApi';
 import { navigationApi, type LocalizationRequestView } from '../../../services/navigationApi';
 import { missionApi, type MissionView } from '../../../services/missionApi';
+import { robotApi } from '../../../services/robotApi';
+import { voiceControlStatus, type ControlStatus } from '../../../services/controlStatus';
+import { formatRobotPosition } from '../../../services/robotLocation';
 
 interface Props {
   lang: Language;
@@ -46,6 +49,7 @@ export interface ChatMessage {
   commandTranscript?: string;
   commandError?: string;
   commandStage?: VoiceCommandStage;
+  controlStatus?: ControlStatus;
   correlationId?: string;
   localizationRequestIds?: string[];
 }
@@ -163,6 +167,7 @@ const mapMessage = (message: AiConversationMessageDto): ChatMessage => {
     commandTranscript: typeof metadata.commandTranscript === 'string' ? metadata.commandTranscript : undefined,
     commandError: typeof metadata.commandError === 'string' ? metadata.commandError : undefined,
     commandStage: typeof metadata.commandStage === 'string' ? metadata.commandStage as VoiceCommandStage : undefined,
+    controlStatus: typeof metadata.controlStatus === 'string' ? metadata.controlStatus as ControlStatus : undefined,
     correlationId: typeof metadata.correlationId === 'string' ? metadata.correlationId : undefined,
     localizationRequestIds: Array.isArray(metadata.localizationRequestIds)
       ? metadata.localizationRequestIds.filter((value): value is string => typeof value === 'string') : undefined,
@@ -921,6 +926,20 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         return;
       }
 
+      // Attach only Backend telemetry for the command's Robot; never infer a pose from the target/map.
+      let locationRobotId = continuation?.robotId ?? result.activeMission?.robotId ?? null;
+      if (!locationRobotId && result.missionId) {
+        try { locationRobotId = (await missionApi.get(result.missionId)).robotId; } catch { /* location is supplementary */ }
+      }
+      if (locationRobotId) {
+        try {
+          const status = (await robotApi.listHouseRobotStatus(houseId)).find(item => item.robotId === locationRobotId);
+          result.message = `${result.message}\n\n${formatRobotPosition(status, isVI)}`;
+        } catch {
+          result.message = `${result.message}\n\n${isVI ? 'Chưa lấy được telemetry vị trí Robot.' : 'Robot position telemetry could not be fetched.'}`;
+        }
+      }
+
       const robotMessage: ChatMessage = {
         id: localizationProgressId ?? `pending-assistant-${Date.now()}`,
         sender: 'robot',
@@ -932,6 +951,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         selectedOptionIds: continuation?.selectedOptionIds,
         commandTranscript: text,
         commandStage: result.stage ?? (result.executionState === 'RUNNING' || result.executionState === 'QUEUED' ? 'EXECUTING' : currentCommandStage),
+        controlStatus: voiceControlStatus(result),
         correlationId,
         localizationRequestIds,
       };
@@ -955,6 +975,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
             selectedOptionIds: continuation?.selectedOptionIds ?? [],
             commandTranscript: text,
             commandStage: robotMessage.commandStage,
+            controlStatus: robotMessage.controlStatus,
             correlationId,
             localizationRequestIds,
           },
@@ -1390,6 +1411,11 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                             LOCALIZATION_CONFIRMED: 'Đã xác nhận vị trí', EXECUTING: 'Đang thực hiện',
                             COMPLETED: 'Hoàn tất', FAILED: 'Thất bại',
                           } as const)[msg.commandStage] : msg.commandStage.replaceAll('_', ' ')}
+                        </span>
+                      )}
+                      {msg.controlStatus && (
+                        <span data-control-status={msg.controlStatus} className="ml-1 mt-2 inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                          {msg.controlStatus.replaceAll('_', ' ')}
                         </span>
                       )}
 
