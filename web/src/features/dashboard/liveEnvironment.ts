@@ -248,6 +248,9 @@ export function isEnvironmentEvent(event: RealtimeEvent | undefined | null, hous
 export const ENVIRONMENT_ALERT_METRICS: Record<string, string> = {
   SMOKE_DETECTED: 'SMOKE',
   AIR_QUALITY_POOR: 'AIR_QUALITY',
+  GAS: 'LPG_PPM',
+  AIR_QUALITY: 'AIR_QUALITY_PPM',
+  ENVIRONMENT_SENSOR_SATURATED: 'SENSOR',
   TEMPERATURE_HIGH: 'TEMPERATURE',
   HUMIDITY_HIGH: 'HUMIDITY',
   ENVIRONMENT_SENSOR_OFFLINE: 'SENSOR',

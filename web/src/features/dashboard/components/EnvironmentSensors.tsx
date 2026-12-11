@@ -155,10 +155,13 @@ export function LiveEnvironmentStatus({ view, vi, refresh, onViewDetails }: {
   </div>;
 }
 
-function formatAlertSeverityLabel(severity: string, vi: boolean): string {
+function formatAlertSeverityLabel(severity: string, vi: boolean, type: string): string {
   const normalized = severity.trim().toUpperCase();
   if (normalized === 'CRITICAL' || normalized === 'DANGER') {
     return vi ? 'Nguy hiểm' : 'CRITICAL';
+  }
+  if (normalized === 'WARNING' && (type === 'GAS' || type === 'AIR_QUALITY' || type === 'ENVIRONMENT_SENSOR_SATURATED')) {
+    return vi ? 'Cảnh báo' : 'Warning';
   }
   if (normalized === 'HIGH' || normalized === 'WARNING') {
     return vi ? 'Cảnh báo cao' : 'High';
@@ -188,7 +191,7 @@ export function EnvironmentAlertSummary({ alerts, vi }: {
           alert.status === 'RESOLVED' ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
             : alert.severity === 'CRITICAL' ? 'bg-red-50 text-red-700 border-red-200'
             : 'bg-amber-50 text-amber-800 border-amber-200'}`}>
-          {alert.status === 'RESOLVED' ? (vi ? 'Đã hồi phục' : 'Recovered') : formatAlertSeverityLabel(alert.severity, vi)}
+          {alert.status === 'RESOLVED' ? (vi ? 'Đã hồi phục' : 'Recovered') : formatAlertSeverityLabel(alert.severity, vi, alert.type)}
         </span>
         <span className="font-semibold text-slate-700">{alert.title}</span>
       </p>

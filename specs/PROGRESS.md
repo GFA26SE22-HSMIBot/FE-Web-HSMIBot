@@ -9,6 +9,8 @@
 
 ## 1. Bảng Tóm Tắt Hiện Trạng (Current Status Summary)
 
+**2026-12-11 — Cảnh báo MQ theo ppm:** Web cho OWNER cấu hình riêng LPG và CO₂ tương đương cùng khoảng hồi phục. Web nhận cảnh báo khí và chất lượng không khí qua sự kiện của Backend. Kích hoạt trên robot phụ thuộc vào kiểm chứng thực địa.
+
 **2026-12-10 — Nhận diện trực tiếp và thông báo:** Camera mở WebSocket AI qua vé giới hạn theo robot, lọc khung RGB theo độ mới và nguồn ảnh. Web dùng nội dung của sự kiện Backend để phát thông báo khi tạo hoặc nâng mức cảnh báo. Đã kiểm tra trong workspace, còn chờ xác nhận trên VPS/Pi.
 
 **2026-12-08 — Ngưỡng khói/không khí theo chỉ số đo (ADC):** Fire Matrix giữ `SMOKE`/`AIR_QUALITY` (không còn PPM), đặt mặc định cảnh báo 300/500 khớp Backend, và cập nhật mô tả VI/EN để khách hiểu thang 0–1023.

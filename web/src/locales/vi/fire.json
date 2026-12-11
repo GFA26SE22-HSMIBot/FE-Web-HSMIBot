@@ -1,4 +1,12 @@
 {
+  "sensorLpgPpmName": "LPG ước tính (MQ-2)",
+  "sensorCo2PpmName": "CO₂ tương đương (MQ-135)",
+  "sensorPpmDesc": "Bật sau khi đối chiếu cảm biến với thiết bị tham chiếu. Cảnh báo của cảm biến này sẽ dùng ppm ước tính.",
+  "ppmNeedsVerifiedSample": "Cần một số đo ppm mới đã kiểm chứng trước khi bật ngưỡng này.",
+  "ppmHysteresisLabel": "Khoảng chênh hồi phục (ppm)",
+  "invalidPpmHysteresis": "Nhập khoảng chênh hồi phục nằm trong dải cấu hình của cảm biến.",
+  "highThresholdLabel": "Ngưỡng mức cao",
+  "highThresholdHelp": "Phát cảnh báo chất lượng không khí mức cao khi số đo duy trì tại hoặc trên ngưỡng này.",
   "fireHubTitle": "Cấu Hình Ngưỡng Cảm Biến An Toàn",
   "fireHubSubtitle": "Thiết lập các mức cảnh báo sớm và báo động khẩn cấp cho cảm biến nhiệt độ, khói, khí gas và ngọn lửa của ngôi nhà.",
   "selectHousePrompt": "Vui lòng chọn một ngôi nhà từ danh sách để xem và cấu hình ngưỡng cảm biến.",

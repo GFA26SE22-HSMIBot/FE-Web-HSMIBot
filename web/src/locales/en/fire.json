@@ -1,4 +1,12 @@
 {
+  "sensorLpgPpmName": "Estimated LPG (MQ-2)",
+  "sensorCo2PpmName": "CO₂ equivalent (MQ-135)",
+  "sensorPpmDesc": "Enable after checking this sensor against a reference instrument. This uses estimated ppm for this sensor's alerts.",
+  "ppmNeedsVerifiedSample": "A current, verified ppm reading is required before enabling this threshold.",
+  "ppmHysteresisLabel": "Recovery margin (ppm)",
+  "invalidPpmHysteresis": "Enter a recovery margin that stays within the sensor's configured range.",
+  "highThresholdLabel": "High threshold",
+  "highThresholdHelp": "Raises a high-severity air quality alert when the reading stays at or above this level.",
   "fireHubTitle": "Safety Sensor Thresholds",
   "fireHubSubtitle": "Configure early warning and critical alarm thresholds for household temperature, smoke, gas, and flame sensors.",
   "selectHousePrompt": "Please select a house from the dropdown to view and configure sensor thresholds.",
