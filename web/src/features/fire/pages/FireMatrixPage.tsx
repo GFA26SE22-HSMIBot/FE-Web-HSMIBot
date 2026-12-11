@@ -77,6 +77,7 @@ interface LocalSensorItem {
   maximum: number;
   warningThreshold: number;
   criticalThreshold: number;
+  hysteresis?: number;
   enabled: boolean;
   thresholdId?: number;
   isCustomFromBackend?: boolean;
@@ -84,7 +85,7 @@ interface LocalSensorItem {
 
 // Active sensor metrics synchronized with the Home Dashboard units.
 export const HARDWARE_METRICS = [
-  'TEMPERATURE', 'SMOKE', 'HUMIDITY', 'AIR_QUALITY',
+  'TEMPERATURE', 'SMOKE', 'HUMIDITY', 'AIR_QUALITY', 'LPG_PPM', 'AIR_QUALITY_PPM',
 ] as const;
 
 const DEFAULT_STANDARD_SENSORS: LocalSensorItem[] = [
@@ -154,6 +155,40 @@ const DEFAULT_STANDARD_SENSORS: LocalSensorItem[] = [
     criticalThreshold: 500,
     enabled: false,
   },
+  {
+    metricType: 'LPG_PPM',
+    nameKey: 'fire:sensorLpgPpmName',
+    descKey: 'fire:sensorPpmDesc',
+    icon: Flame,
+    iconBg: 'bg-rose-50',
+    iconColor: 'text-rose-600',
+    badgeColor: 'bg-rose-100 text-rose-800 border-rose-300',
+    unit: 'PPM',
+    sensorType: 'MQ2',
+    minimum: 200,
+    maximum: 10000,
+    warningThreshold: NaN,
+    criticalThreshold: NaN,
+    hysteresis: 0,
+    enabled: false,
+  },
+  {
+    metricType: 'AIR_QUALITY_PPM',
+    nameKey: 'fire:sensorCo2PpmName',
+    descKey: 'fire:sensorPpmDesc',
+    icon: Wind,
+    iconBg: 'bg-teal-50',
+    iconColor: 'text-teal-600',
+    badgeColor: 'bg-teal-100 text-teal-800 border-teal-300',
+    unit: 'PPM',
+    sensorType: 'MQ135',
+    minimum: 10,
+    maximum: 10000,
+    warningThreshold: NaN,
+    criticalThreshold: NaN,
+    hysteresis: 0,
+    enabled: false,
+  },
 ];
 
 function buildSensorsFromRaw(
@@ -179,6 +214,7 @@ function buildSensorsFromRaw(
       match.warningThreshold = Number(tView.configuration.warningThreshold);
       match.criticalThreshold = Number(tView.configuration.criticalThreshold);
       match.enabled = Boolean(tView.configuration.enabled);
+      if (match.unit === 'PPM') match.hysteresis = tView.configuration.hysteresis ?? 0;
     }
   });
 
@@ -228,6 +264,16 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
         return readings.mq2RawAdc ? { value: readings.mq2RawAdc.value, unit: unitLabel('ADC_COUNT', isVI), status: readings.mq2RawAdc.status } : null;
       case 'AIR_QUALITY':
         return readings.mq135RawAdc ? { value: readings.mq135RawAdc.value, unit: unitLabel('ADC_COUNT', isVI), status: readings.mq135RawAdc.status } : null;
+      case 'LPG_PPM':
+      case 'AIR_QUALITY_PPM': {
+        const lpg = metricType === 'LPG_PPM';
+        const raw = lpg ? readings.mq2RawAdc : readings.mq135RawAdc;
+        const estimate = lpg ? liveEnvironment.view.environment?.mq2 : liveEnvironment.view.environment?.mq135;
+        const verified = estimate?.gas === (lpg ? 'LPG' : 'CO2_EQ') && estimate.calibrationStatus === 'CALIBRATED'
+          && estimate.measurementStatus === 'READY' && estimate.rsOverR0 != null && raw.value != null
+          && raw.value > 0 && raw.value < 1023;
+        return verified && raw.status === 'LIVE' ? { value: estimate?.ppm ?? null, unit: 'ppm', status: 'LIVE' } : null;
+      }
       case 'HUMIDITY':
         return readings.humidityPct ? { value: readings.humidityPct.value, unit: unitLabel('PERCENT', isVI), status: readings.humidityPct.status } : null;
       default:
@@ -322,7 +368,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
   // Cập nhật giá trị một trường của cảm biến trong local state
   const handleFieldChange = (
     metricType: string, 
-    field: 'warningThreshold' | 'criticalThreshold' | 'enabled', 
+    field: 'warningThreshold' | 'criticalThreshold' | 'hysteresis' | 'enabled',
     val: number | boolean
   ) => {
     setSensors(prev => prev.map(item => {
@@ -343,6 +389,16 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
     }
     if (item.warningThreshold < item.minimum || item.criticalThreshold > item.maximum) {
       return `${t('fire:ruleMustBeWithinRange')} (${item.minimum} - ${item.maximum} ${unitLabel(item.unit, isVI)})`;
+    }
+    if (item.unit === 'PPM') {
+      const band = item.hysteresis ?? 0;
+      if (!Number.isFinite(band) || band < 0 || band > item.warningThreshold - item.minimum) {
+        return t('fire:invalidPpmHysteresis');
+      }
+      if (item.enabled && !originalSensors.find(s => s.metricType === item.metricType)?.enabled
+          && getLiveSensorReading(item.metricType)?.value == null) {
+        return t('fire:ppmNeedsVerifiedSample');
+      }
     }
     return null;
   };
@@ -366,6 +422,11 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
   const handleConfirmSave = async () => {
     if (!comparingSensor || !selectedHouse) return;
     const item = comparingSensor;
+    const error = validateSensor(item);
+    if (error) {
+      showToast(error, 'error');
+      return;
+    }
     setSavingMetric(item.metricType);
 
     try {
@@ -374,6 +435,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
         criticalThreshold: item.criticalThreshold,
         unit: item.unit,
         enabled: item.enabled,
+        ...(item.unit === 'PPM' ? { hysteresis: item.hysteresis ?? 0 } : {}),
       };
 
       const updated = await houseApi.updateSensorThreshold(
@@ -392,6 +454,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
             warningThreshold: Number(updated.configuration.warningThreshold),
             criticalThreshold: Number(updated.configuration.criticalThreshold),
             enabled: updated.configuration.enabled,
+            hysteresis: updated.configuration.hysteresis ?? undefined,
           };
         }
         return s;
@@ -406,6 +469,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
             warningThreshold: Number(updated.configuration.warningThreshold),
             criticalThreshold: Number(updated.configuration.criticalThreshold),
             enabled: updated.configuration.enabled,
+            hysteresis: updated.configuration.hysteresis ?? undefined,
           };
         }
         return s;
@@ -655,11 +719,12 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
           const orig = originalSensors.find(s => s.metricType === item.metricType);
           const liveReading = getLiveSensorReading(item.metricType);
           const displayUnit = unitLabel(item.unit, isVI);
-          const lowerBandLabel = t(item.unit === 'ADC_COUNT' ? 'fire:belowSignalThreshold' : 'fire:safeZone');
+          const lowerBandLabel = t(item.unit === 'ADC_COUNT' || item.unit === 'PPM' ? 'fire:belowSignalThreshold' : 'fire:safeZone');
           const hasChanges = Boolean(
             orig && (
               !Object.is(orig.warningThreshold, item.warningThreshold) ||
               !Object.is(orig.criticalThreshold, item.criticalThreshold) ||
+              orig.hysteresis !== item.hysteresis ||
               orig.enabled !== item.enabled
             )
           );
@@ -743,7 +808,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                   <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                     <span className="text-emerald-700">● {lowerBandLabel} (&lt;{item.warningThreshold})</span>
                     <span className="text-amber-700">● {t('fire:warningZone')} ({item.warningThreshold} - {item.criticalThreshold})</span>
-                    <span className="text-red-700">● {t('fire:criticalZone')} (&gt;{item.criticalThreshold})</span>
+                    <span className="text-red-700">● {item.metricType === 'AIR_QUALITY_PPM' ? t('fire:highThresholdLabel') : t('fire:criticalZone')} ({item.unit === 'PPM' ? '≥' : '>'}{item.criticalThreshold})</span>
                   </div>
 
                   <div className="h-3 w-full bg-slate-100 rounded-full overflow-hidden flex relative shadow-inner">
@@ -760,7 +825,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                     <div 
                       style={{ width: `${Math.max(0, 100 - criticalPct)}%` }}
                       className="bg-red-500 h-full transition-all duration-300"
-                      title={`${t('fire:criticalZone')}: > ${item.criticalThreshold} ${displayUnit}`}
+                      title={`${t(item.metricType === 'AIR_QUALITY_PPM' ? 'fire:highThresholdLabel' : 'fire:criticalZone')}: ${item.unit === 'PPM' ? '≥' : '>'} ${item.criticalThreshold} ${displayUnit}`}
                     />
                   </div>
                 </div>}
@@ -802,7 +867,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                     <div>
                       <div className="flex items-start justify-between gap-1.5 min-h-[38px]">
                         <span className="text-xs font-bold text-red-950 leading-snug">
-                          {t('fire:criticalThresholdLabel')}
+                          {t(item.metricType === 'AIR_QUALITY_PPM' ? 'fire:highThresholdLabel' : 'fire:criticalThresholdLabel')}
                         </span>
                         <span className="text-[10px] font-mono font-bold text-red-800 bg-red-100 border border-red-300 px-1.5 py-0.5 rounded shrink-0">
                           {t('fire:badgeRed')}
@@ -822,10 +887,20 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                       </div>
                     </div>
                     <p className="text-[10px] text-red-800 leading-tight min-h-[28px] flex items-center">
-                      {t('fire:criticalThresholdHelp')}
+                      {t(item.metricType === 'AIR_QUALITY_PPM' ? 'fire:highThresholdHelp' : 'fire:criticalThresholdHelp')}
                     </p>
                   </div>
                 </div>
+
+                {item.unit === 'PPM' && <label className="block text-xs font-bold text-slate-700">
+                  {t('fire:ppmHysteresisLabel')}
+                  <input
+                    type="number" min={0} step="any" disabled={!isOwner}
+                    value={Number.isFinite(item.hysteresis) ? item.hysteresis : ''}
+                    onChange={e => handleFieldChange(item.metricType, 'hysteresis', e.target.value === '' ? NaN : Number(e.target.value))}
+                    className="ml-2 w-28 rounded-xl border border-slate-300 bg-white px-2 py-1"
+                  />
+                </label>}
 
                 {/* Validation Warnings */}
                 {isWarningInvalid && (
@@ -1064,7 +1139,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                         <div className="flex items-center space-x-1.5">
                           <span className="w-2.5 h-2.5 rounded-full bg-red-500 inline-block"></span>
                           <span className="font-bold text-slate-700">
-                            {t('fire:criticalAlarmParam')}
+                            {t(comparingSensor.metricType === 'AIR_QUALITY_PPM' ? 'fire:highThresholdLabel' : 'fire:criticalAlarmParam')}
                           </span>
                         </div>
                         <div className="flex items-center space-x-2 font-mono font-bold">
@@ -1103,7 +1178,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                       <div className="flex items-center justify-between text-[10px] text-slate-400 font-bold pt-0.5">
                         <span className="text-emerald-700">&lt; {comparingSensor.warningThreshold} {modalUnit}</span>
                         <span className="text-amber-700">{comparingSensor.warningThreshold} - {comparingSensor.criticalThreshold} {modalUnit}</span>
-                        <span className="text-red-700">&gt; {comparingSensor.criticalThreshold} {modalUnit}</span>
+                        <span className="text-red-700">{comparingSensor.unit === 'PPM' ? '≥' : '>'} {comparingSensor.criticalThreshold} {modalUnit}</span>
                       </div>
                     </div>
 

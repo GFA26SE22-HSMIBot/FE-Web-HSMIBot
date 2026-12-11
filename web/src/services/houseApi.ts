@@ -113,6 +113,7 @@ export interface SensorMetric {
 }
 
 export interface SensorThresholdWrite {
+  hysteresis?: number | null;
   warningThreshold: number;
   criticalThreshold: number;
   unit: string;

@@ -384,7 +384,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
     return <AlertTriangle className="w-4 h-4 text-amber-500" />;
   };
 
-  const getSeverityBadge = (severity: string) => {
+  const getSeverityBadge = (severity: string, alertType?: string) => {
     const tone = alertSeverityTone(severity);
     if (tone === 'critical') {
       return (
@@ -396,7 +396,8 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
     if (tone === 'warning') {
       return (
         <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-800 border border-amber-200">
-          {isVI ? 'Cảnh báo' : 'Warning'}
+          {alertType === 'AIR_QUALITY' && severity.toUpperCase() === 'HIGH'
+            ? (isVI ? 'Mức cao' : 'High') : (isVI ? 'Cảnh báo' : 'Warning')}
         </span>
       );
     }
@@ -570,7 +571,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                                 {alert.title}
                               </span>
                               <div className="shrink-0">
-                                {getSeverityBadge(alert.severity)}
+                                {getSeverityBadge(alert.severity, alert.type)}
                               </div>
                             </div>
 

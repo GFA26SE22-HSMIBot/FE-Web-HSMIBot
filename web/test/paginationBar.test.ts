@@ -67,8 +67,9 @@ test('scheduleApi.list (size=9) and scheduleApi.historyPage (size=10) build expe
   );
 });
 
-test('FireMatrixPage shows only the 4 active sensors with Dashboard units (°C, ppm, %)', () => {
-  assert.deepEqual([...HARDWARE_METRICS], ['TEMPERATURE', 'SMOKE', 'HUMIDITY', 'AIR_QUALITY']);
+test('FireMatrixPage supports separate ADC and verified ppm thresholds', () => {
+  assert.deepEqual([...HARDWARE_METRICS], ['TEMPERATURE', 'SMOKE', 'HUMIDITY', 'AIR_QUALITY', 'LPG_PPM', 'AIR_QUALITY_PPM']);
+  assert.equal(unitLabel('ADC_COUNT', false), 'ADC raw');
   assert.equal(unitLabel('CELSIUS'), '°C');
   assert.equal(unitLabel('PERCENT'), '%');
   assert.equal(unitLabel('PPM'), 'ppm');
