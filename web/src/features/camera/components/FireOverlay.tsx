@@ -1,14 +1,16 @@
 import React, { useEffect, useRef } from 'react';
 import { LiveFireTrack } from '../hooks/useLiveFire';
 
-const FIRE_COLOR = '#ef4444';
+const COLORS: Record<string, string> = { fire: '#ef4444', smoke: '#64748b', person: '#38bdf8' };
 
 const textFor = (track: LiveFireTrack, vi?: boolean) => {
   const pct = Number.isFinite(track.confidence) ? ` ${(track.confidence * 100).toFixed(0)}%` : '';
   const life = track.lifecycle && track.lifecycle !== 'NORMAL' && track.lifecycle !== 'RESOLVED'
     ? ` · ${track.lifecycle === 'SUSPECTED' ? (vi ? 'Nghi ngờ' : 'SUS') : (vi ? 'Đã xác nhận' : 'OK')}`
     : '';
-  return `${vi ? 'LỬA' : 'FIRE'}${pct}${life}`;
+  const label = track.label === 'smoke' ? (vi ? 'KHÓI' : 'SMOKE')
+    : track.label === 'person' ? (vi ? 'NGƯỜI' : 'PERSON') : (vi ? 'LỬA' : 'FIRE');
+  return `${label}${pct}${life}`;
 };
 
 /** RAM-only fire canvas. Bounding boxes use normalized 0..1 coordinates on source frame. */
@@ -53,7 +55,7 @@ export const FireOverlay: React.FC<{
           : lifecycle === 'CONFIRMED'
             ? (vi ? 'Xác nhận có cháy' : 'CONFIRMED')
             : lifecycle === 'RESOLVED'
-              ? (vi ? 'Đã hết nguy cơ cháy' : 'OBSERVATION ENDED')
+              ? (vi ? 'Camera đã ngừng ghi nhận lửa' : 'OBSERVATION ENDED')
               : lifecycle;
         ctx.fillStyle = 'rgba(0,0,0,0.55)';
         ctx.fillRect(8, 8, Math.min(220, ctx.measureText(badge).width + 24), 28);
@@ -61,13 +63,13 @@ export const FireOverlay: React.FC<{
         ctx.fillText(badge, 16, 22);
       }
       for (const track of tracks) {
-        if (track.label.toLowerCase() !== 'fire') continue;
+        const tone = COLORS[track.label.toLowerCase()];
+        if (!tone) continue;
         const [x1, y1, x2, y2] = track.bbox;
         const x = contentX + x1 * contentWidth;
         const y = contentY + y1 * contentHeight;
         const width = (x2 - x1) * contentWidth;
         const height = (y2 - y1) * contentHeight;
-        const tone = FIRE_COLOR;
         const label = textFor(track, vi);
         const labelWidth = Math.min(Math.max(width, 88), Math.max(88, ctx.measureText(label).width + 16));
         ctx.strokeStyle = tone;

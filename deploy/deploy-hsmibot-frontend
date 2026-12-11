@@ -67,6 +67,9 @@ fi
 
 COMPOSE_FILE="$DEPLOY_PATH/deploy/frontend.compose.yml"
 COMPOSE=(docker compose --project-name hsmibot-frontend --file "$COMPOSE_FILE" --env-file "$ENV_FILE")
+if docker network inspect hsmibot-vision >/dev/null 2>&1; then
+  COMPOSE+=(--file "$DEPLOY_PATH/deploy/frontend.vision.compose.yml")
+fi
 HSMIBOT_BUILD_REVISION="$(git -C "$DEPLOY_PATH" rev-parse HEAD)"
 FRONTEND_IMAGE=hsmibot-frontend:latest
 export HSMIBOT_BUILD_REVISION FRONTEND_IMAGE

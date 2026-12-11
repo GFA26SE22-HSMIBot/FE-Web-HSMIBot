@@ -1101,13 +1101,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         fetchHouseAlerts(houseId);
       }
     }, 15000);
-    /**
-     * `alert.created` refreshes the list and the unread badge immediately. Each alert is handled at
-     * most once per session, so a reconnect that replays an event, or a Backend dedupe that
-     * re-announces the same alert, cannot double-count or re-notify. `alert.deleted` (retention)
-     * always refetches so the shell list shrinks after cleanup. There is no toast on this path:
-     * environment telemetry updates must never produce notifications, only Backend alerts do.
-     */
+    // Confirmed alerts and escalations can notify directly from STOMP; REST refreshes the journal.
     const handleAlertEvent = (event: Event) => {
       const detail = (event as CustomEvent<RealtimeEvent>).detail;
       if (detail?.houseId !== houseId) return;
@@ -1115,18 +1109,20 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         void fetchHouseAlerts(houseId);
         return;
       }
-      if (detail.eventType === 'alert.updated') {
-        void fetchHouseAlerts(houseId);
+      const alertData = detail.data;
+      const escalated = detail.eventType === 'alert.updated' && alertData?.reason === 'ESCALATED';
+      if (detail.eventType !== 'alert.created' && !escalated) {
+        if (detail.eventType === 'alert.updated') void fetchHouseAlerts(houseId);
         return;
       }
-      if (detail.eventType !== 'alert.created') return;
-      const alertId = detail.data?.alertId;
-      const key = alertId === undefined || alertId === null ? `event:${detail.eventId}` : `alert:${alertId}`;
+      const alertId = alertData?.alertId;
+      const key = alertId === undefined || alertId === null ? 'event:' + detail.eventId
+        : 'alert:' + alertId + (escalated ? ':severity:' + alertData?.newSeverity : '');
       if (seenAlertKeys.current.has(key)) return;
       seenAlertKeys.current.add(key);
-      const alertData = (detail.data && typeof detail.data === 'object' ? detail.data : null) as Record<string, unknown> | null;
-      if (isUrgentAlertPayload(alertData) && alertSoundEnabledRef.current) {
-        playAlertTone(typeof alertData?.severity === 'string' ? alertData.severity : null);
+      const urgent = isUrgentAlertPayload(alertData) && alertSoundEnabledRef.current;
+      if (urgent) playAlertTone(typeof alertData?.severity === 'string' ? alertData.severity : null);
+      if (urgent || alertData?.type === 'PERSON_DETECTED') {
         const alertTitle =
           (typeof alertData?.title === 'string' && alertData.title.trim()) ||
           (isVI ? 'Cảnh báo khẩn cấp từ Robot HSMIBot' : 'Urgent Robot Alert');

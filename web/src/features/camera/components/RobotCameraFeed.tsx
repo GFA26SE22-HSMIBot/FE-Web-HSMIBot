@@ -2,10 +2,11 @@ import React, { useRef, useState } from 'react';
 import { Loader2, Play, RefreshCw, Square, VideoOff } from 'lucide-react';
 import { useAppTranslation } from '../../../i18n';
 import { useHouseCameraRobot, useRobotCameraStream } from '../hooks/useRobotCameraStream';
-import { LiveRecognitionTrack, useLiveRecognition } from '../hooks/useLiveRecognition';
-import { LiveFireTrack, useLiveFire } from '../hooks/useLiveFire';
+import { useLiveRecognition } from '../hooks/useLiveRecognition';
+import { useLiveFire } from '../hooks/useLiveFire';
 import { RecognitionOverlay } from './RecognitionOverlay';
 import { FireOverlay } from './FireOverlay';
+import { useVisionOverlay } from '../hooks/useVisionOverlay';
 
 interface RobotCameraFeedProps {
   houseId: number | null;
@@ -15,11 +16,7 @@ interface RobotCameraFeedProps {
   autoStart?: boolean;
   streamEnabled?: boolean;
   onToggleStream?: (active: boolean) => void;
-  /** When provided by a parent that already owns useLiveRecognition, avoids a second STOMP subscription. */
-  tracks?: LiveRecognitionTrack[];
-  /** When provided by a parent that already owns useLiveFire, avoids a second STOMP subscription. */
-  fireTracks?: LiveFireTrack[];
-  fireLifecycle?: string;
+
 }
 
 const errorKey = (code?: string): string => {
@@ -40,9 +37,6 @@ export const RobotCameraFeed: React.FC<RobotCameraFeedProps> = ({
   autoStart = false,
   streamEnabled,
   onToggleStream,
-  tracks: tracksProp,
-  fireTracks: fireTracksProp,
-  fireLifecycle: fireLifecycleProp,
 }) => {
   const { t, isVI } = useAppTranslation();
   const imgRef = useRef<HTMLImageElement>(null);
@@ -58,11 +52,12 @@ export const RobotCameraFeed: React.FC<RobotCameraFeedProps> = ({
   const robot = useHouseCameraRobot(houseId, shouldLookupRobot);
   const resolvedRobotId = robotIdProp !== undefined ? robotIdProp : (robot.robotId ?? null);
   const { state, error, fps, retry } = useRobotCameraStream(resolvedRobotId, imgRef, isStreamActive);
-  const owned = useLiveRecognition(houseId, tracksProp === undefined && isStreamActive);
-  const tracks = tracksProp ?? owned.tracks;
-  const ownedFire = useLiveFire(houseId, fireTracksProp === undefined && isStreamActive);
-  const fireTracks = fireTracksProp ?? ownedFire.tracks;
-  const fireLifecycle = fireLifecycleProp ?? ownedFire.lifecycle;
+  const vision = useVisionOverlay(resolvedRobotId, isStreamActive);
+  const legacyFace = useLiveRecognition(houseId, isStreamActive && !vision.connected);
+  const legacyFire = useLiveFire(houseId, isStreamActive && !vision.connected);
+  const tracks = vision.connected ? vision.tracks : legacyFace.tracks;
+  const fireTracks = vision.connected ? vision.objects : legacyFire.tracks;
+  const fireLifecycle = vision.connected ? vision.lifecycle : legacyFire.lifecycle;
   const live = isStreamActive && state === 'live';
 
   const failure = shouldLookupRobot && robot.failed

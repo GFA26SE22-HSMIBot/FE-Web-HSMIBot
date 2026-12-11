@@ -31,6 +31,7 @@ elif name == 'git':
         if os.environ.get('GIT_SSH_COMMAND') == 'test-ssh-preserved': mark('ssh-preserved')
 elif name == 'docker':
     if args[0] == 'info': print(str(root))
+    elif args[:3] == ['network', 'inspect', 'hsmibot-vision']: sys.exit(1)
     elif args[0] == 'inspect':
         template = args[2]
         if '.Id' in template:

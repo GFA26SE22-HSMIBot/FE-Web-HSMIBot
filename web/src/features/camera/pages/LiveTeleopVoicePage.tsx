@@ -7,8 +7,6 @@ import type { HouseDetail } from '../../../services/houseApi';
 import { RobotCameraFeed } from '../components/RobotCameraFeed';
 import { CameraMiniMapPip } from '../components/CameraMiniMapPip';
 import { TeleopPad } from '../components/TeleopPad';
-import { useLiveRecognition } from '../hooks/useLiveRecognition';
-import { useLiveFire } from '../hooks/useLiveFire';
 import { useLiveRobotStatus } from '../../mapping/hooks/useLiveRobotStatus';
 import { robotPositionFreshness } from '../../../services/robotLocation';
 
@@ -43,10 +41,6 @@ const CameraWorkspace: React.FC<{
   const poseFresh = !error && robotPositionFreshness(status) === 'CURRENT';
   const poseObservedAt = status?.lastSeenAt ? new Date(status.lastSeenAt).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-GB') : null;
   const heading = pose ? ((pose.yaw * 180 / Math.PI) % 360 + 360) % 360 : null;
-  // Overlay tracks only; stranger/fire evidence lives in Nhật ký sự cố.
-  const { tracks } = useLiveRecognition(houseId, true);
-  const { tracks: fireTracks, lifecycle: fireLifecycle } = useLiveFire(houseId, true);
-
   const fullScreen = async () => {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
@@ -82,9 +76,6 @@ const CameraWorkspace: React.FC<{
           <div className="relative aspect-video overflow-hidden">
             <RobotCameraFeed
               houseId={houseId}
-              tracks={tracks}
-              fireTracks={fireTracks}
-              fireLifecycle={fireLifecycle}
               imgClassName="h-full w-full object-contain transition-transform"
               imgStyle={{ transform: `scale(${zoom})` }}
             />
