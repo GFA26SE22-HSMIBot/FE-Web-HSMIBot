@@ -1,0 +1,10 @@
+services:
+  frontend:
+    networks:
+      default:
+      vision:
+
+networks:
+  vision:
+    name: hsmibot-vision
+    external: true

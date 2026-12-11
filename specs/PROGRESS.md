@@ -9,6 +9,8 @@
 
 ## 1. Bảng Tóm Tắt Hiện Trạng (Current Status Summary)
 
+**2026-12-10 — Nhận diện trực tiếp và thông báo:** Camera mở WebSocket AI qua vé giới hạn theo robot, lọc khung RGB theo độ mới và nguồn ảnh. Web dùng nội dung của sự kiện Backend để phát thông báo khi tạo hoặc nâng mức cảnh báo. Đã kiểm tra trong workspace, còn chờ xác nhận trên VPS/Pi.
+
 **2026-12-08 — Ngưỡng khói/không khí theo chỉ số đo (ADC):** Fire Matrix giữ `SMOKE`/`AIR_QUALITY` (không còn PPM), đặt mặc định cảnh báo 300/500 khớp Backend, và cập nhật mô tả VI/EN để khách hiểu thang 0–1023.
 
 **2026-12-07 — Bản đồ Cấu hình & Điều hướng (`Map Studio`):** Triển khai Phương án A trong `ClassroomHumanCanvasLayer.tsx`, `SlamCanvas.tsx`, `SlamStudioPage.tsx` và `RealisticMappingSidebar.tsx`: chuyển toàn bộ nhãn Zone, Endpoint và thước đo từ SVG chữ nhỏ sang lớp HTML sắc nét có bù tỷ lệ zoom/xoay (`computeMapLabelScale`); nâng cấp marker Endpoint phân biệt theo loại kèm nhãn gọn 1 dòng và tooltip chi tiết khi rê chuột hoặc chọn; bổ sung nút bật/tắt nhanh `Nhãn` cho cả điểm lẫn vùng, đồng thời lưu bền toàn bộ tùy chọn bật/tắt lớp bản đồ vào `localStorage`. Việt hóa và phổ thông hóa câu chữ giao diện cho khách hàng (`SlamStudioPage`, `RealisticMappingSidebar`, `SlamCanvas`, `EndpointGroupsPanel`, `NavigationOpsPanel`, `ImportMapModal`), giữ nguyên `Gốc: [...]` ở thanh đáy, chuyển ô nhập góc hướng sang độ (`°`), và gỡ bỏ các placeholder thừa trên những ô đã có nhãn rõ ràng.

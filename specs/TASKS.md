@@ -9,6 +9,9 @@
 
 ## Danh mục Công việc Theo Từng Giai đoạn (Task Breakdown)
 
+- [x] **Nhận diện trực tiếp (2026-12-10):** Camera dùng chung một kết nối cho mặt, người, lửa và khói.
+- [ ] **Xác nhận trên VPS/Pi:** Đo độ trễ với camera thật và chuyển khỏi relay cũ sau khi xác nhận.
+
 - [x] **Hiển thị pin 4S (2026-12-05):** Trang Tổng quan chỉ dùng `batteryLevel` do Backend tính từ mốc điện áp cấu hình; bỏ phép đoán 2S/3S từ điện áp và giá trị pin mẫu khi chưa có dữ liệu.
 - [x] **Pin khi Robot offline (2026-12-05):** Ẩn điện áp và phần trăm pin từ bản tin cuối khi Robot mất kết nối; giữ dấu hiệu OFFLINE rõ ràng.
 - [x] **Lịch trình Robot (2026-12-02):** Hiển thị khoảng cách giữa các lượt, giải thích xung đột khi lưu và cấu hình chạy bù có giới hạn cho từng lịch.

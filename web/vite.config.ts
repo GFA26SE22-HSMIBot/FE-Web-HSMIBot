@@ -40,6 +40,11 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           secure: false,
         },
+        '^/ws/robots/[1-9][0-9]*/vision$': {
+          target: env.VISION_DEV_URL || apiTarget,
+          ws: true,
+          changeOrigin: true,
+        },
         '/ws': {
           target: apiTarget,
           ws: true,
