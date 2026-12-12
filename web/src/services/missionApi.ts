@@ -27,6 +27,8 @@ export interface MissionView {
   completedAt?: string | null;
   cancelledAt?: string | null;
   errorMessage?: string | null;
+  requestedByAccountId?: number | null;
+  requestedByName?: string | null;
 }
 
 export interface MissionEventView {

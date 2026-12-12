@@ -27,3 +27,17 @@ export function missionProgress(steps: ReadonlyArray<{ status: string }> | null 
   const done = steps?.filter(step => DONE_STEP_STATUSES.has(step.status)).length ?? 0;
   return { done, total, percent: total ? Math.round((done / total) * 100) : 0 };
 }
+
+/** Customer-facing executor/requester label for a Mission; hides account IDs/emails. */
+export function formatMissionActor(
+  mission: { triggerType?: string | null; requestedByName?: string | null } | null | undefined,
+  vi: boolean,
+): string | null {
+  if (!mission) return null;
+  const trigger = (mission.triggerType || '').trim().toUpperCase();
+  if (trigger === 'SCHEDULE' || trigger === 'SCHEDULED') {
+    return vi ? 'Lịch tự động' : 'Scheduled';
+  }
+  const name = (mission.requestedByName || '').trim();
+  return name || null;
+}

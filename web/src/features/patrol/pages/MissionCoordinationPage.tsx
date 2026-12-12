@@ -60,7 +60,7 @@ import { WorkflowSchedulesPanel, prefetchWorkflowSchedules } from './WorkflowSch
 
 import { QuickNavigationMissionModal } from '../components/QuickNavigationMissionModal';
 
-import { missionProgress, stepStatusLabel } from '../missionLabels';
+import { formatMissionActor, missionProgress, stepStatusLabel } from '../missionLabels';
 
 import { describeError } from '../../../services/apiErrors';
 import { useHouseMaps } from '../../mapping/hooks/useHouseMaps';
@@ -1814,6 +1814,8 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
                           const trigType = triggerTypeLabels[mission.triggerType]?.[vi ? 'vi' : 'en'] || mission.triggerType;
 
+                          const actorLabel = formatMissionActor(mission, vi);
+
                           const isSelected = selectedMissionId === mission.id;
 
                           return (
@@ -1876,6 +1878,13 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
                                       <span>·</span>
 
                                       <span>{trigType}</span>
+
+                                      {actorLabel && (
+                                        <>
+                                          <span>·</span>
+                                          <span className="truncate font-medium text-slate-700">{actorLabel}</span>
+                                        </>
+                                      )}
 
                                     </div>
 
@@ -3386,6 +3395,8 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
                 <DetailField label={copy.type} value={(mission.type && (missionTypeLabels[mission.type]?.[vi ? 'vi' : 'en'] || mission.type)) || (vi ? 'Tuần tra' : 'Patrol')} />
 
                 <DetailField label={copy.source} value={triggerTypeLabels[mission.triggerType]?.[vi ? 'vi' : 'en'] || mission.triggerType} />
+
+                <DetailField label={vi ? 'Người thực hiện' : 'Triggered by'} value={formatMissionActor(mission, vi) || '—'} />
 
                 <DetailField label={copy.created} value={formatDate(mission.createdAt, vi)} />
 
