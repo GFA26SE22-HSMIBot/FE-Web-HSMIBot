@@ -488,7 +488,11 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
     if (!status) return isVI ? 'Nhà chưa có robot' : 'No robot in this house';
     if (!status.online) return isVI ? 'Robot ngoại tuyến' : 'Robot offline';
     if (!status.pose) return isVI ? 'Robot chưa định vị' : 'Robot not localized';
-    return `${isVI ? 'Trực tiếp' : 'LIVE'}${status.batteryVoltage != null ? ` · ${Number(status.batteryVoltage).toFixed(2)}V` : ''}`;
+    const level = status.batteryLevel;
+    const pct = status.online && level != null && Number.isFinite(Number(level))
+      ? Math.max(0, Math.min(100, Math.round(Number(level))))
+      : null;
+    return `${isVI ? 'Trực tiếp' : 'LIVE'}${pct != null ? ` · ${pct}%` : ''}`;
   })();
   const isLiveRobotHealthy = !!liveRobot.status?.online && !!livePose && !liveRobot.error;
   const livePlan = isLiveMap && showsActiveMap ? liveRobot.status?.plan?.points ?? null : null;

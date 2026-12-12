@@ -303,9 +303,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="mt-3">
             <div className="text-xs font-semibold text-slate-500 flex items-center justify-between">
               <span>{houseRobotView ? houseRobotView.robotName : t('common:robotStatus')}</span>
-              {liveRobotStatus?.online && liveRobotStatus.batteryVoltage != null && (
+              {liveRobotStatus?.online && liveRobotStatus.batteryLevel != null
+                && Number.isFinite(Number(liveRobotStatus.batteryLevel)) && (
                 <span className="font-mono text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
-                  {Number(liveRobotStatus.batteryVoltage).toFixed(2)}V
+                  {Math.max(0, Math.min(100, Math.round(Number(liveRobotStatus.batteryLevel))))}%
                 </span>
               )}
             </div>

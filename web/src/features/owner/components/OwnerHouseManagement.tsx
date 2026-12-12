@@ -1284,10 +1284,10 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
                           <Cpu className="w-3.5 h-3.5 text-slate-400" />
                           <span>Dòng máy: <strong className="text-slate-700">{robot.model || 'HSMIBot'}</strong></span>
                         </span>
-                        {live?.batteryVoltage != null && (
+                        {live?.online && live.batteryLevel != null && Number.isFinite(Number(live.batteryLevel)) && (
                           <span className="flex items-center space-x-1">
                             <Battery className="w-3.5 h-3.5 text-emerald-600" />
-                            <span>Điện áp pin: <strong className="font-mono text-slate-800">{Number(live.batteryVoltage).toFixed(2)}V</strong></span>
+                            <span>Pin: <strong className="font-mono text-slate-800">{Math.max(0, Math.min(100, Math.round(Number(live.batteryLevel))))}%</strong></span>
                           </span>
                         )}
                         {pose && typeof pose.x === 'number' && typeof pose.y === 'number' && (
