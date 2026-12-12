@@ -165,6 +165,9 @@ export function actionBlock(action: StudioAction, ctx: StudioContext, extra: { n
   if (mode.state === 'SWITCHING') return 'Robot đang chuyển chế độ, vui lòng chờ.';
   if (action === 'teleop') {
     if (mode.mode !== 'MAPPING') return 'Điều khiển tay chỉ hoạt động khi Robot ở chế độ quét bản đồ.';
+    if (ctx.mode?.driveMode === 'AUTO') {
+      return 'Robot đang quét bản đồ tự động; điều khiển tay tạm khóa. Dừng quét hoặc dùng chế độ tay để lái.';
+    }
     return null;
   }
   if (ctx.requestPending) return 'Đang chờ Robot phản hồi yêu cầu trước.';

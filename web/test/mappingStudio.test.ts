@@ -41,9 +41,9 @@ test('mapping operations POST to the contract paths and unwrap the request view'
       '/api/houses/10/robots/3/mapping/saved-maps/home_20261110/register',
     ]);
     assert.ok(calls.every(c => c.init?.method === 'POST'));
+    assert.deepEqual(JSON.parse(String(calls[0].init?.body)), { driveMode: 'MANUAL' });
     assert.deepEqual(JSON.parse(String(calls[2].init?.body)), { name: 'home_20261110_2118' });
     assert.deepEqual(JSON.parse(String(calls[3].init?.body)), { name: 'home_20261110' });
-    assert.equal(calls[0].init?.body, undefined);
     assert.equal(calls[4].init?.body, undefined);
   });
 });
@@ -154,6 +154,8 @@ test('button rules: role, offline, busy, switching and mode gate each action', (
   assert.equal(actionBlock('save', mapping, { name: 'home_20261110_2118' }), null);
   assert.equal(actionBlock('save', mapping, { name: 'Bad Name' }), mapNameProblem('Bad Name'));
   assert.equal(actionBlock('teleop', mapping), null);
+  assert.ok(actionBlock('teleop', ctx({ mode: mode({ mode: 'MAPPING', driveMode: 'AUTO' }) })),
+    'AUTO mapping locks teleop');
   assert.equal(actionBlock('save', ctx({ mode: mode({ mode: 'MAPPING' }), busyReason: 'Teleop' }), { name: 'home_20261110_2118' }), null,
     'SAVE_MAP does not need an idle Robot (Teleop may be driving)');
   assert.ok(actionBlock('apply', mapping, { name: 'home_20261110' }), 'apply needs NAVIGATION');
