@@ -9,6 +9,8 @@
 
 ## 1. Bảng Tóm Tắt Hiện Trạng (Current Status Summary)
 
+**2026-12-12 — Hiển thị % pin thay vì volt:** Tổng quan, Bản đồ (LIVE) và Quản lý nhà hiện `batteryLevel` (%), không còn hiện điện áp V trên các chỗ đó. Cài đặt vẫn giữ chi tiết V/mV cho OWNER. Kiểm tra: 322/322 test PASS.
+
 **2026-12-11 — Cảnh báo MQ theo ppm:** Web cho OWNER cấu hình riêng LPG và CO₂ tương đương cùng khoảng hồi phục. Web nhận cảnh báo khí và chất lượng không khí qua sự kiện của Backend. Kích hoạt trên robot phụ thuộc vào kiểm chứng thực địa.
 
 **2026-12-10 — Nhận diện trực tiếp và thông báo:** Camera mở WebSocket AI qua vé giới hạn theo robot, lọc khung RGB theo độ mới và nguồn ảnh. Web dùng nội dung của sự kiện Backend để phát thông báo khi tạo hoặc nâng mức cảnh báo. Đã kiểm tra trong workspace, còn chờ xác nhận trên VPS/Pi.
