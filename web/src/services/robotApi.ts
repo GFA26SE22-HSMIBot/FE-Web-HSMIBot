@@ -84,6 +84,8 @@ export interface RobotMode {
   maps: string[];
   lastRequestId: string | null;
   lastResult: string | null;
+  /** AUTO = Robot tự quét frontier (Teleop tay khóa); MANUAL = điều khiển tay; null khi NAVIGATION / Robot cũ. */
+  driveMode?: 'AUTO' | 'MANUAL' | string | null;
   ageMs: number | null;
   /** Backend freshness flag; Backend admission ignores a stale sample (treated as NAVIGATION). */
   live?: boolean;

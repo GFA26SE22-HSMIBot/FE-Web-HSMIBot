@@ -263,8 +263,10 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
     }
   };
 
-  const startMapping = () => {
-    if (houseId && robotId && !block('start')) send(() => mappingStudioApi.startMapping(houseId, robotId));
+  const startMapping = (driveMode: 'AUTO' | 'MANUAL' = 'MANUAL') => {
+    if (houseId && robotId && !block('start')) {
+      send(() => mappingStudioApi.startMapping(houseId, robotId, driveMode));
+    }
   };
   const saveMap = () => {
     if (houseId && robotId && !block('save', mapName)) send(() => mappingStudioApi.saveMap(houseId, robotId, mapName));
@@ -404,9 +406,13 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
             {mode.state === 'FAILED' && <p className="rounded-lg bg-rose-50 px-2.5 py-1.5 text-[11px] text-rose-700">{vi ? 'Robot báo lỗi chuyển chế độ. Vui lòng kiểm tra lại Robot.' : 'Mode switch failed. Please check the robot.'}</p>}
 
             <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={startMapping} disabled={!!block('start') || sending} title={block('start') ?? undefined}
+              <button type="button" onClick={() => startMapping('MANUAL')} disabled={!!block('start') || sending} title={block('start') ?? undefined}
                 className={`${actionButton} bg-violet-600 text-white hover:bg-violet-700`}>
-                {sending ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}{vi ? 'Bắt đầu quét bản đồ' : 'Start Mapping'}
+                {sending ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}{vi ? 'Quét tay' : 'Manual scan'}
+              </button>
+              <button type="button" onClick={() => startMapping('AUTO')} disabled={!!block('start') || sending} title={block('start') ?? undefined}
+                className={`${actionButton} bg-indigo-600 text-white hover:bg-indigo-700`}>
+                {sending ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Radar className="h-3.5 w-3.5" />}{vi ? 'Quét tự động' : 'Auto scan'}
               </button>
               <button type="button" onClick={() => setConfirm({ kind: 'stop' })} disabled={!!block('stop') || sending} title={block('stop') ?? undefined}
                 className={`${actionButton} border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100`}>
@@ -414,7 +420,16 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
               </button>
             </div>
             <Hint reason={mapping ? block('stop') : block('start')} />
-            {mapping && <p className="text-[10px] leading-4 text-slate-500">{vi ? 'Thả nút điều khiển tay trước khi dừng quét: Robot cần dừng hẳn mới hoàn tất quá trình quét.' : 'Release manual control before stopping mapping.'}</p>}
+            {mapping && modeView?.driveMode === 'AUTO' && (
+              <p className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] text-indigo-900">
+                {vi
+                  ? 'Robot đang tự quét theo vùng chưa khảo sát. Điều khiển tay bị khóa cho tới khi bạn dừng quét.'
+                  : 'The robot is auto-scanning unexplored areas. Manual control stays locked until you stop mapping.'}
+              </p>
+            )}
+            {mapping && modeView?.driveMode !== 'AUTO' && (
+              <p className="text-[10px] leading-4 text-slate-500">{vi ? 'Thả nút điều khiển tay trước khi dừng quét: Robot cần dừng hẳn mới hoàn tất quá trình quét.' : 'Release manual control before stopping mapping.'}</p>
+            )}
 
             {request && outcome && (
               <div className={`rounded-lg px-2.5 py-2 text-[11px] leading-4 ${outcome.tone === 'success' ? 'bg-emerald-50 text-emerald-800' : outcome.tone === 'error' ? 'bg-rose-50 text-rose-700' : 'bg-sky-50 text-sky-800'}`}>

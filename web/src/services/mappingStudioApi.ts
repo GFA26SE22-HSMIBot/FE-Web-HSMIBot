@@ -72,9 +72,16 @@ export const mappingStudioApi = {
     return data<MappingStudioStatus>(response, 'Không thể tải trạng thái lập bản đồ.');
   },
 
-  async startMapping(houseId: number, robotId: number): Promise<OperationRequestView> {
-    const response = await authApi.authFetch(`${base(houseId, robotId)}/mapping/start`, postJson());
-    return data<OperationRequestView>(response, 'Không thể gửi yêu cầu bắt đầu SLAM.');
+  async startMapping(
+    houseId: number,
+    robotId: number,
+    driveMode: 'AUTO' | 'MANUAL' = 'MANUAL',
+  ): Promise<OperationRequestView> {
+    const response = await authApi.authFetch(
+      `${base(houseId, robotId)}/mapping/start`,
+      postJson({ driveMode }),
+    );
+    return data<OperationRequestView>(response, 'Không thể gửi yêu cầu bắt đầu quét bản đồ.');
   },
 
   async stopMapping(houseId: number, robotId: number): Promise<OperationRequestView> {
