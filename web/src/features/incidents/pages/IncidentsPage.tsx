@@ -1184,6 +1184,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
         const status = detail.data?.status != null ? String(detail.data.status) : undefined;
         const zoneNameSnapshot = detail.data?.zoneNameSnapshot != null ? String(detail.data.zoneNameSnapshot) : undefined;
         const locationStatus = detail.data?.locationStatus != null ? String(detail.data.locationStatus) : undefined;
+        const locationSource = detail.data?.locationSource != null ? String(detail.data.locationSource) : undefined;
         const category = detail.data?.category != null ? String(detail.data.category) : undefined;
         const positionX = detail.data?.positionX != null ? Number(detail.data.positionX) : undefined;
         const positionY = detail.data?.positionY != null ? Number(detail.data.positionY) : undefined;
@@ -1195,6 +1196,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
           ...(status !== undefined ? { status } : {}),
           ...(zoneNameSnapshot !== undefined ? { zoneNameSnapshot } : {}),
           ...(locationStatus !== undefined ? { locationStatus } : {}),
+          ...(locationSource !== undefined ? { locationSource } : {}),
           ...(category !== undefined ? { category } : {}),
           ...(positionX !== undefined && Number.isFinite(positionX) ? { positionX } : {}),
           ...(positionY !== undefined && Number.isFinite(positionY) ? { positionY } : {}),
@@ -1217,7 +1219,9 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
         } else {
           setSelectedAlert(prev => {
             if (!prev || prev.id !== alertId) return prev;
-            void alertApi.getAlert(alertId).then(fresh => setSelectedAlert(fresh)).catch(() => undefined);
+            void alertApi.getAlert(alertId)
+              .then(fresh => setSelectedAlert(current => current?.id === alertId ? fresh : current))
+              .catch(() => undefined);
             return patch(prev);
           });
         }
@@ -1707,7 +1711,13 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
   };
 
   const locationLabel = (alert: AlertResponse) => {
+    if (alert.locationStatus === 'PENDING') {
+      return isVI ? 'Đang tự xác định vị trí Robot…' : 'Finding the robot’s location…';
+    }
     const name = alert.zoneNameSnapshot || alert.location?.zoneName;
+    if (name && alert.locationStatus === 'ESTIMATED') {
+      return isVI ? `Khu vực ước tính: ${name}` : `Estimated area: ${name}`;
+    }
     if (name) return isVI ? `Khu vực robot ghi nhận: ${name}` : `Robot-recorded area: ${name}`;
     if (alert.locationStatus === 'UNNAMED') {
       return isVI ? 'Khu vực robot ghi nhận: khu vực chưa được đặt tên' : 'Robot-recorded area: unnamed';
@@ -2202,7 +2212,8 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
                           </div>
                           {(alert.zoneNameSnapshot || alert.location?.zoneName || alert.locationStatus) && (
                             <div className="text-[10px] text-slate-500 truncate" title={locationLabel(alert)}>
-                              {alert.zoneNameSnapshot || alert.location?.zoneName
+                              {alert.locationStatus === 'PENDING' || alert.locationStatus === 'ESTIMATED' ? locationLabel(alert)
+                                : alert.zoneNameSnapshot || alert.location?.zoneName
                                 || (alert.locationStatus === 'UNNAMED'
                                   ? (isVI ? 'Khu vực chưa đặt tên' : 'Unnamed area')
                                   : (isVI ? 'Khu vực chưa xác định' : 'Area unknown'))}
