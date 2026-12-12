@@ -106,3 +106,6 @@
 ### Night Person Detection
 - [x] **Giao diện quản lý:** Chủ nhà bật/tắt giám sát người theo House, xem trạng thái Worker và nguồn ảnh thực tế; nhật ký sự cố hiển thị PERSON_DETECTED.
 - [ ] **Nghiệm thu thực tế:** Kiểm thử RGB/IR trong tối, video evidence và tải đồng thời ba AI trên robot/VPS trước khi xác nhận giám sát ban đêm.
+
+### Khu vực cảnh báo
+- [x] Hiển thị khu vực đang xác định và khu vực ước tính theo nhiệm vụ. Cập nhật danh sách và cửa sổ chi tiết qua sự kiện cảnh báo hiện có.
