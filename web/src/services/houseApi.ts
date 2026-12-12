@@ -57,6 +57,36 @@ export interface HouseAccessPolicy {
   revision: number;
 }
 
+export interface MemberPermissionView {
+  houseMemberId: number;
+  accountId?: number | null;
+  displayName: string;
+  email?: string | null;
+  role: MemberRole;
+  hasAccount: boolean;
+  customized: boolean;
+  liveViewEnabled: boolean;
+  historyEnabled: boolean;
+  mediaEnabled: boolean;
+  teleopEnabled: boolean;
+  missionRunEnabled: boolean;
+  robotCommandEnabled: boolean;
+  workflowManageEnabled: boolean;
+  revision: number;
+  updatedAt?: string | null;
+}
+
+export interface MemberPermissionUpdateRequest {
+  liveViewEnabled: boolean;
+  historyEnabled: boolean;
+  mediaEnabled: boolean;
+  teleopEnabled: boolean;
+  missionRunEnabled: boolean;
+  robotCommandEnabled: boolean;
+  workflowManageEnabled: boolean;
+  revision: number;
+}
+
 export interface CreateHouseRequest {
   houseName: string;
   address?: string | null;
@@ -606,5 +636,79 @@ export const houseApi = {
     }
 
     return resJson.data as HouseAccessPolicy;
+  },
+
+  /**
+   * OWNER xem bảng phân quyền 7 chức năng của từng thành viên trong House
+   * Method: GET /api/houses/{houseId}/member-permissions
+   */
+  async listMemberPermissions(houseId: number): Promise<MemberPermissionView[]> {
+    const res = await authApi.authFetch(`/api/houses/${houseId}/member-permissions`, {
+      method: 'GET',
+    });
+
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      let errorMsg = resJson?.message;
+      if (resJson?.code === 'HOUSE_OWNER_REQUIRED') {
+        errorMsg = 'Chỉ Chủ sở hữu (OWNER) mới có quyền xem bảng phân quyền từng thành viên.';
+      }
+      throw new Error(errorMsg || 'Không thể tải danh sách phân quyền thành viên.');
+    }
+
+    return (resJson.data || []) as MemberPermissionView[];
+  },
+
+  /**
+   * Thành viên xem các quyền chức năng hiệu lực của chính mình trong House
+   * Method: GET /api/houses/{houseId}/member-permissions/me
+   */
+  async getMyMemberPermissions(houseId: number): Promise<MemberPermissionView> {
+    const res = await authApi.authFetch(`/api/houses/${houseId}/member-permissions/me`, {
+      method: 'GET',
+    });
+
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      throw new Error(resJson?.message || 'Không thể tải quyền truy cập của bạn.');
+    }
+
+    return resJson.data as MemberPermissionView;
+  },
+
+  /**
+   * OWNER cập nhật 7 quyền chức năng cho một thành viên cụ thể
+   * Method: PUT /api/houses/{houseId}/member-permissions/{houseMemberId}
+   */
+  async updateMemberPermissions(
+    houseId: number,
+    houseMemberId: number,
+    data: MemberPermissionUpdateRequest
+  ): Promise<MemberPermissionView> {
+    const res = await authApi.authFetch(`/api/houses/${houseId}/member-permissions/${houseMemberId}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(data),
+    });
+
+    const resJson = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      let errorMsg = resJson?.message;
+      if (resJson?.code === 'POLICY_REVISION_CONFLICT') {
+        errorMsg = 'Phân quyền thành viên đã bị thay đổi bởi phiên khác; vui lòng tải lại.';
+      } else if (resJson?.code === 'CANNOT_MODIFY_OWNER_PERMISSIONS') {
+        errorMsg = 'Chủ nhà luôn có toàn quyền; không thể chỉnh sửa.';
+      } else if (resJson?.code === 'HOUSE_OWNER_REQUIRED') {
+        errorMsg = 'Chỉ Chủ sở hữu (OWNER) mới có quyền cập nhật phân quyền thành viên.';
+      }
+      throw new Error(errorMsg || 'Không thể cập nhật phân quyền thành viên.');
+    }
+
+    return resJson.data as MemberPermissionView;
   },
 };

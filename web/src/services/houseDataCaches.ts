@@ -2,6 +2,7 @@ import {
   houseApi,
   type HouseAccessPolicy,
   type HouseInvitationView,
+  type MemberPermissionView,
   type MemberView,
   type SensorMetric,
   type SensorThresholdView,
@@ -80,6 +81,11 @@ export interface HouseAccessPolicyCacheEntry {
   cachedAt: number;
 }
 
+export interface MemberPermissionsCacheEntry {
+  items: MemberPermissionView[];
+  cachedAt: number;
+}
+
 export interface HouseRobotsSettingsCacheEntry {
   robots: RobotView[];
   statuses: RobotStatus[];
@@ -123,6 +129,8 @@ const visitorsInFlight = new Map<number, Promise<void>>();
 const accessPolicyCache = new Map<number, HouseAccessPolicyCacheEntry>();
 const accessPolicyInFlight = new Map<number, Promise<void>>();
 
+const memberPermissionsCache = new Map<number, MemberPermissionsCacheEntry>();
+
 const robotsSettingsCache = new Map<number, HouseRobotsSettingsCacheEntry>();
 const robotsSettingsInFlight = new Map<number, Promise<void>>();
 
@@ -144,6 +152,7 @@ export function clearAllHouseDataCaches(): void {
   visitorsInFlight.clear();
   accessPolicyCache.clear();
   accessPolicyInFlight.clear();
+  memberPermissionsCache.clear();
   robotsSettingsCache.clear();
   robotsSettingsInFlight.clear();
   mappingApi.clearCache();
@@ -678,6 +687,19 @@ export function setCachedHouseAccessPolicy(houseId: number, entry: HouseAccessPo
 export function invalidateCachedHouseAccessPolicy(houseId?: number): void {
   if (typeof houseId === 'number') accessPolicyCache.delete(houseId);
   else accessPolicyCache.clear();
+}
+
+export function getCachedMemberPermissions(houseId: number): MemberPermissionsCacheEntry | undefined {
+  return memberPermissionsCache.get(houseId);
+}
+
+export function setCachedMemberPermissions(houseId: number, entry: MemberPermissionsCacheEntry): void {
+  memberPermissionsCache.set(houseId, entry);
+}
+
+export function invalidateCachedMemberPermissions(houseId?: number): void {
+  if (typeof houseId === 'number') memberPermissionsCache.delete(houseId);
+  else memberPermissionsCache.clear();
 }
 
 export async function prefetchHouseAccessPolicyData(houseId: number): Promise<void> {
