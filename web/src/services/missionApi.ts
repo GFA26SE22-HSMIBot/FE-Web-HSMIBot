@@ -14,6 +14,7 @@ export type MissionStatus =
   | 'CANCELLED';
 
 export interface MissionView {
+  executionPhase?: 'LOCALIZING' | null;
   id: number;
   houseId: number;
   robotId: number;

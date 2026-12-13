@@ -101,6 +101,7 @@ function toUtcExclusiveEndIso(dateStr: string): string | undefined {
 const PAGE_SIZE = 20;
 
 const statusLabels: Record<string, { vi: string; en: string }> = {
+  LOCALIZING: { vi: 'Robot đang xác định vị trí', en: 'Robot is finding its location' },
 
   QUEUED: { vi: 'Đang chờ', en: 'Queued' },
 
@@ -121,6 +122,7 @@ const statusLabels: Record<string, { vi: string; en: string }> = {
 };
 
 const statusStyle: Record<string, string> = {
+  LOCALIZING: 'bg-sky-50 text-sky-700 ring-sky-200',
 
   QUEUED: 'bg-amber-50 text-amber-700 ring-amber-200/90',
 
@@ -1896,7 +1898,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
                               <td className="px-4 py-3.5">
 
-                                <StatusBadge status={mission.status} vi={vi} />
+                                <StatusBadge status={mission.executionPhase ?? mission.status} vi={vi} />
 
                               </td>
 
@@ -3158,7 +3160,7 @@ function MissionDetailPanel({ mission, statusHistory, execution, executionHistor
 
           <div className="flex flex-wrap items-center justify-between gap-2">
 
-            <StatusBadge status={mission.status} vi={vi} />
+            <StatusBadge status={mission.executionPhase ?? mission.status} vi={vi} />
 
             <div className="flex items-center gap-2">
 
