@@ -9,6 +9,8 @@
 
 ## 1. Bảng Tóm Tắt Hiện Trạng (Current Status Summary)
 
+**2026-12-13 — Định vị khi bắt đầu nhiệm vụ.** Danh sách và cửa sổ chi tiết hiển thị khi robot đang xác định vị trí và nguyên nhân nếu không thể bắt đầu. Chủ nhà vẫn có thể dùng chức năng định vị thủ công trong phần bản đồ.
+
 **2026-12-12 — Khu vực cảnh báo:** Nhật ký hiển thị trạng thái đang xác định vị trí và đánh dấu khu vực ước tính theo nhiệm vụ. Khi nhận kết quả, danh sách và cửa sổ chi tiết cập nhật qua STOMP. Kiểm thử Web 322/322 và build thành công.
 
 **2026-12-12 — Hiển thị % pin thay vì volt:** Tổng quan, Bản đồ (LIVE) và Quản lý nhà hiện `batteryLevel` (%), không còn hiện điện áp V trên các chỗ đó. Cài đặt vẫn giữ chi tiết V/mV cho OWNER. Kiểm tra: 322/322 test PASS.
