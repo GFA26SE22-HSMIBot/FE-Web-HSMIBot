@@ -29,6 +29,7 @@ import {
 import { Language, SecurityIncident } from '../../types';
 import { formatTimeOnly } from '../../utils/dateTime';
 import { alertApi, AlertResponse } from '../../services/alertApi';
+import { sanitizeAlertMessageForDisplay, shouldHideAlertLocation } from '../../services/alertNotifications';
 import { alertSeverityTone } from '../../services/alertSeverity';
 import { REALTIME_EVENT, RealtimeEvent } from '../../services/realtimeClient';
 import {
@@ -525,7 +526,11 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                 <>
                   {realAlerts.map(alert => {
                     const { thumbnailPath, mediaId } = resolveAlertPrimaryEvidence(alert);
-                    const realPlace = (alert.zoneNameSnapshot || alert.location?.zoneName || '').trim() || formatIncidentSourceLabel(alert.source, isVI);
+                    const displayMessage = sanitizeAlertMessageForDisplay(alert);
+                    const hideZone = shouldHideAlertLocation(alert);
+                    const realPlace =
+                      (!hideZone ? (alert.zoneNameSnapshot || alert.location?.zoneName || '').trim() : '') ||
+                      formatIncidentSourceLabel(alert.source, isVI);
                     const smartTime = formatRelativeIncidentTime(alert.createdAt, formatTimeOnly(alert.createdAt, isVI), isVI);
 
                     const openDrawerPhotoModal = (e: React.MouseEvent) => {
@@ -533,7 +538,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                       setPreviewTarget({
                         id: alert.id,
                         title: alert.title,
-                        desc: alert.message,
+                        desc: displayMessage,
                         placeLabel: realPlace,
                         timeLabel: smartTime,
                         thumbnailPath,
@@ -576,9 +581,11 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                             </div>
 
                             {/* Description */}
-                            <p className="mt-1 text-[11px] text-slate-600 leading-relaxed line-clamp-2">
-                              {alert.message}
-                            </p>
+                            {displayMessage && (
+                              <p className="mt-1 text-[11px] text-slate-600 leading-relaxed line-clamp-2">
+                                {displayMessage}
+                              </p>
+                            )}
 
                             {/* Metadata */}
                             <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 font-medium">

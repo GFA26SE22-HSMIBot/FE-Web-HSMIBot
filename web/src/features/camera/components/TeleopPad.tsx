@@ -380,9 +380,15 @@ export const TeleopPad: React.FC<Props> = ({
             <div>
               <h2 id="teleop-handoff-title" className="text-base font-bold text-slate-900">{vi ? 'Robot đang thực hiện nhiệm vụ' : 'Robot is running a task'}</h2>
               <p className="mt-2 text-sm text-slate-700">
-                {vi
-                  ? `“${handoffMission.name}” (${handoffMission.status}). Bạn có muốn hủy nhiệm vụ để chuyển sang điều khiển tay không?`
-                  : `“${handoffMission.name}” (${handoffMission.status}). Cancel it to switch to manual control?`}
+                {(() => {
+                  const statusKey = (handoffMission.status || '').toUpperCase();
+                  const statusText = vi
+                    ? ({ RUNNING: 'đang chạy', QUEUED: 'đang chờ', CANCELLING: 'đang dừng' }[statusKey] ?? 'đang hoạt động')
+                    : ({ RUNNING: 'running', QUEUED: 'queued', CANCELLING: 'stopping' }[statusKey] ?? 'active');
+                  return vi
+                    ? `“${handoffMission.name}” (${statusText}). Bạn có muốn hủy nhiệm vụ để chuyển sang điều khiển tay không?`
+                    : `“${handoffMission.name}” (${statusText}). Cancel it to switch to manual control?`;
+                })()}
               </p>
               <p role="status" className="mt-2 text-xs text-slate-500">
                 {handoffBusy

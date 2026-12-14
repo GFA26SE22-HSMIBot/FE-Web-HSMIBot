@@ -126,7 +126,14 @@ export function createHouseRealtimeClient(
     reconnectDelay: 3000,
     heartbeatIncoming: 10000,
     heartbeatOutgoing: 10000,
-    beforeConnect: () => {
+    beforeConnect: async () => {
+      if (!authApi.getAccessToken() || authApi.isTokenExpiringSoon(30)) {
+        try {
+          await authApi.refresh();
+        } catch {
+          /* keep current token if refresh fails transiently */
+        }
+      }
       const token = authApi.getAccessToken();
       client.connectHeaders = token ? { Authorization: `Bearer ${token}` } : {};
     },
