@@ -29,6 +29,7 @@ import { missionApi, type MissionView } from '../../../services/missionApi';
 import { robotApi } from '../../../services/robotApi';
 import { voiceControlStatus, type ControlStatus } from '../../../services/controlStatus';
 import { formatRobotPosition } from '../../../services/robotLocation';
+import { matchSpokenOptions, normalizeSpokenText, parseVoiceIntent, type VoiceConversationState } from '../utils/voiceConversation';
 
 interface Props {
   lang: Language;
@@ -243,6 +244,10 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
   const [transcriptAlternatives, setTranscriptAlternatives] = useState<string[]>([]);
   const recognitionRef = useRef<any>(null);
   const permissionRequestRef = useRef(0);
+  const voiceStateRef = useRef<VoiceConversationState>('IDLE');
+  const voiceBusyRef = useRef(false);
+  const voiceTurnLockRef = useRef(false);
+  const voiceContextRef = useRef<{ transcript: string; correlationId?: string; result: VoiceCommandResult; robotId?: number; speechText?: string; cancelMissionId?: number } | null>(null);
 
   const initialCache = hydrateSessionsFromCache(houseId);
   const [sessions, setSessions] = useState<ConversationSession[]>(() => initialCache.sessions);
@@ -428,11 +433,21 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
     }
   };
 
+  const resumeVoiceRecognition = () => {
+    const recognition = recognitionRef.current;
+    if (!recognition || permissionRequestRef.current === 0 || voiceBusyRef.current) return;
+    try { recognition.start(); } catch { /* onend retry handles engines that are still transitioning */ }
+  };
+
   // Request microphone access explicitly, then start browser speech recognition.
   // The transcript remains in the composer and is not sent to the assistant or robot.
   const toggleRecording = async () => {
     if (isRecording) {
       permissionRequestRef.current += 1;
+      voiceStateRef.current = 'IDLE';
+      voiceBusyRef.current = false;
+      voiceTurnLockRef.current = false;
+      voiceContextRef.current = null;
       if (recognitionRef.current) {
         try { recognitionRef.current.stop(); } catch { /* recognition already stopped */ }
       }
@@ -442,9 +457,12 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
     }
 
     setRecognitionError('');
+    voiceStateRef.current = 'LISTENING';
+    voiceTurnLockRef.current = false;
     setTranscriptAlternatives([]);
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRecognition) {
+      voiceStateRef.current = 'IDLE';
       setRecognitionStatus('');
       setRecognitionError(isVI
         ? 'Trình duyệt này chưa hỗ trợ nhận dạng giọng nói. Bạn có thể nhập nội dung bằng bàn phím.'
@@ -452,6 +470,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia) {
+      voiceStateRef.current = 'IDLE';
       setRecognitionStatus('');
       setRecognitionError(isVI
         ? 'Không thể mở microphone. Hãy truy cập trang bằng HTTPS và kiểm tra quyền microphone của trình duyệt.'
@@ -485,7 +504,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
           const commandTargets = [
             'phòng ngủ một', 'phòng ngủ số một', 'phòng ngủ 1',
             'phòng ngủ hai', 'phòng ngủ số hai', 'phòng ngủ 2',
-            'phòng khách', 'phòng bếp',
+            'phòng khách', 'phòng bếp', 'wc', 'nhà vệ sinh', 'phòng vệ sinh',
           ];
           const verbNounPhrases = commandVerbs.flatMap(verb => commandTargets.map(target => `${verb} ${target}`));
           const phrases = Array.from(new Set([
@@ -504,11 +523,11 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
             'tuần tra phòng ngủ',
             'tuần tra phòng ngủ một', 'tuần tra phòng ngủ số một', 'tuần tra phòng ngủ 1',
             'tuần tra phòng ngủ hai', 'tuần tra phòng ngủ số hai', 'tuần tra phòng ngủ thứ hai', 'tuần tra phòng ngủ 2',
-            'tuần tra phòng khách', 'tuần tra phòng bếp', 'tuần tra khu vực',
+            'tuần tra phòng khách', 'tuần tra phòng bếp', 'tuần tra wc', 'tuần tra nhà vệ sinh', 'tuần tra khu vực',
             'kiểm tra phòng ngủ', 'kiểm tra phòng ngủ một', 'kiểm tra phòng ngủ hai', 'kiểm tra phòng ngủ thứ hai',
             'đến phòng ngủ', 'đi tới phòng ngủ', 'đi tới phòng ngủ một', 'đi tới phòng ngủ hai', 'đi tới phòng ngủ thứ hai',
-            'phòng khách', 'phòng khách một', 'phòng bếp', 'phòng ăn',
-            'kiểm tra phòng khách', 'kiểm tra phòng bếp',
+            'phòng khách', 'phòng khách một', 'phòng bếp', 'phòng ăn', 'wc', 'nhà vệ sinh', 'phòng vệ sinh',
+            'kiểm tra phòng khách', 'kiểm tra phòng bếp', 'kiểm tra wc', 'kiểm tra nhà vệ sinh',
             ...verbNounPhrases,
           ]));
           recognition.phrases = phrases.map((phrase: string) => {
@@ -550,7 +569,55 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         if (transcript) {
           receivedTranscript = true;
           sessionReceivedTranscript = true;
-          setInputText(transcript);
+          if (!voiceTurnLockRef.current) {
+            voiceTurnLockRef.current = true;
+            voiceBusyRef.current = true;
+            voiceStateRef.current = 'PROCESSING';
+            try { recognition.stop(); } catch { /* already ended */ }
+            const context = voiceContextRef.current;
+            if (!context) {
+              void handleSendMessage(transcript, 'VOICE');
+            } else {
+              const intent = parseVoiceIntent(transcript);
+              const optionMatches = matchSpokenOptions(transcript, context.result.options ?? []);
+              const continuation: Parameters<typeof handleSendMessage>[2] = {
+                correlationId: context.correlationId ?? context.result.correlationId ?? undefined,
+                robotId: context.robotId,
+              };
+              if (context.result.status === 'NEEDS_CONFIRMATION') continuation.confirmed = intent === 'yes';
+              else if (context.result.status === 'NEEDS_CANCELLATION_CONFIRMATION') {
+                continuation.cancelMissionId = context.cancelMissionId ?? context.result.activeMission?.id;
+                continuation.cancelConfirmed = intent === 'yes';
+                continuation.cancelDeclined = intent === 'no';
+              } else if (context.result.intent === 'SPEAK_TEXT' && !context.speechText) {
+                continuation.speechText = transcript;
+              } else if (optionMatches.length === 1) {
+                const option = optionMatches[0];
+                if (option.type === 'ROBOT') continuation.robotId = Number(option.id.replace(/^ROBOT:/, ''));
+                else continuation.selectedOptionId = option.id;
+              } else if (optionMatches.length > 1) {
+                const ordered = optionMatches.map(option => ({ option, at: normalizeSpokenText(transcript).indexOf(normalizeSpokenText(option.label)) }))
+                  .sort((a, b) => a.at - b.at);
+                const unique = ordered.every(item => item.at >= 0) && ordered.length <= 12
+                  && new Set(ordered.map(item => item.option.id)).size === ordered.length;
+                if (!unique || ordered.some(item => item.option.type === 'ROBOT')) {
+                  setRecognitionError(isVI ? 'Tên vừa nói khớp nhiều lựa chọn. Hãy nói rõ tên đầy đủ hoặc dùng lựa chọn trên màn hình.' : 'That name matches multiple options. Say the full name or use the on-screen choices.');
+                  voiceBusyRef.current = false;
+                  voiceTurnLockRef.current = false;
+                  voiceStateRef.current = 'LISTENING';
+                  return;
+                }
+                continuation.selectedOptionIds = ordered.map(item => item.option.id);
+              } else if (context.result.options?.length) {
+                setRecognitionError(isVI ? 'Chưa khớp được lựa chọn. Hãy nói lại đúng tên trong danh sách.' : 'Could not match an option. Please say a name from the list.');
+                voiceBusyRef.current = false;
+                voiceTurnLockRef.current = false;
+                voiceStateRef.current = 'LISTENING';
+                return;
+              }
+              void handleSendMessage(context.transcript, 'VOICE', continuation);
+            }
+          }
           const firstResult = event.results?.[0];
           const alternatives = firstResult
             ? Array.from(firstResult as ArrayLike<any>)
@@ -619,6 +686,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
           if (recognitionRef.current === recognition) recognitionRef.current = null;
           return;
         }
+        if (voiceBusyRef.current) return;
         if (!recognitionFailed) {
           if (sessionReceivedTranscript) {
             emptyRestartCount = 0;
@@ -955,6 +1023,18 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         correlationId,
         localizationRequestIds,
       };
+      const pendingVoice = ['NEEDS_CLARIFICATION', 'NEEDS_CONFIRMATION', 'NEEDS_CANCELLATION_CONFIRMATION'].includes(result.status);
+      voiceContextRef.current = pendingVoice ? {
+        transcript: text,
+        correlationId,
+        result,
+        robotId: continuation?.robotId ?? result.activeMission?.robotId,
+        speechText: continuation?.speechText ?? result.speechText ?? undefined,
+        cancelMissionId: continuation?.cancelMissionId ?? result.activeMission?.id,
+      } : null;
+      voiceStateRef.current = result.status === 'NEEDS_CONFIRMATION' ? 'AWAITING_CONFIRMATION'
+        : result.status === 'NEEDS_CANCELLATION_CONFIRMATION' ? 'AWAITING_CANCELLATION'
+          : pendingVoice ? (result.options?.some(option => option.type === 'ROBOT') ? 'AWAITING_ROBOT' : 'AWAITING_LOCATION') : 'LISTENING';
       setSessions(previous => previous.map(session => {
         if (session.id !== conversationId) return session;
         const exists = session.messages.some(item => item.id === localizationProgressId);
@@ -964,6 +1044,13 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         return { ...session, messages, lastMessage: robotMessage.text };
       }));
       await userPersistence;
+      if (actualInputType === 'VOICE' && result.message && window.speechSynthesis) {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(result.message.slice(0, 240));
+        utterance.lang = isVI ? 'vi-VN' : 'en-US';
+        utterance.onend = () => resumeVoiceRecognition();
+        window.speechSynthesis.speak(utterance);
+      }
       try {
         const savedAssistant = await appendAiConversationMessage(houseId, conversationId, {
           sender: 'ASSISTANT',
@@ -998,6 +1085,11 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
     } finally {
       setIsProcessing(false);
         setProcessingLabel('');
+      if (actualInputType === 'VOICE') {
+        voiceBusyRef.current = false;
+        voiceTurnLockRef.current = false;
+        if (!window.speechSynthesis?.speaking) resumeVoiceRecognition();
+      }
     }
   };
 
