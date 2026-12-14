@@ -892,15 +892,20 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                   </div>
                 </div>
 
-                {item.unit === 'PPM' && <label className="block text-xs font-bold text-slate-700">
-                  {t('fire:ppmHysteresisLabel')}
-                  <input
-                    type="number" min={0} step="any" disabled={!isOwner}
-                    value={Number.isFinite(item.hysteresis) ? item.hysteresis : ''}
-                    onChange={e => handleFieldChange(item.metricType, 'hysteresis', e.target.value === '' ? NaN : Number(e.target.value))}
-                    className="ml-2 w-28 rounded-xl border border-slate-300 bg-white px-2 py-1"
-                  />
-                </label>}
+                {item.unit === 'PPM' && (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700">
+                      {t('fire:ppmHysteresisLabel')}
+                      <input
+                        type="number" min={0} step="any" disabled={!isOwner}
+                        value={Number.isFinite(item.hysteresis) ? item.hysteresis : ''}
+                        onChange={e => handleFieldChange(item.metricType, 'hysteresis', e.target.value === '' ? NaN : Number(e.target.value))}
+                        className="ml-2 w-28 rounded-xl border border-slate-300 bg-white px-2 py-1"
+                      />
+                    </label>
+                    <p className="mt-1 text-[10px] font-normal text-slate-500">{t('fire:ppmHysteresisHelp')}</p>
+                  </div>
+                )}
 
                 {/* Validation Warnings */}
                 {isWarningInvalid && (

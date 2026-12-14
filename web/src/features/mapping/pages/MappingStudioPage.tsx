@@ -423,7 +423,7 @@ export const MappingStudioPage: React.FC<Props> = ({ lang, selectedHouse }) => {
             {mapping && modeView?.driveMode === 'AUTO' && (
               <p className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] text-indigo-900">
                 {vi
-                  ? 'Robot đang tự quét theo vùng chưa khảo sát. Điều khiển tay bị khóa cho tới khi bạn dừng quét.'
+                  ? 'Robot đang tự di chuyển để quét các khu vực còn trống trong nhà. Điều khiển tay tạm khóa cho tới khi bạn dừng quét.'
                   : 'The robot is auto-scanning unexplored areas. Manual control stays locked until you stop mapping.'}
               </p>
             )}

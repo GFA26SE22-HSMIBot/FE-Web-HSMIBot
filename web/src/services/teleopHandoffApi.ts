@@ -1,6 +1,7 @@
 import { authApi } from './authApi';
 import type { MissionView } from './missionApi';
 import type { ControlStatus } from './controlStatus';
+import { codeMessage } from './apiErrors';
 
 export interface TeleopControlPreflight {
   status: Extract<ControlStatus, 'READY_FOR_TELEOP' | 'NEEDS_CANCELLATION_CONFIRMATION' | 'CANCELLATION_PENDING' | 'CANCELLATION_DECLINED' | 'CANCELLATION_FAILED'>;
@@ -10,7 +11,7 @@ export interface TeleopControlPreflight {
 
 async function readResult(response: Response): Promise<TeleopControlPreflight> {
   const body = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(body?.message || body?.code || 'Không thể kiểm tra trạng thái Robot.');
+  if (!response.ok) throw new Error(body?.message || codeMessage(body?.code, true) || 'Không thể kiểm tra trạng thái Robot.');
   if (!body?.data || typeof body.data.status !== 'string') throw new Error('Phản hồi trạng thái Robot không hợp lệ.');
   return body.data as TeleopControlPreflight;
 }

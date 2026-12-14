@@ -98,7 +98,7 @@ const CameraWorkspace: React.FC<{
               </div>
               <p className="mt-1">
                 {vi ? 'Hướng' : 'Heading'}: {heading === null ? '—' : heading.toFixed(0)}°
-                {poseObservedAt && <span> · {vi ? 'telemetry' : 'telemetry'} {poseObservedAt}</span>}
+                {poseObservedAt && <span> · {vi ? 'cập nhật' : 'updated'} {poseObservedAt}</span>}
               </p>
             </div>
 

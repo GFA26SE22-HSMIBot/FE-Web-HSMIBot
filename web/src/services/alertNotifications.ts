@@ -1,7 +1,81 @@
 export const ALERT_SOUND_STORAGE_KEY = 'hsmibot_alert_sound_enabled';
 
 const URGENT_SEVERITIES = new Set(['CRITICAL', 'HIGH', 'DANGER']);
-const URGENT_TYPE_KEYWORDS = ['FIRE', 'SMOKE', 'GAS', 'INTRUSION', 'UNKNOWN_PERSON'];
+const URGENT_TYPE_KEYWORDS = ['FIRE', 'SMOKE', 'GAS', 'INTRUSION', 'UNKNOWN_PERSON', 'PERSON_DETECTED'];
+
+export interface AlertDisplayPayload {
+  type?: unknown;
+  alertType?: unknown;
+  category?: unknown;
+  title?: unknown;
+  message?: unknown;
+  zoneNameSnapshot?: unknown;
+  location?: { zoneName?: unknown } | null;
+  locationStatus?: unknown;
+}
+
+const UNKNOWN_LOCATION_NAME_RE =
+  /^(?:chưa xác định|không xác định(?:\s+được\s+vị trí)?|khu vực chưa(?:\s+được)?\s+đặt tên|khu vực chưa xác định|chưa đặt tên|unknown|unnamed|area unknown|unnamed area|unavailable|location unavailable)$/i;
+
+const UNKNOWN_LOCATION_CLAUSE_PATTERNS: RegExp[] = [
+  /(?:^|\s*)Khu vực robot ghi nhận:\s*(?:chưa xác định|không xác định(?:\s+được\s+vị trí)?|khu vực chưa(?:\s+được)?\s+đặt tên|chưa đặt tên)\s*(?:[.;•·—–-]+\s*|$)/giu,
+  /(?:^|\s*)(?:Khu vực|Vị trí)(?:\s+ước tính|\s+robot\s+ghi\s+nhận)?:\s*(?:chưa xác định|không xác định(?:\s+được\s+vị trí)?|khu vực chưa(?:\s+được)?\s+đặt tên|chưa đặt tên)\s*(?:[.;•·—–-]+\s*|$)/giu,
+  /(?:^|\s*)(?:không xác định được vị trí|chưa xác định được vị trí|khu vực chưa xác định|vị trí chưa xác định)\s*(?:[.;•·—–-]+\s*|$)/giu,
+  /(?:^|\s*)(?:Robot-recorded area|Estimated area|Area|Location):\s*(?:unknown|unnamed|unavailable)\s*(?:[.;•·—–-]+\s*|$)/gi,
+  /(?:^|\s*)(?:Area unknown|Unnamed area|Location unavailable)\s*(?:[.;•·—–-]+\s*|$)/gi,
+];
+
+function nonEmptyString(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+export function isStrangerAlertPayload(payload?: AlertDisplayPayload | null): boolean {
+  if (!payload || typeof payload !== 'object') return false;
+  const type = (nonEmptyString(payload.type) || nonEmptyString(payload.alertType)).toUpperCase();
+  if (type.includes('UNKNOWN_PERSON') || type.includes('STRANGER') || type.includes('INTRUSION')) {
+    return true;
+  }
+  const category = nonEmptyString(payload.category).toUpperCase();
+  if (category === 'INTRUSION') return true;
+  const title = nonEmptyString(payload.title);
+  return /người\s*lạ|stranger/i.test(title);
+}
+
+export function sanitizeAlertMessageForDisplay(payload?: AlertDisplayPayload | null): string {
+  const raw = nonEmptyString(payload?.message);
+  if (!raw || !isStrangerAlertPayload(payload)) return raw;
+  let cleaned = raw;
+  for (const pattern of UNKNOWN_LOCATION_CLAUSE_PATTERNS) {
+    cleaned = cleaned.replace(pattern, ' ');
+  }
+  return cleaned
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[.;•·—–:\-\s]+|[•·—–:\-\s]+$/g, '')
+    .trim();
+}
+
+export function formatBrowserAlertNotificationContent(
+  payload: AlertDisplayPayload | null | undefined,
+  isVI: boolean
+): { title: string; body: string | undefined } {
+  const title =
+    nonEmptyString(payload?.title) ||
+    (isVI ? 'Cảnh báo khẩn cấp từ Robot HSMIBot' : 'Urgent Robot Alert');
+  const cleaned = sanitizeAlertMessageForDisplay(payload);
+  return {
+    title,
+    body: cleaned.length > 0 ? cleaned : undefined,
+  };
+}
+
+export function shouldHideAlertLocation(payload?: AlertDisplayPayload | null): boolean {
+  if (!isStrangerAlertPayload(payload)) return false;
+  const zoneName = nonEmptyString(payload?.zoneNameSnapshot) || nonEmptyString(payload?.location?.zoneName);
+  if (zoneName && !UNKNOWN_LOCATION_NAME_RE.test(zoneName)) {
+    return false;
+  }
+  return true;
+}
 
 export function isAlertSoundEnabled(): boolean {
   try {

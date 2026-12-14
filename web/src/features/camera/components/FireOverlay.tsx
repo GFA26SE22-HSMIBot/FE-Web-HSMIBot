@@ -6,7 +6,7 @@ const COLORS: Record<string, string> = { fire: '#ef4444', smoke: '#64748b', pers
 const textFor = (track: LiveFireTrack, vi?: boolean) => {
   const pct = Number.isFinite(track.confidence) ? ` ${(track.confidence * 100).toFixed(0)}%` : '';
   const life = track.lifecycle && track.lifecycle !== 'NORMAL' && track.lifecycle !== 'RESOLVED'
-    ? ` · ${track.lifecycle === 'SUSPECTED' ? (vi ? 'Nghi ngờ' : 'SUS') : (vi ? 'Đã xác nhận' : 'OK')}`
+    ? ` · ${track.lifecycle === 'SUSPECTED' ? (vi ? 'Nghi ngờ' : 'Suspected') : (vi ? 'Đã xác nhận' : 'Confirmed')}`
     : '';
   const label = track.label === 'smoke' ? (vi ? 'KHÓI' : 'SMOKE')
     : track.label === 'person' ? (vi ? 'NGƯỜI' : 'PERSON') : (vi ? 'LỬA' : 'FIRE');
@@ -55,7 +55,7 @@ export const FireOverlay: React.FC<{
           : lifecycle === 'CONFIRMED'
             ? (vi ? 'Xác nhận có cháy' : 'CONFIRMED')
             : lifecycle === 'RESOLVED'
-              ? (vi ? 'Camera đã ngừng ghi nhận lửa' : 'OBSERVATION ENDED')
+              ? (vi ? 'Camera đã ngừng ghi nhận lửa' : 'Fire no longer detected')
               : lifecycle;
         ctx.fillStyle = 'rgba(0,0,0,0.55)';
         ctx.fillRect(8, 8, Math.min(220, ctx.measureText(badge).width + 24), 28);

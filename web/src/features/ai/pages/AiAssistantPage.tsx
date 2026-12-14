@@ -23,12 +23,13 @@ import {
   type AiConversationMessageDto,
   type AiConversationSummaryDto,
 } from '../../../services/aiConversationApi';
-import { analyzeVoiceCommand, type VoiceCommandResult, type VoiceCommandStage } from '../../../services/voiceCommandApi';
+import { analyzeVoiceCommand, type VoiceCommandResult, type VoiceCommandStage, type VoiceCommandStatus } from '../../../services/voiceCommandApi';
 import { navigationApi, type LocalizationRequestView } from '../../../services/navigationApi';
 import { missionApi, type MissionView } from '../../../services/missionApi';
 import { robotApi } from '../../../services/robotApi';
 import { voiceControlStatus, type ControlStatus } from '../../../services/controlStatus';
 import { formatRobotPosition } from '../../../services/robotLocation';
+import { codeMessage } from '../../../services/apiErrors';
 import { matchSpokenOptions, normalizeSpokenText, parseVoiceIntent, type VoiceConversationState } from '../utils/voiceConversation';
 
 interface Props {
@@ -54,6 +55,81 @@ export interface ChatMessage {
   correlationId?: string;
   localizationRequestIds?: string[];
 }
+
+const formatMissionStatusForUser = (status: string, vi: boolean): string => {
+  const key = status.trim().toUpperCase();
+  const labels: Record<string, { vi: string; en: string }> = {
+    QUEUED: { vi: 'đang chờ thực hiện', en: 'queued' },
+    RUNNING: { vi: 'đang chạy', en: 'running' },
+    CANCELLING: { vi: 'đang dừng', en: 'stopping' },
+    CANCELLED: { vi: 'đã dừng', en: 'canceled' },
+    COMPLETED: { vi: 'đã hoàn thành', en: 'completed' },
+    FAILED: { vi: 'đã kết thúc không thành công', en: 'failed' },
+  };
+  return labels[key]?.[vi ? 'vi' : 'en'] ?? (vi ? 'đang xử lý' : 'in progress');
+};
+
+const formatControlStatusLabel = (status: ControlStatus, vi: boolean): string => {
+  const labels: Record<ControlStatus, { vi: string; en: string }> = {
+    NEEDS_CLARIFICATION: { vi: 'Cần làm rõ', en: 'Needs clarification' },
+    NEEDS_CANCELLATION_CONFIRMATION: { vi: 'Chờ xác nhận dừng', en: 'Confirm stop' },
+    CANCELLATION_PENDING: { vi: 'Đang dừng nhiệm vụ', en: 'Stopping task' },
+    CANCELLATION_DECLINED: { vi: 'Đã giữ nguyên nhiệm vụ', en: 'Task kept running' },
+    CANCELLATION_FAILED: { vi: 'Chưa dừng được nhiệm vụ', en: 'Could not stop task' },
+    READY_FOR_TELEOP: { vi: 'Sẵn sàng điều khiển', en: 'Ready to drive' },
+    TELEOP_ACTIVE: { vi: 'Đang điều khiển tay', en: 'Manual driving' },
+    LOCALIZING: { vi: 'Đang xác định vị trí', en: 'Finding location' },
+    LOCALIZATION_FAILED: { vi: 'Chưa xác định được vị trí', en: 'Location unavailable' },
+    EXECUTING: { vi: 'Đang thực hiện', en: 'In progress' },
+  };
+  return labels[status]?.[vi ? 'vi' : 'en'] ?? (vi ? 'Đang xử lý' : 'In progress');
+};
+
+const formatCommandStageLabel = (stage: VoiceCommandStage, vi: boolean): string => {
+  const labels: Record<VoiceCommandStage, { vi: string; en: string }> = {
+    ANALYZING: { vi: 'Đang phân tích', en: 'Analyzing' },
+    NEEDS_CLARIFICATION: { vi: 'Cần làm rõ', en: 'Needs clarification' },
+    AWAITING_CONFIRMATION: { vi: 'Chờ xác nhận', en: 'Awaiting confirmation' },
+    AWAITING_CANCELLATION_CONFIRMATION: { vi: 'Chờ xác nhận hủy', en: 'Confirm stop' },
+    CANCELLING: { vi: 'Đang hủy', en: 'Stopping' },
+    CANCELLATION_DECLINED: { vi: 'Đã giữ nguyên nhiệm vụ', en: 'Task kept running' },
+    CANCELLATION_CONFIRMED: { vi: 'Đã xác nhận hủy', en: 'Stopped' },
+    CANCELLATION_FAILED: { vi: 'Hủy thất bại', en: 'Could not stop' },
+    LOCALIZING: { vi: 'Đang định vị', en: 'Finding location' },
+    LOCALIZATION_REJECTED: { vi: 'Định vị không đạt', en: 'Location unavailable' },
+    LOCALIZATION_CONFIRMED: { vi: 'Đã xác nhận vị trí', en: 'Location confirmed' },
+    EXECUTING: { vi: 'Đang thực hiện', en: 'In progress' },
+    COMPLETED: { vi: 'Hoàn tất', en: 'Completed' },
+    FAILED: { vi: 'Thất bại', en: 'Failed' },
+  };
+  return labels[stage]?.[vi ? 'vi' : 'en'] ?? (vi ? 'Đang xử lý' : 'Processing');
+};
+
+const formatVoiceStatusLabel = (
+  status: VoiceCommandStatus,
+  executionState: VoiceCommandResult['executionState'],
+  intent: VoiceCommandResult['intent'],
+  vi: boolean,
+): string => {
+  if (status === 'ACCEPTED') {
+    if (executionState === 'NOT_DISPATCHED') return vi ? 'Đã hiểu yêu cầu' : 'Understood';
+    return vi ? 'Đã giao nhiệm vụ' : 'Task sent';
+  }
+  if (status === 'NEEDS_CLARIFICATION') {
+    if (intent === 'SPEAK_TEXT') return vi ? 'Cần nhập nội dung' : 'Message needed';
+    return vi ? 'Cần chọn vị trí' : 'Choose location';
+  }
+  const labels: Partial<Record<VoiceCommandStatus, { vi: string; en: string }>> = {
+    READY_FOR_LOCALIZATION: { vi: 'Đang chuẩn bị xác định vị trí', en: 'Preparing location' },
+    NEEDS_CONFIRMATION: { vi: 'Cần xác nhận', en: 'Confirm' },
+    NEEDS_CANCELLATION_CONFIRMATION: { vi: 'Cần xác nhận dừng nhiệm vụ', en: 'Confirm stop' },
+    CANCELLATION_PENDING: { vi: 'Đang dừng nhiệm vụ', en: 'Stopping task' },
+    CANCELLATION_DECLINED: { vi: 'Đã giữ nguyên nhiệm vụ', en: 'Task kept running' },
+    CANCELLATION_FAILED: { vi: 'Không thể dừng nhiệm vụ', en: 'Could not stop task' },
+    REJECTED: { vi: 'Không hỗ trợ', en: 'Not supported' },
+  };
+  return labels[status]?.[vi ? 'vi' : 'en'] ?? (vi ? 'Đang xử lý' : 'Processing');
+};
 
 const waitForLocalizationAck = async (
   houseId: number,
@@ -82,7 +158,7 @@ const waitForMissionCancellation = async (
     onStatus(mission);
     if (mission.status === 'CANCELLED') return mission;
     if (['COMPLETED', 'FAILED'].includes(mission.status)) {
-      throw new Error(`Nhiệm vụ đã kết thúc với trạng thái ${mission.status}; không thể tiếp tục lệnh mới.`);
+      throw new Error(`Nhiệm vụ trước đó ${formatMissionStatusForUser(mission.status, true)}, chưa thể thực hiện lệnh mới.`);
     }
     await new Promise(resolve => window.setTimeout(resolve, 1000));
   }
@@ -895,7 +971,12 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
           if (!missionId || !continuation?.cancelConfirmed) throw new Error('Không có yêu cầu hủy đã được xác nhận cho nhiệm vụ hiện tại.');
           showLocalizationProgress(isVI ? `Đang chờ Robot dừng nhiệm vụ “${result.activeMission?.name ?? ''}”…` : `Waiting for Robot to stop “${result.activeMission?.name ?? 'current mission'}”…`, 'CANCELLING');
           await waitForMissionCancellation(missionId, mission => {
-            showLocalizationProgress(isVI ? `Đang chờ Robot dừng nhiệm vụ “${mission.name}”… (${mission.status})` : `Waiting for “${mission.name}” to stop… (${mission.status})`, 'CANCELLING');
+            showLocalizationProgress(
+              isVI
+                ? `Đang chờ Robot dừng nhiệm vụ “${mission.name}”… (${formatMissionStatusForUser(mission.status, true)})`
+                : `Waiting for “${mission.name}” to stop… (${formatMissionStatusForUser(mission.status, false)})`,
+              'CANCELLING',
+            );
           });
           showLocalizationProgress(isVI ? 'Nhiệm vụ cũ đã hủy. Đang chuẩn bị lệnh mới…' : 'Previous mission canceled. Preparing the new command…', 'CANCELLATION_CONFIRMED');
           result = await analyzeVoiceCommand(houseId, {
@@ -918,7 +999,12 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
           localizationRequestIds.push(autoRequest.requestId);
           const autoAck = await waitForLocalizationAck(houseId, continuation.robotId, autoRequest);
           if (autoAck.status !== 'ACCEPTED' || autoAck.code !== 'AUTO_LOCALIZE_PUBLISHED') {
-            throw new Error(`Robot không thể tự xác định vị trí (${autoAck.code ?? 'kết quả không hợp lệ'}).`);
+            const reason = codeMessage(autoAck.code, isVI);
+            throw new Error(
+              reason ?? (isVI
+                ? 'Robot chưa tự xác định được vị trí. Vui lòng thử lại hoặc đặt lại vị trí trên bản đồ.'
+                : 'The robot could not find its location automatically. Please try again.'),
+            );
           }
           showLocalizationProgress(isVI ? 'Đang xác nhận kết quả định vị…' : 'Confirming localization…', 'LOCALIZING');
           let localizationConfirmed = false;
@@ -934,13 +1020,33 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
               break;
             }
             if (confirmAck.status !== 'REJECTED' || confirmationCode !== 'LOCALIZATION_UNCERTAIN') {
-              throw new Error(`Vị trí Robot chưa đạt điều kiện xác nhận (${confirmationCode ?? 'kết quả không hợp lệ'}).`);
+              const reason = codeMessage(confirmationCode, isVI);
+              throw new Error(
+                reason ?? (isVI
+                  ? 'Robot chưa xác nhận được vị trí chính xác trên bản đồ. Vui lòng thử lại.'
+                  : 'The robot could not confirm its position on the map. Please try again.'),
+              );
             }
-            showLocalizationProgress(isVI ? 'Robot đang hội tụ vị trí; sẽ kiểm tra lại…' : 'Robot is converging localization; checking again…', 'LOCALIZING');
+            showLocalizationProgress(
+              isVI
+                ? 'Robot đang ổn định lại vị trí trên bản đồ; vui lòng chờ thêm chút…'
+                : 'Robot is stabilizing its position on the map; checking again…',
+              'LOCALIZING',
+            );
             await new Promise(resolve => window.setTimeout(resolve, 1000));
           }
-          if (!localizationConfirmed) throw new Error(`Robot chưa hội tụ vị trí trong thời gian cho phép (${confirmationCode ?? 'hết thời gian'}).`);
-          showLocalizationProgress(isVI ? 'Đã xác nhận vị trí. Đang tạo quy trình…' : 'Location confirmed. Creating workflow…', 'LOCALIZATION_CONFIRMED');
+          if (!localizationConfirmed) {
+            const reason = codeMessage(confirmationCode, isVI);
+            throw new Error(
+              reason ?? (isVI
+                ? 'Robot chưa kịp xác định vị trí trong thời gian cho phép. Vui lòng thử lại.'
+                : 'The robot could not confirm its position in time. Please try again.'),
+            );
+          }
+          showLocalizationProgress(
+            isVI ? 'Đã xác nhận vị trí. Đang gửi lệnh cho Robot…' : 'Location confirmed. Sending command to Robot…',
+            'LOCALIZATION_CONFIRMED',
+          );
           result = await analyzeVoiceCommand(houseId, {
             transcript: text,
             confirmed: true,
@@ -1004,7 +1110,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
           const status = (await robotApi.listHouseRobotStatus(houseId)).find(item => item.robotId === locationRobotId);
           result.message = `${result.message}\n\n${formatRobotPosition(status, isVI)}`;
         } catch {
-          result.message = `${result.message}\n\n${isVI ? 'Chưa lấy được telemetry vị trí Robot.' : 'Robot position telemetry could not be fetched.'}`;
+          result.message = `${result.message}\n\n${isVI ? 'Chưa cập nhật được vị trí hiện tại của Robot.' : 'Could not refresh the robot’s current position.'}`;
         }
       }
 
@@ -1487,27 +1593,21 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                       >
                       <p className="whitespace-pre-wrap break-words">{msg.text}</p>
                       {msg.commandStage && (
-                        <span className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        <span
+                          data-control-status={msg.controlStatus}
+                          className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                           ['FAILED', 'LOCALIZATION_REJECTED', 'CANCELLATION_FAILED'].includes(msg.commandStage)
                             ? 'bg-rose-50 text-rose-700'
                             : ['COMPLETED', 'CANCELLATION_CONFIRMED'].includes(msg.commandStage)
                               ? 'bg-emerald-50 text-emerald-700'
                               : msg.commandStage === 'CANCELLATION_DECLINED' ? 'bg-slate-100 text-slate-700' : 'bg-sky-50 text-sky-700'
                         }`}>
-                          {isVI ? ({
-                            ANALYZING: 'Đang phân tích', NEEDS_CLARIFICATION: 'Cần làm rõ', AWAITING_CONFIRMATION: 'Chờ xác nhận',
-                            AWAITING_CANCELLATION_CONFIRMATION: 'Chờ xác nhận hủy', CANCELLING: 'Đang hủy',
-                            CANCELLATION_DECLINED: 'Đã giữ nguyên nhiệm vụ',
-                            CANCELLATION_CONFIRMED: 'Đã xác nhận hủy', CANCELLATION_FAILED: 'Hủy thất bại',
-                            LOCALIZING: 'Đang định vị', LOCALIZATION_REJECTED: 'Định vị không đạt',
-                            LOCALIZATION_CONFIRMED: 'Đã xác nhận vị trí', EXECUTING: 'Đang thực hiện',
-                            COMPLETED: 'Hoàn tất', FAILED: 'Thất bại',
-                          } as const)[msg.commandStage] : msg.commandStage.replaceAll('_', ' ')}
+                          {formatCommandStageLabel(msg.commandStage, isVI)}
                         </span>
                       )}
-                      {msg.controlStatus && (
-                        <span data-control-status={msg.controlStatus} className="ml-1 mt-2 inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
-                          {msg.controlStatus.replaceAll('_', ' ')}
+                      {!msg.commandStage && msg.controlStatus && (
+                        <span data-control-status={msg.controlStatus} className="mt-2 inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                          {formatControlStatusLabel(msg.controlStatus, isVI)}
                         </span>
                       )}
 
@@ -1519,11 +1619,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                               msg.voiceCommand.status === 'REJECTED' ? 'bg-rose-50 text-rose-700' :
                               'bg-amber-50 text-amber-700'
                             }`}>
-                              {isVI ? ({
-                                ACCEPTED: msg.voiceCommand.executionState === 'NOT_DISPATCHED' ? 'Đã hiểu yêu cầu' : 'Đã giao nhiệm vụ',
-                                NEEDS_CLARIFICATION: msg.voiceCommand.intent === 'SPEAK_TEXT' ? 'Cần nhập nội dung' : 'Cần chọn vị trí',
-                                NEEDS_CONFIRMATION: 'Cần xác nhận', REJECTED: 'Không hỗ trợ',
-                              } as const)[msg.voiceCommand.status] : msg.voiceCommand.status.replaceAll('_', ' ')}
+                              {formatVoiceStatusLabel(msg.voiceCommand.status, msg.voiceCommand.executionState, msg.voiceCommand.intent, isVI)}
                             </span>
                             {msg.voiceCommand.intent && (
                               <span className="text-slate-600">

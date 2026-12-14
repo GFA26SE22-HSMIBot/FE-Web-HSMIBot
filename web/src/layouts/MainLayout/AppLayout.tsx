@@ -15,6 +15,7 @@ import {
   HouseDetail,
   alertApi,
   AlertResponse,
+  formatBrowserAlertNotificationContent,
   getBrowserNotificationPermission,
   isAlertSoundEnabled,
   isUrgentAlertPayload,
@@ -23,7 +24,9 @@ import {
   requestBrowserNotificationPermission,
   RobotStatusResponse,
   RobotView,
+  sanitizeAlertMessageForDisplay,
   setAlertSoundEnabled,
+  shouldHideAlertLocation,
   showBrowserAlertNotification,
   subscribeBackendConnectivity,
   unavailableMessageForReason,
@@ -169,7 +172,9 @@ function mapAlertResponseToSecurityIncident(alert: AlertResponse): SecurityIncid
   const timeStr = parsedCreated
     ? parsedCreated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     : '';
-  const realZone = (alert.zoneNameSnapshot || alert.location?.zoneName || '').trim();
+  const rawZone = (alert.zoneNameSnapshot || alert.location?.zoneName || '').trim();
+  const realZone = shouldHideAlertLocation(alert) ? '' : rawZone;
+  const displayMessage = sanitizeAlertMessageForDisplay(alert);
   const evidenceList = alert.evidence || [];
   const imageEv = evidenceList.find(ev => {
     if (ev.mediaType !== 'IMAGE') return false;
@@ -186,9 +191,9 @@ function mapAlertResponseToSecurityIncident(alert: AlertResponse): SecurityIncid
     title: alert.title,
     titleVI: alert.title,
     titleEN: alert.title,
-    desc: alert.message,
-    descVI: alert.message,
-    descEN: alert.message,
+    desc: displayMessage,
+    descVI: displayMessage,
+    descEN: displayMessage,
     timestamp: timeStr,
     date: alert.createdAt?.slice(0, 10),
     createdAt: alert.createdAt ?? null,
@@ -313,36 +318,41 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     });
   }, []);
 
+  const isVIRef = useRef(isVI);
+  isVIRef.current = isVI;
+
   useEffect(() => {
     if (isSystemAdmin || !alertSoundEnabled) return;
     if (getBrowserNotificationPermission() !== 'default') return;
-    let alreadyPrompted = false;
-    try {
-      alreadyPrompted = sessionStorage.getItem('hsmibot_notif_perm_prompted') === '1';
-    } catch {
-      alreadyPrompted = false;
-    }
-    if (alreadyPrompted) return;
+
+    let promptInFlight = false;
+    const cleanup = () => {
+      window.removeEventListener('click', triggerPermissionRequest);
+      window.removeEventListener('keydown', triggerPermissionRequest);
+    };
 
     const triggerPermissionRequest = () => {
-      window.removeEventListener('pointerdown', triggerPermissionRequest);
-      window.removeEventListener('keydown', triggerPermissionRequest);
-      try {
-        sessionStorage.setItem('hsmibot_notif_perm_prompted', '1');
-      } catch {
-        /* ignore storage restrictions */
+      if (promptInFlight) return;
+      if (!alertSoundEnabledRef.current) return;
+      if (getBrowserNotificationPermission() !== 'default') {
+        cleanup();
+        return;
       }
-      if (alertSoundEnabledRef.current && getBrowserNotificationPermission() === 'default') {
-        void requestBrowserNotificationPermission();
-      }
+      promptInFlight = true;
+      void requestBrowserNotificationPermission()
+        .then((perm) => {
+          if (perm !== 'default') {
+            cleanup();
+          }
+        })
+        .finally(() => {
+          promptInFlight = false;
+        });
     };
 
-    window.addEventListener('pointerdown', triggerPermissionRequest, { passive: true });
+    window.addEventListener('click', triggerPermissionRequest, { passive: true });
     window.addEventListener('keydown', triggerPermissionRequest);
-    return () => {
-      window.removeEventListener('pointerdown', triggerPermissionRequest);
-      window.removeEventListener('keydown', triggerPermissionRequest);
-    };
+    return cleanup;
   }, [isSystemAdmin, alertSoundEnabled]);
 
   const map2DDirtyRef = useRef(false);
@@ -1032,9 +1042,40 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const activeAlertsHouseIdRef = useRef<number | null>(selectedHouse?.house.houseId ?? null);
   activeAlertsHouseIdRef.current = selectedHouse?.house.houseId ?? null;
   const alertsRequestSeqRef = useRef<number>(0);
+  const seededAlertsHouseIdRef = useRef<number | null>(null);
   const prevTabForAlertsRef = useRef<NavTabId>(currentTab);
-  /** Alert/event IDs already acted on, so a replayed realtime event refreshes nothing twice. */
+  /** Alert/event IDs already acted on, so a replayed realtime event or REST poll never double-notifies. */
   const seenAlertKeys = useRef<Set<string>>(new Set());
+
+  const notifyUrgentAlertIfNew = useCallback(
+    (key: string, alertData: Record<string, unknown> | null, alertId?: unknown) => {
+      if (seenAlertKeys.current.has(key)) return false;
+      seenAlertKeys.current.add(key);
+      const urgent = isUrgentAlertPayload(alertData) && alertSoundEnabledRef.current;
+      if (urgent) playAlertTone(typeof alertData?.severity === 'string' ? alertData.severity : null);
+      if (urgent || alertData?.type === 'PERSON_DETECTED') {
+        const { title: alertTitle, body: alertBody } = formatBrowserAlertNotificationContent(
+          alertData,
+          isVIRef.current
+        );
+        showBrowserAlertNotification({
+          title: alertTitle,
+          body: alertBody,
+          tag: key,
+          allowWhenFocused: true,
+          onClick: () => {
+            if (alertId !== undefined && alertId !== null) {
+              navigateToAlertRef.current(String(alertId));
+            } else {
+              selectTabRef.current('incidents');
+            }
+          },
+        });
+      }
+      return true;
+    },
+    []
+  );
 
   // Tải danh sách cảnh báo thực tế từ Backend của ngôi nhà
   const fetchHouseAlerts = useCallback(async (houseId: number) => {
@@ -1045,24 +1086,48 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         alertApi.getUnreadCount(),
       ]);
       if (activeAlertsHouseIdRef.current !== houseId || alertsRequestSeqRef.current !== reqSeq) return;
-      if (unreadCount.status === 'fulfilled') {
-        setUnreadAlertsCount(typeof unreadCount.value === 'number' ? unreadCount.value : 0);
+      const pageAlerts =
+        alertPage.status === 'fulfilled' && Array.isArray(alertPage.value?.content)
+          ? alertPage.value.content
+          : null;
+      const pageUnreadCount = pageAlerts ? pageAlerts.filter((rawAlert) => !rawAlert.readAt).length : null;
+      if (unreadCount.status === 'fulfilled' && typeof unreadCount.value === 'number') {
+        setUnreadAlertsCount(Math.max(unreadCount.value, pageUnreadCount ?? 0));
+      } else if (pageUnreadCount !== null) {
+        setUnreadAlertsCount(pageUnreadCount);
       }
-      if (alertPage.status === 'fulfilled' && Array.isArray(alertPage.value?.content)) {
+      if (pageAlerts) {
         const nextMap = new Map<number, AlertResponse>();
-        for (const rawAlert of alertPage.value.content) {
+        for (const rawAlert of pageAlerts) {
           nextMap.set(rawAlert.id, rawAlert);
         }
         latestAlertsByIdRef.current = nextMap;
         seedIncidentsFromAlertList(
           houseId,
-          alertPage.value.content,
-          alertPage.value.totalElements ?? alertPage.value.content.length
+          pageAlerts,
+          alertPage.status === 'fulfilled' ? (alertPage.value.totalElements ?? pageAlerts.length) : pageAlerts.length
         );
-        if (alertPage.value.content.length > 0) {
+        if (pageAlerts.length > 0) {
           void preloadIncidentsPage();
         }
-        setIncidents(alertPage.value.content.map(mapAlertResponseToSecurityIncident));
+        setIncidents(pageAlerts.map(mapAlertResponseToSecurityIncident));
+
+        if (seededAlertsHouseIdRef.current !== houseId) {
+          for (const rawAlert of pageAlerts) {
+            seenAlertKeys.current.add(`alert:${rawAlert.id}`);
+          }
+          seededAlertsHouseIdRef.current = houseId;
+        } else {
+          for (const rawAlert of pageAlerts) {
+            if (!rawAlert.readAt) {
+              notifyUrgentAlertIfNew(
+                `alert:${rawAlert.id}`,
+                rawAlert as unknown as Record<string, unknown>,
+                rawAlert.id
+              );
+            }
+          }
+        }
       }
     } catch (err) {
       console.warn('Failed to load alerts from backend', err);
@@ -1071,9 +1136,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         setIncidentsLoading(false);
       }
     }
-  }, []);
+  }, [notifyUrgentAlertIfNew]);
 
   useEffect(() => {
+    seededAlertsHouseIdRef.current = null;
     if (!selectedHouse) {
       alertsRequestSeqRef.current += 1;
       setIncidents([]);
@@ -1109,41 +1175,24 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         void fetchHouseAlerts(houseId);
         return;
       }
-      const alertData = detail.data;
+      if (detail.eventType === 'recognition.updated') {
+        const recStatus = typeof detail.data?.status === 'string' ? detail.data.status.toUpperCase() : '';
+        if (recStatus === 'UNKNOWN' || detail.data?.alertId != null) {
+          void fetchHouseAlerts(houseId);
+        }
+        return;
+      }
+      const alertData = (detail.data && typeof detail.data === 'object' ? detail.data : null) as Record<string, unknown> | null;
       const escalated = detail.eventType === 'alert.updated' && alertData?.reason === 'ESCALATED';
       if (detail.eventType !== 'alert.created' && !escalated) {
         if (detail.eventType === 'alert.updated') void fetchHouseAlerts(houseId);
         return;
       }
       const alertId = alertData?.alertId;
-      const key = alertId === undefined || alertId === null ? 'event:' + detail.eventId
-        : 'alert:' + alertId + (escalated ? ':severity:' + alertData?.newSeverity : '');
-      if (seenAlertKeys.current.has(key)) return;
-      seenAlertKeys.current.add(key);
-      const urgent = isUrgentAlertPayload(alertData) && alertSoundEnabledRef.current;
-      if (urgent) playAlertTone(typeof alertData?.severity === 'string' ? alertData.severity : null);
-      if (urgent || alertData?.type === 'PERSON_DETECTED') {
-        const alertTitle =
-          (typeof alertData?.title === 'string' && alertData.title.trim()) ||
-          (isVI ? 'Cảnh báo khẩn cấp từ Robot HSMIBot' : 'Urgent Robot Alert');
-        const alertBody =
-          typeof alertData?.message === 'string' && alertData.message.trim()
-            ? alertData.message.trim()
-            : undefined;
-        showBrowserAlertNotification({
-          title: alertTitle,
-          body: alertBody,
-          tag: key,
-          allowWhenFocused: true,
-          onClick: () => {
-            if (alertId !== undefined && alertId !== null) {
-              navigateToAlertRef.current(String(alertId));
-            } else {
-              selectTabRef.current('incidents');
-            }
-          },
-        });
-      }
+      const key = alertId === undefined || alertId === null
+        ? `event:${detail.eventId}`
+        : `alert:${alertId}${escalated ? `:severity:${alertData?.newSeverity}` : ''}`;
+      if (!notifyUrgentAlertIfNew(key, alertData, alertId)) return;
       void fetchHouseAlerts(houseId);
     };
     const handleAlertsRefresh = () => {

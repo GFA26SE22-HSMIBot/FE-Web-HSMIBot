@@ -40,6 +40,7 @@ import {
 import { getCachedIncidentsSeed } from '../../../services/houseDataCaches';
 import { HouseDetail } from '../../../services/houseApi';
 import { REALTIME_EVENT, REALTIME_RESYNC, RealtimeEvent } from '../../../services/realtimeClient';
+import { sanitizeAlertMessageForDisplay, shouldHideAlertLocation } from '../../../services/alertNotifications';
 import { downloadIncidentsCsv } from '../utils/incidentExport';
 
 interface IncidentsViewProps {
@@ -1710,7 +1711,10 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
     );
   };
 
-  const locationLabel = (alert: AlertResponse) => {
+  const locationLabel = (alert: AlertResponse): string | null => {
+    if (shouldHideAlertLocation(alert)) {
+      return null;
+    }
     if (alert.locationStatus === 'PENDING') {
       return isVI ? 'Đang tự xác định vị trí Robot…' : 'Finding the robot’s location…';
     }
@@ -2158,6 +2162,9 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
                 {paginatedAlerts.map((alert, idx) => {
                   const isUnread = !alert.readAt;
                   const isSelected = selectionMode && selectedAlertIds.has(alert.id);
+                  const displayMessage = sanitizeAlertMessageForDisplay(alert);
+                  const hideLocation = shouldHideAlertLocation(alert);
+                  const cardLocationText = hideLocation ? null : locationLabel(alert);
                   return (
                     <div
                       key={alert.id}
@@ -2195,9 +2202,11 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
                           <h3 className="text-xs font-extrabold text-slate-900 line-clamp-1 group-hover:text-blue-700 transition-colors">
                             {alert.title}
                           </h3>
-                          <p className="text-[11px] text-slate-500 line-clamp-2 leading-relaxed">
-                            {alert.message}
-                          </p>
+                          {displayMessage && (
+                            <p className="text-[11px] text-slate-500 line-clamp-2 leading-relaxed">
+                              {displayMessage}
+                            </p>
+                          )}
                         </div>
 
                         <div className="space-y-2 pt-2 border-t border-slate-100">
@@ -2210,9 +2219,9 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
                               <span>{formatDate(alert.createdAt)}</span>
                             </span>
                           </div>
-                          {(alert.zoneNameSnapshot || alert.location?.zoneName || alert.locationStatus) && (
-                            <div className="text-[10px] text-slate-500 truncate" title={locationLabel(alert)}>
-                              {alert.locationStatus === 'PENDING' || alert.locationStatus === 'ESTIMATED' ? locationLabel(alert)
+                          {!hideLocation && (alert.zoneNameSnapshot || alert.location?.zoneName || alert.locationStatus) && (
+                            <div className="text-[10px] text-slate-500 truncate" title={cardLocationText ?? undefined}>
+                              {alert.locationStatus === 'PENDING' || alert.locationStatus === 'ESTIMATED' ? cardLocationText
                                 : alert.zoneNameSnapshot || alert.location?.zoneName
                                 || (alert.locationStatus === 'UNNAMED'
                                   ? (isVI ? 'Khu vực chưa đặt tên' : 'Unnamed area')
@@ -2373,6 +2382,8 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
         const hasInstantThumbPreview = Boolean(loadingMedia && cachedCardThumb && !expectsVideo);
         const hasPlayableMedia = Boolean(activeMedia?.filePath) || hasInstantThumbPreview;
         const showMediaPane = loadingMedia || hasPlayableMedia;
+        const detailMessage = sanitizeAlertMessageForDisplay(selectedAlert);
+        const detailLocation = locationLabel(selectedAlert);
         const zoomableImageUrl = activeMedia?.mediaType === 'IMAGE' && activeMedia.filePath
           ? activeMedia.filePath
           : (hasInstantThumbPreview ? cachedCardThumb : null);
@@ -2523,26 +2534,30 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
                   </div>
 
                   {/* Message */}
-                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1.5">
-                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                      {t('incidents:modalAlertMessage')}
-                    </div>
-                    <p className="text-xs text-slate-700 leading-relaxed font-medium">
-                      {selectedAlert.message}
-                    </p>
-                  </div>
-
-                  <div className="p-3 rounded-xl bg-orange-50/70 border border-orange-200/80">
-                    <div className="text-[10px] font-bold text-orange-700/70 uppercase tracking-wider">
-                      {isVI ? 'Khu vực' : 'Location'}
-                    </div>
-                    <div className="text-xs font-semibold text-slate-800 mt-1.5">{locationLabel(selectedAlert)}</div>
-                    {!isVI && selectedAlert.positionX != null && selectedAlert.positionY != null && (
-                      <div className="text-[10px] font-mono text-slate-500 mt-1">
-                        x={Number(selectedAlert.positionX).toFixed(2)} m, y={Number(selectedAlert.positionY).toFixed(2)} m
+                  {detailMessage && (
+                    <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+                      <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                        {t('incidents:modalAlertMessage')}
                       </div>
-                    )}
-                  </div>
+                      <p className="text-xs text-slate-700 leading-relaxed font-medium">
+                        {detailMessage}
+                      </p>
+                    </div>
+                  )}
+
+                  {detailLocation && (
+                    <div className="p-3 rounded-xl bg-orange-50/70 border border-orange-200/80">
+                      <div className="text-[10px] font-bold text-orange-700/70 uppercase tracking-wider">
+                        {isVI ? 'Khu vực' : 'Location'}
+                      </div>
+                      <div className="text-xs font-semibold text-slate-800 mt-1.5">{detailLocation}</div>
+                      {!isVI && selectedAlert.positionX != null && selectedAlert.positionY != null && (
+                        <div className="text-[10px] font-mono text-slate-500 mt-1">
+                          x={Number(selectedAlert.positionX).toFixed(2)} m, y={Number(selectedAlert.positionY).toFixed(2)} m
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {/* 2x2 Info Grid */}
                   <div className="grid grid-cols-2 gap-2.5">
