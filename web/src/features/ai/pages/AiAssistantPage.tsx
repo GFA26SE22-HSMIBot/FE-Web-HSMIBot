@@ -660,7 +660,10 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                 correlationId: context.correlationId ?? context.result.correlationId ?? undefined,
                 robotId: context.robotId,
               };
-              if (context.result.status === 'NEEDS_CONFIRMATION') continuation.confirmed = intent === 'yes';
+              if (context.result.status === 'NEEDS_CONFIRMATION') {
+                continuation.confirmed = intent === 'yes';
+                continuation.prepareOnly = true;
+              }
               else if (context.result.status === 'NEEDS_CANCELLATION_CONFIRMATION') {
                 continuation.cancelMissionId = context.cancelMissionId ?? context.result.activeMission?.id;
                 continuation.cancelConfirmed = intent === 'yes';
@@ -1809,6 +1812,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                               onClick={() => handleSendMessage(msg.commandTranscript, msg.inputType, {
                                 correlationId: msg.correlationId ?? msg.voiceCommand?.correlationId ?? undefined,
                                 confirmed: true,
+                                prepareOnly: true,
                                 displayText: isVI ? 'Xác nhận yêu cầu' : 'Confirm request',
                               })}
                               className="rounded-lg bg-amber-500 px-2.5 py-1.5 font-semibold text-white hover:bg-amber-600 disabled:opacity-50"
