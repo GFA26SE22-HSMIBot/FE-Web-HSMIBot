@@ -351,6 +351,8 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const activeSessionIdRef = useRef(activeSessionId);
   activeSessionIdRef.current = activeSessionId;
+  const sessionsRef = useRef(sessions);
+  sessionsRef.current = sessions;
 
   // Active session (empty string '' represents Draft New Chat mode until the user sends a message)
   const activeSession = activeSessionId
@@ -654,8 +656,22 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
             voiceStateRef.current = 'PROCESSING';
             try { recognition.stop(); } catch { /* already ended */ }
             const intent = parseVoiceIntent(transcript);
+            const activeVoiceSession = sessionsRef.current.find(session => session.id === activeSessionIdRef.current);
+            const savedPendingConfirmation = intent !== 'unknown'
+              ? [...(activeVoiceSession?.messages ?? [])].reverse().find(message =>
+                  message.sender === 'robot' && message.voiceCommand?.status === 'NEEDS_CONFIRMATION',
+                )
+              : undefined;
             const context = voiceContextRef.current
-              ?? (intent !== 'unknown' ? pendingConfirmationRef.current : null);
+              ?? (intent !== 'unknown' ? pendingConfirmationRef.current : null)
+              ?? (savedPendingConfirmation?.voiceCommand ? {
+                transcript: savedPendingConfirmation.commandTranscript ?? '',
+                correlationId: savedPendingConfirmation.correlationId,
+                result: savedPendingConfirmation.voiceCommand,
+                robotId: savedPendingConfirmation.voiceCommand.robotId
+                  ?? savedPendingConfirmation.voiceCommand.activeMission?.robotId
+                  ?? undefined,
+              } : null);
             if (!context) {
               if (intent !== 'unknown') {
                 setRecognitionError(isVI ? 'Không có lệnh nào đang chờ xác nhận.' : 'There is no pending command to confirm.');
@@ -1006,7 +1022,11 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
           });
         }
         if (result.status === 'READY_FOR_LOCALIZATION') {
-          const robotId = continuation?.robotId ?? result.robotId;
+          let robotId = continuation?.robotId ?? result.robotId ?? undefined;
+          if (!robotId) {
+            const robots = await robotApi.listHouseRobotStatus(houseId);
+            if (robots.length === 1) robotId = robots[0].robotId;
+          }
           if (!robotId) throw new Error('Chưa xác định được Robot để định vị.');
           showLocalizationProgress(isVI ? 'Đang tự xác định vị trí Robot…' : 'Automatically locating the Robot…', 'LOCALIZING');
           const autoRequest = await navigationApi.autoLocalize(houseId, robotId);
