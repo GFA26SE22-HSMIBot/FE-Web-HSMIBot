@@ -499,12 +499,15 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
     }
   }, []);
 
+  // Keep timestamps visible in chat, but omit them from spoken feedback.
+  const omitDateTimeFromSpeech = (text: string) => text.replace(/\s*\(lúc\s+\d{1,2}:\d{2}(?::\d{2})?\s+\d{1,2}\/\d{1,2}\/\d{4}\)/gi, '');
+
   // Speech Synthesis helper
   const speakAudio = (text: string) => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
       window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
+      const utterance = new SpeechSynthesisUtterance(omitDateTimeFromSpeech(text));
       utterance.volume = 0.8;
       utterance.lang = isVI ? 'vi-VN' : 'en-US';
       window.speechSynthesis.speak(utterance);
@@ -979,15 +982,24 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
       }));
     };
 
+    let resolvedRobotId = continuation?.robotId;
     try {
       let result: VoiceCommandResult;
       try {
+        // Resolve the single registered Robot from the house registry. Telemetry
+        // can be empty until the Robot reports status, so it is not a reliable source here.
+        if (actualInputType === 'VOICE' && !resolvedRobotId) {
+          try {
+            const registeredRobots = await robotApi.listHouseRobots(houseId);
+            if (registeredRobots.length === 1) resolvedRobotId = registeredRobots[0].robotId;
+          } catch { /* Let command analysis proceed; the backend may resolve it. */ }
+        }
         result = await analyzeVoiceCommand(houseId, {
           transcript: text,
           confirmed: continuation?.confirmed ?? false,
           selectedOptionId: continuation?.selectedOptionId,
           selectedOptionIds: continuation?.selectedOptionIds,
-          robotId: continuation?.robotId,
+          robotId: resolvedRobotId,
           speechText: continuation?.speechText,
           prepareOnly: continuation?.prepareOnly ?? !continuation?.confirmed,
           correlationId,
@@ -1013,7 +1025,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
             confirmed: continuation?.confirmed ?? false,
             selectedOptionId: continuation?.selectedOptionId,
             selectedOptionIds: continuation?.selectedOptionIds,
-            robotId: continuation.robotId,
+            robotId: resolvedRobotId,
             speechText: continuation?.speechText,
             prepareOnly: true,
             correlationId,
@@ -1022,10 +1034,10 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
           });
         }
         if (result.status === 'READY_FOR_LOCALIZATION') {
-          let robotId = continuation?.robotId ?? result.robotId ?? undefined;
+          let robotId = resolvedRobotId ?? result.robotId ?? undefined;
           if (!robotId) {
-            const robots = await robotApi.listHouseRobotStatus(houseId);
-            if (robots.length === 1) robotId = robots[0].robotId;
+            const registeredRobots = await robotApi.listHouseRobots(houseId);
+            if (registeredRobots.length === 1) robotId = registeredRobots[0].robotId;
           }
           if (!robotId) throw new Error('Chưa xác định được Robot để định vị.');
           showLocalizationProgress(isVI ? 'Đang tự xác định vị trí Robot…' : 'Automatically locating the Robot…', 'LOCALIZING');
@@ -1077,6 +1089,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                 : 'The robot could not confirm its position in time. Please try again.'),
             );
           }
+          resolvedRobotId = robotId;
           showLocalizationProgress(
             isVI ? 'Đã xác nhận vị trí. Đang gửi lệnh cho Robot…' : 'Location confirmed. Sending command to Robot…',
             'LOCALIZATION_CONFIRMED',
@@ -1135,7 +1148,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
       }
 
       // Attach only Backend telemetry for the command's Robot; never infer a pose from the target/map.
-      let locationRobotId = continuation?.robotId ?? result.activeMission?.robotId ?? null;
+      let locationRobotId = resolvedRobotId ?? result.robotId ?? result.activeMission?.robotId ?? null;
       if (!locationRobotId && result.missionId) {
         try { locationRobotId = (await missionApi.get(result.missionId)).robotId; } catch { /* location is supplementary */ }
       }
@@ -1168,7 +1181,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         transcript: text,
         correlationId,
         result,
-        robotId: continuation?.robotId ?? result.robotId ?? result.activeMission?.robotId,
+        robotId: resolvedRobotId ?? result.robotId ?? result.activeMission?.robotId,
         speechText: continuation?.speechText ?? result.speechText ?? undefined,
         cancelMissionId: continuation?.cancelMissionId ?? result.activeMission?.id,
       } : null;
@@ -1189,7 +1202,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
       await userPersistence;
       if (actualInputType === 'VOICE' && result.message && window.speechSynthesis) {
         window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(result.message.slice(0, 240));
+        const utterance = new SpeechSynthesisUtterance(omitDateTimeFromSpeech(result.message).slice(0, 240));
         utterance.lang = isVI ? 'vi-VN' : 'en-US';
         utterance.onend = () => resumeVoiceRecognition();
         window.speechSynthesis.speak(utterance);
