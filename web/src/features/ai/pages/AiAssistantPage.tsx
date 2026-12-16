@@ -323,7 +323,9 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
   const voiceStateRef = useRef<VoiceConversationState>('IDLE');
   const voiceBusyRef = useRef(false);
   const voiceTurnLockRef = useRef(false);
-  const voiceContextRef = useRef<{ transcript: string; correlationId?: string; result: VoiceCommandResult; robotId?: number; speechText?: string; cancelMissionId?: number } | null>(null);
+  type PendingVoiceContext = { transcript: string; correlationId?: string; result: VoiceCommandResult; robotId?: number; speechText?: string; cancelMissionId?: number };
+  const voiceContextRef = useRef<PendingVoiceContext | null>(null);
+  const pendingConfirmationRef = useRef<PendingVoiceContext | null>(null);
 
   const initialCache = hydrateSessionsFromCache(houseId);
   const [sessions, setSessions] = useState<ConversationSession[]>(() => initialCache.sessions);
@@ -651,11 +653,19 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
             voiceBusyRef.current = true;
             voiceStateRef.current = 'PROCESSING';
             try { recognition.stop(); } catch { /* already ended */ }
-            const context = voiceContextRef.current;
+            const intent = parseVoiceIntent(transcript);
+            const context = voiceContextRef.current
+              ?? (intent !== 'unknown' ? pendingConfirmationRef.current : null);
             if (!context) {
+              if (intent !== 'unknown') {
+                setRecognitionError(isVI ? 'Không có lệnh nào đang chờ xác nhận.' : 'There is no pending command to confirm.');
+                voiceBusyRef.current = false;
+                voiceTurnLockRef.current = false;
+                voiceStateRef.current = 'LISTENING';
+                return;
+              }
               void handleSendMessage(transcript, 'VOICE');
             } else {
-              const intent = parseVoiceIntent(transcript);
               const optionMatches = matchSpokenOptions(transcript, context.result.options ?? []);
               const continuation: Parameters<typeof handleSendMessage>[2] = {
                 correlationId: context.correlationId ?? context.result.correlationId ?? undefined,
@@ -1134,7 +1144,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         localizationRequestIds,
       };
       const pendingVoice = ['NEEDS_CLARIFICATION', 'NEEDS_CONFIRMATION', 'NEEDS_CANCELLATION_CONFIRMATION'].includes(result.status);
-      voiceContextRef.current = pendingVoice ? {
+      const nextVoiceContext = pendingVoice ? {
         transcript: text,
         correlationId,
         result,
@@ -1142,6 +1152,9 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         speechText: continuation?.speechText ?? result.speechText ?? undefined,
         cancelMissionId: continuation?.cancelMissionId ?? result.activeMission?.id,
       } : null;
+      voiceContextRef.current = nextVoiceContext;
+      if (result.status === 'NEEDS_CONFIRMATION') pendingConfirmationRef.current = nextVoiceContext;
+      else if (pendingConfirmationRef.current && actualInputType === 'VOICE') pendingConfirmationRef.current = null;
       voiceStateRef.current = result.status === 'NEEDS_CONFIRMATION' ? 'AWAITING_CONFIRMATION'
         : result.status === 'NEEDS_CANCELLATION_CONFIRMATION' ? 'AWAITING_CANCELLATION'
           : pendingVoice ? (result.options?.some(option => option.type === 'ROBOT') ? 'AWAITING_ROBOT' : 'AWAITING_LOCATION') : 'LISTENING';
