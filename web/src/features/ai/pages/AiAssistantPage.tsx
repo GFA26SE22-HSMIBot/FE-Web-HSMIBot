@@ -996,11 +996,12 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
           });
         }
         if (result.status === 'READY_FOR_LOCALIZATION') {
-          if (!continuation?.robotId) throw new Error('Chưa xác định được Robot để định vị.');
+          const robotId = continuation?.robotId ?? result.robotId;
+          if (!robotId) throw new Error('Chưa xác định được Robot để định vị.');
           showLocalizationProgress(isVI ? 'Đang tự xác định vị trí Robot…' : 'Automatically locating the Robot…', 'LOCALIZING');
-          const autoRequest = await navigationApi.autoLocalize(houseId, continuation.robotId);
+          const autoRequest = await navigationApi.autoLocalize(houseId, robotId);
           localizationRequestIds.push(autoRequest.requestId);
-          const autoAck = await waitForLocalizationAck(houseId, continuation.robotId, autoRequest);
+          const autoAck = await waitForLocalizationAck(houseId, robotId, autoRequest);
           if (autoAck.status !== 'ACCEPTED' || autoAck.code !== 'AUTO_LOCALIZE_PUBLISHED') {
             const reason = codeMessage(autoAck.code, isVI);
             throw new Error(
@@ -1014,9 +1015,9 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
           let confirmationCode: string | null = null;
           const confirmDeadline = Date.now() + 20_000;
           while (!localizationConfirmed && Date.now() < confirmDeadline) {
-            const confirmRequest = await navigationApi.confirmLocalization(houseId, continuation.robotId);
+            const confirmRequest = await navigationApi.confirmLocalization(houseId, robotId);
             localizationRequestIds.push(confirmRequest.requestId);
-            const confirmAck = await waitForLocalizationAck(houseId, continuation.robotId, confirmRequest);
+            const confirmAck = await waitForLocalizationAck(houseId, robotId, confirmRequest);
             confirmationCode = confirmAck.code;
             if (confirmAck.status === 'ACCEPTED' && confirmationCode === 'LOCALIZATION_CONFIRMED') {
               localizationConfirmed = true;
@@ -1055,7 +1056,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
             confirmed: true,
             selectedOptionId: continuation?.selectedOptionId,
             selectedOptionIds: continuation?.selectedOptionIds,
-            robotId: continuation.robotId,
+            robotId,
             speechText: continuation?.speechText,
             prepareOnly: false,
             correlationId,
@@ -1137,7 +1138,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         transcript: text,
         correlationId,
         result,
-        robotId: continuation?.robotId ?? result.activeMission?.robotId,
+        robotId: continuation?.robotId ?? result.robotId ?? result.activeMission?.robotId,
         speechText: continuation?.speechText ?? result.speechText ?? undefined,
         cancelMissionId: continuation?.cancelMissionId ?? result.activeMission?.id,
       } : null;

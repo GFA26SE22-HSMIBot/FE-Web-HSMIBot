@@ -27,6 +27,7 @@ export interface VoiceCommandResult {
   correlationId?: string | null;
   nextAction?: string | null;
   activeMission?: { id: number; robotId: number; name: string; status: string } | null;
+  robotId?: number | null;
 }
 
 export interface AnalyzeVoiceCommandRequest {
