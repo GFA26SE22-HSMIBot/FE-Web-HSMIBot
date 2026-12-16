@@ -637,11 +637,12 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
             .replace(new RegExp(`(^|[\\s,.;!?])${patrolMishearing}(?=$|[\\s,.;!?])`, 'giu'), '$1tuần tra')
             .replace(/(phòng ngủ(?:\s+(?:số|thứ))?\s+)hay(?=$|[,.;!?])/giu, '$1hai');
         };
-        const transcript = Array.from(event.results as ArrayLike<any>)
-          .map(result => normalizeTranscript(String(result?.[0]?.transcript ?? '').trim()))
-          .filter(Boolean)
-          .join(' ')
-          .trim();
+        // Each voice interaction is a separate turn. Browser engines may retain
+        // earlier final results when the same recognition instance is restarted;
+        // only consume the newest result so a follow-up like “xác nhận” is not
+        // concatenated with the previous command and mistaken for an unknown intent.
+        const latestResult = event.results?.[event.results.length - 1];
+        const transcript = normalizeTranscript(String(latestResult?.[0]?.transcript ?? '').trim()).trim();
         if (transcript) {
           receivedTranscript = true;
           sessionReceivedTranscript = true;
@@ -697,9 +698,8 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
               void handleSendMessage(context.transcript, 'VOICE', continuation);
             }
           }
-          const firstResult = event.results?.[0];
-          const alternatives = firstResult
-            ? Array.from(firstResult as ArrayLike<any>)
+          const alternatives = latestResult
+            ? Array.from(latestResult as ArrayLike<any>)
                 .map(result => normalizeTranscript(String(result?.transcript ?? '').trim()))
                 .filter((text, index, all) => Boolean(text) && all.indexOf(text) === index)
                 .slice(0, 3)
