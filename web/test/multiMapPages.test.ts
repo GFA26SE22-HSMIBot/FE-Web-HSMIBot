@@ -13,6 +13,7 @@ test('workflows pick endpoints/zones of their own map and gate Start on the Acti
   const panels = read('features/patrol/pages/WorkflowPanels.tsx');
   const editor = read('features/patrol/pages/WorkflowEditorPage.tsx');
   const quick = read('features/patrol/components/QuickNavigationMissionModal.tsx');
+  const createModal = read('features/patrol/components/CreateMissionModal.tsx');
   const missions = read('features/patrol/pages/MissionCoordinationPage.tsx');
   assert.match(panels, /workflowMapId\(pageView === 'edit' \? editingWorkflow : selected, houseMaps\.activeMapId\)/);
   assert.match(panels, /pageView === 'create'\s*\n?\s*\? houseMaps\.activeMapId/);
@@ -22,7 +23,8 @@ test('workflows pick endpoints/zones of their own map and gate Start on the Acti
   assert.match(quick, /mappingApi\.getActiveMap\(houseId\)/);
   assert.match(quick, /buildQuickNavigationComposite\(name, rows\.map\(r => r\.item\), \{ mapId: activeMap\?\.mapId \}\)/);
   assert.match(quick, /\|\| !!mapBlock \|\| !!modeBlock\}/);
-  assert.match(missions, /disabled=\{busy \|\| bindingsLoading \|\| workflows\.length === 0 \|\| !!mapBlock\}/);
+  assert.match(createModal, /Boolean\(mapBlock\)/);
+  assert.match(createModal, /workflowMapBlock\(selectedWfSummary \?\? undefined, activeMap, mapsReady\)/);
   assert.match(missions, /workflowMapBlock\(selectedWf, houseMaps\.activeMap/);
 });
 

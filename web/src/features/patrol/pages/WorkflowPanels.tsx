@@ -24,7 +24,9 @@ import {
 
   WorkflowStep, WorkflowStepWrite, WorkflowTask,
 
-  WorkflowTaskWrite, WorkflowWrite
+  WorkflowTaskWrite, WorkflowWrite,
+
+  setCachedActiveWorkflows, setCachedWorkflowDetail
 
 } from '../../../services/workflowApi';
 
@@ -905,12 +907,14 @@ export async function prefetchWorkflowDefinitions(houseId: number): Promise<void
   ])
     .then(async ([page]) => {
       const rows = pageItems(page);
+      setCachedActiveWorkflows(houseId, rows.filter(w => w.status === 'ACTIVE'));
       const prev = workflowPanelMemoryCache.get(houseId);
       const detailMap = new Map<number, WorkflowDefinition>(prev?.detailMap ?? []);
       const firstId = rows[0]?.workflowId ?? null;
       if (firstId && !detailMap.has(firstId)) {
         const detail = await workflowApi.get(houseId, firstId).catch(() => rows[0]);
         detailMap.set(firstId, detail);
+        if (detail?.tasks) setCachedWorkflowDetail(houseId, detail);
       }
       workflowPanelMemoryCache.set(houseId, {
         items: rows,
