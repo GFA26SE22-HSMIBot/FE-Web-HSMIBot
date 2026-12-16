@@ -67,6 +67,167 @@ let stepTypesPromise: Promise<StepTypeCatalogItem[]> | null = null;
 let cachedCapabilities: Record<string, unknown> | null = null;
 let capabilitiesPromise: Promise<Record<string, unknown>> | null = null;
 
+const ACTIVE_WORKFLOWS_TTL_MS = 45_000;
+const WORKFLOW_DETAIL_TTL_MS = 300_000;
+const WORKFLOW_DETAIL_CACHE_MAX = 100;
+
+const activeWorkflowsCache = new Map<number, { items: WorkflowDefinition[]; fetchedAt: number }>();
+const activeWorkflowsInFlight = new Map<number, Promise<WorkflowDefinition[]>>();
+const workflowDetailCache = new Map<string, { data: WorkflowDefinition; fetchedAt: number }>();
+const workflowDetailInFlight = new Map<string, Promise<WorkflowDefinition | null>>();
+
+function detailKey(houseId: number, workflowId: number): string {
+  return `${houseId}:${workflowId}`;
+}
+
+export function clearAllWorkflowCaches(): void {
+  activeWorkflowsCache.clear();
+  activeWorkflowsInFlight.clear();
+  workflowDetailCache.clear();
+  workflowDetailInFlight.clear();
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('hsmibot:session-expired', () => {
+    clearAllWorkflowCaches();
+  });
+}
+
+export function getCachedActiveWorkflows(houseId: number, allowStale = true): WorkflowDefinition[] | null {
+  if (!houseId) return null;
+  const cached = activeWorkflowsCache.get(houseId);
+  if (!cached) return null;
+  if (!allowStale && Date.now() - cached.fetchedAt >= ACTIVE_WORKFLOWS_TTL_MS) return null;
+  return cached.items;
+}
+
+export function setCachedActiveWorkflows(houseId: number, items: WorkflowDefinition[]): void {
+  if (!houseId) return;
+  activeWorkflowsCache.set(houseId, { items, fetchedAt: Date.now() });
+}
+
+export function getCachedWorkflowDetail(houseId: number, workflowId: number): WorkflowDefinition | null {
+  if (!houseId || !workflowId) return null;
+  const key = detailKey(houseId, workflowId);
+  const existing = workflowDetailCache.get(key);
+  if (!existing) return null;
+  if (Date.now() - existing.fetchedAt >= WORKFLOW_DETAIL_TTL_MS) {
+    workflowDetailCache.delete(key);
+    return null;
+  }
+  workflowDetailCache.delete(key);
+  workflowDetailCache.set(key, existing);
+  return existing.data;
+}
+
+export function setCachedWorkflowDetail(houseId: number, detail: WorkflowDefinition): void {
+  if (!houseId || !detail?.workflowId) return;
+  const key = detailKey(houseId, detail.workflowId);
+  if (!workflowDetailCache.has(key) && workflowDetailCache.size >= WORKFLOW_DETAIL_CACHE_MAX) {
+    const oldestKey = workflowDetailCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      workflowDetailCache.delete(oldestKey);
+    }
+  } else if (workflowDetailCache.has(key)) {
+    workflowDetailCache.delete(key);
+  }
+  workflowDetailCache.set(key, { data: detail, fetchedAt: Date.now() });
+}
+
+export function invalidateWorkflowCache(houseId?: number, workflowId?: number): void {
+  if (typeof houseId !== 'number') {
+    clearAllWorkflowCaches();
+    return;
+  }
+  activeWorkflowsCache.delete(houseId);
+  if (typeof workflowId === 'number') {
+    workflowDetailCache.delete(detailKey(houseId, workflowId));
+    return;
+  }
+  const prefix = `${houseId}:`;
+  for (const key of workflowDetailCache.keys()) {
+    if (key.startsWith(prefix)) workflowDetailCache.delete(key);
+  }
+}
+
+export async function prefetchWorkflowDetail(
+  houseId: number,
+  workflowId: number
+): Promise<WorkflowDefinition | null> {
+  if (!houseId || !workflowId || typeof workflowApi.get !== 'function') return null;
+  const cached = getCachedWorkflowDetail(houseId, workflowId);
+  if (cached) return cached;
+
+  const key = detailKey(houseId, workflowId);
+  const inflight = workflowDetailInFlight.get(key);
+  if (inflight) return inflight;
+
+  const task = workflowApi
+    .get(houseId, workflowId)
+    .then((detail) => {
+      if (detail) {
+        setCachedWorkflowDetail(houseId, detail);
+      }
+      return detail ?? null;
+    })
+    .catch(() => null)
+    .finally(() => {
+      if (workflowDetailInFlight.get(key) === task) {
+        workflowDetailInFlight.delete(key);
+      }
+    });
+
+  workflowDetailInFlight.set(key, task);
+  return task;
+}
+
+export async function prefetchTopWorkflowDetails(
+  houseId: number,
+  workflows: WorkflowDefinition[],
+  limit = 6
+): Promise<void> {
+  if (!houseId || !Array.isArray(workflows) || workflows.length === 0 || limit <= 0) return;
+  const targets = workflows.filter((w) => w?.workflowId).slice(0, limit);
+  const batchSize = 2;
+  for (let i = 0; i < targets.length; i += batchSize) {
+    const batch = targets.slice(i, i + batchSize);
+    await Promise.allSettled(
+      batch.map((w) => prefetchWorkflowDetail(houseId, w.workflowId))
+    );
+  }
+}
+
+export async function prefetchActiveWorkflows(houseId: number, force = false): Promise<WorkflowDefinition[]> {
+  if (!houseId || typeof workflowApi.list !== 'function') return [];
+  if (!force) {
+    const existing = activeWorkflowsCache.get(houseId);
+    if (existing && Date.now() - existing.fetchedAt < ACTIVE_WORKFLOWS_TTL_MS) {
+      void prefetchTopWorkflowDetails(houseId, existing.items, 6);
+      return existing.items;
+    }
+  }
+  const inflight = activeWorkflowsInFlight.get(houseId);
+  if (inflight) return inflight;
+
+  const task = workflowApi
+    .list(houseId, 0, 100, 'ACTIVE')
+    .then((page) => {
+      const items = page?.items || page?.content || [];
+      setCachedActiveWorkflows(houseId, items);
+      void prefetchTopWorkflowDetails(houseId, items, 6);
+      return items;
+    })
+    .catch(() => getCachedActiveWorkflows(houseId) ?? [])
+    .finally(() => {
+      if (activeWorkflowsInFlight.get(houseId) === task) {
+        activeWorkflowsInFlight.delete(houseId);
+      }
+    });
+
+  activeWorkflowsInFlight.set(houseId, task);
+  return task;
+}
+
 export const workflowApi = {
   stepTypes: async () => {
     if (cachedStepTypes) return cachedStepTypes;
@@ -88,11 +249,23 @@ export const workflowApi = {
     return normalizeStepCatalog([await request<StepTypeCatalogItem>(`/api/step-types/${encodeURIComponent(stepType)}`)])[0];
   },
   list: (houseId: number, page = 0, size = 20, status?: string, workflowType?: string, search?: string) => request<ApiPage<WorkflowDefinition>>(`/api/houses/${houseId}/workflows?${q({ page, size, status, search: search?.trim() || undefined })}`),
-  get: (houseId: number, id: number) => request<WorkflowDefinition>(`/api/houses/${houseId}/workflows/${id}`),
-  create: (houseId: number, body: WorkflowWrite) => request<WorkflowDefinition>(`/api/houses/${houseId}/workflows`, json('POST', body)),
+  get: async (houseId: number, id: number) => {
+    const wf = await request<WorkflowDefinition>(`/api/houses/${houseId}/workflows/${id}`);
+    setCachedWorkflowDetail(houseId, wf);
+    return wf;
+  },
+  create: async (houseId: number, body: WorkflowWrite) => {
+    const res = await request<WorkflowDefinition>(`/api/houses/${houseId}/workflows`, json('POST', body));
+    invalidateWorkflowCache(houseId, res?.workflowId);
+    if (res?.workflowId) setCachedWorkflowDetail(houseId, res);
+    return res;
+  },
   createComposite: async (houseId: number, body: WorkflowCompositeWrite): Promise<WorkflowDefinition> => {
     try {
-      return await request<WorkflowDefinition>(`/api/houses/${houseId}/workflows/composite`, json('POST', body));
+      const wf = await request<WorkflowDefinition>(`/api/houses/${houseId}/workflows/composite`, json('POST', body));
+      invalidateWorkflowCache(houseId, wf?.workflowId);
+      if (wf?.workflowId) setCachedWorkflowDetail(houseId, wf);
+      return wf;
     } catch (err: unknown) {
       console.warn('Backend composite endpoint not available (or 403/404), falling back to sequential API:', err);
       const wf = await workflowApi.create(houseId, {
@@ -141,12 +314,18 @@ export const workflowApi = {
         }
       }
 
-      return await workflowApi.get(houseId, wf.workflowId);
+      const createdWf = await workflowApi.get(houseId, wf.workflowId);
+      invalidateWorkflowCache(houseId);
+      setCachedWorkflowDetail(houseId, createdWf);
+      return createdWf;
     }
   },
   updateComposite: async (houseId: number, id: number, body: WorkflowCompositeWrite): Promise<WorkflowDefinition> => {
     try {
-      return await request<WorkflowDefinition>(`/api/houses/${houseId}/workflows/${id}/composite`, json('PUT', body));
+      const wf = await request<WorkflowDefinition>(`/api/houses/${houseId}/workflows/${id}/composite`, json('PUT', body));
+      invalidateWorkflowCache(houseId, id);
+      if (wf?.workflowId) setCachedWorkflowDetail(houseId, wf);
+      return wf;
     } catch (err: unknown) {
       console.warn('Backend composite update endpoint not available (or 403/404), falling back to sequential API:', err);
       await workflowApi.update(houseId, id, {
@@ -206,22 +385,77 @@ export const workflowApi = {
         }
       }
 
-      return await workflowApi.get(houseId, id);
+      const updatedWf = await workflowApi.get(houseId, id);
+      invalidateWorkflowCache(houseId);
+      setCachedWorkflowDetail(houseId, updatedWf);
+      return updatedWf;
     }
   },
-  update: (houseId: number, id: number, body: WorkflowWrite) => request<WorkflowDefinition>(`/api/houses/${houseId}/workflows/${id}`, json('PUT', body)),
-  remove: (houseId: number, id: number) => request<{ id: number }>(`/api/houses/${houseId}/workflows/${id}`, json('DELETE')),
-  version: (houseId: number, id: number) => request<WorkflowDefinition>(`/api/houses/${houseId}/workflows/${id}/versions`, json('POST')),
+  update: async (houseId: number, id: number, body: WorkflowWrite) => {
+    const res = await request<WorkflowDefinition>(`/api/houses/${houseId}/workflows/${id}`, json('PUT', body));
+    invalidateWorkflowCache(houseId, id);
+    if (res?.workflowId) setCachedWorkflowDetail(houseId, res);
+    return res;
+  },
+  remove: async (houseId: number, id: number) => {
+    const res = await request<{ id: number }>(`/api/houses/${houseId}/workflows/${id}`, json('DELETE'));
+    invalidateWorkflowCache(houseId, id);
+    return res;
+  },
+  version: async (houseId: number, id: number) => {
+    const res = await request<WorkflowDefinition>(`/api/houses/${houseId}/workflows/${id}/versions`, json('POST'));
+    invalidateWorkflowCache(houseId);
+    return res;
+  },
   validate: (houseId: number, id: number) => request<{ valid: boolean; issues: Array<{ path: string; code: string; message: string }> }>(`/api/houses/${houseId}/workflows/${id}/validate`, json('POST')),
-  lifecycle: (houseId: number, id: number, action: 'activate' | 'deactivate' | 'archive') => request<WorkflowDefinition>(`/api/houses/${houseId}/workflows/${id}/${action}`, json('POST')),
-  addTask: (houseId: number, workflowId: number, body: WorkflowTaskWrite) => request<WorkflowTask>(`/api/houses/${houseId}/workflows/${workflowId}/tasks`, json('POST', body)),
-  updateTask: (houseId: number, workflowId: number, taskId: number, body: WorkflowTaskWrite) => request<WorkflowTask>(`/api/houses/${houseId}/workflows/${workflowId}/tasks/${taskId}`, json('PUT', body)),
-  deleteTask: (houseId: number, workflowId: number, taskId: number) => request<{ id: number }>(`/api/houses/${houseId}/workflows/${workflowId}/tasks/${taskId}`, json('DELETE')),
-  reorderTasks: (houseId: number, workflowId: number, ids: number[]) => request<WorkflowDefinition>(`/api/houses/${houseId}/workflows/${workflowId}/tasks/order`, json('PUT', { ids })),
-  addStep: (houseId: number, workflowId: number, taskId: number, body: WorkflowStepWrite) => request<WorkflowStep>(`/api/houses/${houseId}/workflows/${workflowId}/tasks/${taskId}/steps`, json('POST', body)),
-  updateStep: (houseId: number, workflowId: number, taskId: number, stepId: number, body: WorkflowStepWrite) => request<WorkflowStep>(`/api/houses/${houseId}/workflows/${workflowId}/tasks/${taskId}/steps/${stepId}`, json('PUT', body)),
-  deleteStep: (houseId: number, workflowId: number, taskId: number, stepId: number) => request<{ id: number }>(`/api/houses/${houseId}/workflows/${workflowId}/tasks/${taskId}/steps/${stepId}`, json('DELETE')),
-  reorderSteps: (houseId: number, workflowId: number, taskId: number, ids: number[]) => request<WorkflowDefinition>(`/api/houses/${houseId}/workflows/${workflowId}/tasks/${taskId}/steps/order`, json('PUT', { ids })),
+  lifecycle: async (houseId: number, id: number, action: 'activate' | 'deactivate' | 'archive') => {
+    const res = await request<WorkflowDefinition>(`/api/houses/${houseId}/workflows/${id}/${action}`, json('POST'));
+    invalidateWorkflowCache(houseId, id);
+    if (res?.workflowId) setCachedWorkflowDetail(houseId, res);
+    return res;
+  },
+  addTask: async (houseId: number, workflowId: number, body: WorkflowTaskWrite) => {
+    const res = await request<WorkflowTask>(`/api/houses/${houseId}/workflows/${workflowId}/tasks`, json('POST', body));
+    invalidateWorkflowCache(houseId, workflowId);
+    return res;
+  },
+  updateTask: async (houseId: number, workflowId: number, taskId: number, body: WorkflowTaskWrite) => {
+    const res = await request<WorkflowTask>(`/api/houses/${houseId}/workflows/${workflowId}/tasks/${taskId}`, json('PUT', body));
+    invalidateWorkflowCache(houseId, workflowId);
+    return res;
+  },
+  deleteTask: async (houseId: number, workflowId: number, taskId: number) => {
+    const res = await request<{ id: number }>(`/api/houses/${houseId}/workflows/${workflowId}/tasks/${taskId}`, json('DELETE'));
+    invalidateWorkflowCache(houseId, workflowId);
+    return res;
+  },
+  reorderTasks: async (houseId: number, workflowId: number, ids: number[]) => {
+    const res = await request<WorkflowDefinition>(`/api/houses/${houseId}/workflows/${workflowId}/tasks/order`, json('PUT', { ids }));
+    invalidateWorkflowCache(houseId, workflowId);
+    if (res?.workflowId) setCachedWorkflowDetail(houseId, res);
+    return res;
+  },
+  addStep: async (houseId: number, workflowId: number, taskId: number, body: WorkflowStepWrite) => {
+    const res = await request<WorkflowStep>(`/api/houses/${houseId}/workflows/${workflowId}/tasks/${taskId}/steps`, json('POST', body));
+    invalidateWorkflowCache(houseId, workflowId);
+    return res;
+  },
+  updateStep: async (houseId: number, workflowId: number, taskId: number, stepId: number, body: WorkflowStepWrite) => {
+    const res = await request<WorkflowStep>(`/api/houses/${houseId}/workflows/${workflowId}/tasks/${taskId}/steps/${stepId}`, json('PUT', body));
+    invalidateWorkflowCache(houseId, workflowId);
+    return res;
+  },
+  deleteStep: async (houseId: number, workflowId: number, taskId: number, stepId: number) => {
+    const res = await request<{ id: number }>(`/api/houses/${houseId}/workflows/${workflowId}/tasks/${taskId}/steps/${stepId}`, json('DELETE'));
+    invalidateWorkflowCache(houseId, workflowId);
+    return res;
+  },
+  reorderSteps: async (houseId: number, workflowId: number, taskId: number, ids: number[]) => {
+    const res = await request<WorkflowDefinition>(`/api/houses/${houseId}/workflows/${workflowId}/tasks/${taskId}/steps/order`, json('PUT', { ids }));
+    invalidateWorkflowCache(houseId, workflowId);
+    if (res?.workflowId) setCachedWorkflowDetail(houseId, res);
+    return res;
+  },
   capabilities: async () => {
     if (cachedCapabilities) return cachedCapabilities;
     if (!capabilitiesPromise) {
