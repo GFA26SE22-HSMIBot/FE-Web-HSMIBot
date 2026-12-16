@@ -1,3 +1,4 @@
+import type { RobotCurrentZone } from './robotApi';
 import { authApi } from './authApi';
 import { readApiError } from './apiErrors';
 
@@ -102,6 +103,7 @@ export interface RouteStepProgress {
 export interface RoutePose { frameId: string; x: number; y: number; yaw: number; ageMs: number | null }
 
 export interface RouteLive {
+  currentZone?: RobotCurrentZone | null;
   pose: RoutePose;
   navigationPlan: { frameId: string; ageMs: number; points: { x: number; y: number }[] } | null;
   lastSeenAt: string;

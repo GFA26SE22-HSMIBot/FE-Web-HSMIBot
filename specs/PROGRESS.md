@@ -9,6 +9,8 @@
 
 ## 1. Bảng Tóm Tắt Hiện Trạng (Current Status Summary)
 
+**2026-12-16 — Khu vực hiện tại:** Tổng quan và màn hình tuần tra hiển thị khu vực đã xác nhận từ Backend. Web đã đạt 322 bài kiểm thử và build thành công.
+
 **2026-12-13 — Định vị khi bắt đầu nhiệm vụ.** Danh sách và cửa sổ chi tiết hiển thị khi robot đang xác định vị trí và nguyên nhân nếu không thể bắt đầu. Chủ nhà vẫn có thể dùng chức năng định vị thủ công trong phần bản đồ.
 
 **2026-12-12 — Khu vực cảnh báo:** Nhật ký hiển thị trạng thái đang xác định vị trí và đánh dấu khu vực ước tính theo nhiệm vụ. Khi nhận kết quả, danh sách và cửa sổ chi tiết cập nhật qua STOMP. Kiểm thử Web 322/322 và build thành công.

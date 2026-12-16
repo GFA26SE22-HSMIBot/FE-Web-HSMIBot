@@ -175,6 +175,9 @@ export const MissionRouteMap: React.FC<Props> = ({ plan, view, issues, vi }) => 
             {vi ? 'Robot' : 'Robot'}: ({live.pose.x.toFixed(2)}, {live.pose.y.toFixed(2)}) · {vi ? 'giới hạn hiện tại' : 'current limit'} ≤ {live.effectiveMaxLinearVelocity.toFixed(2)} m/s{!vi ? `, ≤ ${live.effectiveMaxAngularVelocity.toFixed(2)} rad/s` : ''}
           </p>
           <p className="mt-0.5">
+            {vi ? 'Khu vực' : 'Area'}: {live.currentZone?.zoneName ?? (vi ? 'Chưa xác định' : 'Unknown')}
+          </p>
+          <p className="mt-0.5">
             {live.activePolicyIds.length
               ? `${vi ? 'Đang trong' : 'Inside'}: ${live.activePolicyIds.map(id => { const p = policyById.get(id); return p ? `${p.zoneName || p.zoneKey} (${ruleLabel(p, vi)})` : id; }).join('; ')}`
               : (vi ? 'Không nằm trong khu vực có giới hạn.' : 'Not inside a rule zone.')}
