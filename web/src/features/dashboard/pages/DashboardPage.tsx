@@ -124,15 +124,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           const level = primaryStatus.batteryLevel;
           const batteryPct = primaryStatus.online && typeof level === 'number' && Number.isFinite(level)
             ? Math.max(0, Math.min(100, Math.round(level))) : null;
-          const poseStr = primaryStatus.pose && typeof primaryStatus.pose.x === 'number' && typeof primaryStatus.pose.y === 'number'
-            ? `(${primaryStatus.pose.x.toFixed(2)}, ${primaryStatus.pose.y.toFixed(2)})`
-            : undefined;
           setTelemetry((prev) => ({
             ...prev,
             ros2Connected: Boolean(primaryStatus.online),
             cloudSync: true,
             battery: batteryPct,
-            ...(poseStr ? { currentZone: isVI ? `Vị trí ${poseStr}` : `Pose ${poseStr}` } : {}),
+            currentZone: primaryStatus.online ? primaryStatus.currentZone?.zoneName ?? '' : '',
           }));
         }
       } catch {
@@ -332,9 +329,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
             <span>{t('common:currentZoneLabel')}</span>
             <span className="font-semibold text-slate-700 truncate max-w-[120px]">
-              {telemetry.currentZone
-                ? (isVI ? telemetry.currentZone.replace(/^Pose\b/, 'Vị trí') : telemetry.currentZone.replace(/^Vị trí\b/, 'Pose'))
-                : (isVI ? 'Trạm sạc' : 'Docking')}
+              {(liveRobotStatus?.online && liveRobotStatus.currentZone?.zoneName)
+                || (isVI ? 'Chưa xác định' : 'Unknown')}
             </span>
           </div>
         </div>

@@ -102,7 +102,15 @@ export interface RobotTeleopLimits {
   maxAngularSpeed: number;
 }
 
+export interface RobotCurrentZone {
+  mapId: number;
+  zoneId: number;
+  zoneName: string;
+  sampledAt: string;
+}
+
 export interface RobotStatus {
+  currentZone?: RobotCurrentZone | null;
   robotId: number;
   online: boolean;
   status?: string;

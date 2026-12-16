@@ -872,11 +872,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     const level = initialRobotCache.status?.batteryLevel;
     const cachedBattery = isOnline && typeof level === 'number' && Number.isFinite(level)
       ? Math.max(0, Math.min(100, Math.round(level))) : null;
-    const pose = initialRobotCache.status?.pose;
-    const poseStr = pose && typeof pose.x === 'number' && typeof pose.y === 'number'
-      ? `${isVI ? 'Vị trí' : 'Pose'} (${pose.x.toFixed(2)}, ${pose.y.toFixed(2)})`
-      : undefined;
-
     return {
       battery: cachedBattery,
       isCharging: false,
@@ -884,7 +879,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       ros2Connected: isOnline,
       cloudSync: true,
       mode: 'patrol',
-      currentZone: poseStr ?? t('common:livingRoomZoneA'),
+      currentZone: isOnline ? initialRobotCache.status?.currentZone?.zoneName ?? '' : '',
       speed: 0.35,
       fps: 30,
       lidarPoints: 18400,
@@ -899,7 +894,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
   // Cập nhật trạng thái robot và telemetry tập trung
   const applyRobotStatus = useCallback((houseId: number, status: RobotStatusResponse | null, robot: RobotView | null) => {
-    setLiveRobotStatus(status);
+    setLiveRobotStatus(current => current && status && current.robotId === status.robotId
+      && Date.parse(current.lastSeenAt ?? '') > Date.parse(status.lastSeenAt ?? '') ? current : status);
     if (robot) {
       setHouseRobotView(prev =>
         prev && JSON.stringify(prev) === JSON.stringify(robot) ? prev : robot
@@ -919,23 +915,21 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       const level = status.batteryLevel;
       const batteryPct = status.online && typeof level === 'number' && Number.isFinite(level)
         ? Math.max(0, Math.min(100, Math.round(level))) : null;
-      const poseStr = status.pose && typeof status.pose.x === 'number' && typeof status.pose.y === 'number'
-        ? `(${status.pose.x.toFixed(2)}, ${status.pose.y.toFixed(2)})`
-        : undefined;
       setTelemetry((prev) => ({
         ...prev,
         ros2Connected: Boolean(status.online),
         cloudSync: true,
         battery: batteryPct,
-        ...(poseStr ? { currentZone: `${isVI ? 'Vị trí' : 'Pose'} ${poseStr}` } : {}),
+        currentZone: status.online ? status.currentZone?.zoneName ?? '' : '',
       }));
     } else {
       setTelemetry((prev) => ({
         ...prev,
         ros2Connected: false,
+        currentZone: '',
       }));
     }
-  }, [isVI]);
+  }, []);
 
   // Global polling & sync trạng thái robot cho toàn bộ ứng dụng (chạy liên tục ở mọi tab)
   const pollRobotStatus = useCallback(async (houseId: number) => {
@@ -1000,6 +994,22 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       // status payload, so none of it may trigger a REST poll of its own. State-change events
       // (robot.status.changed, mission.*, alert.created) and reconnect resyncs still poll, and the
       // bounded 3.5 s interval below remains the fallback.
+      if (detail.eventType === 'robot.telemetry.updated' || detail.eventType === 'robot.position.updated') {
+        const data = detail.data;
+        if (data && typeof data.lastSeenAt === 'string' && Object.hasOwn(data, 'currentZone')) {
+          const lastSeenAt = data.lastSeenAt;
+          setLiveRobotStatus(current => {
+            if (!current || current.robotId !== detail.robotId
+                || Date.parse(current.lastSeenAt ?? '') > Date.parse(lastSeenAt)) return current;
+            return {
+              ...current,
+              lastSeenAt,
+              pose: (data.pose ?? null) as RobotStatusResponse['pose'],
+              currentZone: data.currentZone as RobotStatusResponse['currentZone'],
+            };
+          });
+        }
+      }
       if (TELEMETRY_EVENTS.has(detail.eventType) || detail.eventType === 'robot.teleop.ack') return;
       void pollRobotStatus(houseId);
     };

@@ -110,6 +110,8 @@
 ### Khu vực cảnh báo
 - [x] Hiển thị khu vực đang xác định và khu vực ước tính theo nhiệm vụ. Cập nhật danh sách và cửa sổ chi tiết qua sự kiện cảnh báo hiện có.
 
+- [x] Hiển thị tên khu vực hiện tại từ trạng thái robot và nhiệm vụ. Khi chưa xác định, hiển thị trạng thái tương ứng.
+
 ### Định vị khi bắt đầu nhiệm vụ
 
 - [x] Hiển thị giai đoạn robot đang xác định vị trí và lý do nhiệm vụ không thể bắt đầu.
