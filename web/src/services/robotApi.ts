@@ -109,6 +109,19 @@ export interface RobotCurrentZone {
   sampledAt: string;
 }
 
+/** Optional Pi host facts from telemetry `host`. Absent on older Robots. */
+export interface RobotHost {
+  ageMs: number | null;
+  hostname: string | null;
+  model: string | null;
+  serial: string | null;
+  cpuCount: number | null;
+  cpuPercent: number | null;
+  cpuTempC: number | null;
+  memoryPercent: number | null;
+  uptimeSeconds: number | null;
+}
+
 export interface RobotStatus {
   currentZone?: RobotCurrentZone | null;
   robotId: number;
@@ -134,6 +147,8 @@ export interface RobotStatus {
   mode?: RobotMode | null;
   // Absent on a Robot or Backend that predates reported ceilings; the Web App then keeps its default.
   teleop?: RobotTeleopLimits | null;
+  // Absent on Backends that predate Pi host telemetry; null when the Robot omitted `host` or is offline.
+  host?: RobotHost | null;
 }
 
 export interface RobotCameraStatus {

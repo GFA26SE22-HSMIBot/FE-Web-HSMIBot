@@ -9,6 +9,7 @@
 
 ## Danh mục Công việc Theo Từng Giai đoạn (Task Breakdown)
 
+- [x] **Cài đặt Robot & phần cứng (2026-12-17):** Tên/serial lấy từ hồ sơ nhà; pin, vị trí, máy Pi chỉ hiện khi Robot trực tuyến, ngoại tuyến thì để trống. Thông số CPU/hostname/serial bo mạch đến từ telemetry.
 - [x] **Nhận diện trực tiếp (2026-12-10):** Camera dùng chung một kết nối cho mặt, người, lửa và khói.
 - [ ] **Xác nhận trên VPS/Pi:** Đo độ trễ với camera thật và chuyển khỏi relay cũ sau khi xác nhận.
 
