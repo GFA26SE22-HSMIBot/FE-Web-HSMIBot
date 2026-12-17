@@ -11,6 +11,7 @@
 
 - [x] **Cài đặt Robot & phần cứng (2026-12-17):** Tên/serial lấy từ hồ sơ nhà; pin, vị trí, máy Pi chỉ hiện khi Robot trực tuyến, ngoại tuyến thì để trống. Thông số CPU/hostname/serial bo mạch đến từ telemetry.
 - [x] **Cài đặt Robot gọn hơn (2026-12-17):** Bỏ hàng Tên Robot, Số Serial, Trạng thái kết nối và Nguồn dữ liệu vì trùng với thông tin đã có trên trang.
+- [x] **Cài đặt Robot bỏ trạng thái vận hành (2026-12-17):** Gỡ khối Trạng thái vận hành & di chuyển gồm hệ thống dẫn đường, động cơ và cảnh báo lỗi.
 - [x] **Nhận diện trực tiếp (2026-12-10):** Camera dùng chung một kết nối cho mặt, người, lửa và khói.
 - [ ] **Xác nhận trên VPS/Pi:** Đo độ trễ với camera thật và chuyển khỏi relay cũ sau khi xác nhận.
 

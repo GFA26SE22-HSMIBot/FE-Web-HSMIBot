@@ -13,6 +13,8 @@
 
 **2026-12-17 — Cài đặt Robot gọn hơn:** Bỏ bốn ô Tên Robot, Số Serial, Trạng thái kết nối và Nguồn dữ liệu. Trạng thái trực tuyến vẫn hiện ở thanh trên; thông số máy Pi, pin và vị trí giữ nguyên.
 
+**2026-12-17 — Cài đặt Robot bỏ trạng thái vận hành:** Gỡ khối Trạng thái vận hành & di chuyển. Trang Cài đặt giữ thông số máy Pi, pin và vị trí trên bản đồ.
+
 **2026-12-16 — Khu vực hiện tại:** Tổng quan và màn hình tuần tra hiển thị khu vực đã xác nhận từ Backend. Web đã đạt 322 bài kiểm thử và build thành công.
 
 **2026-12-13 — Định vị khi bắt đầu nhiệm vụ.** Danh sách và cửa sổ chi tiết hiển thị khi robot đang xác định vị trí và nguyên nhân nếu không thể bắt đầu. Chủ nhà vẫn có thể dùng chức năng định vị thủ công trong phần bản đồ.
