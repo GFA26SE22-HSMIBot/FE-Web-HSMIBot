@@ -1,8 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
-  Bot,
   Cpu,
-  Wifi,
   Battery,
   Compass,
   ShieldCheck,
@@ -788,40 +786,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </div>
                   ) : (
                     <>
-                      {/* Identity & Network Status */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-                        <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80">
-                          <span className="text-[11px] font-semibold text-slate-400 block">{vi ? 'Tên Robot' : 'Robot Name'}</span>
-                          <span className="text-xs font-extrabold text-slate-800 font-mono mt-1 block truncate">
-                            {primaryRobot.robotName}
-                          </span>
-                        </div>
-
-                        <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80">
-                          <span className="text-[11px] font-semibold text-slate-400 block">{vi ? 'Số Serial' : 'Serial Number'}</span>
-                          <span className="text-xs font-bold text-slate-800 font-mono mt-1 block truncate">
-                            {primaryRobot.serialNumber}
-                          </span>
-                        </div>
-
-                        <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80">
-                          <span className="text-[11px] font-semibold text-slate-400 block">{vi ? 'Trạng thái kết nối' : 'Connection'}</span>
-                          <span className={`text-xs font-extrabold mt-1 inline-flex items-center space-x-1 ${
-                            robotOnline ? 'text-emerald-600' : 'text-rose-600'
-                          }`}>
-                            <span className={`w-2 h-2 rounded-full ${robotOnline ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`} />
-                            <span>{robotOnline ? (vi ? 'Trực tuyến' : 'Online') : (vi ? 'Ngoại tuyến' : 'Offline')}</span>
-                          </span>
-                        </div>
-
-                        <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80">
-                          <span className="text-[11px] font-semibold text-slate-400 block">{vi ? 'Nguồn dữ liệu' : 'Data Source'}</span>
-                          <span className="text-xs font-extrabold text-slate-800 font-mono mt-1 block">
-                            {robotOnline ? (vi ? 'Trực tiếp từ Robot' : 'Live from Robot') : '—'}
-                          </span>
-                        </div>
-                      </div>
-
                       <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-3">
                         <div className="flex items-center space-x-2">
                           <Cpu className="w-4 h-4 text-blue-600" />
