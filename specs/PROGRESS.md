@@ -389,3 +389,5 @@ Bảng điều khiển và trang Cảm biến an toàn hiển thị tín hiệu 
 ### Ppm ước tính trên Dashboard (2026-12-17)
 
 Thẻ MQ ưu tiên ppm ước tính do robot gửi. Nếu thiếu ppm, thẻ tiếp tục hiển thị ADC và tỷ số Rs/R0 khi có. Số ngoại suy được đánh dấu ngoài dải mô hình. Ngưỡng cảnh báo ppm tiếp tục dùng mẫu đã kiểm chứng.
+
+Danh sách thông báo áp dụng sự kiện cập nhật vị trí vào đúng cảnh báo đang hiển thị.

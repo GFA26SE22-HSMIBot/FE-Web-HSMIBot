@@ -120,3 +120,5 @@
 ### Định vị khi bắt đầu nhiệm vụ
 
 - [x] Hiển thị giai đoạn robot đang xác định vị trí và lý do nhiệm vụ không thể bắt đầu.
+
+- [x] Cập nhật khu vực ngay trên thông báo đã hiển thị khi robot gửi vị trí bổ sung.

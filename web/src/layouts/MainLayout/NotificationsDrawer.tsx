@@ -287,6 +287,15 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
         const readAt = (detail.data?.readAt as string) || new Date().toISOString();
         setRealAlerts(prev => prev.map(a => ({ ...a, readAt: a.readAt || readAt })));
         onRefreshUnreadCount?.();
+      } else if (detail.eventType === 'alert.updated' && detail.data?.reason === 'LOCATION') {
+        const { alertId, message, zoneNameSnapshot, locationStatus } = detail.data;
+        if (typeof alertId !== 'number') return;
+        setRealAlerts(prev => prev.map(alert => alert.id === alertId ? {
+          ...alert,
+          message: typeof message === 'string' ? message : alert.message,
+          zoneNameSnapshot: typeof zoneNameSnapshot === 'string' ? zoneNameSnapshot : null,
+          locationStatus: typeof locationStatus === 'string' ? locationStatus : alert.locationStatus,
+        } : alert));
       } else if (detail.eventType === 'alert.created') {
         fetchAlerts();
         onRefreshUnreadCount?.();
