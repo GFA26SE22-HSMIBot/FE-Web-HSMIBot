@@ -451,7 +451,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           id: 'camera',
           label: t.navCamera,
           icon: Video,
-          badge: isVI ? 'TRỰC TIẾP' : 'MJPEG',
+          badge: isVI ? 'TRỰC TIẾP' : 'LIVE',
           badgeColor: 'bg-emerald-100 text-emerald-800',
         }, collapsed)}
 
@@ -571,7 +571,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       ? 'bg-[#0284C7] text-white shadow-xs font-bold'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
                   }`}
-                  title={isVI ? 'Quét bản đồ mới bằng Robot, lưu và chọn sử dụng' : 'SLAM scan, save & apply maps'}
+                  title={isVI ? 'Quét bản đồ mới bằng Robot, lưu và chọn sử dụng' : 'Scan, save & apply house maps'}
                 >
                   <div className="flex items-center space-x-2 truncate">
                     <Radar className={`w-3.5 h-3.5 shrink-0 ${currentTab === 'mapping_studio' ? 'text-white' : 'text-slate-400'}`} />
@@ -623,7 +623,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       ? 'bg-[#0284C7] text-white shadow-xs font-bold'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
                   }`}
-                  title={isVI ? 'Vẽ tay sơ đồ 2D rõ nét khớp với bản đồ Robot' : 'Draw 1:1 manual 2D floorplan from SLAM map'}
+                  title={isVI ? 'Vẽ tay sơ đồ 2D rõ nét khớp với bản đồ Robot' : 'Draw 1:1 manual 2D floorplan from robot floor map'}
                 >
                   <div className="flex items-center space-x-2 truncate">
                     <PenTool className={`w-3.5 h-3.5 shrink-0 ${currentTab === 'map_2d_editor' ? 'text-white' : 'text-slate-400'}`} />

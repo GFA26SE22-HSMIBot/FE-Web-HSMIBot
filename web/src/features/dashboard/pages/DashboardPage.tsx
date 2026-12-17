@@ -27,6 +27,16 @@ import {
 import { useAppTranslation } from '../../../i18n';
 import { Language, RobotTelemetry, SecurityIncident } from '../../../types';
 import { HouseDetail, robotApi, RobotStatusResponse, RobotView } from '../../../services';
+import { missionApi, type MissionView } from '../../../services/missionApi';
+import { getCachedMissionFirstPage } from '../../../services/houseDataCaches';
+import { REALTIME_EVENT, REALTIME_RESYNC } from '../../../services/realtimeClient';
+
+const ACTIVE_MISSION_STATUSES = new Set([
+  'RUNNING',
+  'PAUSED',
+  'CANCEL_REQUESTED',
+  'RECONCILING',
+]);
 import {
   DashboardCameraPreviewData,
   DashboardLidarOverviewData,
@@ -146,6 +156,55 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const houseId = selectedHouse?.house.houseId ?? null;
   const sensorRobotId = houseRobotView?.houseId === houseId ? houseRobotView.robotId : null;
+  const [activeMission, setActiveMission] = useState<Pick<MissionView, 'id' | 'name' | 'status' | 'robotId'> | null>(null);
+
+  useEffect(() => {
+    if (!houseId) {
+      setActiveMission(null);
+      return;
+    }
+    let alive = true;
+    const pickActive = (rows: MissionView[]) => {
+      const targetRobotId = sensorRobotId ?? liveRobotStatus?.robotId ?? null;
+      return rows.find((m) =>
+        ACTIVE_MISSION_STATUSES.has(String(m.status || '').toUpperCase())
+        && (targetRobotId == null || m.robotId === targetRobotId)
+      ) ?? null;
+    };
+    const cached = getCachedMissionFirstPage(`${houseId}_missions_0_____`);
+    if (cached?.data?.content) {
+      const match = pickActive(cached.data.content);
+      setActiveMission(match ? { id: match.id, name: match.name, status: match.status, robotId: match.robotId } : null);
+    }
+    let inflight = false;
+    const syncActiveMission = () => {
+      if (!alive || inflight) return;
+      inflight = true;
+      void missionApi.list(houseId, { page: 0, size: 10 })
+        .then((page) => {
+          if (!alive) return;
+          const match = pickActive(page.content || []);
+          setActiveMission(match ? { id: match.id, name: match.name, status: match.status, robotId: match.robotId } : null);
+        })
+        .catch(() => undefined)
+        .finally(() => { inflight = false; });
+    };
+    syncActiveMission();
+    const onRealtime = (event: Event) => {
+      const detail = (event as CustomEvent<{ eventType?: string }>).detail;
+      if (detail?.eventType?.startsWith('mission.')) {
+        syncActiveMission();
+      }
+    };
+    const onResync = () => syncActiveMission();
+    window.addEventListener(REALTIME_EVENT, onRealtime);
+    window.addEventListener(REALTIME_RESYNC, onResync);
+    return () => {
+      alive = false;
+      window.removeEventListener(REALTIME_EVENT, onRealtime);
+      window.removeEventListener(REALTIME_RESYNC, onResync);
+    };
+  }, [houseId, sensorRobotId, liveRobotStatus?.robotId]);
   // Continuous MQTT telemetry (live, independent of any Mission)
   const liveEnvironment = useLiveEnvironment(houseId, sensorRobotId);
   const environmentAlerts = React.useMemo(() => displayIncidents
@@ -264,36 +323,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* 1. Top Environmental Sensors & Current Robot Status (5 Overview Cards) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         {/* Card 1: Current Robot Status */}
-        <div className="p-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md transition-all duration-200 flex flex-col justify-between group">
+        <div className="p-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md transition-all duration-200 flex flex-col group">
           {/* Row 1: Icon on left, Status badge on right */}
           <div className="flex items-center justify-between">
             <div className="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 border border-sky-100 flex items-center justify-center shrink-0">
               <Bot className="w-4.5 h-4.5" />
             </div>
-            {liveRobotStatus ? (
-              <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border flex items-center space-x-1 shrink-0 ${
-                liveRobotStatus.online
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70'
-                  : 'bg-slate-100 text-slate-600 border-slate-200'
-              }`}>
-                <span className={`w-1.5 h-1.5 rounded-full ${liveRobotStatus.online ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
-                <span>{liveRobotStatus.online
+            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border flex items-center space-x-1 shrink-0 ${
+              liveRobotStatus?.online
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70'
+                : 'bg-slate-100 text-slate-600 border-slate-200'
+            }`}>
+              <span className={`w-1.5 h-1.5 rounded-full ${liveRobotStatus?.online ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
+              <span>
+                {liveRobotStatus?.online
                   ? t('common:onlineStatus')
-                  : isVI
-                    ? (() => {
-                        const raw = (liveRobotStatus.status || 'offline').toLowerCase();
-                        if (raw === 'offline' || raw === 'disconnected') return 'Ngoại tuyến';
-                        const translated = translateStatus(raw);
-                        return translated && translated !== raw ? translated : 'Ngoại tuyến';
-                      })()
-                    : (liveRobotStatus.status || 'OFFLINE')}</span>
+                  : (isVI ? 'Ngoại tuyến' : 'Offline')}
               </span>
-            ) : (
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70 flex items-center space-x-1 shrink-0">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                <span>{t('common:onlineStatus')}</span>
-              </span>
-            )}
+            </span>
           </div>
 
           {/* Row 2: Title & Big Value */}
@@ -307,31 +354,38 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </span>
               )}
             </div>
-            <div className="mt-1 text-xl font-black text-slate-900 tracking-tight flex items-center space-x-2">
-              <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                telemetry.mode === 'patrol' 
-                  ? 'bg-blue-500 animate-pulse' 
-                  : telemetry.mode === 'charging' 
-                    ? 'bg-amber-500' 
-                    : 'bg-emerald-500'
-              }`} />
-              <span className="truncate">
-                {telemetry.mode === 'patrol' 
-                  ? t('common:patrol') 
-                  : telemetry.mode === 'charging' 
-                    ? t('common:charging') 
-                    : t('common:ready')}
-              </span>
-            </div>
-          </div>
-
-          {/* Row 3: Footer Context */}
-          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
-            <span>{t('common:currentZoneLabel')}</span>
-            <span className="font-semibold text-slate-700 truncate max-w-[120px]">
-              {(liveRobotStatus?.online && liveRobotStatus.currentZone?.zoneName)
-                || (isVI ? 'Chưa xác định' : 'Unknown')}
-            </span>
+            {(() => {
+              const online = Boolean(liveRobotStatus?.online);
+              const mapping = online && liveRobotStatus?.mode?.live !== false && liveRobotStatus?.mode?.mode === 'MAPPING';
+              const patrolling = online && !mapping && (Boolean(activeMission) || Boolean(liveRobotStatus?.navigation?.armed));
+              const dotClass = !online
+                ? 'bg-slate-400'
+                : mapping
+                  ? 'bg-violet-500 animate-pulse'
+                  : patrolling
+                    ? 'bg-blue-500 animate-pulse'
+                    : 'bg-emerald-500';
+              const label = !online
+                ? (isVI ? 'Ngoại tuyến' : 'Offline')
+                : mapping
+                  ? (isVI ? 'Đang quét bản đồ' : 'Mapping')
+                  : patrolling
+                    ? (isVI ? 'Tuần tra' : 'Patrolling')
+                    : (isVI ? 'Trực tuyến' : 'Online');
+              return (
+                <div className="mt-1">
+                  <div className="text-xl font-black text-slate-900 tracking-tight flex items-center space-x-2">
+                    <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${dotClass}`} />
+                    <span className="truncate">{label}</span>
+                  </div>
+                  {patrolling && activeMission?.name && (
+                    <div className="mt-0.5 text-[11px] font-medium text-blue-700 truncate" title={activeMission.name}>
+                      {activeMission.name}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         </div>
 
@@ -350,7 +404,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 {lang === 'vi' ? 'Camera trực tiếp' : 'Live camera'}
               </h2>
               <span className="text-xs font-semibold bg-slate-100 text-slate-700 px-2 py-0.5 rounded">
-                {lang === 'vi' ? 'Trực tiếp' : 'MJPEG'}
+                {lang === 'vi' ? 'Trực tiếp' : 'Live'}
               </span>
             </div>
           </div>

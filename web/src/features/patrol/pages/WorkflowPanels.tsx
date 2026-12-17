@@ -1753,39 +1753,13 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
         {
 
-          name: vi ? '3. Chụp ảnh, Phát loa & Ghi nhật ký' : '3. Capture media, TTS & Log event',
+          name: vi ? '3. Phát loa & Ghi nhật ký' : '3. Announce & Log event',
 
           taskType: 'INCIDENT_RESPONSE',
 
-          description: vi ? 'Chụp ảnh thực tế từ camera robot, phát thông báo giọng nói và lưu sự kiện.' : 'Capture snapshot, play TTS audio, and record mission event.',
+          description: vi ? 'Phát thông báo giọng nói và lưu sự kiện.' : 'Play TTS audio and record mission event.',
 
           steps: [
-
-            {
-
-              name: vi ? 'Chụp ảnh tại điểm tuần tra' : 'Capture checkpoint snapshot',
-
-              stepType: 'EXECUTE_ACTION',
-
-              action: 'CAPTURE_MEDIA',
-
-              description: '',
-
-              timeoutSeconds: 45,
-
-              retryCount: 0,
-
-              retryDelaySeconds: 0,
-
-              status: 'ENABLED' as const,
-
-              staticConfig: { schemaVersion: 1, mode: 'SNAPSHOT' },
-
-              inputContract: {},
-
-              outputMapping: {}
-
-            },
 
             {
 
@@ -5804,73 +5778,25 @@ function StepEditorDialog({
 
           )}
 
-          {/* 7. EXECUTE_ACTION: CAPTURE_MEDIA */}
+          {/* 7. EXECUTE_ACTION: CAPTURE_MEDIA (legacy read-only notice) */}
 
           {draft.action === 'CAPTURE_MEDIA' && (
 
-            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3.5">
+            <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
 
-              <div className="grid gap-3 sm:grid-cols-2">
+              <p className="text-xs font-semibold text-amber-900">
 
-                <label className="text-xs font-semibold text-slate-700">
+                {vi ? 'Chụp ảnh (đã chuyển sang mục Camera)' : 'Photo capture (moved to Camera)'}
 
-                  {vi ? 'Chế độ ghi hình' : 'Capture mode'}
+              </p>
 
-                  <select
-
-                    className={`${field} mt-1`}
-
-                    value={draft.captureMode}
-
-                    onChange={e => set('captureMode', e.target.value as StepEditorDraft['captureMode'])}
-
-                  >
-
-                    <option value="SNAPSHOT">{vi ? 'Chụp ảnh' : 'Photo'}</option>
-
-                    <option value="VIDEO">{vi ? 'Quay video' : 'Video clip'}</option>
-
-                    <option value="STREAM">{vi ? 'Phát trực tiếp' : 'Live stream'}</option>
-
-                  </select>
-
-                </label>
-
-                {draft.captureMode === 'VIDEO' && (
-
-                  <label className="text-xs font-semibold text-slate-700">
-
-                    {vi ? 'Thời lượng video (1–15 giây)' : 'Video duration (1–15s)'}
-
-                    <input
-
-                      className={`${field} mt-1`}
-
-                      type="number"
-
-                      min="1"
-
-                      max="15"
-
-                      value={draft.captureDurationSeconds}
-
-                      onChange={e => set('captureDurationSeconds', Number(e.target.value))}
-
-                    />
-
-                  </label>
-
-                )}
-
-              </div>
-
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-amber-800">
 
                 {vi
 
-                  ? 'Robot sẽ chụp ảnh hoặc quay video từ camera trên thân máy và tự động lưu vào kho lưu trữ riêng tư của Nhà.'
+                  ? 'Bước chụp ảnh trong quy trình đã ngừng hỗ trợ — vui lòng xóa bước này khỏi quy trình trước khi kích hoạt hoặc tạo nhiệm vụ mới.'
 
-                  : 'Robot captures from `/aurora/rgb/image_raw` and uploads to private House storage.'}
+                  : 'In-workflow photo capture has been retired — remove this step before activating or running new missions.'}
 
               </p>
 

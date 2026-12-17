@@ -433,7 +433,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
               <p className="text-xs text-slate-500 leading-relaxed">
                 {isVI
                   ? 'Tải tệp bản đồ của Robot từ máy tính lên, hoặc quét bản đồ mới ở mục Quét bản đồ rồi lưu vào Nhà.'
-                  : 'Import a YAML/PGM map from robot SLAM, or scan one in Mapping Studio and register it.'}
+                  : 'Import a YAML/PGM floor map from your computer, or scan one in Mapping Studio and save it.'}
               </p>
             </div>
             {isOwner && (
@@ -644,7 +644,7 @@ export const MapManagementPage: React.FC<MapManagementPageProps> = ({
                   <div className="flex items-center justify-between pb-4 border-b border-slate-100">
                     <div>
                       <h2 className="text-sm font-bold text-slate-900">
-                        {isVI ? 'Thông số chi tiết bản đồ' : 'Nav2 & SLAM Specifications'}
+                        {isVI ? 'Thông số chi tiết bản đồ' : 'Floor Map Specifications'}
                       </h2>
                       <p className="text-xs text-slate-500">
                         {isVI ? 'Dữ liệu cấu hình không gian ngôi nhà' : 'Extracted from home space configuration'}

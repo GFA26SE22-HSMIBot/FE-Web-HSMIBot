@@ -137,7 +137,7 @@ function getTabHeaderMeta(
         title: vi ? 'Quét bản đồ' : 'Mapping Studio',
         subtitle: vi
           ? 'Quét bản đồ mới bằng Robot, lưu và chọn làm bản đồ chính cho ngôi nhà.'
-          : 'Scan a new map with SLAM, save it, apply it on the robot and sync it as the House map.',
+          : 'Scan a new floor map, save it, apply it on the robot and sync it as the House map.',
         icon: <MapIcon className="w-5 h-5" />,
         badgeClass: 'bg-violet-50 border-violet-200/80 text-violet-600',
       };
@@ -146,7 +146,7 @@ function getTabHeaderMeta(
         title: vi ? 'Quản lý bản đồ' : 'Map Management',
         subtitle: vi
           ? 'Xem ảnh bản đồ, thông tin chi tiết và quản lý các bản đồ của ngôi nhà.'
-          : 'View technical specifications, SLAM preview, and manage spatial map lifecycle.',
+          : 'View floor map preview, details, and manage home maps.',
         icon: <MapIcon className="w-5 h-5" />,
         badgeClass: 'bg-sky-50 border-sky-200/80 text-sky-600',
       };
@@ -155,7 +155,7 @@ function getTabHeaderMeta(
         title: vi ? 'Vẽ sơ đồ mặt bằng 2D' : '2D Floorplan Editor',
         subtitle: vi
           ? 'Vẽ tay sơ đồ mặt bằng 2D rõ nét khớp với bản đồ Robot đã quét.'
-          : 'Manually draw clean 1:1 2D floorplans aligned with Robot SLAM scans.',
+          : 'Manually draw clean 1:1 2D floorplans aligned with scanned robot maps.',
         icon: <Layers className="w-5 h-5" />,
         badgeClass: 'bg-sky-50 border-sky-200/80 text-sky-600',
       };
@@ -338,7 +338,7 @@ export const Header: React.FC<HeaderProps> = ({
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
                 : 'bg-rose-50 border-rose-200 text-rose-700'
             }`}
-            title={telemetry.ros2Connected ? (vi ? 'Robot trực tuyến' : 'ROS2 Active') : (vi ? 'Robot ngoại tuyến' : 'ROS2 Offline')}
+            title={telemetry.ros2Connected ? (vi ? 'Robot trực tuyến' : 'Robot Online') : (vi ? 'Robot ngoại tuyến' : 'Robot Offline')}
           >
             <div className="flex items-center space-x-1.5">
               {telemetry.ros2Connected ? (
@@ -347,12 +347,12 @@ export const Header: React.FC<HeaderProps> = ({
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                     <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
                   </span>
-                  <span>{vi ? 'Robot trực tuyến' : 'ROS2 Active'}</span>
+                  <span>{vi ? 'Robot trực tuyến' : 'Robot Online'}</span>
                 </>
               ) : (
                 <>
                   <WifiOff className="w-3.5 h-3.5 text-rose-500" />
-                  <span>{vi ? 'Robot ngoại tuyến' : 'ROS2 Offline'}</span>
+                  <span>{vi ? 'Robot ngoại tuyến' : 'Robot Offline'}</span>
                 </>
               )}
             </div>

@@ -58,8 +58,8 @@ export interface LiveEnvironmentView {
 
 /** Display metadata only. Unit and metric always come from the payload. */
 export const SENSOR_DESCRIPTORS: Record<LiveSensorKey, { metric: string; unit: string; vi: string; en: string }> = {
-  mq2RawAdc: { metric: 'SMOKE', unit: 'ADC_COUNT', vi: 'Tín hiệu khói & khí gas (MQ-2)', en: 'Smoke & gas signal (MQ-2)' },
-  mq135RawAdc: { metric: 'AIR_QUALITY', unit: 'ADC_COUNT', vi: 'Tín hiệu không khí (MQ-135)', en: 'Air quality signal (MQ-135)' },
+  mq2RawAdc: { metric: 'SMOKE', unit: 'ADC_COUNT', vi: 'Tín hiệu khói & khí gas', en: 'Smoke & gas signal' },
+  mq135RawAdc: { metric: 'AIR_QUALITY', unit: 'ADC_COUNT', vi: 'Tín hiệu không khí', en: 'Air quality signal' },
   temperatureC: { metric: 'TEMPERATURE', unit: 'CELSIUS', vi: 'Nhiệt độ', en: 'Temperature' },
   humidityPct: { metric: 'HUMIDITY', unit: 'PERCENT', vi: 'Độ ẩm', en: 'Humidity' },
 };
@@ -73,7 +73,7 @@ export const UNIT_LABELS: Record<string, string> = {
 };
 
 export const unitLabel = (unit: string, vi = true): string => {
-  if (!vi && unit === 'ADC_COUNT') return 'ADC raw';
+  if (!vi && unit === 'ADC_COUNT') return 'Reading';
   return UNIT_LABELS[unit] ?? unit;
 };
 

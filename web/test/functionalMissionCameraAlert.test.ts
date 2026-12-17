@@ -279,7 +279,7 @@ test('TC_3_7_20 | Monitor Environment Sensors and Configure Thresholds | Parse v
 
 test('TC_3_7_21 | Monitor Environment Sensors and Configure Thresholds | Render explicit units without guessing ADC counts into synthetic percentages', () => {
   assert.equal(unitLabel('ADC_COUNT', true), 'Chỉ số đo');
-  assert.equal(unitLabel('ADC_COUNT', false), 'ADC raw');
+  assert.equal(unitLabel('ADC_COUNT', false), 'Reading');
   assert.equal(unitLabel('CELSIUS', true), '°C');
   assert.equal(unitLabel('PPM', true), 'ppm');
 });

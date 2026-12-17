@@ -479,14 +479,14 @@ export const TeleopPad: React.FC<Props> = ({
           <span className="flex justify-between font-bold text-slate-700">
             <span>{vi ? 'Tốc độ quay' : 'Turn Speed'}</span>
             <span className="font-mono text-indigo-600">
-              {vi ? `${Math.round(angular * 180 / Math.PI)}°/giây` : `${angular.toFixed(2)} rad/s`}
+              {vi ? `${Math.round(angular * 180 / Math.PI)}°/giây` : `${Math.round(angular * 180 / Math.PI)}°/s`}
             </span>
           </span>
           <input id="teleop-angular-speed" type="range" min={ANGULAR_MIN} max={angularMax} step="0.05" value={angular}
             onChange={e => setAngularSpeed(Number(e.target.value))} className="w-full accent-indigo-600" />
           <span className="flex justify-between font-mono text-[10px] text-slate-400">
-            <span>{vi ? `${Math.round(ANGULAR_MIN * 180 / Math.PI)}°/giây` : ANGULAR_MIN.toFixed(2)}</span>
-            <span>{vi ? `${Math.round(angularMax * 180 / Math.PI)}°/giây` : `${angularMax.toFixed(2)} rad/s`}</span>
+            <span>{vi ? `${Math.round(ANGULAR_MIN * 180 / Math.PI)}°/giây` : `${Math.round(ANGULAR_MIN * 180 / Math.PI)}°/s`}</span>
+            <span>{vi ? `${Math.round(angularMax * 180 / Math.PI)}°/giây` : `${Math.round(angularMax * 180 / Math.PI)}°/s`}</span>
           </span>
         </label>
       </div>

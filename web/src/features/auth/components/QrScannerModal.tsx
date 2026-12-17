@@ -33,8 +33,8 @@ export const QrScannerModal: React.FC<QrScannerModalProps> = ({
   const [detectedSerial, setDetectedSerial] = useState<string | null>(null);
 
   const sampleSerials = [
-    { code: 'HSMI-8924-A7X9', name: isVI ? 'HSMIBot Alpha (Quét bản đồ 3D)' : 'HSMIBot Alpha Sentry (LiDAR 3D)' },
-    { code: 'HSMI-5520-PRO2', name: isVI ? 'HSMIBot Pro (Camera kép góc rộng)' : 'HSMIBot Pro Executive (Dual RealSense)' },
+    { code: 'HSMI-8924-A7X9', name: isVI ? 'HSMIBot Alpha (Quét bản đồ 3D)' : 'HSMIBot Alpha (3D Mapping)' },
+    { code: 'HSMI-5520-PRO2', name: isVI ? 'HSMIBot Pro (Camera kép góc rộng)' : 'HSMIBot Pro (Dual Wide Camera)' },
     { code: 'HSMI-3301-SNTX', name: isVI ? 'HSMIBot Nano (Trạm sạc nhỏ gọn)' : 'HSMIBot Patrol Nano (Compact Dock)' }
   ];
 

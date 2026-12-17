@@ -221,7 +221,7 @@ export const ImportMapModal: React.FC<ImportMapModalProps> = ({
             <span>
               {isVI
                 ? `Bản đồ mới sẽ được THÊM vào danh sách của ngôi nhà, không ghi đè bản đồ cũ và không tự động đổi bản đồ chính. Tên nhận diện được lấy từ tệp thông số${yamlFile ? ` (${yamlFile.name.replace(/\.[^/.]+$/, '').trim().replace(/[^a-zA-Z0-9_-]/g, '_') || 'map_imported'})` : ''}; nếu trùng với bản đồ đã có thì hệ thống sẽ không lưu lại.`
-                : `The map is ADDED to the house map list; no map is replaced and the Active Map does not change. robotMapKey comes from the YAML file name; a duplicate is rejected (MAP_KEY_EXISTS).`}
+                : `The map is added to this house's map list; no existing map is replaced and the Active Map does not change. If a map with the same file name already exists, saving is rejected.`}
             </span>
           </p>
 

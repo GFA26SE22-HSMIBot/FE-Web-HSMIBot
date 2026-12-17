@@ -542,7 +542,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
       }
       if (!url) url = getItemMediaUrl(item);
       if (!url) {
-        showToast(vi ? 'Ảnh / video chưa sẵn sàng để tải xuống.' : 'This capture is not ready to download.', 'error');
+        showToast(vi ? 'Ảnh chưa sẵn sàng để tải xuống.' : 'This photo is not ready to download.', 'error');
         return;
       }
       const a = document.createElement('a');
@@ -552,7 +552,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
       a.click();
       document.body.removeChild(a);
     } catch {
-      showToast(vi ? 'Không thể tải ảnh / video này.' : 'Could not download this capture.', 'error');
+      showToast(vi ? 'Không thể tải ảnh này.' : 'Could not download this photo.', 'error');
     }
   };
 
@@ -776,16 +776,16 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
           <div>
             <div className="flex items-center gap-2">
               <h2 id="capture-gallery-title" className="text-base font-bold text-slate-900">
-                {vi ? 'Thư Viện Ảnh & Video Ghi Nhận Từ Robot' : 'Robot Capture & Media Archive'}
+                {vi ? 'Thư Viện Ảnh Ghi Nhận Từ Robot' : 'Robot Photo Archive'}
               </h2>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
               {!hasLoadedOnce ? (
                 <ShimmerBlock as="span" className="inline-block h-3.5 w-36 rounded-md align-middle" />
               ) : vi ? (
-                `Tổng cộng ${totalElements} tệp ghi hình • Trang ${page + 1}/${totalPages}`
+                `Tổng cộng ${totalElements} ảnh • Trang ${page + 1}/${totalPages}`
               ) : (
-                `Total ${totalElements} records • Page ${page + 1} of ${totalPages}`
+                `Total ${totalElements} photos • Page ${page + 1} of ${totalPages}`
               )}
             </p>
           </div>
@@ -974,13 +974,13 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
             </div>
             <h3 className="text-sm font-bold text-slate-800 mb-1">
               {hasActiveFilters
-                ? (vi ? 'Không tìm thấy ảnh hoặc video phù hợp với bộ lọc' : 'No records match your filters')
-                : (vi ? 'Chưa có ảnh hoặc video nào được ghi nhận từ Robot.' : 'No media recorded from the Robot yet.')}
+                ? (vi ? 'Không tìm thấy ảnh phù hợp với bộ lọc' : 'No photos match your filters')
+                : (vi ? 'Chưa có ảnh nào được ghi nhận từ Robot.' : 'No photos recorded from the Robot yet.')}
             </h3>
             <p className="max-w-md text-xs text-slate-500 mb-4">
               {hasActiveFilters
                 ? (vi ? 'Hãy thử thay đổi từ khóa tìm kiếm hoặc đặt lại các bộ lọc ngày/trạng thái.' : 'Try adjusting your search query or reset date/status filters.')
-                : (vi ? 'Khi robot chụp ảnh, quay video hoặc tuần tra an ninh, hình ảnh và video sẽ hiển thị tại đây.' : 'When the robot captures media or runs patrol missions, records will appear here.')}
+                : (vi ? 'Khi robot chụp ảnh hoặc tuần tra an ninh, hình ảnh sẽ hiển thị tại đây.' : 'When the robot captures photos or runs patrol missions, photos will appear here.')}
             </p>
             {hasActiveFilters && (
               <button

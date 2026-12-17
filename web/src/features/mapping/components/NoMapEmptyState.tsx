@@ -75,24 +75,24 @@ export const NoMapEmptyState: React.FC<NoMapEmptyStateProps> = ({
               </div>
               
               <h3 className="text-lg font-extrabold text-slate-900 mb-2 group-hover:text-blue-600 transition-colors">
-                {isVI ? 'Quét bản đồ bằng Robot' : 'Real-time SLAM Scan'}
+                {isVI ? 'Quét bản đồ bằng Robot' : 'Scan Floor Map with Robot'}
               </h3>
               
               <p className="text-xs text-slate-600 leading-relaxed mb-5">
                 {isVI
                   ? 'Điều khiển robot HSMIBot di chuyển quanh nhà để tự động quét và dựng bản đồ mặt bằng trực tiếp.'
-                  : 'Pilot your robot, engage 360° LiDAR, and construct the occupancy grid map in real time via ROS 2.'}
+                  : 'Guide your robot around your home to automatically scan and build an indoor floor map in real time.'}
               </p>
 
               {/* Highlights */}
               <div className="space-y-2 mb-6 pt-3 border-t border-blue-100/60 text-xs text-slate-600">
                 <div className="flex items-center space-x-2">
                   <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                  <span>{isVI ? 'Cảm biến quét toàn cảnh 360° chi tiết' : '360° LiDAR high-precision scanning'}</span>
+                  <span>{isVI ? 'Cảm biến quét toàn cảnh 360° chi tiết' : '360° high-precision room scanning'}</span>
                 </div>
                 <div className="flex items-center space-x-2">
                   <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                  <span>{isVI ? 'Dựng sơ đồ kích thước thực tế từng phòng' : 'Real-time Occupancy Grid generation'}</span>
+                  <span>{isVI ? 'Dựng sơ đồ kích thước thực tế từng phòng' : 'Live 1:1 indoor floorplan generation'}</span>
                 </div>
               </div>
             </div>
@@ -102,7 +102,7 @@ export const NoMapEmptyState: React.FC<NoMapEmptyStateProps> = ({
               className="w-full flex items-center justify-center space-x-2 py-3.5 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold transition-all shadow-md shadow-blue-500/25 hover:shadow-lg hover:shadow-blue-500/35 cursor-pointer group-hover:gap-2.5"
             >
               <Radio className="w-4 h-4 animate-pulse" />
-              <span>{isVI ? 'Bắt đầu quét bản đồ mới' : 'Start New SLAM Scan'}</span>
+              <span>{isVI ? 'Bắt đầu quét bản đồ mới' : 'Start New Map Scan'}</span>
               <ArrowRight className="w-3.5 h-3.5 opacity-80 group-hover:translate-x-0.5 transition-transform" />
             </button>
           </div>
@@ -126,14 +126,14 @@ export const NoMapEmptyState: React.FC<NoMapEmptyStateProps> = ({
               <p className="text-xs text-slate-600 leading-relaxed mb-5">
                 {isVI
                   ? 'Tải lên bộ tệp bản đồ (tệp thông số .yaml và ảnh .pgm) có sẵn từ máy tính để đưa ngay vào hệ thống.'
-                  : 'Upload ROS standard (.yaml & .pgm) occupancy grid files or configuration bundle directly from your PC.'}
+                  : 'Upload map files (.yaml config and .pgm image) saved on your computer into the system.'}
               </p>
 
               {/* Highlights */}
               <div className="space-y-2 mb-6 pt-3 border-t border-indigo-100/60 text-xs text-slate-600">
                 <div className="flex items-center space-x-2">
                   <CheckCircle2 className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                  <span>{isVI ? 'Hỗ trợ tệp thông số (.yaml) và ảnh bản đồ (.pgm) của robot' : 'Standard ROS 2 format (.yaml + .pgm)'}</span>
+                  <span>{isVI ? 'Hỗ trợ tệp thông số (.yaml) và ảnh bản đồ (.pgm) của robot' : 'Standard robot map files (.yaml + .pgm)'}</span>
                 </div>
                 <div className="flex items-center space-x-2">
                   <CheckCircle2 className="w-3.5 h-3.5 text-indigo-600 shrink-0" />

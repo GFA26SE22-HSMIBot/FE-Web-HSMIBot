@@ -128,7 +128,7 @@ export const captureApi = {
       `/api/houses/${houseId}/robots/${robotId}/captures?${q.toString()}`,
       { method: 'GET', signal: sig }
     );
-    return handleResponse<CapturePage>(res, 'Không thể tải danh sách hình ảnh/video từ Robot.');
+    return handleResponse<CapturePage>(res, 'Không thể tải danh sách hình ảnh từ Robot.');
   },
 
   /**
@@ -176,7 +176,7 @@ export const captureApi = {
     if (!res.ok) {
       const body = await res.json().catch(() => null);
       const code = body?.code || (res.status === 404 ? 'MEDIA_NOT_AVAILABLE' : 'MEDIA_FETCH_ERROR');
-      const msg = body?.message || 'Không thể tải nội dung hình ảnh/video.';
+      const msg = body?.message || 'Không thể tải nội dung hình ảnh.';
       throw new CaptureApiError(msg, code, res.status);
     }
     const blob = await res.blob();
@@ -211,7 +211,7 @@ export const captureApi = {
     if (!res.ok && res.status !== 204) {
       const body = await res.json().catch(() => null);
       const code = body?.code || 'DELETE_FAILED';
-      const msg = body?.message || 'Không thể xóa bản media trên VPS.';
+      const msg = body?.message || 'Không thể xóa ảnh này trên hệ thống.';
       throw new CaptureApiError(msg, code, res.status);
     }
   },

@@ -20,6 +20,141 @@ export const DEFAULT_NAVIGATION_SPEED: NavigationSpeedDraft = {
 
 const LINEAR_FIELDS: NavigationSpeedField[] = ['normalMaxLinear', 'restrictedMaxLinear'];
 
+export const NAVIGATION_SPEED_FIELDS: NavigationSpeedField[] = [
+  'normalMaxLinear',
+  'normalMaxAngular',
+  'restrictedMaxLinear',
+  'restrictedMaxAngular',
+];
+
+export const ACTIVE_MISSION_SPEED_LOCK_STATUSES = new Set([
+  'RUNNING',
+  'PAUSED',
+  'CANCEL_REQUESTED',
+  'RECONCILING',
+]);
+
+export function isMissionLockingSpeed(status?: string | null): boolean {
+  return ACTIVE_MISSION_SPEED_LOCK_STATUSES.has(String(status || '').toUpperCase());
+}
+
+export interface NavigationSpeedChange {
+  field: NavigationSpeedField;
+  areaKey: 'normal' | 'restricted';
+  metricKey: 'linear' | 'angular';
+  areaLabel: string;
+  metricLabel: string;
+  unit: 'm/s' | 'rad/s';
+  oldValue: number;
+  newValue: number;
+  delta: number;
+  oldDisplay: string;
+  newDisplay: string;
+  deltaDisplay: string;
+  direction: 'increase' | 'decrease';
+}
+
+export function hasNavigationSpeedChanges(
+  saved: NavigationSpeedDraft,
+  draft: NavigationSpeedDraft,
+): boolean {
+  for (const field of NAVIGATION_SPEED_FIELDS) {
+    const savedVal = parseSpeed(saved[field]);
+    const draftVal = parseSpeed(draft[field]);
+    if (draftVal == null || savedVal == null) {
+      if (draft[field].trim() !== saved[field].trim()) return true;
+    } else if (Math.abs(draftVal - savedVal) >= 0.0005) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function navigationSpeedChanges(
+  saved: NavigationSpeedDraft,
+  draft: NavigationSpeedDraft,
+  vi: boolean,
+): NavigationSpeedChange[] {
+  const changes: NavigationSpeedChange[] = [];
+  for (const field of NAVIGATION_SPEED_FIELDS) {
+    const savedVal = parseSpeed(saved[field]);
+    const draftVal = parseSpeed(draft[field]);
+    if (savedVal == null || draftVal == null || Math.abs(draftVal - savedVal) < 0.0005) {
+      continue;
+    }
+    const areaKey = field.startsWith('normal') ? 'normal' : 'restricted';
+    const metricKey = LINEAR_FIELDS.includes(field) ? 'linear' : 'angular';
+    const unit: 'm/s' | 'rad/s' = metricKey === 'linear' ? 'm/s' : 'rad/s';
+    const delta = Number((draftVal - savedVal).toFixed(2));
+    const absText = Math.abs(delta).toFixed(2);
+    const direction: 'increase' | 'decrease' = draftVal > savedVal ? 'increase' : 'decrease';
+    const areaLabel = areaKey === 'normal'
+      ? (vi ? 'Khu vực không giới hạn tốc độ' : 'Unrestricted areas')
+      : (vi ? 'Khu vực giới hạn tốc độ' : 'Speed-limited areas');
+    const metricLabel = metricKey === 'linear'
+      ? (vi ? 'Tốc độ di chuyển' : 'Travel speed')
+      : (vi ? 'Tốc độ xoay' : 'Turning speed');
+    const deltaDisplay = direction === 'increase'
+      ? (vi ? `Tăng ${absText} ${unit}` : `Increased by ${absText} ${unit}`)
+      : (vi ? `Giảm ${absText} ${unit}` : `Decreased by ${absText} ${unit}`);
+
+    changes.push({
+      field,
+      areaKey,
+      metricKey,
+      areaLabel,
+      metricLabel,
+      unit,
+      oldValue: savedVal,
+      newValue: draftVal,
+      delta,
+      oldDisplay: `${savedVal.toFixed(2)} ${unit}`,
+      newDisplay: `${draftVal.toFixed(2)} ${unit}`,
+      deltaDisplay,
+      direction,
+    });
+  }
+  return changes;
+}
+
+export function formatActiveMissionSpeedLockCopy(
+  mission: { name?: string | null; status?: string | null } | null,
+  vi: boolean,
+): { title: string; description: string } {
+  const missionName = mission?.name?.trim() || '';
+  const status = String(mission?.status || '').toUpperCase();
+  let title: string;
+  if (missionName) {
+    if (status === 'PAUSED') {
+      title = vi
+        ? `Robot đang tạm dừng nhiệm vụ "${missionName}"`
+        : `Robot has a paused mission "${missionName}"`;
+    } else if (status === 'CANCEL_REQUESTED') {
+      title = vi
+        ? `Robot đang dừng nhiệm vụ "${missionName}"`
+        : `Robot is stopping mission "${missionName}"`;
+    } else if (status === 'RECONCILING') {
+      title = vi
+        ? `Robot đang hoàn tất nhiệm vụ "${missionName}"`
+        : `Robot is finishing mission "${missionName}"`;
+    } else {
+      title = vi
+        ? `Robot đang thực hiện nhiệm vụ "${missionName}"`
+        : `Robot is currently running mission "${missionName}"`;
+    }
+  } else {
+    title = vi
+      ? 'Robot đang thực hiện nhiệm vụ'
+      : 'Robot is currently performing a mission';
+  }
+
+  const description = vi
+    ? 'Để đảm bảo an toàn khi robot đang di chuyển, bạn chưa thể thay đổi tốc độ lúc này. Vui lòng đợi nhiệm vụ kết thúc rồi thử lại.'
+    : 'To keep movement safe while the robot is active, speed changes are temporarily locked. Please wait until the mission finishes and try again.';
+
+  return { title, description };
+}
+
 export function parseSpeed(value: string): number | null {
   const trimmed = value.trim();
   if (!trimmed) return null;

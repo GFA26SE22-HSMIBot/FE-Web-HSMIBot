@@ -827,7 +827,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
           targetStatus === 'APPLIED'
             ? (vi
                 ? 'Đã áp dụng sơ đồ 2D lên toàn hệ thống theo đúng tỷ lệ bản đồ của robot.'
-                : 'Applied 2D floorplan system-wide (1:1 with SLAM).')
+                : 'Applied 2D floorplan system-wide (1:1 scale with robot map).')
             : (vi ? 'Đã lưu nháp bản vẽ 2D vào máy chủ.' : 'Saved 2D floorplan draft to server.')
         );
         return true;
@@ -1742,12 +1742,12 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
       <div className="p-10 flex flex-col items-center justify-center text-center bg-white rounded-2xl border border-slate-200 m-6">
         <Hexagon className="w-10 h-10 text-slate-300 mb-3" />
         <h2 className="text-base font-bold text-slate-900">
-          {vi ? 'Ngôi nhà chưa có bản đồ nào' : 'No SLAM maps found for this house'}
+          {vi ? 'Ngôi nhà chưa có bản đồ nào' : 'No floor maps found for this house'}
         </h2>
         <p className="text-xs text-slate-500 mt-1 max-w-md">
           {vi
             ? 'Hãy quét bản đồ mới bằng Robot ở mục Quét bản đồ hoặc tải bản đồ lên trước khi vẽ giao diện 2D.'
-            : 'Scan a SLAM map using your Robot in Mapping Studio or upload a map before drawing 1:1 floorplans.'}
+            : 'Scan a floor map using your Robot in Mapping Studio or upload a map before drawing 1:1 2D floorplans.'}
         </p>
         {onNavigateTab && (
           <button
@@ -1770,7 +1770,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
           {/* Mobile fallback SLAM selector (desktop uses top Header) */}
           <div className="flex md:hidden items-center gap-2">
             <span className="text-[11px] font-semibold text-slate-500">
-              {vi ? 'Bản đồ nền:' : 'Source SLAM Map:'}
+              {vi ? 'Bản đồ nền:' : 'Base Map:'}
             </span>
             <select
               value={selectedMapId ?? ''}
@@ -2069,7 +2069,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
               type="button"
               onClick={() => setMapRotation(detectedAlignDeg)}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-[11px] font-bold cursor-pointer"
-              title={vi ? 'Tự động nhận diện hướng tường chính từ bản đồ để xoay thẳng' : 'Automatically detect dominant wall angle from SLAM to straighten'}
+              title={vi ? 'Tự động nhận diện hướng tường chính từ bản đồ để xoay thẳng' : 'Automatically detect dominant wall angle from the base map to straighten'}
             >
               <Sparkles className="w-3 h-3" />
               {vi ? `Căn thẳng (${detectedAlignDeg}°)` : `Align (${detectedAlignDeg}°)`}
@@ -2192,7 +2192,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
                   : activeTool === 'symbol'
                   ? (vi ? 'Chọn đồ nội thất phía trên rồi nhấp đặt lên vị trí cần vẽ' : 'Select furniture/sofa above, then click to place on map')
                   : activeTool === 'align_wall'
-                  ? (vi ? 'Chấm 2 điểm dọc theo một bức tường nghiêng trên bản đồ để xoay thẳng' : 'Click 2 points along a tilted wall on SLAM map to straighten')
+                  ? (vi ? 'Chấm 2 điểm dọc theo một bức tường nghiêng trên bản đồ để xoay thẳng' : 'Click 2 points along a tilted wall on the base map to straighten')
                   : (vi ? 'Chọn, kéo di chuyển hoặc kéo góc để thay đổi kích thước' : 'Select, drag to move or drag corner resize handles')}
               </span>
             </div>
@@ -2352,7 +2352,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
                 {displayedRasterUrl && (
                   <img
                     src={displayedRasterUrl}
-                    alt={selectedMap?.mapName || (vi ? 'Bản đồ nền' : 'SLAM raster')}
+                    alt={selectedMap?.mapName || (vi ? 'Bản đồ nền' : 'Base floor map')}
                     draggable={false}
                     className="absolute inset-0 w-full h-full object-fill pointer-events-none"
                     style={{
@@ -2762,7 +2762,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
                       onMouseDown={(e) => e.stopPropagation()}
                     >
                       <p className="text-[11px] font-semibold text-slate-700">
-                        {vi ? 'Chưa tải được ảnh bản đồ nền từ hệ thống' : 'Could not load SLAM background from local server'}
+                        {vi ? 'Chưa tải được ảnh bản đồ nền từ hệ thống' : 'Could not load base map image from server'}
                       </p>
                       <p className="text-[10px] text-slate-500 mt-0.5 mb-2.5">
                         {vi

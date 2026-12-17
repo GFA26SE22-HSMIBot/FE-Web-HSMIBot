@@ -851,7 +851,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                     {selectedZone?.name || editingEndpoint?.name}
                   </p>
                   {selectedZone && <p className="mt-1 text-[10px] text-slate-500">{selectedZone.polygon.length} {isVI ? 'điểm góc' : 'corners'} · {selectedZone.wallFollowingEnabled ? (isVI ? 'Bám tường' : 'Wall following') : (isVI ? 'Di chuyển tự do' : 'Free movement')}</p>}
-                  {editingEndpoint && <p className="mt-1 font-mono text-[10px] text-slate-500">[{editingEndpoint.x.toFixed(2)}m, {editingEndpoint.y.toFixed(2)}m] · {isVI ? 'Hướng' : 'Heading'} {((editingEndpoint.yaw * 180 / Math.PI + 360) % 360).toFixed(0)}°</p>}
+                  {editingEndpoint && <p className="mt-1 text-[10px] text-slate-500">{isVI ? 'Hướng quay' : 'Heading'}: {((editingEndpoint.yaw * 180 / Math.PI + 360) % 360).toFixed(0)}°</p>}
                 </div>
               </div>
               <button type="button" onClick={() => onViewModeChange?.('configure')} className="mt-3 w-full rounded-xl bg-sky-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-sky-700">
@@ -875,10 +875,7 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                   Danh Sách Phòng Trong Nhà
                 </h4>
                 <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1 custom-scrollbar">
-                  {backendZones.map(z => {
-                    const centerX = z.polygon.reduce((acc, p) => acc + p.x, 0) / z.polygon.length;
-                    const centerY = z.polygon.reduce((acc, p) => acc + p.y, 0) / z.polygon.length;
-                    return (
+                  {backendZones.map(z => (
                       <button
                         key={z.zoneId}
                         onClick={() => {
@@ -890,16 +887,15 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                           <span className="text-xs font-bold text-slate-800 group-hover:text-sky-700 truncate block">
                             {z.name}
                           </span>
-                          <span className="text-[10px] text-slate-400 font-mono">
-                            [{centerX.toFixed(1)}m, {centerY.toFixed(1)}m]
+                          <span className="text-[10px] text-slate-400">
+                            {z.polygon.length} {isVI ? 'điểm góc' : 'corners'}
                           </span>
                         </div>
                         <span className="px-2 py-1 rounded-lg bg-slate-100 group-hover:bg-sky-600 group-hover:text-white text-[10px] font-bold text-slate-600 transition shrink-0">
-                          Xem phòng
+                          {isVI ? 'Xem phòng' : 'View'}
                         </span>
                       </button>
-                    );
-                  })}
+                  ))}
                 </div>
               </div>
             )}
@@ -1286,10 +1282,10 @@ export const RealisticMappingSidebar: React.FC<RealisticMappingSidebarProps> = (
                         <MapPin className="w-3.5 h-3.5 text-sky-600 shrink-0" />
                         <span className="font-bold text-slate-900 truncate">{ep.name}</span>
                       </div>
-                      <div className="flex items-center gap-2 text-[10px] font-mono text-slate-500">
+                      <div className="flex items-center gap-2 text-[10px] text-slate-500">
                         <span className={`px-1.5 py-0.5 rounded font-bold ${ep.endpointType === 'CHARGER' ? 'bg-emerald-50 text-emerald-700' : ep.endpointType === 'PARK' ? 'bg-amber-50 text-amber-700' : ep.endpointType === 'EXIT' ? 'bg-rose-50 text-rose-700' : 'bg-sky-50 text-sky-700'}`}>{ep.endpointType === 'CHARGER' ? (isVI ? 'Trạm sạc' : 'Charger') : ep.endpointType === 'PARK' ? (isVI ? 'Điểm đỗ' : 'Park') : ep.endpointType === 'EXIT' ? (isVI ? 'Lối thoát' : 'Exit') : (isVI ? 'Điểm đến' : 'Waypoint')}</span>
                         {ep.navigationBlocked ? <span className="px-1.5 py-0.5 rounded font-bold bg-rose-100 text-rose-800">{isVI ? 'Nằm trong vùng cấm' : 'Inside keep-out area'}</span> : null}
-                        <span className="text-slate-800 font-medium">[{ep.x.toFixed(2)}m, {ep.y.toFixed(2)}m]</span>
+                        <span className="text-slate-500 font-medium">{isVI ? 'Hướng' : 'Heading'}: {Math.round(((ep.yaw * 180 / Math.PI) % 360 + 360) % 360)}°</span>
                       </div>
                       {isTooClose && (
                         <div

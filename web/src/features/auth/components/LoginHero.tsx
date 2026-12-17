@@ -59,7 +59,7 @@ export const LoginHero: React.FC<LoginHeroProps> = () => {
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
             <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
           </span>
-          <span className="text-xs font-semibold text-slate-700">{isVI ? 'Hệ thống Robot thông minh' : 'ROS2 Robot System'}</span>
+          <span className="text-xs font-semibold text-slate-700">{isVI ? 'Hệ thống Robot thông minh' : 'Smart Home Robot System'}</span>
         </div>
       </motion.div>
 
@@ -154,11 +154,11 @@ export const LoginHero: React.FC<LoginHeroProps> = () => {
             <div className="w-full bg-slate-50 rounded-xl p-2 border border-slate-200/80 flex items-center justify-between text-[11px] font-medium text-slate-700">
               <div className="flex items-center space-x-1">
                 <Radio className="w-3.5 h-3.5 text-blue-600 animate-pulse" />
-                <span>{isVI ? 'Bản đồ 2D' : '2D SLAM'}</span>
+                <span>{isVI ? 'Bản đồ 2D' : '2D Map'}</span>
               </div>
               <div className="flex items-center space-x-1 text-emerald-600 font-semibold">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>{isVI ? 'Tự động dẫn đường' : 'Nav2'}</span>
+                <span>{isVI ? 'Tự động dẫn đường' : 'Auto Navigation'}</span>
               </div>
             </div>
           </motion.div>
