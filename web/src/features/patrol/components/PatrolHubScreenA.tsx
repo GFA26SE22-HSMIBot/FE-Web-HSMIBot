@@ -223,7 +223,7 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
                   id="btn-inspect-running-workflow"
                   onClick={() => onNavigateToWorkflow?.(executionState.workflowId, executionState.workflowName)}
                   className="inline-flex items-center space-x-1.5 px-2.5 py-1 bg-sky-50 hover:bg-sky-100 text-[#0284C7] rounded-lg border border-sky-200 font-bold text-[11px] transition cursor-pointer"
-                  title={isVI ? 'Xem chi tiết kịch bản' : 'Inspect Workflow Definition'}
+                  title={isVI ? 'Xem chi tiết quy trình' : 'Inspect Workflow Definition'}
                 >
                   <Layers className="w-3.5 h-3.5" />
                   <span>{executionState.workflowName}</span>
@@ -592,7 +592,7 @@ export const PatrolHubScreenA: React.FC<PatrolHubScreenAProps> = ({
                               onNavigateToWorkflow?.(sch.workflowId, sch.workflowName);
                             }}
                             className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold text-[#0284C7] bg-sky-50 hover:bg-sky-100 border border-sky-200 transition cursor-pointer group/wf"
-                            title={isVI ? 'Bấm để xem chi tiết kịch bản' : 'Click to inspect Workflow details'}
+                            title={isVI ? 'Bấm để xem chi tiết quy trình' : 'Click to inspect Workflow details'}
                           >
                             <Layers className="w-3 h-3 text-[#0284C7]" />
                             <span className="truncate max-w-[150px]">{sch.workflowName}</span>

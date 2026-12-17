@@ -483,7 +483,7 @@
   "returningRobotToDock": "Đang điều hướng robot về trạm sạc.",
   "activeSchedules": "Lịch tuần tra",
   "operatorControl": "Điều khiển vận hành",
-  "workflowOrchestrator": "Thiết lập kịch bản",
+  "workflowOrchestrator": "Thiết lập quy trình",
   "executionMissionHistory": "Lịch sử thực thi",
   "ros2TaskEngineReady": "Hệ thống điều phối: Sẵn sàng",
   "scheduleNotFound": "Không tìm thấy lịch trình này.",

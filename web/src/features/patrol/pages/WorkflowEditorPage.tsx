@@ -158,7 +158,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Gợi ý kịch bản mẫu
+  // Gợi ý quy trình mẫu
   const applyTemplate = (templateKey: 'NIGHT_PATROL' | 'MORNING_CHECK' | 'FIRE_SCAN') => {
     const firstEp = defaultMoveKey;
     const secondEp = moveEndpoints[1]?.endpointKey || firstEp;
@@ -612,12 +612,12 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                 : (vi ? 'Thiết kế quy trình robot mới' : 'Create New Robot Workflow')}
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              {vi ? 'Xây dựng kịch bản di chuyển và các hành động thông minh cho robot trong một form duy nhất.' : 'Configure robot movement route and smart actions.'}
+              {vi ? 'Xây dựng quy trình di chuyển và các hành động thông minh cho robot trong một form duy nhất.' : 'Configure robot movement route and smart actions.'}
             </p>
             <p className="text-[11px] mt-1 font-semibold text-sky-700">
               {mapId != null
-                ? (vi ? `Bản đồ của quy trình: ${mapName ?? `#${mapId}`}${mapId === activeMapId ? ' (Bản đồ chính)' : ' — chưa phải bản đồ chính, quy trình chưa chạy được cho tới khi bản đồ này được kích hoạt'}`
-                  : `Workflow map: ${mapName ?? `#${mapId}`}${mapId === activeMapId ? ' (Active Map)' : ' — not the Active Map'}`)
+                ? (vi ? `Bản đồ của quy trình: ${mapName ?? 'Bản đồ của quy trình'}${mapId === activeMapId ? ' (Bản đồ chính)' : ' — chưa phải bản đồ chính, quy trình chưa chạy được cho tới khi bản đồ này được kích hoạt'}`
+                  : `Workflow map: ${mapName ?? 'Workflow map'}${mapId === activeMapId ? ' (Active Map)' : ' — not the Active Map'}`)
                 : (vi ? 'Nhà chưa có bản đồ chính: chỉ chọn được điểm đến sau khi kích hoạt một bản đồ.' : 'No Active Map yet.')}
             </p>
           </div>
@@ -1092,12 +1092,12 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* CỘT PHẢI: THÔNG TIN KỊCH BẢN & CÀI ĐẶT */}
+        {/* CỘT PHẢI: THÔNG TIN QUY TRÌNH & CÀI ĐẶT */}
         <div className="space-y-4">
           {/* Card Thông tin chung */}
           <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs space-y-4">
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-              {vi ? 'Thông tin kịch bản' : 'Workflow Info'}
+              {vi ? 'Thông tin quy trình' : 'Workflow Info'}
             </h4>
 
 

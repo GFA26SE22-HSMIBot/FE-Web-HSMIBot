@@ -295,7 +295,7 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
       });
       setNewRobotName('');
       setNewRobotSerial('');
-      setRobotMsg({ type: 'success', text: `Đã đăng ký robot "${created.robotName}" (ID #${created.robotId}) thành công!` });
+      setRobotMsg({ type: 'success', text: `Đã đăng ký robot "${created.robotName}" thành công!` });
       setTimeout(() => setRobotMsg(null), 4000);
       loadHouseRobots(true);
     } catch (err: any) {
@@ -1362,7 +1362,7 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
                 </div>
                 <p className="text-[11px] text-slate-500 mt-0.5 truncate">
                   {memberToDelete.accountId 
-                    ? `Tài khoản ID #${memberToDelete.accountId} • Đã liên kết` 
+                    ? 'Tài khoản đã liên kết' 
                     : 'Hồ sơ người trong nhà (Chưa liên kết tài khoản)'}
                 </p>
                 {memberToDelete.joinedAt && (

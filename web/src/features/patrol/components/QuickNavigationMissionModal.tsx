@@ -26,19 +26,18 @@ interface Props {
 const rowId = () => Math.random().toString(36).slice(2);
 
 function robotStatusLabel(status: string, vi: boolean): string {
-  if (!vi) return status;
-  const labels: Record<string, string> = {
-    IDLE: 'Sẵn sàng',
-    ONLINE: 'Trực tuyến',
-    RUNNING: 'Đang hoạt động',
-    BUSY: 'Đang bận',
-    CHARGING: 'Đang sạc',
-    PAUSED: 'Tạm dừng',
-    OFFLINE: 'Ngoại tuyến',
-    ERROR: 'Đang gặp lỗi',
-    FAULTED: 'Đang gặp lỗi',
+  const labels: Record<string, { vi: string; en: string }> = {
+    IDLE: { vi: 'Sẵn sàng', en: 'Ready' },
+    ONLINE: { vi: 'Trực tuyến', en: 'Online' },
+    RUNNING: { vi: 'Đang hoạt động', en: 'Running' },
+    BUSY: { vi: 'Đang bận', en: 'Busy' },
+    CHARGING: { vi: 'Đang sạc', en: 'Charging' },
+    PAUSED: { vi: 'Tạm dừng', en: 'Paused' },
+    OFFLINE: { vi: 'Ngoại tuyến', en: 'Offline' },
+    ERROR: { vi: 'Đang gặp lỗi', en: 'Error' },
+    FAULTED: { vi: 'Đang gặp lỗi', en: 'Error' },
   };
-  return labels[status] ?? status;
+  return labels[status]?.[vi ? 'vi' : 'en'] ?? status;
 }
 
 export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionReady }: Props) {
@@ -184,7 +183,7 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
                   <span>{vi ? 'Robot *' : 'Robot *'}</span>
                   <select value={robotId} disabled={locked} onChange={e => setRobotId(e.target.value)} className="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 font-medium text-slate-800 disabled:bg-slate-50">
                     {robots.length === 0 && <option value="">{vi ? 'Nhà chưa có Robot' : 'No robot in house'}</option>}
-                    {robots.map(r => <option key={r.robotId} value={r.robotId}>{r.robotName || `Robot #${r.robotId}`}{r.status ? ` · ${robotStatusLabel(r.status, vi)}` : ''}</option>)}
+                    {robots.map((r, index) => <option key={r.robotId} value={r.robotId}>{r.robotName || (robots.length > 1 ? `Robot ${index + 1}` : 'Robot')}{r.status ? ` · ${robotStatusLabel(r.status, vi)}` : ''}</option>)}
                   </select>
                 </label>
               </div>
@@ -199,7 +198,7 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
                       <li key={row.id} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2">
                         <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-slate-800 text-[11px] font-bold text-white">{index + 1}</span>
                         {row.item.kind === 'MOVE' ? (
-                          <span className="flex min-w-0 flex-1 items-center gap-1.5 font-semibold text-slate-800"><MapPin className="h-3.5 w-3.5 shrink-0 text-sky-600" /><span className="truncate">{vi ? 'Đi tới' : 'Go to'} {row.item.label || row.item.endpointKey}</span>{!vi && <span className="font-mono text-[10px] text-slate-400">{row.item.endpointKey}</span>}</span>
+                          <span className="flex min-w-0 flex-1 items-center gap-1.5 font-semibold text-slate-800"><MapPin className="h-3.5 w-3.5 shrink-0 text-sky-600" /><span className="truncate">{vi ? 'Đi tới' : 'Go to'} {row.item.label || row.item.endpointKey}</span></span>
                         ) : (
                           <span className="flex flex-1 items-center gap-1.5 font-semibold text-slate-700"><Clock3 className="h-3.5 w-3.5 text-amber-600" />{vi ? 'Chờ 1 giây' : 'Wait 1 second'}</span>
                         )}
@@ -214,9 +213,9 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
                   <div className="flex flex-wrap items-center gap-2">
                     <select value={pickKey} onChange={e => setPickKey(e.target.value)} className="h-9 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 font-medium text-slate-800">
                       {endpoints.length === 0 && <option value="">{vi ? 'Bản đồ chưa có điểm đến' : 'Map has no destinations'}</option>}
-                      {endpoints.map(ep => <option key={ep.endpointKey} value={ep.endpointKey}>{vi ? (ep.name || ep.endpointKey) : `${ep.name || ep.endpointKey} (${ep.endpointKey})`}</option>)}
+                      {endpoints.map(ep => <option key={ep.endpointKey} value={ep.endpointKey}>{ep.name || ep.endpointKey}</option>)}
                     </select>
-                    <button type="button" onClick={addEndpoint} disabled={!pickKey} className="inline-flex h-9 items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-3 font-semibold text-sky-700 hover:bg-sky-100 disabled:opacity-40"><Plus className="h-3.5 w-3.5" />{vi ? 'Thêm điểm đến' : 'Add endpoint'}</button>
+                    <button type="button" onClick={addEndpoint} disabled={!pickKey} className="inline-flex h-9 items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-3 font-semibold text-sky-700 hover:bg-sky-100 disabled:opacity-40"><Plus className="h-3.5 w-3.5" />{vi ? 'Thêm điểm đến' : 'Add destination'}</button>
                     <button type="button" onClick={addWait} className="inline-flex h-9 items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-3 font-semibold text-amber-800 hover:bg-amber-100"><Clock3 className="h-3.5 w-3.5" />{vi ? 'Chờ 1 giây' : 'Wait 1 second'}</button>
                   </div>
                 )}
@@ -235,7 +234,6 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
                       <li key={row.key} className={`flex items-center gap-2 font-semibold ${state === 'error' ? 'text-rose-700' : state === 'done' ? 'text-emerald-700' : 'text-slate-600'}`}>
                         {state === 'busy' ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : state === 'done' ? <Check className="h-3.5 w-3.5" /> : state === 'error' ? <AlertCircle className="h-3.5 w-3.5" /> : <span className="h-3.5 w-3.5 rounded-full border border-slate-300" />}
                         {row.label}
-                        {row.key === 'mission' && mission && <span className="font-mono text-[10px] text-slate-500">#{mission.id}</span>}
                       </li>
                     );
                   })}
@@ -247,7 +245,7 @@ export function QuickNavigationMissionModal({ houseId, vi, onClose, onMissionRea
               {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 leading-5 text-rose-700">{error}</p>}
               {started && (
                 <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 leading-5 text-emerald-800">
-                  {vi ? `Đã gửi lệnh bắt đầu nhiệm vụ #${mission?.id}. Bạn có thể theo dõi từng bước ở bảng chi tiết bên phải.` : `Start requested for mission #${mission?.id}. Track step progress in the detail panel.`}
+                  {vi ? 'Đã gửi lệnh bắt đầu nhiệm vụ. Bạn có thể theo dõi từng bước ở bảng chi tiết bên phải.' : 'Start requested for this mission. Track step progress in the detail panel.'}
                 </p>
               )}
             </>

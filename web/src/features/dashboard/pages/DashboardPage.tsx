@@ -363,7 +363,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             />
           </div>
           <div className="space-y-2 pt-2">
-            <p className="text-xs text-slate-600">{lang === 'vi' ? 'Điều khiển trực tiếp và tự về trạm sạc hiện chưa khả dụng tại đây. Bạn có thể chọn kịch bản tuần tra trong Điều phối nhiệm vụ để yêu cầu robot thực hiện.' : 'Direct control and docking are unavailable. Select a Workflow in Mission coordination to execute robot actions.'}</p>
+            <p className="text-xs text-slate-600">{lang === 'vi' ? 'Điều khiển trực tiếp và tự về trạm sạc hiện chưa khả dụng tại đây. Bạn có thể chọn quy trình tuần tra trong Điều phối nhiệm vụ để yêu cầu robot thực hiện.' : 'Direct control and docking are unavailable. Select a Workflow in Mission coordination to execute robot actions.'}</p>
             <button type="button" disabled={!onNavigateTab} onClick={() => onNavigateTab?.('mission_list')} className="rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">{lang === 'vi' ? 'Mở điều phối nhiệm vụ' : 'Open Mission coordination'}</button>
           </div>
         </div>

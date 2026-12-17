@@ -265,7 +265,7 @@ export const WorkflowOrchestratorView: React.FC<WorkflowOrchestratorViewProps> =
         ifCondition: lang === 'vi' ? 'Khí gas > 400 ppm' : 'Gas > 400 ppm',
         secondCondition: lang === 'vi' ? 'Nhiệt độ > 60°C' : 'Temperature > 60°C',
         thenAction: lang === 'vi' ? 'Báo cháy & gửi cảnh báo khẩn' : 'Trigger Fire Alert',
-        elseAction: lang === 'vi' ? 'Tiếp tục kịch bản' : 'Continue Workflow'
+        elseAction: lang === 'vi' ? 'Tiếp tục quy trình' : 'Continue Workflow'
       } : undefined,
       dockConfig: type === 'DOCK_CHARGE' ? {
         stationEndpoint: 'Trạm Sạc Tự Động',
@@ -313,7 +313,7 @@ export const WorkflowOrchestratorView: React.FC<WorkflowOrchestratorViewProps> =
       return { ...wf, steps: renumbered };
     });
 
-    onToast('Đã xóa bước khỏi kịch bản.');
+    onToast('Đã xóa bước khỏi quy trình.');
   };
 
   // Reorder steps inside the builder
@@ -414,7 +414,7 @@ export const WorkflowOrchestratorView: React.FC<WorkflowOrchestratorViewProps> =
         triggerDisplayVI: savedWf.schedule || 'Thủ công',
         triggerDisplayEN: savedWf.schedule || 'Manual',
         time: '12:00',
-        frequencyVI: 'Đã kích hoạt từ trình thiết kế kịch bản',
+        frequencyVI: 'Đã kích hoạt từ trình thiết kế quy trình',
         frequencyEN: 'Deployed from Workflow Builder',
         days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
         zonesVI: Array.from(new Set(savedWf.steps.map(s => s.endpointName))),

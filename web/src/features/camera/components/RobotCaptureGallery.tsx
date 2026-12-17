@@ -196,7 +196,7 @@ export const RobotCaptureGallery: React.FC<Props> = ({ houseId, robotId, lang, i
     if (fn.includes('kitchen')) return vi ? 'Khu vực bếp & phòng ăn' : 'Kitchen & Dining Area';
     if (fn.includes('entrance') || fn.includes('door')) return vi ? 'Cửa ra vào chính' : 'Main Entrance';
     if (fn.includes('clip') || item.mode === 'VIDEO') return vi ? 'Video tuần tra an ninh' : 'Patrol Video Recording';
-    return vi ? 'Ảnh / video từ robot' : `Security Point #${item.requestId.slice(0, 6)}`;
+    return vi ? 'Ảnh chụp từ robot' : 'Photo from robot';
   }, [vi]);
 
   // Fast CDN video stream URL for smooth playback without dev server stalling

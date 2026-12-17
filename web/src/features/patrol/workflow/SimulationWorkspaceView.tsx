@@ -311,7 +311,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
   useEffect(() => {
     addLog(
       'info',
-      `Khởi tạo không gian mô phỏng [${simulationId}] cho kịch bản "${workflow.nameVI || workflow.name}". Sẵn sàng chạy.`,
+      `Khởi tạo không gian mô phỏng [${simulationId}] cho quy trình "${workflow.nameVI || workflow.name}". Sẵn sàng chạy.`,
       `Initialized simulation workspace [${simulationId}] for workflow "${workflow.nameEN || workflow.name}". Ready to run.`
     );
   }, [workflow.id]);
@@ -500,7 +500,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
     setStatus('RUNNING');
     addLog(
       'info',
-      `▶ Bắt đầu mô phỏng kịch bản (Tốc độ ${speedMultiplier}x).`,
+      `▶ Bắt đầu mô phỏng quy trình (Tốc độ ${speedMultiplier}x).`,
       `▶ Starting workflow simulation (Speed ${speedMultiplier}x).`
     );
   };
@@ -835,7 +835,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-lg font-bold text-slate-900 tracking-tight">
-              Kiểm Thử Kịch Bản Tuần Tra Robot
+              Kiểm Thử Quy Trình Tuần Tra Robot
             </h1>
             <span className="px-2 py-0.5 rounded-md bg-sky-100 border border-sky-300 text-sky-800 text-[11px] font-bold uppercase tracking-wider">
               BIỆT THỰ MINI 5M X 6M (CÓ SÂN VƯỜN)
@@ -848,13 +848,13 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
 
         {/* Action Controls */}
         <div className="flex flex-wrap items-center gap-2">
-          {/* Danh Sách Kịch Bản (9) */}
+          {/* Danh Sách Quy Trình */}
           <button
             type="button"
             onClick={onBack}
             className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs transition cursor-pointer shadow-2xs"
           >
-            Danh Sách Kịch Bản ({INITIAL_WORKFLOWS.length})
+            Danh Sách Quy Trình ({INITIAL_WORKFLOWS.length})
           </button>
 
           {/* Phòng giả lập gazebo (Mở khung cửa sổ 3D xem song song cùng Bản đồ 2D) */}
@@ -1031,7 +1031,7 @@ export const SimulationWorkspaceView: React.FC<SimulationWorkspaceViewProps> = (
           2. MAIN WORKSPACE: MAP (LEFT) + TIMELINE & PROGRESS (RIGHT)
           ========================================================================= */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-          {/* LEFT COLUMN: TIẾN TRÌNH KỊCH BẢN (4 COLS) */}
+          {/* LEFT COLUMN: TIẾN TRÌNH QUY TRÌNH (4 COLS) */}
           <HotelWorkflowStepsList
             steps={safeSteps}
             currentStepIndex={currentStepIndex}

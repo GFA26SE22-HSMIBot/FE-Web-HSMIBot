@@ -146,7 +146,6 @@ export function ConfigurationSyncDetails({ view, owner, sync, refresh, onClose }
         {/* Request details if available */}
         {s?.requestId && (
           <div className="text-[10px] text-slate-500 bg-slate-50/50 p-2 rounded-lg border border-slate-100 space-y-1">
-            <p className="truncate">{isVI ? 'Mã yêu cầu:' : 'Request:'} <span className="font-mono text-slate-700">{s.requestId}</span></p>
             <div className="flex items-center justify-between">
               <span>{isVI ? 'Trạng thái:' : 'Status:'} <b className="text-slate-700">{isVI ? (REQUEST_STATUS_VI[s.requestStatus ?? ''] ?? 'Đang xử lý') : s.requestStatus}</b></span>
               <span>{isVI ? 'Lần áp dụng gần nhất:' : 'Last applied:'} {s.lastSyncAt ? formatDateTime(s.lastSyncAt, isVI) : (isVI ? 'Chưa có' : 'None')}</span>
@@ -172,7 +171,7 @@ export function ConfigurationSyncDetails({ view, owner, sync, refresh, onClose }
 
         {/* Note */}
         <p className="text-[10px] text-slate-400 italic leading-relaxed">
-          {isVI ? 'Lưu ý: Bấm Lưu chỉ lưu trên hệ thống. Bấm "Cập nhật cho robot" khi robot đang rảnh để gửi các khu vực và điểm đến mới; thao tác này không đổi bản đồ chính hay điểm xuất phát.' : 'NOTE: Save updates database only. Press Sync Now to push into Robot memory when idle; does not replace Nav2 map or START pose.'}
+          {isVI ? 'Lưu ý: Bấm Lưu chỉ lưu trên hệ thống. Bấm "Cập nhật cho robot" khi robot đang rảnh để gửi các khu vực và điểm đến mới; thao tác này không đổi bản đồ chính hay điểm xuất phát.' : 'Note: Save stores your changes first. Press Sync Now when the robot is idle to update its areas and destinations without changing the active map.'}
         </p>
 
         {/* Actions */}

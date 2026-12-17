@@ -29,7 +29,7 @@ export const INITIAL_SCHEDULES: PatrolSchedule[] = [
   {
     id: 'sch_2',
     workflowId: 'wf_away_patrol',
-    workflowName: 'Kịch Bản Vắng Nhà: Chống Đột Nhập',
+    workflowName: 'Quy Trình Vắng Nhà: Chống Đột Nhập',
     nameVI: 'Tuần Tra Chế Độ Vắng Nhà',
     nameEN: 'Away Mode Auto-Loop',
     triggerType: 'away_mode',
@@ -377,7 +377,7 @@ export const INITIAL_EXECUTION_HISTORY: ExecutionHistoryItem[] = [
     workflowId: 'wf_away_security',
     titleVI: 'Tuần Tra Vắng Nhà',
     titleEN: 'Away Mode Sweep',
-    workflowName: 'Kịch Bản Vắng Nhà',
+    workflowName: 'Quy Trình Vắng Nhà',
     robotId: 'HSMIBot Alpha',
     startTime: 'Hôm nay, 08:30',
     duration: '6m 12s',

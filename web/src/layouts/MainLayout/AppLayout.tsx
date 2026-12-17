@@ -99,7 +99,6 @@ function resolveTabLoader(tab: NavTabId): (() => Promise<unknown>) | null {
     case 'mission_list':
     case 'mission_events':
     case 'mission_history':
-    case 'mission_test':
     case 'mission_workflows':
     case 'mission_schedules':
       return loadMissionCoordinationPage;
@@ -224,7 +223,7 @@ interface AppLayoutProps {
 
 const VALID_TABS: NavTabId[] = [
   'dashboard', 'camera', 'robot_commands', 'navigation', 'slam_studio', 'mapping_studio', 'map_management', 'map_2d_editor',
-  'mission_list', 'mission_events', 'mission_history', 'mission_test', 'mission_workflows', 'mission_schedules', 'family_members', 'fire_matrix', 'incidents',
+  'mission_list', 'mission_events', 'mission_history', 'mission_workflows', 'mission_schedules', 'family_members', 'fire_matrix', 'incidents',
   'settings', 'profile', 'system_admin'
 ];
 
@@ -233,7 +232,7 @@ const missionRouteTab = (value: string): NavTabId | null => {
     const section = value.split('/')[1];
     if (section === 'events') return 'mission_events';
     if (section === 'history') return 'mission_history';
-    if (section === 'test') return 'mission_test';
+    if (section === 'test') return 'mission_list';
     if (section === 'workflows') return 'mission_workflows';
     if (section === 'schedules') return 'mission_schedules';
     if (section === 'bindings') return 'mission_workflows';
@@ -252,6 +251,7 @@ const canonicalHashForInput = (value: string): string | null => {
   if (value === 'face_id') return '#family_members';
   if (value === 'ai_chat' || value === 'ai-chat' || value === 'robot-commands') return '#robot_commands';
   if (value === 'camera/live' || value === 'camera/captures' || value === 'camera_captures') return '#camera';
+  if (value === 'mission_test') return '#mission-coordination/missions';
   const routeTab = missionRouteTab(value);
   if (routeTab) return hashForTab(routeTab);
   return null;
@@ -261,6 +261,7 @@ const normalizeTab = (value: string): NavTabId | null => {
   if (value === 'face_id') return 'family_members';
   if (value === 'ai_chat' || value === 'ai-chat' || value === 'robot-commands') return 'robot_commands';
   if (value === 'camera/live' || value === 'camera/captures' || value === 'camera_captures') return 'camera';
+  if (value === 'mission_test') return 'mission_list';
   const missionTab = missionRouteTab(value);
   if (missionTab) return missionTab;
   const tab = value as NavTabId;
@@ -271,7 +272,6 @@ function hashForTab(tab: NavTabId): string {
   if (tab === 'mission_list') return '#mission-coordination/missions';
   if (tab === 'mission_events') return '#mission-coordination/events';
   if (tab === 'mission_history') return '#mission-coordination/history';
-  if (tab === 'mission_test') return '#mission-coordination/test';
   if (tab === 'mission_workflows') return '#mission-coordination/workflows';
   if (tab === 'mission_schedules') return '#mission-coordination/schedules';
 
@@ -1398,17 +1398,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           />
         );
       case 'mission_list':
-        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="missions" onSectionChange={(sec) => handleSelectTab(sec === 'workflows' ? 'mission_workflows' : sec === 'schedules' ? 'mission_schedules' : sec === 'events' ? 'mission_events' : sec === 'test' ? 'mission_test' : sec === 'history' ? 'mission_history' : 'mission_list')} />;
+        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="missions" onSectionChange={(sec) => handleSelectTab(sec === 'workflows' ? 'mission_workflows' : sec === 'schedules' ? 'mission_schedules' : sec === 'events' ? 'mission_events' : sec === 'history' ? 'mission_history' : 'mission_list')} />;
       case 'mission_events':
-        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="events" onSectionChange={(sec) => handleSelectTab(sec === 'workflows' ? 'mission_workflows' : sec === 'schedules' ? 'mission_schedules' : sec === 'events' ? 'mission_events' : sec === 'test' ? 'mission_test' : sec === 'history' ? 'mission_history' : 'mission_list')} />;
+        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="events" onSectionChange={(sec) => handleSelectTab(sec === 'workflows' ? 'mission_workflows' : sec === 'schedules' ? 'mission_schedules' : sec === 'events' ? 'mission_events' : sec === 'history' ? 'mission_history' : 'mission_list')} />;
       case 'mission_history':
-        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="history" onSectionChange={(sec) => handleSelectTab(sec === 'workflows' ? 'mission_workflows' : sec === 'schedules' ? 'mission_schedules' : sec === 'events' ? 'mission_events' : sec === 'test' ? 'mission_test' : sec === 'history' ? 'mission_history' : 'mission_list')} />;
-      case 'mission_test':
-        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="test" onSectionChange={(sec) => handleSelectTab(sec === 'workflows' ? 'mission_workflows' : sec === 'schedules' ? 'mission_schedules' : sec === 'events' ? 'mission_events' : sec === 'test' ? 'mission_test' : sec === 'history' ? 'mission_history' : 'mission_list')} />;
+        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="history" onSectionChange={(sec) => handleSelectTab(sec === 'workflows' ? 'mission_workflows' : sec === 'schedules' ? 'mission_schedules' : sec === 'events' ? 'mission_events' : sec === 'history' ? 'mission_history' : 'mission_list')} />;
       case 'mission_workflows':
-        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="workflows" onSectionChange={(sec) => handleSelectTab(sec === 'workflows' ? 'mission_workflows' : sec === 'schedules' ? 'mission_schedules' : sec === 'events' ? 'mission_events' : sec === 'test' ? 'mission_test' : sec === 'history' ? 'mission_history' : 'mission_list')} />;
+        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="workflows" onSectionChange={(sec) => handleSelectTab(sec === 'workflows' ? 'mission_workflows' : sec === 'schedules' ? 'mission_schedules' : sec === 'events' ? 'mission_events' : sec === 'history' ? 'mission_history' : 'mission_list')} />;
       case 'mission_schedules':
-        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="schedules" onSectionChange={(sec) => handleSelectTab(sec === 'workflows' ? 'mission_workflows' : sec === 'schedules' ? 'mission_schedules' : sec === 'events' ? 'mission_events' : sec === 'test' ? 'mission_test' : sec === 'history' ? 'mission_history' : 'mission_list')} />;
+        return <MissionCoordinationView lang={lang} selectedHouse={selectedHouse} activeSection="schedules" onSectionChange={(sec) => handleSelectTab(sec === 'workflows' ? 'mission_workflows' : sec === 'schedules' ? 'mission_schedules' : sec === 'events' ? 'mission_events' : sec === 'history' ? 'mission_history' : 'mission_list')} />;
       case 'family_members':
         return <FamilyMembersPage lang={lang} selectedHouse={selectedHouse} onHouseLeft={handleHouseLeft} onHouseUpdated={handleHouseUpdated} />;
       case 'fire_matrix':

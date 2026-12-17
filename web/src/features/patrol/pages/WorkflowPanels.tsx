@@ -469,7 +469,7 @@ const actionNames: Record<string, string> = {
 
   WAIT: 'Chờ theo thời gian',
 
-  CAPTURE_MEDIA: 'Chụp ảnh / Ghi hình',
+  CAPTURE_MEDIA: 'Chụp ảnh',
 
   PLAY_AUDIO: 'Phát giọng nói qua loa',
 
@@ -715,9 +715,44 @@ function getStepChips(
 
   if (step.action === 'CHECK_IF') {
 
+    const operandLabels: Record<string, { vi: string; en: string }> = {
+      detected: { vi: 'Phát hiện', en: 'Detected' },
+      recognition_status: { vi: 'Nhận diện', en: 'Recognition' },
+      person_detected: { vi: 'Phát hiện người', en: 'Person detected' },
+      unknown_person: { vi: 'Người lạ', en: 'Stranger' },
+      temperature: { vi: 'Nhiệt độ', en: 'Temperature' },
+      humidity: { vi: 'Độ ẩm', en: 'Humidity' },
+      smoke: { vi: 'Khói', en: 'Smoke' },
+      air_quality: { vi: 'Không khí', en: 'Air quality' },
+    };
+
+    const opLabels: Record<string, { vi: string; en: string }> = {
+      EQ: { vi: 'bằng', en: 'is' },
+      NEQ: { vi: 'khác', en: 'is not' },
+      GT: { vi: 'lớn hơn', en: '>' },
+      GTE: { vi: 'từ', en: '>=' },
+      LT: { vi: 'nhỏ hơn', en: '<' },
+      LTE: { vi: 'tối đa', en: '<=' },
+    };
+
+    const valLabels: Record<string, { vi: string; en: string }> = {
+      true: { vi: 'Có', en: 'Yes' },
+      false: { vi: 'Không', en: 'No' },
+      KNOWN: { vi: 'Thành viên', en: 'Household member' },
+      UNKNOWN: { vi: 'Người lạ', en: 'Stranger' },
+      UNVERIFIED: { vi: 'Chưa xác minh', en: 'Unverified' },
+    };
+
+    const rawLeft = String(c.leftOperand || c.left_operand || '—');
+    const rawOp = String(c.operator || '');
+    const rawRight = String(c.rightOperand ?? c.right_operand ?? '');
+    const leftText = operandLabels[rawLeft]?.[vi ? 'vi' : 'en'] || rawLeft;
+    const opText = opLabels[rawOp.toUpperCase()]?.[vi ? 'vi' : 'en'] || rawOp;
+    const rightText = valLabels[rawRight]?.[vi ? 'vi' : 'en'] || valLabels[rawRight.toUpperCase()]?.[vi ? 'vi' : 'en'] || rawRight;
+
     chips.push({
 
-      label: `${vi ? 'Nếu' : 'If'}: ${String(c.leftOperand || c.left_operand || '—')} ${String(c.operator || '')} ${String(c.rightOperand ?? c.right_operand ?? '')}`,
+      label: `${vi ? 'Nếu' : 'If'}: ${leftText} ${opText} ${rightText}`,
 
       highlight: true
 
@@ -751,17 +786,7 @@ function getStepChips(
 
   if (step.action === 'CAPTURE_MEDIA') {
 
-    const modeMap: Record<string, string> = {
-
-      SNAPSHOT: vi ? 'Chụp ảnh bằng chứng' : 'Snapshot',
-
-      VIDEO: vi ? 'Quay video' : 'Video'
-
-    };
-
-    const modeStr = String(c.mode || '—');
-
-    chips.push({ label: `${vi ? 'Chế độ' : 'Mode'}: ${modeMap[modeStr] || modeStr}`, highlight: true });
+    chips.push({ label: vi ? 'Ảnh chụp bằng chứng' : 'Evidence photo', highlight: true });
 
     return chips;
 
@@ -771,9 +796,9 @@ function getStepChips(
 
     const audioMap: Record<string, string> = {
 
-      TTS: vi ? 'Giọng nói phát ra loa' : 'TTS Voice',
+      TTS: vi ? 'Giọng nói phát ra loa' : 'Voice announcement',
 
-      BEEP: vi ? 'Âm thanh cảnh báo' : 'Beep Sound'
+      BEEP: vi ? 'Âm thanh cảnh báo' : 'Alert sound'
 
     };
 
@@ -787,16 +812,16 @@ function getStepChips(
 
   if (step.action === 'PUSH_ALERT') {
 
-    const sevMap: Record<string, string> = {
-      INFO: 'Thông tin',
-      LOW: 'Mức thấp',
-      MEDIUM: 'Trung bình',
-      HIGH: 'Mức cao',
-      WARNING: 'Cảnh báo',
-      CRITICAL: 'Nghiêm trọng',
+    const sevMap: Record<string, { vi: string; en: string }> = {
+      INFO: { vi: 'Thông tin', en: 'Info' },
+      LOW: { vi: 'Mức thấp', en: 'Low' },
+      MEDIUM: { vi: 'Trung bình', en: 'Medium' },
+      HIGH: { vi: 'Mức cao', en: 'High' },
+      WARNING: { vi: 'Cảnh báo', en: 'Warning' },
+      CRITICAL: { vi: 'Nghiêm trọng', en: 'Critical' },
     };
     const rawSev = String(c.severity || 'INFO');
-    chips.push({ label: vi ? (sevMap[rawSev.toUpperCase()] || rawSev) : rawSev, highlight: true });
+    chips.push({ label: sevMap[rawSev.toUpperCase()]?.[vi ? 'vi' : 'en'] || rawSev, highlight: true });
 
     chips.push({ label: String(c.message || c.alertType || c.alert_type || (vi ? 'Chưa có nội dung' : 'No message')) });
 
@@ -1049,14 +1074,44 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
   };
 
-  const openEditWorkflowModal = () => {
-
+  const openEditWorkflowModal = async () => {
     if (!selected) return;
-
+    if (!selected.tasks && houseId) {
+      try {
+        const full = await workflowApi.get(houseId, selected.workflowId);
+        setEditingWorkflow(full);
+        setPageView('edit');
+      } catch (error) {
+        setNotice({ ok: false, text: error instanceof Error ? error.message : (vi ? 'Không thể tải chi tiết quy trình để chỉnh sửa.' : 'Could not load workflow details to edit.') });
+      }
+      return;
+    }
     setEditingWorkflow(selected);
-
     setPageView('edit');
+  };
 
+  const editViaNewDraft = async () => {
+    if (!selected || !houseId) return;
+    if (!await confirm({
+      title: vi ? 'Chỉnh sửa quy trình qua bản nháp mới?' : 'Edit via new draft version?',
+      description: vi
+        ? `Quy trình “${selected.name}” hiện chưa thể sửa trực tiếp vì đang ${selected.status === 'ACTIVE' ? 'hoạt động' : 'tạm ngừng'}. Hệ thống sẽ tạo một bản nháp mới từ phiên bản này để bạn chỉnh sửa an toàn; khi bạn chọn kích hoạt sau khi lưu, phiên bản cũ sẽ tự chuyển sang tạm ngừng.`
+        : `“${selected.name}” is currently ${selected.status === 'ACTIVE' ? 'active' : 'inactive'} and cannot be edited in place. A new editable draft will be created from it; activating on save will replace the previous active version.`,
+      confirmLabel: vi ? 'Tạo bản nháp & Chỉnh sửa' : 'Create draft & Edit',
+      cancelLabel: vi ? 'Hủy' : 'Cancel',
+      tone: 'info',
+    })) return;
+
+    try {
+      const created = await workflowApi.version(houseId, selected.workflowId);
+      const editableDraft = created?.tasks ? created : await workflowApi.get(houseId, created.workflowId);
+      workflowPanelMemoryCache.delete(houseId);
+      void refresh(editableDraft.workflowId);
+      setEditingWorkflow(editableDraft);
+      setPageView('edit');
+    } catch (error) {
+      setNotice({ ok: false, text: error instanceof Error ? error.message : (vi ? 'Không thể tạo bản nháp mới để chỉnh sửa.' : 'Could not create a new draft to edit.') });
+    }
   };
 
   const refresh = useCallback(async (prefer?: number) => {
@@ -1544,13 +1599,13 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
       const workflow = await workflowApi.create(houseId, {
 
-        name: vi ? `Tuần tra đa bước (${targetEndpointKey})` : `Multi-Step v2 Patrol (${targetEndpointKey})`,
+        name: vi ? `Tuần tra đa bước (${targetEndpointKey})` : `Multi-Step Patrol (${targetEndpointKey})`,
 
         description: vi
 
           ? `Quy trình tuần tra nhiều bước cho Robot: Di chuyển tới ${targetEndpointKey} -> Chờ ổn định -> Đọc cảm biến môi trường -> Quan sát người qua camera -> Chụp ảnh -> Phát giọng nói qua loa -> Kiểm tra điều kiện -> Ghi nhận sự kiện.`
 
-          : `Executable multi-step v2 workflow: Move to ${targetEndpointKey} -> Wait -> Read sensors -> AI Vision -> Capture snapshot -> Speak TTS -> Check condition -> Log event.`,
+          : `Multi-step patrol workflow: Move to ${targetEndpointKey} -> Wait -> Read sensors -> Camera check -> Take photo -> Play voice message -> Check condition -> Record event.`,
 
         workflowType: 'PATROL',
 
@@ -2588,10 +2643,13 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
       })) return;
 
-      if (await act(() => workflowApi.version(houseId, workflowId), vi ? 'Đã tạo phiên bản nháp mới.' : 'New draft version created.')) {
-
-        await refresh();
-
+      let createdWorkflowId: number | undefined;
+      if (await act(async () => {
+        const created = await workflowApi.version(houseId, workflowId);
+        createdWorkflowId = created?.workflowId;
+      }, vi ? 'Đã tạo phiên bản nháp mới.' : 'New draft version created.')) {
+        workflowPanelMemoryCache.delete(houseId);
+        await refresh(createdWorkflowId);
       }
 
       return;
@@ -2715,6 +2773,8 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
             selectedIdRef.current = saved.workflowId;
 
+            if (houseId) workflowPanelMemoryCache.delete(houseId);
+
             await refresh(saved.workflowId);
 
           }}
@@ -2743,7 +2803,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
         title={vi ? 'Quy trình robot' : 'Robot workflows'}
 
-        subtitle={vi ? 'Quản lý và thiết kế các kịch bản tuần tra, di chuyển tự động cho robot.' : 'Manage and design autonomous patrol routes for your robot.'}
+        subtitle={vi ? 'Quản lý và thiết kế các quy trình tuần tra, di chuyển tự động cho robot.' : 'Manage and design autonomous patrol routes for your robot.'}
 
         subNav={subNav}
 
@@ -3178,37 +3238,57 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
                     {editable && (
 
-                      <button type="button" className={secondary} onClick={openEditWorkflowModal}>
+                      <button type="button" className={secondary} onClick={() => void openEditWorkflowModal()}>
 
                         <Pencil className="h-3.5 w-3.5 text-slate-500" />
 
-                        {vi ? 'Sửa thông tin' : 'Edit details'}
+                        {vi ? 'Chỉnh sửa quy trình' : 'Edit workflow'}
 
                       </button>
 
                     )}
 
-                    <button type="button" className={secondary} onClick={() => void lifecycle('validate')}>
+                    {isOwner && (selected.status === 'ACTIVE' || selected.status === 'INACTIVE') && (
 
-                      <ShieldCheck className="h-3.5 w-3.5 text-sky-600" />
+                      <>
 
-                      {vi ? 'Kiểm tra hợp lệ' : 'Validate'}
+                        <button type="button" className={secondary} onClick={() => void editViaNewDraft()}>
 
-                    </button>
+                          <Pencil className="h-3.5 w-3.5 text-sky-600" />
 
-                    <button type="button" className={secondary} onClick={() => void lifecycle('version')}>
+                          {vi ? 'Chỉnh sửa quy trình' : 'Edit workflow'}
 
-                      <Copy className="h-3.5 w-3.5 text-slate-500" />
+                        </button>
 
-                      {vi ? 'Tạo bản nháp mới' : 'New draft version'}
+                        <button type="button" className={secondary} onClick={() => void lifecycle('version')}>
 
-                    </button>
+                          <Copy className="h-3.5 w-3.5 text-slate-500" />
+
+                          {vi ? 'Tạo bản nháp mới' : 'New draft version'}
+
+                        </button>
+
+                      </>
+
+                    )}
+
+                    {isOwner && (
+
+                      <button type="button" className={secondary} onClick={() => void lifecycle('validate')}>
+
+                        <ShieldCheck className="h-3.5 w-3.5 text-sky-600" />
+
+                        {vi ? 'Kiểm tra hợp lệ' : 'Validate'}
+
+                      </button>
+
+                    )}
 
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
 
-                    {selected.status === 'DRAFT' && (
+                    {isOwner && selected.status === 'DRAFT' && (
 
                       <button
 
@@ -3228,7 +3308,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
                     )}
 
-                    {selected.status === 'ACTIVE' && (
+                    {isOwner && selected.status === 'ACTIVE' && (
 
                       <button
 
@@ -3248,7 +3328,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
                     )}
 
-                    {selected.status !== 'ARCHIVED' && (
+                    {isOwner && selected.status === 'INACTIVE' && (
 
                       <button type="button" className={secondary} onClick={() => void lifecycle('archive')}>
 
@@ -3260,7 +3340,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
                     )}
 
-                    {selected.status === 'DRAFT' && (
+                    {isOwner && selected.status === 'DRAFT' && (
 
                       <button
 
@@ -4313,39 +4393,9 @@ export const WorkflowEventsPanel: React.FC<Props> = ({ lang, houseId }) => {
 
                     </span>
 
-                    {event.id && (
-
-                      <span className="rounded bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-500 ring-1 ring-slate-200">
-
-                        #{event.id}
-
-                      </span>
-
-                    )}
-
                     {parsedObj?.status ? (
 
                       <RunStatusPill status={String(parsedObj.status)} vi={vi} />
-
-                    ) : null}
-
-                    {parsedObj?.workflowId != null ? (
-
-                      <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-
-                        {vi ? 'Quy trình' : 'Workflow'} #{String(parsedObj.workflowId)}
-
-                      </span>
-
-                    ) : null}
-
-                    {parsedObj?.runId != null ? (
-
-                      <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-
-                        {vi ? 'Lượt chạy' : 'Run'} #{String(parsedObj.runId)}
-
-                      </span>
 
                     ) : null}
 

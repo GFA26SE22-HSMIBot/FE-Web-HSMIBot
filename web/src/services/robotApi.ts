@@ -273,7 +273,7 @@ export const robotApi = {
     const res = await authApi.authFetch(`/api/robots/${robotId}/status`, { signal });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || `Lỗi tải trạng thái robot #${robotId} (${res.status})`);
+      throw new Error(err.message || 'Không thể tải trạng thái robot lúc này.');
     }
     const json = await res.json();
     return json.data;

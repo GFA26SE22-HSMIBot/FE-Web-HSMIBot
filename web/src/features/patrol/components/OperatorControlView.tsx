@@ -574,7 +574,7 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
         stepOrder: 4,
         previousValue: prev.sensorData?.condition || 'NORMAL',
         newValue: mode === 'safe' ? 'NORMAL' : 'ALERT',
-        resultVI: mode === 'safe' ? 'Bỏ qua kích hoạt còi báo động' : 'Kích hoạt kịch bản ứng cứu cháy nổ',
+        resultVI: mode === 'safe' ? 'Bỏ qua kích hoạt còi báo động' : 'Kích hoạt quy trình ứng cứu cháy nổ',
         resultEN: mode === 'safe' ? 'Bypassed alarm siren' : 'Triggered emergency alert sequence',
         operatorId: isVI ? 'Người dùng (Bảo Khang)' : 'Operator (Bảo Khang)',
         badgeType: mode === 'safe' ? 'info' : 'danger'
@@ -666,13 +666,13 @@ export const OperatorControlView: React.FC<OperatorControlViewProps> = ({
             {/* Source Workflow Chip */}
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
               <span className="font-medium text-slate-400">
-                {isVI ? 'Kịch bản gốc:' : 'Workflow Definition:'}
+                {isVI ? 'Quy trình gốc:' : 'Workflow Definition:'}
               </span>
               <button
                 type="button"
                 onClick={() => onNavigateToWorkflow?.(execution.workflowId, execution.workflowName)}
                 className="inline-flex items-center space-x-1.5 px-2.5 py-1 bg-slate-50 hover:bg-slate-100 text-slate-700 hover:text-[#0284C7] rounded-lg border border-slate-200 font-bold text-xs transition cursor-pointer shadow-2xs"
-                title={isVI ? 'Xem kịch bản gốc trong danh mục' : 'Inspect definition untouched by overrides'}
+                title={isVI ? 'Xem quy trình gốc trong danh mục' : 'Inspect definition untouched by overrides'}
               >
                 <Layers className="w-3.5 h-3.5 text-[#0284C7]" />
                 <span>{execution.workflowName}</span>
