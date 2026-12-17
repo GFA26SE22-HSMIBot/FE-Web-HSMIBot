@@ -34,6 +34,15 @@ import { SettingsRobotSkeleton, SettingsRowsSkeleton, ShimmerBlock } from '../..
 import { formatDateOnly, formatTimeOnly } from '../../../utils/dateTime';
 import { liveRobotText, liveRobotValue } from '../robotSettingsDisplay';
 import { personDetectionApi, type PersonDetectionConfig, type PersonWorkerStatus } from '../../../services/personDetectionApi';
+import { navigationSpeedApi, type NavigationSpeedConfig } from '../../../services/navigationSpeedApi';
+import {
+  DEFAULT_NAVIGATION_SPEED,
+  draftFromConfig,
+  navigationSpeedErrors,
+  parseSpeed,
+  type NavigationSpeedDraft,
+  type NavigationSpeedField,
+} from '../navigationSpeed';
 import {
   getCachedFamilyMembers,
   getCachedFireSensors,
@@ -161,6 +170,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [personLoading, setPersonLoading] = useState(() => Boolean(houseId && !cachedRobots));
   const [personSaving, setPersonSaving] = useState(false);
   const [personWorker, setPersonWorker] = useState<PersonWorkerStatus | null>(null);
+  const [speedDraft, setSpeedDraft] = useState<NavigationSpeedDraft>(DEFAULT_NAVIGATION_SPEED);
+  const [speedLoading, setSpeedLoading] = useState(() => Boolean(houseId));
+  const [speedSaving, setSpeedSaving] = useState(false);
+  const [speedErrors, setSpeedErrors] = useState<Partial<Record<NavigationSpeedField, string>>>({});
   const latestRobotsRef = useRef<RobotView[]>(robots);
   latestRobotsRef.current = robots;
   const latestStatusesRef = useRef<RobotStatus[]>(robotStatuses);
@@ -205,6 +218,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   }, [houseId]);
 
   useEffect(() => {
+    if (!houseId) {
+      setSpeedDraft(DEFAULT_NAVIGATION_SPEED);
+      setSpeedLoading(false);
+      setSpeedErrors({});
+      return;
+    }
+    let active = true;
+    setSpeedLoading(true);
+    navigationSpeedApi.get(houseId).then(value => {
+      if (!active) return;
+      setSpeedDraft(draftFromConfig(value));
+      setSpeedErrors({});
+    }).catch(() => {
+      if (active) showToast(vi ? 'Không thể tải tốc độ nhiệm vụ.' : 'Could not load mission speeds.', false);
+    }).finally(() => { if (active) setSpeedLoading(false); });
+    return () => { active = false; };
+  }, [houseId]);
+
+  useEffect(() => {
     if (!houseId || !primaryRobot?.robotId || !personConfig?.enabled) {
       setPersonWorker(null);
       return;
@@ -217,6 +249,34 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     const timer = setInterval(refresh, 5000);
     return () => { active = false; clearInterval(timer); };
   }, [houseId, primaryRobot?.robotId, personConfig?.enabled]);
+
+  const updateSpeedField = (field: NavigationSpeedField, value: string) => {
+    setSpeedDraft(current => ({ ...current, [field]: value }));
+    setSpeedErrors(current => ({ ...current, [field]: undefined }));
+  };
+
+  const saveNavigationSpeed = async () => {
+    if (!houseId || !isOwner || speedSaving) return;
+    const errors = navigationSpeedErrors(speedDraft, vi);
+    setSpeedErrors(errors);
+    if (Object.keys(errors).length > 0) return;
+    const payload = {
+      normalMaxLinear: parseSpeed(speedDraft.normalMaxLinear) as number,
+      normalMaxAngular: parseSpeed(speedDraft.normalMaxAngular) as number,
+      restrictedMaxLinear: parseSpeed(speedDraft.restrictedMaxLinear) as number,
+      restrictedMaxAngular: parseSpeed(speedDraft.restrictedMaxAngular) as number,
+    };
+    setSpeedSaving(true);
+    try {
+      const saved: NavigationSpeedConfig = await navigationSpeedApi.save(houseId, payload);
+      setSpeedDraft(draftFromConfig(saved));
+      showToast(vi ? 'Đã lưu tốc độ nhiệm vụ.' : 'Mission speeds saved.');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : (vi ? 'Không thể lưu tốc độ nhiệm vụ.' : 'Could not save mission speeds.'), false);
+    } finally {
+      setSpeedSaving(false);
+    }
+  };
 
   const togglePerson = async () => {
     if (!houseId || !isOwner || !personConfig || personSaving) return;
@@ -774,6 +834,88 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     className="rounded-xl px-4 py-2 bg-blue-600 text-white text-xs font-semibold disabled:opacity-50">
                     {personSaving ? (vi ? 'Đang lưu…' : 'Saving…') : personConfig?.enabled ? (vi ? 'Tắt' : 'Turn off') : (vi ? 'Bật' : 'Turn on')}
                   </button>
+                </section>
+                <section className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-5">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">{vi ? 'Tốc độ khi làm nhiệm vụ' : 'Mission travel speeds'}</h3>
+                    <p className="text-xs text-slate-500 mt-1">
+                      {vi
+                        ? 'Áp dụng khi robot đi theo nhiệm vụ. Điều khiển tay không đổi. Tốc độ di chuyển từ 0.05 đến 0.25 m/s, tốc độ xoay từ 0.10 đến 0.50 rad/s.'
+                        : 'Used while the robot follows a mission. Manual driving is unchanged. Travel speed is 0.05 to 0.25 m/s; turning speed is 0.10 to 0.50 rad/s.'}
+                    </p>
+                  </div>
+                  {speedLoading ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4" role="status" aria-label={vi ? 'Đang tải tốc độ nhiệm vụ...' : 'Loading mission speeds...'}>
+                      {Array.from({ length: 2 }).map((_, idx) => (
+                        <div key={idx} className="rounded-2xl border border-slate-200/80 bg-slate-50 p-4 space-y-3">
+                          <ShimmerBlock className="h-4 w-40 rounded-md" />
+                          <ShimmerBlock className="h-10 rounded-xl" />
+                          <ShimmerBlock className="h-10 rounded-xl" />
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {([
+                          {
+                            title: vi ? 'Khu vực không giới hạn tốc độ' : 'Unrestricted areas',
+                            linear: 'normalMaxLinear' as const,
+                            angular: 'normalMaxAngular' as const,
+                          },
+                          {
+                            title: vi ? 'Khu vực giới hạn tốc độ' : 'Speed-limited areas',
+                            linear: 'restrictedMaxLinear' as const,
+                            angular: 'restrictedMaxAngular' as const,
+                          },
+                        ]).map(group => (
+                          <div key={group.linear} className="rounded-2xl border border-slate-200/80 bg-slate-50 p-4 space-y-3">
+                            <h4 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">{group.title}</h4>
+                            <label className="block text-xs text-slate-600">
+                              {vi ? 'Tốc độ di chuyển (m/s)' : 'Travel speed (m/s)'}
+                              <input
+                                type="number"
+                                min={0.05}
+                                max={0.25}
+                                step={0.01}
+                                value={speedDraft[group.linear]}
+                                disabled={!isOwner}
+                                onChange={event => updateSpeedField(group.linear, event.target.value)}
+                                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-mono text-slate-900 disabled:bg-slate-100"
+                              />
+                              {speedErrors[group.linear] && <span className="mt-1 block text-[11px] text-rose-600">{speedErrors[group.linear]}</span>}
+                            </label>
+                            <label className="block text-xs text-slate-600">
+                              {vi ? 'Tốc độ xoay (rad/s)' : 'Turning speed (rad/s)'}
+                              <input
+                                type="number"
+                                min={0.10}
+                                max={0.50}
+                                step={0.01}
+                                value={speedDraft[group.angular]}
+                                disabled={!isOwner}
+                                onChange={event => updateSpeedField(group.angular, event.target.value)}
+                                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-mono text-slate-900 disabled:bg-slate-100"
+                              />
+                              {speedErrors[group.angular] && <span className="mt-1 block text-[11px] text-rose-600">{speedErrors[group.angular]}</span>}
+                            </label>
+                          </div>
+                        ))}
+                      </div>
+                      {isOwner ? (
+                        <button
+                          type="button"
+                          onClick={saveNavigationSpeed}
+                          disabled={speedSaving}
+                          className="rounded-xl px-4 py-2 bg-blue-600 text-white text-xs font-semibold disabled:opacity-50"
+                        >
+                          {speedSaving ? (vi ? 'Đang lưu…' : 'Saving…') : (vi ? 'Lưu tốc độ' : 'Save speeds')}
+                        </button>
+                      ) : (
+                        <p className="text-xs text-slate-500">{vi ? 'Chỉ chủ nhà được thay đổi tốc độ nhiệm vụ.' : 'Only the house owner can change mission speeds.'}</p>
+                      )}
+                    </>
+                  )}
                 </section>
                 <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-6">
                   {isLoadingRobots && robots.length === 0 ? (
