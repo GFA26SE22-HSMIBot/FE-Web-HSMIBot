@@ -253,8 +253,8 @@ describe('Urgent alert sound & browser notifications', () => {
     assert.match(appLayout, /sanitizeAlertMessageForDisplay/);
     assert.match(appLayout, /shouldHideAlertLocation/);
     assert.match(drawer, /sanitizeAlertMessageForDisplay/);
-    assert.match(drawer, /shouldHideAlertLocation/);
+    assert.match(drawer, /alertAreaLabel/);
     assert.match(incidentsPage, /sanitizeAlertMessageForDisplay/);
-    assert.match(incidentsPage, /shouldHideAlertLocation/);
+    assert.match(incidentsPage, /alertAreaLabel/);
   });
 });

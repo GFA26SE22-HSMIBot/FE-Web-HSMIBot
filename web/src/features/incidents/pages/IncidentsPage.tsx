@@ -40,7 +40,7 @@ import {
 import { getCachedIncidentsSeed } from '../../../services/houseDataCaches';
 import { HouseDetail } from '../../../services/houseApi';
 import { REALTIME_EVENT, REALTIME_RESYNC, RealtimeEvent } from '../../../services/realtimeClient';
-import { sanitizeAlertMessageForDisplay, shouldHideAlertLocation } from '../../../services/alertNotifications';
+import { alertAreaLabel, sanitizeAlertMessageForDisplay } from '../../../services/alertNotifications';
 import { downloadIncidentsCsv } from '../utils/incidentExport';
 
 interface IncidentsViewProps {
@@ -1187,8 +1187,6 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
         const locationStatus = detail.data?.locationStatus != null ? String(detail.data.locationStatus) : undefined;
         const locationSource = detail.data?.locationSource != null ? String(detail.data.locationSource) : undefined;
         const category = detail.data?.category != null ? String(detail.data.category) : undefined;
-        const positionX = detail.data?.positionX != null ? Number(detail.data.positionX) : undefined;
-        const positionY = detail.data?.positionY != null ? Number(detail.data.positionY) : undefined;
         const patch = (a: AlertResponse): AlertResponse => ({
           ...a,
           ...(severity !== undefined ? { severity } : {}),
@@ -1199,8 +1197,6 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
           ...(locationStatus !== undefined ? { locationStatus } : {}),
           ...(locationSource !== undefined ? { locationSource } : {}),
           ...(category !== undefined ? { category } : {}),
-          ...(positionX !== undefined && Number.isFinite(positionX) ? { positionX } : {}),
-          ...(positionY !== undefined && Number.isFinite(positionY) ? { positionY } : {}),
         });
         setAlerts(prev => {
           const idx = prev.findIndex(a => a.id === alertId);
@@ -1712,24 +1708,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
   };
 
   const locationLabel = (alert: AlertResponse): string | null => {
-    if (shouldHideAlertLocation(alert)) {
-      return null;
-    }
-    if (alert.locationStatus === 'PENDING') {
-      return isVI ? 'Đang tự xác định vị trí Robot…' : 'Finding the robot’s location…';
-    }
-    const name = alert.zoneNameSnapshot || alert.location?.zoneName;
-    if (name && alert.locationStatus === 'ESTIMATED') {
-      return isVI ? `Khu vực ước tính: ${name}` : `Estimated area: ${name}`;
-    }
-    if (name) return isVI ? `Khu vực robot ghi nhận: ${name}` : `Robot-recorded area: ${name}`;
-    if (alert.locationStatus === 'UNNAMED') {
-      return isVI ? 'Khu vực robot ghi nhận: khu vực chưa được đặt tên' : 'Robot-recorded area: unnamed';
-    }
-    if (alert.locationStatus === 'UNKNOWN' || (!name && alert.positionX == null)) {
-      return isVI ? 'Khu vực robot ghi nhận: chưa xác định' : 'Robot-recorded area: unknown';
-    }
-    return isVI ? 'Khu vực robot ghi nhận: khu vực chưa được đặt tên' : 'Robot-recorded area: unnamed';
+    return alertAreaLabel(alert, isVI);
   };
 
   const renderStatusBadge = (status: string) => {
@@ -2163,8 +2142,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
                   const isUnread = !alert.readAt;
                   const isSelected = selectionMode && selectedAlertIds.has(alert.id);
                   const displayMessage = sanitizeAlertMessageForDisplay(alert);
-                  const hideLocation = shouldHideAlertLocation(alert);
-                  const cardLocationText = hideLocation ? null : locationLabel(alert);
+                  const cardLocationText = locationLabel(alert);
                   return (
                     <div
                       key={alert.id}
@@ -2216,16 +2194,12 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
                             </span>
                             <span className="font-mono text-slate-400 flex items-center space-x-1 shrink-0">
                               <Clock className="w-3 h-3" />
-                              <span>{formatDate(alert.createdAt)}</span>
+                              <span>{formatDate(alert.firstDetectedAt || alert.createdAt)}</span>
                             </span>
                           </div>
-                          {!hideLocation && (alert.zoneNameSnapshot || alert.location?.zoneName || alert.locationStatus) && (
-                            <div className="text-[10px] text-slate-500 truncate" title={cardLocationText ?? undefined}>
-                              {alert.locationStatus === 'PENDING' || alert.locationStatus === 'ESTIMATED' ? cardLocationText
-                                : alert.zoneNameSnapshot || alert.location?.zoneName
-                                || (alert.locationStatus === 'UNNAMED'
-                                  ? (isVI ? 'Khu vực chưa đặt tên' : 'Unnamed area')
-                                  : (isVI ? 'Khu vực chưa xác định' : 'Area unknown'))}
+                          {cardLocationText && (
+                            <div className="text-[10px] text-slate-500 truncate" title={cardLocationText}>
+                              {cardLocationText}
                             </div>
                           )}
 

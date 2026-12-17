@@ -267,7 +267,7 @@ test('TC_3_7_19 | Detect and Identify Faces Live in Video Streams | Show real zo
   };
   assert.equal(shouldHideAlertLocation(payload), false);
   const formatted = formatBrowserAlertNotificationContent(payload, true);
-  assert.equal(formatted.body, 'Detected stranger near sofa.');
+  assert.equal(formatted.body, 'Detected stranger near sofa.\nPhòng khách');
 });
 
 test('TC_3_7_20 | Monitor Environment Sensors and Configure Thresholds | Parse valid CALIBRATED/READY gas PPM estimates while rejecting corrupted values', () => {

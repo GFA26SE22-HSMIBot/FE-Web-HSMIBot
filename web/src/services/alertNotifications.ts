@@ -62,9 +62,12 @@ export function formatBrowserAlertNotificationContent(
     nonEmptyString(payload?.title) ||
     (isVI ? 'Cảnh báo khẩn cấp từ Robot HSMIBot' : 'Urgent Robot Alert');
   const cleaned = sanitizeAlertMessageForDisplay(payload);
+  const area = nonEmptyString(payload?.zoneNameSnapshot) || nonEmptyString(payload?.location?.zoneName);
   return {
     title,
-    body: cleaned.length > 0 ? cleaned : undefined,
+    body: !shouldHideAlertLocation(payload) && area && !UNKNOWN_LOCATION_NAME_RE.test(area) && !cleaned.includes(area)
+      ? [cleaned, area].filter(Boolean).join('\n')
+      : cleaned || undefined,
   };
 }
 
@@ -75,6 +78,21 @@ export function shouldHideAlertLocation(payload?: AlertDisplayPayload | null): b
     return false;
   }
   return true;
+}
+
+export function alertAreaLabel(payload: AlertDisplayPayload, isVI: boolean): string | null {
+  switch (payload.locationStatus) {
+    case 'PENDING': return isVI ? 'Đang xác định khu vực…' : 'Finding the area…';
+    case 'TRANSITION': return isVI ? 'Giữa hai khu vực' : 'Between areas';
+    case 'UNNAMED': return isVI ? 'Ngoài khu vực đã thiết lập' : 'Outside configured areas';
+    case 'UNKNOWN': return isVI ? 'Khu vực chưa xác định' : 'Area unknown';
+  }
+  if (shouldHideAlertLocation(payload)) return null;
+  const name = nonEmptyString(payload.zoneNameSnapshot) || nonEmptyString(payload.location?.zoneName);
+  if (name && payload.locationStatus === 'ESTIMATED') {
+    return isVI ? `Khu vực ước tính: ${name}` : `Estimated area: ${name}`;
+  }
+  return name || (payload.locationStatus ? (isVI ? 'Khu vực chưa xác định' : 'Area unknown') : null);
 }
 
 export function isAlertSoundEnabled(): boolean {

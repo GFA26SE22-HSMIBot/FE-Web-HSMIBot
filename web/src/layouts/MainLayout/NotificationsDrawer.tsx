@@ -29,7 +29,7 @@ import {
 import { Language, SecurityIncident } from '../../types';
 import { formatTimeOnly } from '../../utils/dateTime';
 import { alertApi, AlertResponse } from '../../services/alertApi';
-import { sanitizeAlertMessageForDisplay, shouldHideAlertLocation } from '../../services/alertNotifications';
+import { alertAreaLabel, sanitizeAlertMessageForDisplay } from '../../services/alertNotifications';
 import { alertSeverityTone } from '../../services/alertSeverity';
 import { REALTIME_EVENT, RealtimeEvent } from '../../services/realtimeClient';
 import {
@@ -536,11 +536,9 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                   {realAlerts.map(alert => {
                     const { thumbnailPath, mediaId } = resolveAlertPrimaryEvidence(alert);
                     const displayMessage = sanitizeAlertMessageForDisplay(alert);
-                    const hideZone = shouldHideAlertLocation(alert);
-                    const realPlace =
-                      (!hideZone ? (alert.zoneNameSnapshot || alert.location?.zoneName || '').trim() : '') ||
-                      formatIncidentSourceLabel(alert.source, isVI);
-                    const smartTime = formatRelativeIncidentTime(alert.createdAt, formatTimeOnly(alert.createdAt, isVI), isVI);
+                    const realPlace = alertAreaLabel(alert, isVI) || formatIncidentSourceLabel(alert.source, isVI);
+                    const detectedAt = alert.firstDetectedAt || alert.createdAt;
+                    const smartTime = formatRelativeIncidentTime(detectedAt, formatTimeOnly(detectedAt, isVI), isVI);
 
                     const openDrawerPhotoModal = (e: React.MouseEvent) => {
                       e.stopPropagation();
