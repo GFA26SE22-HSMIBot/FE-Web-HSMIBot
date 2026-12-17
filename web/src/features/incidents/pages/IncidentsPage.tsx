@@ -97,9 +97,9 @@ export const formatAlertTypeLabel = (type: string, vi: boolean): string => {
   if (key === 'FIRE_DETECTED' || key === 'FIRE') return vi ? 'Cháy' : 'Fire';
   if (key === 'FIRE_RISK_DETECTED') return vi ? 'Nguy cơ cháy' : 'Fire Risk';
   if (key === 'SMOKE_DETECTED' || key === 'SMOKE' || key === 'SMOKE_ANOMALY') return vi ? 'Khói' : 'Smoke';
-  if (key === 'SMOKE_PPM_HIGH') return vi ? 'Khói & Khí gas cao' : 'High MQ-2 Smoke (ppm)';
+  if (key === 'SMOKE_PPM_HIGH') return vi ? 'Khói & Khí gas cao' : 'High Smoke / Gas';
   if (key === 'AIR_QUALITY_POOR' || key === 'AIR_QUALITY') return vi ? 'Không khí xấu' : 'Poor Air Quality';
-  if (key === 'AIR_QUALITY_PPM_HIGH') return vi ? 'Chất lượng không khí kém' : 'High MQ-135 Gas (ppm)';
+  if (key === 'AIR_QUALITY_PPM_HIGH') return vi ? 'Chất lượng không khí kém' : 'Poor Air Quality';
   if (key === 'TEMPERATURE_HIGH' || key === 'TEMPERATURE' || key === 'HIGH_TEMPERATURE') return vi ? 'Nhiệt độ cao' : 'High Temperature';
   if (key === 'HUMIDITY_HIGH' || key === 'HUMIDITY' || key === 'HIGH_HUMIDITY') return vi ? 'Độ ẩm cao' : 'High Humidity';
   if (key === 'GAS' || key === 'GAS_LEAK' || key === 'GAS_ANOMALY') return vi ? 'Khí Gas' : 'Gas Leak';
@@ -2551,11 +2551,6 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
                         {isVI ? 'Khu vực' : 'Location'}
                       </div>
                       <div className="text-xs font-semibold text-slate-800 mt-1.5">{detailLocation}</div>
-                      {!isVI && selectedAlert.positionX != null && selectedAlert.positionY != null && (
-                        <div className="text-[10px] font-mono text-slate-500 mt-1">
-                          x={Number(selectedAlert.positionX).toFixed(2)} m, y={Number(selectedAlert.positionY).toFixed(2)} m
-                        </div>
-                      )}
                     </div>
                   )}
 
@@ -2570,7 +2565,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({ selectedHouse, ini
                       <div className="text-[10px] font-bold text-slate-400 uppercase">{t('incidents:thSource')}</div>
                       <div className="text-xs font-bold text-slate-800 mt-1.5">
                         {formatSourceLabel(selectedAlert.source, isVI)}
-                        {selectedAlert.category ? ` · ${isVI ? formatCategoryLabel(selectedAlert.category, true) : selectedAlert.category}` : ''}
+                        {selectedAlert.category ? ` · ${formatCategoryLabel(selectedAlert.category, isVI)}` : ''}
                       </div>
                     </div>
 

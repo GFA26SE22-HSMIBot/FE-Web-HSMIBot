@@ -378,13 +378,13 @@ export const NavigationOpsPanel: React.FC<NavigationOpsPanelProps> = ({
               <div className="flex items-center justify-between">
                 <span className="font-bold text-slate-800">{isVI ? 'Mục tiêu điều hướng' : 'Navigation goal'}</span>
                 <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${goalTone[goal.goalStatus] ?? goalTone.PENDING}`}>
-                  {isVI ? (GOAL_STATUS_LABELS[goal.goalStatus] ?? 'Đang cập nhật') : goal.goalStatus}
+                  {isVI ? (GOAL_STATUS_LABELS[goal.goalStatus] ?? 'Đang cập nhật') : (goal.goalStatus === 'SUCCEEDED' ? 'Arrived' : goal.goalStatus === 'RUNNING' ? 'Moving' : goal.goalStatus === 'FAILED' ? 'Failed' : goal.goalStatus === 'CANCELED' ? 'Cancelled' : goal.goalStatus === 'CANCELING' ? 'Stopping' : 'Updating')}
                 </span>
               </div>
-              <p className="font-mono text-[10px] text-slate-500">[{Number(goal.x).toFixed(2)}, {Number(goal.y).toFixed(2)}] · {isVI ? 'Hướng' : 'Heading'} {((Number(goal.yaw) * 180 / Math.PI + 360) % 360).toFixed(0)}°</p>
-              {goalStatus === 'CANCELING' && <p className="text-[11px] text-orange-700">{isVI ? 'Đã gửi yêu cầu hủy. Chưa coi là đã dừng cho tới khi trạng thái là "Đã hủy".' : 'Cancel requested. Not stopped until the status is Canceled.'}</p>}
+              <p className="font-mono text-[10px] text-slate-500">{isVI ? 'Hướng' : 'Heading'} {((Number(goal.yaw) * 180 / Math.PI + 360) % 360).toFixed(0)}°</p>
+              {goalStatus === 'CANCELING' && <p className="text-[11px] text-orange-700">{isVI ? 'Đã gửi yêu cầu hủy. Chưa coi là đã dừng cho tới khi trạng thái là "Đã hủy".' : 'Cancel requested. Not stopped until the status is Cancelled.'}</p>}
               {goalStatus === 'RECONCILING' && <p className="text-[11px] text-violet-700">{isVI ? 'Không rõ Robot đã dừng hay tới đích. Hãy kiểm tra Robot trực tiếp.' : 'Unknown whether the robot stopped or arrived. Check the robot.'}</p>}
-              {goalErrorText && <p className="text-[11px] text-rose-700">{goalErrorText}{!isVI && goal.errorCode && <span className="ml-1 font-mono text-[10px] text-rose-500">({goal.errorCode})</span>}</p>}
+              {goalErrorText && <p className="text-[11px] text-rose-700">{goalErrorText}</p>}
               {goalActive && goalStatus !== 'CANCELING' && (
                 <button type="button" onClick={cancelGoal} disabled={goalBusy !== null}
                   className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-40">
@@ -399,23 +399,22 @@ export const NavigationOpsPanel: React.FC<NavigationOpsPanelProps> = ({
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-1.5 font-bold text-slate-800"><ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />{isVI ? 'Vị trí hiện tại của Robot' : 'Robot localization'}</span>
               <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${loc.ready ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
-                {isVI ? (loc.ready ? 'Sẵn sàng' : loc.state === 'UNVERIFIED' ? 'Chưa xác nhận' : '—') : (loc.ready ? 'READY' : loc.state === 'UNVERIFIED' ? 'UNVERIFIED' : '—')}
+                {isVI ? (loc.ready ? 'Sẵn sàng' : loc.state === 'UNVERIFIED' ? 'Chưa xác nhận' : '—') : (loc.ready ? 'Ready' : loc.state === 'UNVERIFIED' ? 'Unverified' : '—')}
               </span>
             </div>
             <p className="text-[11px] text-slate-600">{loc.label}</p>
             {locDetail && (
               <dl className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[11px]">
-                <dt className="text-slate-400">{isVI ? 'Điểm xuất phát' : 'START pose'}</dt><dd className="font-semibold">{START_POSE_LABELS[locDetail.startPose] ?? (isVI ? 'Đang cập nhật' : locDetail.startPose)}</dd>
-                <dt className="text-slate-400">{isVI ? 'Tự dò vị trí' : 'AMCL'}</dt><dd className="font-semibold">{AMCL_LABELS[locDetail.amcl] ?? (isVI ? 'Đang cập nhật' : locDetail.amcl)}</dd>
-                <dt className="text-slate-400">{isVI ? 'Cập nhật' : 'Age'}</dt><dd className="font-semibold">{(locDetail.ageMs / 1000).toFixed(1)} s{locDetail.live === false ? (isVI ? ' (cũ)' : ' (stale)') : ''}</dd>
-                <dt className="text-slate-400">{isVI ? 'Sai số X / Y (m)' : 'σx / σy (m)'}</dt>
-                <dd className="font-mono font-semibold">{loc.covariance ? <>{sigma(loc.covariance.x, SIGMA_XY_LIMIT_M)} / {sigma(loc.covariance.y, SIGMA_XY_LIMIT_M)}</> : '—'} <span className="text-slate-400">≤ {SIGMA_XY_LIMIT_M}</span></dd>
-                <dt className="text-slate-400">{isVI ? 'Độ lệch góc quay (°)' : 'σyaw (rad)'}</dt>
+                <dt className="text-slate-400">{isVI ? 'Điểm xuất phát' : 'Start spot'}</dt><dd className="font-semibold">{isVI ? (START_POSE_LABELS[locDetail.startPose] ?? 'Đang cập nhật') : (locDetail.startPose === 'CONFIGURED' ? 'Configured' : locDetail.startPose === 'UNCONFIGURED' ? 'Not set' : 'Updating')}</dd>
+                <dt className="text-slate-400">{isVI ? 'Tự dò vị trí' : 'Auto-locator'}</dt><dd className="font-semibold">{isVI ? (AMCL_LABELS[locDetail.amcl] ?? 'Đang cập nhật') : (locDetail.amcl === 'ACTIVE' ? 'Active' : locDetail.amcl === 'INACTIVE' ? 'Inactive' : 'Updating')}</dd>
+                <dt className="text-slate-400">{isVI ? 'Cập nhật' : 'Updated'}</dt><dd className="font-semibold">{(locDetail.ageMs / 1000).toFixed(1)} s{locDetail.live === false ? (isVI ? ' (cũ)' : ' (older)') : ''}</dd>
+                <dt className="text-slate-400">{isVI ? 'Sai số vị trí' : 'Position accuracy'}</dt>
+                <dd className="font-mono font-semibold">{loc.covariance ? <>{sigma(loc.covariance.x, SIGMA_XY_LIMIT_M)} / {sigma(loc.covariance.y, SIGMA_XY_LIMIT_M)} m</> : '—'}</dd>
+                <dt className="text-slate-400">{isVI ? 'Độ lệch góc quay' : 'Heading accuracy'}</dt>
                 <dd className="font-mono font-semibold">
-                  {isVI
-                    ? (loc.covariance ? <span className={loc.covariance.yaw <= SIGMA_YAW_LIMIT_RAD ? 'text-emerald-700' : 'text-rose-600'}>{(loc.covariance.yaw * 180 / Math.PI).toFixed(1)}°</span> : '—')
-                    : (loc.covariance ? sigma(loc.covariance.yaw, SIGMA_YAW_LIMIT_RAD) : '—')}
-                  {' '}<span className="text-slate-400">≤ {isVI ? `${Math.round(SIGMA_YAW_LIMIT_RAD * 180 / Math.PI)}°` : SIGMA_YAW_LIMIT_RAD}</span>
+                  {loc.covariance
+                    ? <span className={loc.covariance.yaw <= SIGMA_YAW_LIMIT_RAD ? 'text-emerald-700' : 'text-rose-600'}>{(loc.covariance.yaw * 180 / Math.PI).toFixed(1)}°</span>
+                    : '—'}
                 </dd>
               </dl>
             )}

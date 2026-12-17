@@ -350,7 +350,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
 
     if (activeFloatingTool === 'target' && setNavGoal) {
       setNavGoal({ x: metricX, y: metricY, heading: 0 });
-      if (onToast) onToast(`🎯 Đã chọn mục tiêu robot tại: [${metricX.toFixed(2)}m, ${metricY.toFixed(2)}m]`);
+      if (onToast) onToast(isVI ? '🎯 Đã chọn điểm đến cho Robot trên bản đồ' : '🎯 Destination selected on the map');
       return;
     }
 
@@ -746,9 +746,9 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
             </div>
           </div>
 
-          {/* Robot Coordinate Badge */}
-          <div className="absolute top-9 left-1/2 -translate-x-1/2 whitespace-nowrap px-2 py-0.5 bg-white/95 border border-slate-200 rounded-md text-[10px] font-mono text-slate-800 font-bold shadow-md">
-            HSMIBot [{robotPose.x.toFixed(1)}m, {robotPose.y.toFixed(1)}m]
+          {/* Robot Badge */}
+          <div className="absolute top-9 left-1/2 -translate-x-1/2 whitespace-nowrap px-2 py-0.5 bg-white/95 border border-slate-200 rounded-md text-[10px] font-bold text-slate-800 shadow-md">
+            HSMIBot
           </div>
         </div>
       </div>}
@@ -768,8 +768,8 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
           <div className="relative flex items-center justify-center">
             <span className="absolute w-8 h-8 rounded-full bg-rose-500/20 animate-pulse" />
             <Target className="w-6 h-6 text-rose-600 animate-spin" style={{ animationDuration: '6s' }} />
-            <span className="absolute top-7 px-2 py-0.5 bg-white border border-rose-300 text-rose-600 rounded-md text-[10px] font-mono font-bold whitespace-nowrap shadow-md">
-              Mục Tiêu [{navGoal.x.toFixed(1)}m, {navGoal.y.toFixed(1)}m]
+            <span className="absolute top-7 px-2 py-0.5 bg-white border border-rose-300 text-rose-600 rounded-md text-[10px] font-bold whitespace-nowrap shadow-md">
+              {isVI ? 'Điểm đến' : 'Destination'}
             </span>
           </div>
         </div>
@@ -834,8 +834,8 @@ const PoseArrow: React.FC<{ pose: PickedPose; pct: { x: number; y: number }; col
       <div className="absolute w-0 h-0 border-y-[6px] border-y-transparent border-l-[10px]" style={{ left: '34px', top: 0, transform: 'translateY(-50%)', borderLeftColor: color }} />
     </div>
     <span className="absolute block h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow" style={{ background: color }} />
-    <span className="absolute left-0 top-3 -translate-x-1/2 whitespace-nowrap rounded-md border bg-white/95 px-1.5 py-0.5 font-mono text-[10px] font-bold shadow" style={{ borderColor: color, color }}>
-      {label} [{pose.x.toFixed(2)}, {pose.y.toFixed(2)}, {(pose.yaw * 180 / Math.PI).toFixed(0)}°]
+    <span className="absolute left-0 top-3 -translate-x-1/2 whitespace-nowrap rounded-md border bg-white/95 px-1.5 py-0.5 text-[10px] font-bold shadow" style={{ borderColor: color, color }}>
+      {label} · {(pose.yaw * 180 / Math.PI).toFixed(0)}°
     </span>
   </div>
 );

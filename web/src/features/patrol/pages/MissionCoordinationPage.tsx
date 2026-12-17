@@ -44,6 +44,16 @@ import {
   prefetchActiveWorkflows,
 } from '../../../services/workflowApi';
 
+import { robotApi, type RobotStatus } from '../../../services/robotApi';
+
+const ACTIVE_MISSION_STATUSES = new Set([
+  'QUEUED',
+  'RUNNING',
+  'PAUSED',
+  'CANCEL_REQUESTED',
+  'RECONCILING',
+]);
+
 import { REALTIME_EVENT, REALTIME_RESYNC } from '../../../services/realtimeClient';
 
 import { WorkflowSchedulesPanel, prefetchWorkflowSchedules } from './WorkflowSchedulesPanel';
@@ -527,13 +537,17 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
   const [houseRobots, setHouseRobots] = useState<HouseRobotSummary[]>([]);
 
+  const [houseRobotStatuses, setHouseRobotStatuses] = useState<RobotStatus[]>([]);
+
+  const [activeMissions, setActiveMissions] = useState<MissionView[]>([]);
+
   const [bindingsLoading, setBindingsLoading] = useState(false);
 
   const [createBusy, setCreateBusy] = useState(false);
 
   const [createError, setCreateError] = useState('');
 
-  const [form, setForm] = useState({ name: '', robotId: '1', type: 'PATROL', priority: '50', workflowId: '' });
+  const [form, setForm] = useState({ name: '', robotId: '', type: 'PATROL', priority: '50', workflowId: '' });
 
   const refreshTimerRef = useRef<any>(null);
   const missionPageRef = useRef<MissionPage<MissionView> | null>(missionPage);
@@ -618,18 +632,27 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
   useEffect(() => {
     if (!houseId) {
       setHouseRobots([]);
+      setHouseRobotStatuses([]);
+      setActiveMissions([]);
       return;
     }
     let current = true;
-    missionApi.listRobots(houseId)
-      .then((robotsList) => {
-        if (current) setHouseRobots(robotsList);
-      })
-      .catch(() => {
-        // Keep existing robot list on transient error.
-      });
+    Promise.all([
+      missionApi.listRobots(houseId).catch(() => null),
+      robotApi.listHouseRobotStatus(houseId).catch(() => null),
+      missionApi.list(houseId, { page: 0, size: 10 }).catch(() => null),
+    ]).then(([robotsList, statusesList, missionList]) => {
+      if (!current) return;
+      if (robotsList) setHouseRobots(robotsList);
+      if (statusesList) setHouseRobotStatuses(statusesList);
+      if (missionList?.content) {
+        setActiveMissions(
+          missionList.content.filter((m) => ACTIVE_MISSION_STATUSES.has(String(m.status || '').toUpperCase()))
+        );
+      }
+    });
     return () => { current = false; };
-  }, [houseId]);
+  }, [houseId, reloadToken]);
 
   const missionPrefetchInFlightRef = useRef<Set<string>>(new Set());
   const eventPrefetchInFlightRef = useRef<Set<string>>(new Set());
@@ -800,16 +823,18 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
     Promise.all([
       prefetchActiveWorkflows(houseId).catch(() => null),
       missionApi.listRobots(houseId).catch(() => [] as HouseRobotSummary[]),
+      robotApi.listHouseRobotStatus(houseId).catch(() => [] as RobotStatus[]),
     ])
-      .then(([activeList, robotsList]) => {
+      .then(([activeList, robotsList, statusesList]) => {
         if (!current) return;
         const active = activeList ?? [];
         setWorkflows(active);
         setHouseRobots(robotsList);
+        setHouseRobotStatuses(statusesList);
         const preferredRobot = robotsList.find((r) => (r.status || '').toUpperCase() === 'IDLE') || robotsList[0];
         setForm((previous) => ({
           ...previous,
-          robotId: preferredRobot ? String(preferredRobot.robotId) : (previous.robotId || '1'),
+          robotId: preferredRobot ? String(preferredRobot.robotId) : (robotsList.length > 0 ? previous.robotId : ''),
           workflowId: previous.workflowId || String(active[0]?.workflowId || ''),
           type: previous.workflowId ? previous.type : (active[0]?.workflowType || previous.type),
         }));
@@ -1098,7 +1123,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
     if (workflows.length === 0 && initialWorkflows.length > 0) {
       setWorkflows(initialWorkflows);
     }
-    const defaultRobotId = String(houseRobots.find((r) => (r.status || '').toUpperCase() === 'IDLE')?.robotId || houseRobots[0]?.robotId || '1');
+    const defaultRobotId = String(houseRobots.find((r) => (r.status || '').toUpperCase() === 'IDLE')?.robotId || houseRobots[0]?.robotId || '');
     setForm({
       name: '',
       robotId: defaultRobotId,
@@ -1115,7 +1140,12 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
     if (!houseId) return;
 
-    const robotId = Number(form.robotId) || Number(houseRobots[0]?.robotId) || 1;
+    if (houseRobots.length === 0) {
+      setCreateError(vi ? 'Ngôi nhà chưa được ghép nối Robot nào.' : 'No robot is paired with this home yet.');
+      return;
+    }
+
+    const robotId = Number(form.robotId) || Number(houseRobots[0]?.robotId) || 0;
 
     const workflowId = Number(form.workflowId);
 
@@ -1127,6 +1157,32 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
       return;
 
+    }
+
+    const busyForRobot = activeMissions.find((m) => m.robotId === robotId)
+      ?? (houseRobots.length <= 1 ? activeMissions[0] : undefined);
+    if (busyForRobot) {
+      const isQueuedOnly = String(busyForRobot.status || '').toUpperCase() === 'QUEUED';
+      setCreateError(
+        isQueuedOnly
+          ? (vi
+              ? `Nhiệm vụ “${busyForRobot.name}” đang chờ khởi chạy. Vui lòng bắt đầu hoặc hủy nhiệm vụ đang chờ trước khi tạo nhiệm vụ mới.`
+              : `Mission “${busyForRobot.name}” is waiting to start. Please start or cancel it first.`)
+          : (vi
+              ? `Robot đang chạy nhiệm vụ “${busyForRobot.name}”. Vui lòng đợi hoàn tất hoặc dừng nhiệm vụ hiện tại trước khi tạo nhiệm vụ mới.`
+              : `Robot is running “${busyForRobot.name}”. Please wait for it to finish or stop it first.`)
+      );
+      return;
+    }
+
+    const robotStatus = houseRobotStatuses.find((s) => s.robotId === robotId);
+    if (robotStatus?.mode?.live !== false && (robotStatus?.mode?.mode === 'MAPPING' || robotStatus?.mode?.state === 'SWITCHING')) {
+      setCreateError(
+        vi
+          ? 'Robot đang quét hoặc chuyển đổi bản đồ. Vui lòng hoàn tất trước khi tạo nhiệm vụ mới.'
+          : 'Robot is currently scanning or switching maps. Please wait until finished.'
+      );
+      return;
     }
 
     if (!Number.isInteger(priority) || priority < 0 || priority > 100) {
@@ -1319,23 +1375,68 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
         <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>{subNav}</div>
-          {activeSection === 'missions' && (
-            <div className="flex flex-wrap items-center gap-2">
-              <button type="button" onClick={() => setShowQuickNav(true)} disabled={!houseId} className="inline-flex h-9.5 items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3.5 text-xs font-semibold text-sky-700 shadow-2xs transition hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50">
-                <Compass className="h-4 w-4" /> {vi ? 'Đi nhanh tới các điểm' : 'Quick multi-point trip'}
-              </button>
-              <button
-                type="button"
-                onClick={openCreate}
-                onMouseEnter={() => { if (houseId) void prefetchActiveWorkflows(houseId); }}
-                onFocus={() => { if (houseId) void prefetchActiveWorkflows(houseId); }}
-                disabled={!houseId}
-                className="inline-flex h-9.5 items-center gap-2 rounded-xl bg-sky-600 px-4 text-xs font-semibold text-white shadow-sm shadow-sky-600/15 transition hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <Plus className="h-4 w-4" /> {copy.create}
-              </button>
-            </div>
-          )}
+          {activeSection === 'missions' && (() => {
+            const allRobotsBusy = activeMissions.length > 0 && (
+              houseRobots.length <= 1
+                ? activeMissions[0]
+                : (houseRobots.every((r) => activeMissions.some((m) => m.robotId === r.robotId)) ? activeMissions[0] : undefined)
+            );
+            const isQueuedOnly = String(allRobotsBusy?.status || '').toUpperCase() === 'QUEUED';
+            const noRobotAvailable = houseRobots.length === 0 && houseRobotStatuses.length === 0;
+            const createDisabled = !houseId || Boolean(allRobotsBusy);
+            const busyTooltip = allRobotsBusy
+              ? (isQueuedOnly
+                  ? (vi
+                      ? `Nhiệm vụ “${allRobotsBusy.name}” đang chờ khởi chạy. Bấm vào để bắt đầu hoặc hủy nhiệm vụ này trước khi tạo nhiệm vụ mới.`
+                      : `Mission “${allRobotsBusy.name}” is waiting to start. Click to start or cancel it before creating another mission.`)
+                  : (vi
+                      ? `Robot đang chạy nhiệm vụ “${allRobotsBusy.name}”. Bấm vào để xem tiến độ hoặc dừng nhiệm vụ hiện tại trước khi tạo nhiệm vụ mới.`
+                      : `Robot is running “${allRobotsBusy.name}”. Click to view progress or stop it before creating another mission.`))
+              : noRobotAvailable
+                ? (vi ? 'Chưa có Robot nào kết nối với ngôi nhà' : 'No robot paired with this house')
+                : undefined;
+            return (
+              <div className="flex flex-wrap items-center gap-2">
+                {allRobotsBusy && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMissionId(allRobotsBusy.id)}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 text-[11px] font-semibold text-amber-800 transition hover:bg-amber-100 cursor-pointer"
+                    title={busyTooltip}
+                  >
+                    {isQueuedOnly ? (
+                      <Clock3 className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                    ) : (
+                      <LoaderCircle className="h-3.5 w-3.5 animate-spin text-amber-600 shrink-0" />
+                    )}
+                    <span className="max-w-[220px] truncate">
+                      {isQueuedOnly
+                        ? (vi ? `Đang chờ khởi chạy: ${allRobotsBusy.name}` : `Waiting to start: ${allRobotsBusy.name}`)
+                        : (vi ? `Đang chạy: ${allRobotsBusy.name}` : `Running: ${allRobotsBusy.name}`)}
+                    </span>
+                  </button>
+                )}
+                <button type="button" onClick={() => setShowQuickNav(true)} disabled={!houseId || Boolean(allRobotsBusy)} title={busyTooltip} className="inline-flex h-9.5 items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3.5 text-xs font-semibold text-sky-700 shadow-2xs transition hover:bg-sky-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400">
+                  <Compass className="h-4 w-4" /> {vi ? 'Đi nhanh tới các điểm' : 'Quick multi-point trip'}
+                </button>
+                <button
+                  type="button"
+                  onClick={openCreate}
+                  onMouseEnter={() => { if (houseId && !allRobotsBusy) void prefetchActiveWorkflows(houseId); }}
+                  onFocus={() => { if (houseId && !allRobotsBusy) void prefetchActiveWorkflows(houseId); }}
+                  disabled={createDisabled}
+                  title={busyTooltip}
+                  className={
+                    allRobotsBusy
+                      ? 'inline-flex h-9.5 items-center gap-2 rounded-xl border border-slate-200 bg-slate-200/80 px-4 text-xs font-semibold text-slate-500 cursor-not-allowed opacity-75'
+                      : 'inline-flex h-9.5 items-center gap-2 rounded-xl bg-sky-600 px-4 text-xs font-semibold text-white shadow-sm shadow-sky-600/15 transition hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-50'
+                  }
+                >
+                  <Plus className="h-4 w-4" /> {copy.create}
+                </button>
+              </div>
+            );
+          })()}
         </header>
 
         {!houseId ? (
@@ -1406,7 +1507,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
                     <p className="text-[11px] font-semibold text-slate-500">{vi ? 'Tổng lượt đã kết thúc' : 'Total Executed'}</p>
 
-                    <p className="mt-1.5 text-2xl font-bold text-slate-900">{kpiStats.total}</p>
+                    <p className="mt-1.5 text-2xl font-bold text-slate-900">{error ? '—' : kpiStats.total}</p>
 
                     <p className="mt-0.5 text-[10px] text-slate-400">{vi ? 'Đã lưu trong nhật ký lịch sử' : 'Archived in history audit'}</p>
 
@@ -1418,9 +1519,9 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
                     <div className="mt-1.5 flex items-baseline gap-2">
 
-                      <p className="text-2xl font-bold text-emerald-800">{kpiStats.completed}</p>
+                      <p className="text-2xl font-bold text-emerald-800">{error ? '—' : kpiStats.completed}</p>
 
-                      <span className="text-xs font-semibold text-emerald-600">({kpiStats.successRate}%)</span>
+                      {!error && <span className="text-xs font-semibold text-emerald-600">({kpiStats.successRate}%)</span>}
 
                     </div>
 
@@ -1432,7 +1533,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
                     <p className="text-[11px] font-semibold text-rose-700">{vi ? 'Thất bại khi chạy' : 'Failed'}</p>
 
-                    <p className="mt-1.5 text-2xl font-bold text-rose-800">{kpiStats.failed}</p>
+                    <p className="mt-1.5 text-2xl font-bold text-rose-800">{error ? '—' : kpiStats.failed}</p>
 
                     <p className="mt-0.5 text-[10px] text-rose-600/80">{vi ? 'Cần kiểm tra nhật ký lỗi' : 'Check error journal'}</p>
 
@@ -1442,7 +1543,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
                     <p className="text-[11px] font-semibold text-amber-700">{vi ? 'Đã hủy bỏ' : 'Cancelled'}</p>
 
-                    <p className="mt-1.5 text-2xl font-bold text-amber-800">{kpiStats.cancelled}</p>
+                    <p className="mt-1.5 text-2xl font-bold text-amber-800">{error ? '—' : kpiStats.cancelled}</p>
 
                     <p className="mt-0.5 text-[10px] text-amber-600/80">{vi ? 'Dừng do người vận hành' : 'Stopped by operator'}</p>
 
@@ -1458,7 +1559,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
                     <p className="text-[11px] font-semibold text-slate-500">{vi ? 'Tổng số nhiệm vụ' : 'Total missions'}</p>
 
-                    <p className="mt-1.5 text-2xl font-bold text-slate-900">{kpiStats.total}</p>
+                    <p className="mt-1.5 text-2xl font-bold text-slate-900">{error ? '—' : kpiStats.total}</p>
 
                     <p className="mt-0.5 text-[10px] text-slate-400">{vi ? 'Theo bộ lọc hiện tại' : 'Matching current query'}</p>
 
@@ -1468,7 +1569,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
                     <p className="text-[11px] font-semibold text-sky-700">{vi ? 'Đang chạy / Đang chờ' : 'Active / Queued'}</p>
 
-                    <p className="mt-1.5 text-2xl font-bold text-sky-800">{kpiStats.active}</p>
+                    <p className="mt-1.5 text-2xl font-bold text-sky-800">{error ? '—' : kpiStats.active}</p>
 
                     <p className="mt-0.5 text-[10px] text-sky-600/80">{vi ? 'Nhiệm vụ trên trang này' : 'On current page'}</p>
 
@@ -1478,7 +1579,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
                     <p className="text-[11px] font-semibold text-emerald-700">{vi ? 'Hoàn thành' : 'Completed'}</p>
 
-                    <p className="mt-1.5 text-2xl font-bold text-emerald-800">{kpiStats.completed}</p>
+                    <p className="mt-1.5 text-2xl font-bold text-emerald-800">{error ? '—' : kpiStats.completed}</p>
 
                     <p className="mt-0.5 text-[10px] text-emerald-600/80">{vi ? 'Thực thi thành công' : 'Succeeded on page'}</p>
 
@@ -1488,7 +1589,7 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
                     <p className="text-[11px] font-semibold text-rose-700">{vi ? 'Thất bại / Đã hủy' : 'Failed / Cancelled'}</p>
 
-                    <p className="mt-1.5 text-2xl font-bold text-rose-800">{kpiStats.failedOrCancelled}</p>
+                    <p className="mt-1.5 text-2xl font-bold text-rose-800">{error ? '—' : kpiStats.failedOrCancelled}</p>
 
                     <p className="mt-0.5 text-[10px] text-rose-600/80">{vi ? 'Cần kiểm tra nếu có lỗi' : 'Stopped or failed'}</p>
 
@@ -1526,7 +1627,9 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
                         <p className="mt-0.5 text-xs text-slate-500">
 
-                          {isListStaleLoading
+                          {error
+                            ? (vi ? 'Không thể tải danh sách' : 'Unable to load list')
+                            : isListStaleLoading
 
                             ? (vi ? 'Đang lọc nhiệm vụ…' : 'Filtering missions…')
 
@@ -1882,7 +1985,9 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
 
                 )}
 
-                <PaginationBar page={page} totalPages={missionPage?.totalPages ?? 0} onPageChange={setPage} onPrefetchPage={prefetchMissionPage} vi={vi} className="rounded-b-2xl border-t border-slate-100 px-4 py-3 sm:px-5" />
+                {!error && (
+                  <PaginationBar page={page} totalPages={missionPage?.totalPages ?? 0} onPageChange={setPage} onPrefetchPage={prefetchMissionPage} vi={vi} className="rounded-b-2xl border-t border-slate-100 px-4 py-3 sm:px-5" />
+                )}
 
               </section>
 
@@ -1953,6 +2058,8 @@ const MissionMissionsView: React.FC<MissionCoordinationViewProps> = ({ lang, sel
           setForm={setForm}
           workflows={workflows}
           houseRobots={houseRobots}
+          robotStatuses={houseRobotStatuses}
+          activeMissions={activeMissions}
           houseMaps={houseMaps.maps}
           activeMap={houseMaps.activeMap}
           mapsReady={houseMaps.loaded && !houseMaps.error}

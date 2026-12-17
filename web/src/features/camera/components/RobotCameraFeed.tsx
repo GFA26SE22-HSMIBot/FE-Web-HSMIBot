@@ -86,7 +86,7 @@ export const RobotCameraFeed: React.FC<RobotCameraFeedProps> = ({
         )}
         {live && (
           <span className="px-2 py-1 rounded-lg bg-black/60 backdrop-blur-md text-slate-300 border border-white/10 text-[11px]">
-            {isVI ? 'Đang phát trực tiếp' : `MJPEG • ${fps} fps`}
+            {isVI ? 'Đang phát trực tiếp' : `LIVE • ${fps} fps`}
           </span>
         )}
         {live && fireTracks.some((tr) => tr.label.toLowerCase() === 'fire') && (

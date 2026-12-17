@@ -93,18 +93,12 @@ export const DeleteEndpointModal: React.FC<DeleteEndpointModalProps> = ({
 
             <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200 text-xs">
               <div className="bg-white p-2 rounded-lg border border-slate-200">
-                <span className="text-[10px] text-slate-400 block font-mono">{isVI ? 'Vị trí trên bản đồ:' : 'Coordinates [map]:'}</span>
-                <span className="font-bold text-slate-800 text-xs font-mono">
-                  [{endpoint.x.toFixed(2)}m, {endpoint.y.toFixed(2)}m]
-                </span>
+                <span className="text-[10px] text-slate-400 block">{isVI ? 'Ngôi nhà:' : 'Home:'}</span>
+                <span className="font-bold text-slate-800 text-xs truncate block">{houseName}</span>
               </div>
               <div className="bg-white p-2 rounded-lg border border-slate-200">
-                <span className="text-[10px] text-slate-400 block font-mono">{isVI ? 'Hướng quay:' : 'Orientation (Yaw):'}</span>
-                <span className="font-bold text-slate-800 text-xs font-mono">{isVI ? `${Math.round(endpoint.yaw * 180 / Math.PI)}°` : `${endpoint.yaw.toFixed(2)} rad`}</span>
-              </div>
-              <div className="bg-white p-2 rounded-lg border border-slate-200 col-span-2">
-                <span className="text-[10px] text-slate-400 block font-mono">{isVI ? 'Ngôi nhà:' : 'Home:'}</span>
-                <span className="font-bold text-slate-800 text-xs truncate block">{houseName}</span>
+                <span className="text-[10px] text-slate-400 block">{isVI ? 'Hướng quay:' : 'Heading:'}</span>
+                <span className="font-bold text-slate-800 text-xs font-mono">{Math.round(((endpoint.yaw * 180 / Math.PI) % 360 + 360) % 360)}°</span>
               </div>
             </div>
           </div>

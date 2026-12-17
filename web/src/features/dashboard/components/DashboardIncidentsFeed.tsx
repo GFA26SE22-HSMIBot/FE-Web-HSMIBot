@@ -514,19 +514,15 @@ export const DashboardIncidentsFeed: React.FC<DashboardIncidentsFeedProps> = ({
                             : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
                       }`}
                     >
-                      {isVideoOnly ? (
-                        <Video className="h-3 w-3" />
-                      ) : hasVisualMedia ? (
+                      {hasVisualMedia ? (
                         <ImageIcon className="h-3 w-3" />
                       ) : (
                         <Eye className="h-3 w-3" />
                       )}
                       <span>
-                        {isVideoOnly
-                          ? (vi ? 'Xem video' : 'Video')
-                          : hasVisualMedia
-                            ? (vi ? 'Xem ảnh' : 'Photo')
-                            : (vi ? 'Chi tiết' : 'Details')}
+                        {hasVisualMedia
+                          ? (vi ? 'Xem ảnh' : 'Photo')
+                          : (vi ? 'Chi tiết' : 'Details')}
                       </span>
                     </button>
                   </div>

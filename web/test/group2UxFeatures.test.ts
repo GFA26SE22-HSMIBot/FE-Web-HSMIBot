@@ -79,22 +79,14 @@ describe('Group 2 UX Features', () => {
     assert.equal(/Chụp ảnh kiểm tra|captureSnapshot|captureApi/.test(quickSection), false);
   });
 
-  it('LiveTeleopVoicePage mounts CameraMiniMapPip as external card below compact Teleop', () => {
+  it('LiveTeleopVoicePage mounts compact Teleop and hides the 2D robot location mini-map card', () => {
     const cameraPage = readSrc('../src/features/camera/pages/LiveTeleopVoicePage.tsx');
-    const pipComp = readSrc('../src/features/camera/components/CameraMiniMapPip.tsx');
     const teleopSectionIdx = cameraPage.indexOf('aria-labelledby="teleop-title"');
     assert.ok(teleopSectionIdx > 0);
-    const cameraViewportSlice = cameraPage.slice(0, teleopSectionIdx);
     const rightColumnSlice = cameraPage.slice(teleopSectionIdx);
 
-    assert.equal(cameraViewportSlice.includes('<CameraMiniMapPip'), false, 'mini-map must sit outside camera feed');
+    assert.equal(cameraPage.includes('<CameraMiniMapPip'), false, 'mini-map should be hidden on Camera tab');
     assert.match(rightColumnSlice, /density="compact"/);
-    assert.match(rightColumnSlice, /<CameraMiniMapPip[\s\S]*variant="card"/);
-    assert.match(pipComp, /camera-minimap-pip/);
-    assert.match(pipComp, /camera-minimap-collapse/);
-    assert.match(pipComp, /camera-minimap-expand/);
-    assert.match(pipComp, /worldToPct\(/);
-    assert.match(pipComp, /robotMarkerRotationDeg\(/);
   });
 
   it('Mobile drawer sidebar and Header toggle are properly wired', () => {

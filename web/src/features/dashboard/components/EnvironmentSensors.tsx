@@ -28,11 +28,6 @@ const STATUS_TEXT: Record<SensorStatus, { vi: string; en: string }> = {
   STALE: { vi: 'Chưa cập nhật mới', en: 'Stale' },
   UNAVAILABLE: { vi: 'Mất tín hiệu', en: 'Unavailable' },
 };
-const GAS_MODEL_LABELS: Record<string, { vi: string; en: string }> = {
-  SMOKE: { vi: 'Khói', en: 'Smoke' },
-  LPG: { vi: 'Khí LPG', en: 'LPG' },
-  CO2_EQ: { vi: 'CO₂ tương đương', en: 'CO₂ equivalent' },
-};
 
 const age = (ms: number | null, vi: boolean): string => {
   if (ms === null) return '—';
@@ -62,9 +57,6 @@ export function LiveEnvironmentCards({ view, vi, compact = false }: {
     const shownValue = value === null ? '--' : ppm === null
       ? value
       : value.toLocaleString(vi ? 'vi-VN' : 'en', { maximumFractionDigits: 1 });
-    const gasModel = estimate && ppm !== null ? GAS_MODEL_LABELS[estimate.gas] : null;
-    const outOfRange = estimate?.measurementStatus === 'BELOW_RANGE' || estimate?.measurementStatus === 'OUT_OF_RANGE';
-    const ratio = status === 'UNAVAILABLE' ? null : estimate?.rsOverR0 ?? null;
     const title = vi ? descriptor.vi : descriptor.en;
     const displayUnit = ppm === null
       ? unitLabel(reading?.unit ?? descriptor.unit, vi)
@@ -95,18 +87,6 @@ export function LiveEnvironmentCards({ view, vi, compact = false }: {
               {displayUnit}
             </span>
           </div>
-          {ppm !== null && (gasModel || outOfRange) && (
-            <p className={`mt-1 text-[11px] ${outOfRange ? 'text-amber-700' : 'text-slate-500'}`}>
-              {gasModel?.[vi ? 'vi' : 'en']}
-              {gasModel && outOfRange ? ' · ' : ''}
-              {outOfRange ? (vi ? 'Ngoài dải mô hình' : 'Outside model range') : ''}
-            </p>
-          )}
-          {ratio !== null && (
-            <p className="mt-1 text-[11px] text-slate-500">
-              {vi ? 'Tỷ lệ điện trở' : 'Resistance ratio'} (Rs/R0) {ratio.toLocaleString(vi ? 'vi-VN' : 'en', { maximumFractionDigits: 3 })}
-            </p>
-          )}
         </div>
         {!compact && <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
           <span>{vi ? 'Cập nhật cách đây' : 'Sample age'}</span>
@@ -224,9 +204,9 @@ export function EnvironmentSensorCards({ measurement, vi, compact = false }: {
 }) {
   const cards = [
     { key: 'temperature', title: vi ? 'Nhiệt độ' : 'Temperature', unit: '°C', Icon: Thermometer, color: 'text-amber-600 bg-amber-50 border-amber-100' },
-    { key: 'smoke', title: vi ? 'Khói & Khí gas' : 'Smoke (MQ-2)', unit: vi ? 'Chỉ số đo' : 'ADC raw', Icon: Flame, color: 'text-orange-600 bg-orange-50 border-orange-100' },
+    { key: 'smoke', title: vi ? 'Khói & Khí gas' : 'Smoke & Gas', unit: vi ? 'Chỉ số đo' : 'Reading', Icon: Flame, color: 'text-orange-600 bg-orange-50 border-orange-100' },
     { key: 'humidity', title: vi ? 'Độ ẩm' : 'Humidity', unit: '%', Icon: Droplets, color: 'text-indigo-600 bg-indigo-50 border-indigo-100' },
-    { key: 'air_quality_raw', title: vi ? 'Chất lượng không khí' : 'Air quality (MQ-135)', unit: vi ? 'Chỉ số đo' : 'ADC raw', Icon: Wind, color: 'text-sky-600 bg-sky-50 border-sky-100' },
+    { key: 'air_quality_raw', title: vi ? 'Chất lượng không khí' : 'Air quality', unit: vi ? 'Chỉ số đo' : 'Reading', Icon: Wind, color: 'text-sky-600 bg-sky-50 border-sky-100' },
   ] as const;
   return <>{cards.map(({ key, title, unit, Icon, color }) => (
     <div key={key} data-testid={`${compact ? 'summary' : 'sensor'}-${key}`}

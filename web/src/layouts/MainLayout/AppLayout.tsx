@@ -1,7 +1,9 @@
 import { useAppTranslation } from '../../i18n';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { WifiOff, CloudOff, RefreshCw, AlertTriangle, Save, Menu } from 'lucide-react';
+import { AlertTriangle, Save, Menu } from 'lucide-react';
 import { Language, UserProfile, RobotTelemetry, SecurityIncident } from '../../types';
+import { TabErrorBoundary } from '../../components/ui/TabErrorBoundary';
+import { ServerUnavailableOverlay } from '../../components/ui/ServerUnavailableOverlay';
 import { AdminSection, Sidebar, NavTabId } from './Sidebar';
 import { Header, HeaderMapSelectorState } from './Header';
 import { NotificationsDrawer } from './NotificationsDrawer';
@@ -29,7 +31,6 @@ import {
   shouldHideAlertLocation,
   showBrowserAlertNotification,
   subscribeBackendConnectivity,
-  unavailableMessageForReason,
 } from '../../services';
 import { robotApi } from '../../services/robotApi';
 import { REALTIME_EVENT, REALTIME_RESYNC, RealtimeEvent, TELEMETRY_EVENTS } from '../../services/realtimeClient';
@@ -640,6 +641,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     return getBackendConnectivity();
   });
   const [reconnectingBackend, setReconnectingBackend] = useState(false);
+  const OUTAGE_AUTO_RETRY_SECONDS = 15;
+  const [outageRetrySeconds, setOutageRetrySeconds] = useState(OUTAGE_AUTO_RETRY_SECONDS);
+  const reconnectingBackendRef = useRef(reconnectingBackend);
+  reconnectingBackendRef.current = reconnectingBackend;
 
   const handleSyncMap2DSelector = useCallback(
     (maps: HeaderMapSelectorState['maps'], selectedMapId: number | null) => {
@@ -777,11 +782,31 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       // authApi.authFetch updates backend connectivity state automatically
     } finally {
       setReconnectingBackend(false);
+      setOutageRetrySeconds(OUTAGE_AUTO_RETRY_SECONDS);
     }
   };
 
   const handleRetryRef = useRef(handleRetryConnection);
   handleRetryRef.current = handleRetryConnection;
+
+  useEffect(() => {
+    if (!backendConn.unavailable || backendConn.reason === 'offline') {
+      setOutageRetrySeconds(OUTAGE_AUTO_RETRY_SECONDS);
+      return;
+    }
+    setOutageRetrySeconds(OUTAGE_AUTO_RETRY_SECONDS);
+    const id = window.setInterval(() => {
+      if (document.visibilityState !== 'visible' || reconnectingBackendRef.current) return;
+      setOutageRetrySeconds((prev) => {
+        if (prev <= 1) {
+          void handleRetryRef.current();
+          return OUTAGE_AUTO_RETRY_SECONDS;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [backendConn.unavailable, backendConn.reason]);
 
   useEffect(() => {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -878,7 +903,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       isDocked: false,
       ros2Connected: isOnline,
       cloudSync: true,
-      mode: 'patrol',
+      mode: 'ready',
       currentZone: isOnline ? initialRobotCache.status?.currentZone?.zoneName ?? '' : '',
       speed: 0.35,
       fps: 30,
@@ -1440,6 +1465,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             lang={lang}
             onLanguageChange={onLanguageChange}
             onOpenProfile={() => handleSelectTab('profile')}
+            onOpenMissions={() => handleSelectTab('mission_list')}
             houses={houses}
             selectedHouse={selectedHouse}
             onSelectHouse={handleSelectHouse}
@@ -1540,44 +1566,17 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           </button>
         )}
 
-        {/* Global Backend / Network Outage Banner */}
-        {backendConn.unavailable && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="shrink-0 bg-amber-50/95 border-b border-amber-200 px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-950"
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              {backendConn.reason === 'offline' ? (
-                <WifiOff className="w-4 h-4 text-amber-600 shrink-0" />
-              ) : (
-                <CloudOff className="w-4 h-4 text-amber-600 shrink-0" />
-              )}
-              <span className="font-medium leading-relaxed">
-                {unavailableMessageForReason(backendConn.reason, isVI)}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={handleRetryConnection}
-              disabled={reconnectingBackend}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-900 font-semibold hover:bg-amber-100/70 disabled:opacity-60 disabled:cursor-not-allowed transition shrink-0"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${reconnectingBackend ? 'animate-spin' : ''}`} />
-              <span>
-                {reconnectingBackend
-                  ? (isVI ? 'Đang thử lại...' : 'Reconnecting...')
-                  : (isVI ? 'Thử kết nối lại' : 'Reconnect')}
-              </span>
-            </button>
-          </div>
-        )}
-
         {/* 3. View Viewport Body */}
         <main className={`flex-1 relative ${(currentTab === 'navigation' || currentTab === 'slam_studio' || currentTab === 'robot_commands') ? 'overflow-hidden bg-[#F8FAFC]' : 'overflow-y-auto bg-[#F8FAFC]'}`}>
-          <React.Suspense fallback={<RouteViewFallback lang={lang} />}>
-            {renderActiveView()}
-          </React.Suspense>
+          <TabErrorBoundary
+            tabKey={currentTab}
+            lang={lang}
+            onGoHome={() => handleSelectTab('dashboard')}
+          >
+            <React.Suspense fallback={<RouteViewFallback lang={lang} />}>
+              {renderActiveView()}
+            </React.Suspense>
+          </TabErrorBoundary>
         </main>
       </div>
 
@@ -1700,6 +1699,18 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {backendConn.unavailable && (
+        <ServerUnavailableOverlay
+          reason={backendConn.reason}
+          lang={lang}
+          reconnecting={reconnectingBackend}
+          countdownSeconds={outageRetrySeconds}
+          onRetry={() => { void handleRetryConnection(); }}
+          onLogout={onLogout}
+          onLanguageChange={onLanguageChange}
+        />
       )}
     </div>
   );

@@ -166,7 +166,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
 
     if (templateKey === 'NIGHT_PATROL') {
       setName(vi ? 'Tuần tra an ninh đêm' : 'Night Security Patrol');
-      setDescription(vi ? 'Robot tuần tra các khu vực chính, chụp ảnh kiểm tra và tự về trạm sạc.' : 'Robot patrols key zones, captures snapshot and docks.');
+      setDescription(vi ? 'Robot tuần tra các khu vực chính và tự về trạm sạc.' : 'Robot patrols key zones and docks.');
       setSteps([
         {
           id: Math.random().toString(),
@@ -180,18 +180,6 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           audioContent: '',
           sensors: ['SMOKE', 'TEMPERATURE'],
           description: vi ? 'Kiểm tra chốt cửa' : 'Check door entrance'
-        },
-        {
-          id: Math.random().toString(),
-          name: vi ? 'Chụp ảnh kiểm tra an ninh' : 'Snapshot Check',
-          action: 'CAPTURE_MEDIA',
-          stepType: 'EXECUTE_ACTION',
-          maxSpeed: 0.2,
-          timeoutSeconds: 30,
-          captureMode: 'SNAPSHOT',
-          audioContent: '',
-          sensors: [],
-          description: vi ? 'Ghi nhận hiện trạng cửa' : 'Record entrance status'
         },
         ...(firstZone ? [{
           id: Math.random().toString(),
@@ -265,7 +253,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
       ]);
     } else if (templateKey === 'MORNING_CHECK') {
       setName(vi ? 'Chào buổi sáng & Kiểm tra phòng' : 'Morning Greeting & Inspection');
-      setDescription(vi ? 'Robot đến phòng khách phát câu chào và chụp ảnh góc rộng.' : 'Robot visits living room, greets and takes photo.');
+      setDescription(vi ? 'Robot đến phòng khách phát lời chào và quay về vị trí chờ.' : 'Robot visits living room, greets, and returns to dock.');
       setSteps([
         {
           id: Math.random().toString(),
@@ -470,7 +458,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           return;
         }
         if (!Number.isInteger(s.timeoutSeconds) || s.timeoutSeconds < 1 || s.timeoutSeconds > MOVE_TO_POINT_MAX_TIMEOUT_SECONDS) {
-          setErrorMsg(vi ? `Bước ${i + 1} (${s.name}): Thời gian di chuyển tối đa phải là số nguyên 1–${MOVE_TO_POINT_MAX_TIMEOUT_SECONDS} giây.` : `Step ${i + 1}: Nav2 deadline must be an integer 1–${MOVE_TO_POINT_MAX_TIMEOUT_SECONDS} s.`);
+          setErrorMsg(vi ? `Bước ${i + 1} (${s.name}): Thời gian di chuyển tối đa phải là số nguyên 1–${MOVE_TO_POINT_MAX_TIMEOUT_SECONDS} giây.` : `Step ${i + 1}: Travel timeout must be an integer 1–${MOVE_TO_POINT_MAX_TIMEOUT_SECONDS} s.`);
           return;
         }
         staticConfig = {
@@ -498,11 +486,11 @@ export const WorkflowEditorPage: React.FC<Props> = ({
         };
       } else if (s.action === 'DOCK') {
         if (!dockEndpoints.some(ep => ep.endpointKey === s.endpointKey)) {
-          setErrorMsg(vi ? `Bước ${i + 1} (${s.name}): Chưa chọn trạm sạc hoặc điểm đỗ.` : `Step ${i + 1}: Choose a CHARGER or PARK endpoint.`);
+          setErrorMsg(vi ? `Bước ${i + 1} (${s.name}): Chưa chọn trạm sạc hoặc điểm đỗ.` : `Step ${i + 1}: Choose a charger or parking spot.`);
           return;
         }
         if (!Number.isInteger(s.timeoutSeconds) || s.timeoutSeconds < 1 || s.timeoutSeconds > MOVE_TO_POINT_MAX_TIMEOUT_SECONDS) {
-          setErrorMsg(vi ? `Bước ${i + 1} (${s.name}): Thời gian di chuyển tối đa phải là số nguyên 1–${MOVE_TO_POINT_MAX_TIMEOUT_SECONDS} giây.` : `Step ${i + 1}: Nav2 deadline must be an integer 1–${MOVE_TO_POINT_MAX_TIMEOUT_SECONDS} s.`);
+          setErrorMsg(vi ? `Bước ${i + 1} (${s.name}): Thời gian di chuyển tối đa phải là số nguyên 1–${MOVE_TO_POINT_MAX_TIMEOUT_SECONDS} giây.` : `Step ${i + 1}: Travel timeout must be an integer 1–${MOVE_TO_POINT_MAX_TIMEOUT_SECONDS} s.`);
           return;
         }
         staticConfig = {
@@ -728,13 +716,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                         <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
                           {step.action === 'MOVE_TO_POINT' && (vi ? 'Đi đến điểm' : 'Waypoint')}
                           {step.action === 'PATROL_ZONE' && (vi ? 'Tuần tra khu vực' : 'Patrol Zone')}
-                          {step.action === 'CAPTURE_MEDIA' && (
-                            step.captureMode === 'VIDEO'
-                              ? (vi ? 'Quay video' : 'Video Clip')
-                              : step.captureMode === 'STREAM'
-                              ? (vi ? 'Phát trực tiếp' : 'Live Stream')
-                              : (vi ? 'Chụp ảnh' : 'Snapshot')
-                          )}
+                          {step.action === 'CAPTURE_MEDIA' && (vi ? 'Chụp ảnh (đã ngừng hỗ trợ)' : 'Photo capture (retired)')}
                           {step.action === 'READ_ENVIRONMENT' && (vi ? 'Quét cảm biến' : 'Environment')}
                           {step.action === 'PLAY_AUDIO' && (vi ? 'Phát giọng nói' : 'Voice')}
                           {step.action === 'WAIT' && (vi ? `Chờ ${stepWaitSeconds(step)} giây` : `Wait ${stepWaitSeconds(step)} s`)}
@@ -802,13 +784,13 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                               onChange={e => updateStep(step.id, { maxSpeed: Number(e.target.value) })}
                               className="h-8.5 w-full rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 text-xs text-slate-700"
                             >
-                              <option value={0.15}>{vi ? 'Khu vực giảm tốc (0.15 m/s)' : 'SPEED zone (0.15 m/s)'}</option>
+                              <option value={0.15}>{vi ? 'Khu vực giảm tốc (0.15 m/s)' : 'Slow zone (0.15 m/s)'}</option>
                               <option value={0.2}>{vi ? 'Tiêu chuẩn (0.20 m/s)' : 'Normal (0.20 m/s)'}</option>
                             </select>
                           </div>
                           <div className="space-y-1">
                             <label className="text-[11px] font-medium text-slate-500">
-                              {vi ? 'Thời gian di chuyển tối đa (giây)' : 'Nav2 execution deadline (seconds)'}
+                              {vi ? 'Thời gian di chuyển tối đa (giây)' : 'Maximum travel time (seconds)'}
                             </label>
                             <input
                               type="number"
@@ -822,7 +804,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                             <p className="text-[10px] leading-4 text-slate-500">
                               {vi
                                 ? `1–${MOVE_TO_POINT_MAX_TIMEOUT_SECONDS} giây, mặc định ${MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS}. Robot sẽ hủy di chuyển nếu chưa tới đích sau thời gian này, tính từ khi robot bắt đầu đi tới điểm.`
-                                : `1–${MOVE_TO_POINT_MAX_TIMEOUT_SECONDS} s, default ${MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS}. The robot cancels the goal if not arrived within this deadline, measured from Nav2 goal acceptance.`}
+                                : `1–${MOVE_TO_POINT_MAX_TIMEOUT_SECONDS} s, default ${MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS}. The robot cancels this move if it hasn't arrived within this time after starting.`}
                             </p>
                           </div>
                         </>
@@ -847,7 +829,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                             </select>
                             {patrolZones.length === 0 ? (
                               <p className="text-[11px] text-amber-700">
-                                {vi ? 'Hiện chưa có khu vực nào cho phép tuần tra. Hãy thiết lập điểm tuần tra trong Quản lý bản đồ.' : 'Only SPEED / FREE_SPEED zones can be patrolled. Assign WAYPOINT stops in Mapping Studio.'}
+                                {vi ? 'Hiện chưa có khu vực nào cho phép tuần tra. Hãy thiết lập điểm tuần tra trong Quản lý bản đồ.' : 'No patrol zones are ready yet. Set patrol stops inside a zone in Map Configuration.'}
                               </p>
                             ) : null}
                           </div>
@@ -885,79 +867,34 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                       {step.action === 'DOCK' && (
                         <div className="space-y-1.5 sm:col-span-2">
                           <label className="text-xs font-semibold text-slate-700">
-                            {vi ? 'Điểm đỗ hoặc trạm sạc *' : 'Dock endpoint (CHARGER / PARK) *'}
+                            {vi ? 'Điểm đỗ hoặc trạm sạc *' : 'Charging station or parking spot *'}
                           </label>
                           <select
                             value={step.endpointKey || ''}
                             onChange={e => updateStep(step.id, { endpointKey: e.target.value })}
                             className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-800 outline-none focus:border-sky-500 font-medium"
                           >
-                            <option value="">{vi ? 'Chọn điểm đỗ' : 'Choose a dock endpoint'}</option>
+                            <option value="">{vi ? 'Chọn điểm đỗ' : 'Choose a dock spot'}</option>
                             {dockEndpoints.map(ep => (
                               <option key={ep.endpointKey} value={ep.endpointKey}>
-                                {ep.name || ep.endpointKey} · {vi ? (ep.endpointType === 'CHARGER' ? 'Trạm sạc' : ep.endpointType === 'PARK' ? 'Điểm đỗ' : ep.endpointType) : ep.endpointType}
+                                {ep.name || ep.endpointKey} · {ep.endpointType === 'CHARGER' ? (vi ? 'Trạm sạc' : 'Charger') : ep.endpointType === 'PARK' ? (vi ? 'Điểm đỗ' : 'Park') : ep.endpointType}
                               </option>
                             ))}
                           </select>
                           <p className="text-[10px] leading-4 text-slate-500">
                             {dockEndpoints.length
-                              ? (vi ? 'Robot đi tới điểm đỗ và báo đã tới nơi; trạng thái sạc pin chưa được xác minh.' : 'The robot drives to the dock endpoint and reports arrival; charging is not verified.')
-                              : (vi ? 'Bản đồ chưa có trạm sạc hoặc điểm đỗ nào. Hãy tạo trong Quản lý bản đồ.' : 'This map has no CHARGER or PARK endpoint. Create one in Mapping Studio.')}
+                              ? (vi ? 'Robot đi tới điểm đỗ và báo đã tới nơi; trạng thái sạc pin chưa được xác minh.' : 'The robot drives to the dock spot and reports arrival; charging is not verified.')
+                              : (vi ? 'Bản đồ chưa có trạm sạc hoặc điểm đỗ nào. Hãy tạo trong Quản lý bản đồ.' : 'This map has no charger or park spot yet. Create one in Map Configuration.')}
                           </p>
                         </div>
                       )}
 
                       {step.action === 'CAPTURE_MEDIA' && (
-                        <div className="space-y-3 sm:col-span-2">
-                          <div className="grid gap-3 sm:grid-cols-2">
-                            <div className="space-y-1.5">
-                              <label className="text-xs font-semibold text-slate-700">
-                                {vi ? 'Phương thức ghi hình' : 'Capture Mode'}
-                              </label>
-                              <select
-                                value={step.captureMode || 'SNAPSHOT'}
-                                onChange={e => {
-                                  const m = e.target.value as 'SNAPSHOT' | 'VIDEO' | 'STREAM';
-                                  updateStep(step.id, {
-                                    captureMode: m,
-                                    name: m === 'VIDEO'
-                                      ? (vi ? 'Quay video kiểm tra' : 'Record Video Clip')
-                                      : m === 'STREAM'
-                                      ? (vi ? 'Phát trực tiếp camera' : 'Stream Live Video')
-                                      : (vi ? 'Chụp ảnh kiểm tra' : 'Capture Photo')
-                                  });
-                                }}
-                                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 bg-white focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                              >
-                                <option value="SNAPSHOT">{vi ? 'Chụp ảnh' : 'Snapshot'}</option>
-                                <option value="VIDEO">{vi ? 'Quay video' : 'Video clip'}</option>
-                                <option value="STREAM">{vi ? 'Phát trực tiếp' : 'Live stream'}</option>
-                              </select>
-                            </div>
-
-                            {step.captureMode === 'VIDEO' && (
-                              <div className="space-y-1.5">
-                                <label className="text-xs font-semibold text-slate-700">
-                                  {vi ? 'Thời lượng video (giây)' : 'Duration (seconds)'}
-                                </label>
-                                <input
-                                  type="number"
-                                  min={1}
-                                  max={60}
-                                  value={step.captureDurationSeconds || 5}
-                                  onChange={e => updateStep(step.id, { captureDurationSeconds: Math.max(1, Math.min(60, Number(e.target.value) || 5)) })}
-                                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 bg-white focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                                />
-                              </div>
-                            )}
-                          </div>
-
-                          <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
-                            {step.captureMode === 'VIDEO'
-                              ? (vi ? 'Quay video hiện trường (từ 1 - 15 giây) và tải lên lưu trữ đám mây an toàn.' : 'Record high-definition video clip and archive safely.')
-                              : step.captureMode === 'STREAM'
-                              ? (vi ? 'Yêu cầu mở luồng truyền hình ảnh trực tiếp từ camera robot.' : 'Request live camera video stream from robot.')
-                              : (vi ? 'Chụp ảnh hiện trường góc rộng và lưu trữ tự động vào nhật ký an ninh.' : 'Capture wide-angle snapshot and archive automatically.')}
+                        <div className="space-y-2 sm:col-span-2">
+                          <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                            {vi
+                              ? 'Bước chụp ảnh trong quy trình đã ngừng hỗ trợ — vui lòng xóa bước này trước khi lưu (chức năng chụp ảnh nằm ở mục Camera).'
+                              : 'In-workflow photo capture is retired — please remove this step before saving (use Camera instead).'}
                           </p>
                         </div>
                       )}

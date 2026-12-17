@@ -24,7 +24,7 @@ export const RegisterHero: React.FC<RegisterHeroProps> = () => {
       title: t.featLidarPatrol,
       desc: t.featLidarPatrolDesc,
       icon: <Radar className="w-5 h-5 text-blue-600" />,
-      tag: isVI ? 'Điều hướng 2D' : 'LiDAR • Nav2'
+      tag: isVI ? 'Điều hướng 2D' : '2D Navigation'
     },
     {
       title: t.featFacePrivacy,
@@ -78,7 +78,7 @@ export const RegisterHero: React.FC<RegisterHeroProps> = () => {
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
             <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
           </span>
-          <span className="text-xs font-semibold text-slate-700">{isVI ? 'Hệ thống Robot thông minh' : 'ROS2 Robot System'}</span>
+          <span className="text-xs font-semibold text-slate-700">{isVI ? 'Hệ thống Robot thông minh' : 'Smart Home Robot System'}</span>
         </div>
       </motion.div>
 
@@ -155,7 +155,7 @@ export const RegisterHero: React.FC<RegisterHeroProps> = () => {
             </span>
           </div>
           <span className="text-[10px] font-mono font-bold bg-blue-50 text-blue-700 px-2 py-0.5 rounded border border-blue-200">
-            {isVI ? 'Thời gian thực' : 'MQTT · WS'}
+            {isVI ? 'Thời gian thực' : 'Real-Time'}
           </span>
         </motion.div>
       </div>

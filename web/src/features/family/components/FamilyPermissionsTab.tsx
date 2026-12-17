@@ -89,7 +89,7 @@ const PERMISSION_GROUPS: PermissionGroupDef[] = [
         titleVi: 'Xem Camera trực tiếp',
         titleEn: 'Live Camera View',
         descVi: 'Xem luồng hình ảnh trực tiếp từ camera của robot.',
-        descEn: 'Stream live video feed directly from the robot camera.',
+        descEn: 'View live feed directly from the robot camera.',
         icon: Video,
       },
       {
@@ -102,10 +102,10 @@ const PERMISSION_GROUPS: PermissionGroupDef[] = [
       },
       {
         key: 'mediaEnabled',
-        titleVi: 'Thư viện Ảnh & Video',
-        titleEn: 'Photo & Video Gallery',
-        descVi: 'Xem và tải ảnh bằng chứng sự cố, ảnh chụp và video tuần tra.',
-        descEn: 'Browse and download incident snapshots and patrol video clips.',
+        titleVi: 'Thư viện Ảnh',
+        titleEn: 'Photo Gallery',
+        descVi: 'Xem và tải ảnh bằng chứng sự cố và ảnh chụp tuần tra.',
+        descEn: 'Browse and download incident snapshots and patrol photos.',
         icon: ImageIcon,
       },
     ],
@@ -908,7 +908,7 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
                     [
                       ['memberLiveViewEnabled', isVI ? 'Xem Camera trực tiếp' : 'Live Camera View'],
                       ['memberHistoryEnabled', isVI ? 'Cảnh báo & Nhật ký' : 'Alerts & History'],
-                      ['memberMediaEnabled', isVI ? 'Thư viện Ảnh & Video' : 'Media Gallery'],
+                      ['memberMediaEnabled', isVI ? 'Thư viện Ảnh' : 'Photo Gallery'],
                     ] as const
                   ).map(([field, label]) => (
                     <div key={field} className="flex items-center justify-between gap-3 rounded-xl bg-white border border-slate-200/80 px-3 py-2.5">

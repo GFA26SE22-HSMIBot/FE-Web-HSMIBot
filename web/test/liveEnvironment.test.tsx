@@ -62,7 +62,7 @@ test('the initial REST snapshot is read straight from the ENV-02 contract withou
   assert.equal(environment.readings.humidityPct.unit, 'PERCENT');
   // Raw ADC counts stay raw: no ppm or AQI label is ever synthesised.
   assert.equal(unitLabel('ADC_COUNT'), 'Chỉ số đo');
-  assert.equal(unitLabel('ADC_COUNT', false), 'ADC raw');
+  assert.equal(unitLabel('ADC_COUNT', false), 'Reading');
   assert.equal(unitLabel('CELSIUS'), '°C');
   assert.equal(unitLabel('PERCENT'), '%');
 });
@@ -621,11 +621,12 @@ test('live cards prefer ppm estimates and keep ADC when conversion is unavailabl
   }));
   assert.equal(env!.mq2?.ppm, 350);
   assert.equal(env!.mq135?.calibrationStatus, 'CALIBRATED');
+  assert.equal(env!.mq135?.rsOverR0, 2.5);
   const markup = renderToStaticMarkup(<LiveEnvironmentCards view={ready(env)} vi={false} />);
   assert.ok(!markup.includes('>213<'));
   assert.ok(markup.includes('>198<'));
-  assert.ok(markup.includes('Rs/R0'));
-  assert.ok(markup.includes('2.5'));
+  assert.ok(!markup.includes('Rs/R0'));
+  assert.ok(!markup.includes('Resistance ratio'));
   assert.ok(markup.includes('>350<'));
   assert.ok(markup.includes('>estimated ppm<'));
   assert.ok(markup.includes('data-calibration="READY"'));
@@ -644,7 +645,9 @@ test('live cards identify extrapolated ppm and keep stale status', () => {
   }));
   const markup = renderToStaticMarkup(<LiveEnvironmentCards view={ready(env)} vi={false} />);
   assert.ok(markup.includes('>7.2<'));
-  assert.ok(markup.includes('Outside model range'));
+  assert.ok(markup.includes('data-measurement="BELOW_RANGE"'));
+  assert.ok(!markup.includes('Outside model range'));
+  assert.ok(!markup.includes('Rs/R0'));
   assert.ok(markup.includes('data-status="STALE"'));
   assert.ok(markup.includes('>198<'));
   assert.equal(env?.mq135?.rsOverR0, 1.2);

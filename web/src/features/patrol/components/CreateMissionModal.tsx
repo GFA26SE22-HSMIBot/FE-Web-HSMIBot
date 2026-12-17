@@ -20,8 +20,10 @@ import {
 } from '../../../services/workflowApi';
 import { enabledSteps, waitDisplay } from '../workflowContract';
 import { mappingApi, type HouseMapItem } from '../../../services/mappingApi';
-import type { HouseRobotSummary } from '../../../services/missionApi';
+import type { HouseRobotSummary, MissionView } from '../../../services/missionApi';
+import type { RobotStatus } from '../../../services/robotApi';
 import { workflowMapBlock, workflowMapName } from '../../mapping/multiMap';
+import { formatEventType } from '../missionEndUserCopy';
 
 const STEP_ACTION_LABELS: Record<string, { vi: string; en: string }> = {
   MOVE_TO_POINT: { vi: 'Đi đến điểm', en: 'Move to point' },
@@ -31,7 +33,7 @@ const STEP_ACTION_LABELS: Record<string, { vi: string; en: string }> = {
   PLAY_AUDIO: { vi: 'Phát âm thanh / Giọng nói', en: 'Play audio' },
   READ_ENVIRONMENT: { vi: 'Đọc cảm biến môi trường', en: 'Read sensors' },
   ANALYZE_VISION: { vi: 'Phân tích AI Camera', en: 'Analyze vision' },
-  CAPTURE_MEDIA: { vi: 'Chụp ảnh / Ghi hình', en: 'Capture media' },
+  CAPTURE_MEDIA: { vi: 'Chụp ảnh', en: 'Take photo' },
   PUSH_ALERT: { vi: 'Gửi cảnh báo', en: 'Push alert' },
   LOG_EVENT: { vi: 'Ghi nhật ký sự kiện', en: 'Log event' },
   CHECK_IF: { vi: 'Kiểm tra điều kiện', en: 'Check condition' },
@@ -156,13 +158,11 @@ export function summarizeWorkflowStep(
       chips.push(vi ? `Giữ ${maxAge}s` : `Hold ${maxAge}s`);
     }
   } else if (action === 'CAPTURE_MEDIA') {
-    const mode = typeof cfg.mode === 'string' ? cfg.mode.toUpperCase() : '';
-    if (mode === 'SNAPSHOT') chips.push(vi ? 'Chụp ảnh' : 'Snapshot');
-    else if (mode === 'VIDEO') chips.push(vi ? 'Quay video' : 'Video');
+    chips.push(vi ? 'Chụp ảnh' : 'Photo');
   } else if (action === 'PUSH_ALERT') {
     const alertType = typeof cfg.alertType === 'string' ? cfg.alertType : '';
     const msg = typeof cfg.message === 'string' ? cfg.message.trim() : '';
-    if (alertType) chips.push(alertType);
+    if (alertType) chips.push(formatEventType(alertType, vi));
     if (msg) chips.push(`"${truncateText(msg, 40)}"`);
   } else if (action === 'READ_ENVIRONMENT') {
     const interval = Number(cfg.sampleIntervalMs);
@@ -197,6 +197,8 @@ export interface CreateMissionModalProps {
   setForm: React.Dispatch<React.SetStateAction<CreateMissionFormState>>;
   workflows: WorkflowDefinition[];
   houseRobots: HouseRobotSummary[];
+  robotStatuses?: RobotStatus[];
+  activeMissions?: MissionView[];
   houseMaps?: HouseMapItem[];
   activeMap?: HouseMapItem | null;
   mapsReady?: boolean;
@@ -215,6 +217,8 @@ export const CreateMissionModal: React.FC<CreateMissionModalProps> = ({
   setForm,
   workflows,
   houseRobots,
+  robotStatuses = [],
+  activeMissions = [],
   houseMaps = [],
   activeMap = null,
   mapsReady = false,
@@ -344,6 +348,25 @@ export const CreateMissionModal: React.FC<CreateMissionModalProps> = ({
     () => workflowMapName(selectedWfSummary ?? undefined, houseMaps),
     [selectedWfSummary, houseMaps]
   );
+
+  const selectedRobotId = Number(form.robotId) || Number(houseRobots[0]?.robotId) || 0;
+  const noRobotPaired = !bindingsLoading && houseRobots.length === 0;
+  const busyMission = useMemo(
+    () =>
+      activeMissions.find((m) => m.robotId === selectedRobotId)
+      ?? (houseRobots.length <= 1 ? activeMissions[0] : undefined),
+    [activeMissions, houseRobots.length, selectedRobotId]
+  );
+  const selectedRobotStatus = useMemo(
+    () => robotStatuses.find((s) => s.robotId === selectedRobotId),
+    [robotStatuses, selectedRobotId]
+  );
+  const robotMapping = Boolean(
+    selectedRobotStatus?.mode?.live !== false
+      && (selectedRobotStatus?.mode?.mode === 'MAPPING' || selectedRobotStatus?.mode?.state === 'SWITCHING')
+  );
+  const robotOffline = Boolean(selectedRobotStatus && !selectedRobotStatus.online);
+  const createGuardBlocked = noRobotPaired || Boolean(busyMission) || robotMapping;
 
   const handleSelectWorkflow = (workflow: WorkflowDefinition) => {
     setForm((prev) => ({
@@ -698,6 +721,54 @@ export const CreateMissionModal: React.FC<CreateMissionModalProps> = ({
               </div>
             </div>
 
+            {noRobotPaired && (
+              <p className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs leading-5 text-rose-700">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  {vi
+                    ? 'Ngôi nhà chưa được ghép nối Robot nào. Hãy ghép nối Robot trước khi tạo nhiệm vụ.'
+                    : 'No robot is paired with this home yet.'}
+                </span>
+              </p>
+            )}
+
+            {!noRobotPaired && busyMission && (
+              <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs leading-5 text-amber-800">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  {String(busyMission.status || '').toUpperCase() === 'QUEUED'
+                    ? (vi
+                        ? `Nhiệm vụ “${busyMission.name}” đang chờ khởi chạy trên robot này. Vui lòng bắt đầu hoặc hủy nhiệm vụ đang chờ trước khi tạo nhiệm vụ mới.`
+                        : `Mission “${busyMission.name}” is waiting to start on this robot. Please start or cancel it before creating a new mission.`)
+                    : (vi
+                        ? `Robot đang chạy nhiệm vụ “${busyMission.name}”. Vui lòng đợi hoàn tất hoặc dừng nhiệm vụ hiện tại trước khi tạo nhiệm vụ mới.`
+                        : `Robot is currently running “${busyMission.name}”. Please wait for it to finish or stop it before creating a new mission.`)}
+                </span>
+              </p>
+            )}
+
+            {!noRobotPaired && !busyMission && robotMapping && (
+              <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs leading-5 text-amber-800">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  {vi
+                    ? 'Robot đang trong quá trình quét hoặc chuyển đổi bản đồ. Vui lòng hoàn tất trước khi tạo nhiệm vụ.'
+                    : 'Robot is currently scanning or switching maps. Please wait until it finishes.'}
+                </span>
+              </p>
+            )}
+
+            {!noRobotPaired && !busyMission && !robotMapping && robotOffline && (
+              <p className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs leading-5 text-slate-600">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+                <span>
+                  {vi
+                    ? 'Robot hiện đang ngoại tuyến — bạn vẫn có thể đưa nhiệm vụ vào hàng đợi, nhưng robot sẽ chỉ thực hiện khi trực tuyến trở lại.'
+                    : 'Robot is currently offline — you can queue the mission, and it will run once the robot comes back online.'}
+                </span>
+              </p>
+            )}
+
             {error && (
               <p className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs leading-5 text-rose-700">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -732,6 +803,7 @@ export const CreateMissionModal: React.FC<CreateMissionModalProps> = ({
                   workflows.length === 0 ||
                   !form.workflowId ||
                   !form.name.trim() ||
+                  createGuardBlocked ||
                   Boolean(mapBlock)
                 }
                 className="inline-flex h-9.5 items-center gap-2 rounded-xl bg-sky-600 px-5 text-xs font-semibold text-white shadow-sm transition hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"

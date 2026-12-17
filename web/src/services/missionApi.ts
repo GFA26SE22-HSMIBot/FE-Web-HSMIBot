@@ -2,6 +2,7 @@ const robotsMemoryCache = new Map<number, { data: HouseRobotSummary[]; timestamp
 
 import { authApi } from './authApi';
 import { MISSION_ERROR_MESSAGES } from './apiErrors';
+import { formatHttpFailureMessage } from './backendConnectivity';
 
 export type MissionStatus =
   | 'QUEUED'
@@ -174,7 +175,7 @@ const errorMessage = async (response: Response, fallback: string): Promise<strin
     return MISSION_ERROR_MESSAGES[code];
   }
   if (body?.message) return body.message;
-  return response.status ? `${fallback} (HTTP ${response.status})` : fallback;
+  return formatHttpFailureMessage(response, body?.message, fallback);
 };
 
 const pageQuery = (page: number, size: number, sort = 'createdAt,desc') => {

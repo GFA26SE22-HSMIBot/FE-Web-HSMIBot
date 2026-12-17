@@ -1290,7 +1290,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                 showToast(
                   isVI
                     ? '🤖 Đang kết nối với Robot để bắt đầu quét bản đồ...'
-                    : '🤖 Connecting to ROS2 Robot for SLAM LiDAR scan...'
+                    : '🤖 Connecting to Robot to start scanning the floor map...'
                 );
               }}
               onOpenImportModal={() => setIsImportModalOpen(true)}
@@ -1396,7 +1396,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                         ? 'bg-sky-600 text-white shadow-xs'
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
-                    title={isVI ? 'Bản đồ quét gốc từ cảm biến của Robot' : 'Raw Robot LiDAR occupancy map'}
+                    title={isVI ? 'Bản đồ quét gốc từ cảm biến của Robot' : 'Raw scanned robot floor map'}
                   >
                     {isVI ? 'Bản đồ quét' : 'Robot Map'}
                   </button>
@@ -1585,10 +1585,10 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                 <div className="bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-xl px-3.5 py-2 flex items-center gap-3 text-xs font-mono shadow-md text-slate-700">
                   <div className="flex items-center gap-1.5 text-sky-700">
                     <Bot className="w-3.5 h-3.5" />
-                    <span className="font-bold">{isVI ? 'Vị trí Robot:' : 'Robot Position:'}</span>
+                    <span className="font-bold">{isVI ? 'Hướng Robot:' : 'Robot Heading:'}</span>
                     <span className="font-semibold">
                       {displayedPose
-                        ? `[${displayedPose.x.toFixed(2)}m, ${displayedPose.y.toFixed(2)}m, ${(displayedPose.heading * 57.3).toFixed(1)}°]`
+                        ? `${Math.round(((displayedPose.heading * 180 / Math.PI) % 360 + 360) % 360)}°`
                         : '—'}
                     </span>
                   </div>
@@ -1608,11 +1608,6 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
                       )}
                     </>
                   )}
-                  <span className="text-slate-300">|</span>
-                  <div className="text-slate-500 text-[11px]">
-                    <span>Gốc: </span>
-                    <span className="text-slate-800 font-bold">[{(backendMap ? Number(backendMap.originX) : activeCatalog.originX).toFixed(2)}, {(backendMap ? Number(backendMap.originY) : activeCatalog.originY).toFixed(2)}]</span>
-                  </div>
                   <span className="text-slate-300">|</span>
                   <div className="text-emerald-700 text-[11px] font-bold">
                     {((backendMap ? Number(backendMap.resolution) : activeCatalog.resolution) * 100).toFixed(0)} {isVI ? 'cm/ô' : 'cm/cell'}

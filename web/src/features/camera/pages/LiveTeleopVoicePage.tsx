@@ -5,7 +5,6 @@ import {
 import type { Language } from '../../../types';
 import type { HouseDetail } from '../../../services/houseApi';
 import { RobotCameraFeed } from '../components/RobotCameraFeed';
-import { CameraMiniMapPip } from '../components/CameraMiniMapPip';
 import { TeleopPad } from '../components/TeleopPad';
 import { useLiveRobotStatus } from '../../mapping/hooks/useLiveRobotStatus';
 import { robotPositionFreshness } from '../../../services/robotLocation';
@@ -64,7 +63,7 @@ const CameraWorkspace: React.FC<{
         </div>
       )}
 
-      {/* Live Camera Viewport & Right Control Column (Compact Teleop + External 2D Map) */}
+      {/* Live Camera Viewport & Right Control Column (Compact Teleop) */}
       <div className="grid min-w-0 grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,0.95fr)]">
 
         {/* Left Column: Live Camera Viewport (unobstructed). Streaming is independent of Teleop and of any Mission. */}
@@ -92,9 +91,13 @@ const CameraWorkspace: React.FC<{
             <div className="rounded-xl border border-white/10 bg-black/60 px-3.5 py-2 font-mono text-[11px] text-slate-400" data-testid="camera-pose">
               <div className="flex items-center gap-2 text-xs font-bold text-white">
                 <Navigation className="h-4 w-4 text-blue-400" />
-                {vi
-                  ? `${poseFresh ? 'Vị trí hiện tại' : pose ? 'Vị trí gần nhất (cũ)' : 'Chưa có dữ liệu vị trí'}: ${pose ? `(${pose.x.toFixed(2)}, ${pose.y.toFixed(2)}) m` : '—'}`
-                  : `${poseFresh ? 'Current position' : pose ? 'Last known position (stale)' : 'Position unavailable'}: ${pose ? `(${pose.x.toFixed(2)}, ${pose.y.toFixed(2)}) m` : '—'}`}
+                {status?.online && status.currentZone?.zoneName
+                  ? (vi ? `Khu vực: ${status.currentZone.zoneName}` : `Area: ${status.currentZone.zoneName}`)
+                  : poseFresh
+                    ? (vi ? 'Robot đang hoạt động trên bản đồ' : 'Robot located on floor map')
+                    : pose
+                      ? (vi ? 'Vị trí gần nhất trên bản đồ' : 'Last known map location')
+                      : (vi ? 'Chưa có dữ liệu vị trí' : 'Location unavailable')}
               </div>
               <p className="mt-1">
                 {vi ? 'Hướng' : 'Heading'}: {heading === null ? '—' : heading.toFixed(0)}°
@@ -109,7 +112,7 @@ const CameraWorkspace: React.FC<{
           </div>
         </section>
 
-        {/* Right Column: Compact Teleop Motion Controller + Standalone 2D Map */}
+        {/* Right Column: Compact Teleop Motion Controller */}
         <div className="space-y-4 min-w-0">
           <section aria-labelledby="teleop-title" className="space-y-3 rounded-3xl border border-slate-200/90 bg-white p-4 shadow-2xs">
             <div className="flex min-w-0 items-center gap-2.5 border-b border-slate-100 pb-2.5">
@@ -137,14 +140,6 @@ const CameraWorkspace: React.FC<{
               density="compact"
             />
           </section>
-
-          <CameraMiniMapPip
-            houseId={houseId}
-            pose={pose}
-            online={Boolean(status?.online)}
-            lang={lang}
-            variant="card"
-          />
         </div>
 
       </div>
