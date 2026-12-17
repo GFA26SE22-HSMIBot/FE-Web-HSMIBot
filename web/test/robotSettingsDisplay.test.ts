@@ -22,4 +22,8 @@ test('settings robot panel reads host telemetry and does not hard-code identity'
   assert.doesNotMatch(source, /Nguồn dữ liệu/);
   assert.doesNotMatch(source, /HSMIBot Pi 5/);
   assert.doesNotMatch(source, /HSMI-PI5-001/);
+  assert.doesNotMatch(source, /Trạng Thái Vận Hành/);
+  assert.doesNotMatch(source, /Hệ thống dẫn đường/);
+  assert.doesNotMatch(source, /Trạng thái động cơ/);
+  assert.doesNotMatch(source, /Cảnh báo lỗi động cơ/);
 });

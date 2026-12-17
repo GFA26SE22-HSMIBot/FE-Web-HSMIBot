@@ -18,7 +18,6 @@ import {
   Plus,
   Trash2,
   Clock,
-  Activity,
   RefreshCw,
   Sparkles,
   ExternalLink,
@@ -174,7 +173,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const liveHost = liveRobotValue(robotOnline, primaryStatus?.host ?? null);
   const liveBatteryLevel = liveRobotValue(robotOnline, primaryStatus?.batteryLevel ?? null);
   const livePose = liveRobotValue(robotOnline, primaryStatus?.pose ?? null);
-  const liveNavigation = liveRobotValue(robotOnline, primaryStatus?.navigation ?? null);
 
   useEffect(() => {
     if (!houseId) {
@@ -937,39 +935,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             <span className="text-[11px] text-slate-400 block">{vi ? 'Độ trễ tín hiệu' : 'Packet Age'}</span>
                             <span className="font-extrabold font-mono text-slate-900 mt-0.5 block">
                               {livePose?.ageMs != null ? `${livePose.ageMs} ms` : '—'}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* ROS 2 Motor & Graph Status */}
-                      <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-3">
-                        <div className="flex items-center space-x-2">
-                          <Activity className="w-4 h-4 text-emerald-600" />
-                          <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                            {vi ? 'Trạng Thái Vận Hành & Di Chuyển' : 'Movement status'}
-                          </h3>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                          <div className="p-3 bg-white rounded-xl border border-slate-200 flex items-center justify-between">
-                            <span className="text-slate-600 font-semibold">{vi ? 'Hệ thống dẫn đường:' : 'Navigation:'}</span>
-                            <span className={`font-mono font-bold ${liveNavigation?.graphReady ? 'text-emerald-600' : 'text-slate-400'}`}>
-                              {liveNavigation ? (liveNavigation.graphReady ? (vi ? 'Sẵn sàng' : 'Ready') : (vi ? 'Đang chờ' : 'Waiting')) : '—'}
-                            </span>
-                          </div>
-
-                          <div className="p-3 bg-white rounded-xl border border-slate-200 flex items-center justify-between">
-                            <span className="text-slate-600 font-semibold">{vi ? 'Trạng thái động cơ:' : 'Motors:'}</span>
-                            <span className="font-mono font-bold text-slate-700">
-                              {liveNavigation ? (liveNavigation.armed ? (vi ? 'Đang hoạt động' : 'Active') : (vi ? 'Đang nghỉ' : 'Idle')) : '—'}
-                            </span>
-                          </div>
-
-                          <div className="p-3 bg-white rounded-xl border border-slate-200 flex items-center justify-between">
-                            <span className="text-slate-600 font-semibold">{vi ? 'Cảnh báo lỗi động cơ:' : 'Motor fault:'}</span>
-                            <span className={`font-mono font-bold ${liveNavigation?.faulted ? 'text-rose-600' : 'text-emerald-600'}`}>
-                              {liveNavigation ? (liveNavigation.faulted ? (vi ? 'Có lỗi' : 'Fault') : (vi ? 'Bình thường' : 'OK')) : '—'}
                             </span>
                           </div>
                         </div>
