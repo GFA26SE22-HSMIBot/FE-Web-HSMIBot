@@ -420,9 +420,9 @@ export const CreateMissionModal: React.FC<CreateMissionModalProps> = ({
                     onChange={(event) => setForm((prev) => ({ ...prev, robotId: event.target.value }))}
                     className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-500/10"
                   >
-                    {houseRobots.map((robot) => (
+                    {houseRobots.map((robot, index) => (
                       <option key={robot.robotId} value={robot.robotId}>
-                        {robot.robotName || `Robot #${robot.robotId}`}
+                        {robot.robotName || (houseRobots.length > 1 ? `Robot ${index + 1}` : 'Robot')}
                       </option>
                     ))}
                   </select>

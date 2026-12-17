@@ -96,8 +96,8 @@ export class WorkflowService {
 
     const newWf: WorkflowDefinition = {
       id: newId,
-      name: payload.name?.trim() || 'Kịch Bản Tùy Chỉnh Mới',
-      description: payload.description?.trim() || 'Kịch bản tùy chỉnh do người vận hành tạo',
+      name: payload.name?.trim() || 'Quy Trình Tùy Chỉnh Mới',
+      description: payload.description?.trim() || 'Quy trình tùy chỉnh do người vận hành tạo',
       type: 'CUSTOM',
       status: 'DRAFT',
       trigger: payload.trigger || 'manual',
@@ -157,7 +157,7 @@ export class WorkflowService {
       ...source,
       id: newId,
       name: `${source.name} (Bản sao)`,
-      description: `Bản sao tùy biến từ kịch bản "${source.name}"`,
+      description: `Bản sao tùy biến từ quy trình "${source.name}"`,
       type: 'CUSTOM', // Always CUSTOM when duplicated!
       status: 'DRAFT',
       steps: source.steps.map((st, idx) => ({
@@ -184,7 +184,7 @@ export class WorkflowService {
     }
 
     if (target.type === 'DEFAULT' || this.DEFAULT_WORKFLOW_IDS.includes(id)) {
-      throw new Error('Không thể xóa kịch bản mặc định của hệ thống. Vui lòng tạo bản sao để tùy chỉnh.');
+      throw new Error('Không thể xóa quy trình mặc định của hệ thống. Vui lòng tạo bản sao để tùy chỉnh.');
     }
 
     const filtered = list.filter(w => w.id !== id);

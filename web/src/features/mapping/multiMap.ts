@@ -228,14 +228,14 @@ export function workflowMapBlock(
   if (!workflow || workflow.mapId == null || !mapsLoaded) return null;
   if (!activeMap) return codeMessage('ACTIVE_MAP_NOT_SET');
   if (workflow.mapId === activeMap.mapId) return null;
-  const name = workflow.mapName ? `"${workflow.mapName}"` : `#${workflow.mapId}`;
+  const name = workflow.mapName ? `"${workflow.mapName}"` : 'bản đồ của quy trình';
   return `${codeMessage('WORKFLOW_MAP_NOT_ACTIVE')} (Bản đồ quy trình: ${name} · Bản đồ chính: "${activeMap.mapName}")`;
 }
 
 /** Display name of a workflow's map using the House list when the DTO has no mapName. */
 export function workflowMapName(workflow: { mapId?: number | null; mapName?: string | null } | null | undefined, maps: Pick<MapView, 'mapId' | 'mapName'>[]): string | null {
   if (!workflow || workflow.mapId == null) return null;
-  return workflow.mapName ?? maps.find(map => map.mapId === workflow.mapId)?.mapName ?? `Bản đồ #${workflow.mapId}`;
+  return workflow.mapName ?? maps.find(map => map.mapId === workflow.mapId)?.mapName ?? 'Bản đồ của quy trình';
 }
 
 /** Keeps only items of one map (items without mapId are assumed to come from a map-scoped fetch). */

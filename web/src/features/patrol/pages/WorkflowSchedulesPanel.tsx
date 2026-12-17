@@ -144,7 +144,7 @@ function humanizeCron(expr: string | null | undefined, vi: boolean): string {
   }
   const preset = CRON_PRESETS.find(p => p.expr === expr.trim());
   if (preset) return vi ? preset.labelVI : preset.labelEN;
-  return expr;
+  return vi ? 'Lịch lặp tùy chỉnh' : 'Custom repeat schedule';
 }
 
 const SCHEDULE_PAGE_SIZE = 9;
@@ -1241,7 +1241,7 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
 
                     {repeatMode === 'RAW' && (
                       <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-800">
-                        {vi ? 'Lịch này đang dùng lịch lặp nâng cao. Chọn Hằng ngày hoặc Theo thứ để thay bằng lịch mới; các lần đã ghi không đổi.' : `This schedule uses cron ${formData.cronExpression}. Choose Daily or Weekly to replace future slots.`}
+                        {vi ? 'Lịch này đang dùng lịch lặp nâng cao. Chọn Hằng ngày hoặc Theo thứ để thay bằng lịch mới; các lần đã ghi không đổi.' : 'This schedule uses a custom repeat pattern. Choose Daily or Weekly to replace future runs.'}
                       </div>
                     )}
 
@@ -1377,8 +1377,7 @@ export const WorkflowSchedulesPanel: React.FC<WorkflowSchedulesPanelProps> = ({
                           </div>
                           {item.missionId && (
                             <div className="text-[11px] text-slate-500">
-                              {vi ? 'Nhiệm vụ đã tạo: ' : 'Mission: '}
-                              <span className="font-mono font-semibold text-slate-700">#{item.missionId}</span>
+                              {vi ? 'Đã tạo nhiệm vụ tự động' : 'Mission created automatically'}
                             </div>
                           )}
                           {item.errorMessage && (

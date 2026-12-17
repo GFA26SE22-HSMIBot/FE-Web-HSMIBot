@@ -10,38 +10,35 @@ export const TARGET_STATUS_COLORS: Record<RouteTargetStatus | 'PLANNED', string>
 };
 
 export function ruleTypeLabel(ruleType: string, vi: boolean): string {
-  if (!vi) return ruleType;
-  if (ruleType === 'KEEP_OUT') return 'Khu vực cấm vào';
-  if (ruleType === 'FREE_SPEED') return 'Không giới hạn tốc độ';
-  if (ruleType === 'SPEED_LIMIT') return 'Giới hạn tốc độ';
+  if (ruleType === 'KEEP_OUT') return vi ? 'Khu vực cấm vào' : 'Restricted area';
+  if (ruleType === 'FREE_SPEED') return vi ? 'Không giới hạn tốc độ' : 'Normal speed';
+  if (ruleType === 'SPEED_LIMIT') return vi ? 'Giới hạn tốc độ' : 'Speed limit';
   return ruleType;
 }
 
 export function routeActionLabel(action: string, vi: boolean): string {
-  if (!vi) return action;
-  const labels: Record<string, string> = {
-    MOVE_TO_POINT: 'Đi tới điểm',
-    PATROL_ZONE: 'Tuần tra khu vực',
-    DOCK: 'Về trạm sạc',
-    RETURN_TO_DOCK: 'Về trạm sạc',
-    WAIT: 'Chờ',
+  const labels: Record<string, { vi: string; en: string }> = {
+    MOVE_TO_POINT: { vi: 'Đi tới điểm', en: 'Go to point' },
+    PATROL_ZONE: { vi: 'Tuần tra khu vực', en: 'Patrol area' },
+    DOCK: { vi: 'Về trạm sạc', en: 'Return to dock' },
+    RETURN_TO_DOCK: { vi: 'Về trạm sạc', en: 'Return to dock' },
+    WAIT: { vi: 'Chờ', en: 'Wait' },
   };
-  return labels[action] ?? action;
+  return labels[action]?.[vi ? 'vi' : 'en'] ?? action;
 }
 
 export function ruleLabel(policy: Pick<RoutePolicy, 'ruleType' | 'maxLinearVelocity' | 'maxAngularVelocity'>, vi: boolean): string {
   if (policy.ruleType === 'SPEED_LIMIT') {
     const linear = policy.maxLinearVelocity != null ? `${policy.maxLinearVelocity.toFixed(2)} m/s` : '?';
-    const angular = policy.maxAngularVelocity != null ? `${policy.maxAngularVelocity.toFixed(2)} rad/s` : '?';
-    return vi ? `Giới hạn tốc độ ≤ ${linear}` : `Speed limit ≤ ${linear} · ≤ ${angular}`;
+    return vi ? `Giới hạn tốc độ ≤ ${linear}` : `Speed limit ≤ ${linear}`;
   }
   if (policy.ruleType === 'FREE_SPEED') return vi ? 'Không giới hạn tốc độ' : 'No speed limit';
-  return vi ? 'Khu vực cấm vào' : 'Keep out';
+  return vi ? 'Khu vực cấm vào' : 'Restricted area';
 }
 
 export function enforcementLabel(enforcement: string, vi: boolean): string {
-  if (enforcement === 'ROBOT_SPEED_ZONE') return vi ? 'Robot giới hạn tốc độ khi vào vùng' : 'Robot caps speed inside the zone';
-  if (enforcement === 'PLAN_VALIDATION') return vi ? 'Hệ thống kiểm tra kế hoạch trước khi chạy' : 'Backend checks the plan before start';
+  if (enforcement === 'ROBOT_SPEED_ZONE') return vi ? 'Robot giới hạn tốc độ khi vào vùng' : 'Robot caps speed inside the area';
+  if (enforcement === 'PLAN_VALIDATION') return vi ? 'Hệ thống kiểm tra kế hoạch trước khi chạy' : 'System verifies the route before start';
   return vi ? 'Không áp dụng lên Robot' : 'Not enforced on the robot';
 }
 
@@ -57,14 +54,14 @@ export function targetStatusLabel(status: RouteTargetStatus | 'PLANNED', vi: boo
 export function evidenceLabel(source: RouteEvidenceSource, vi: boolean): string {
   const labels: Record<RouteEvidenceSource, [string, string]> = {
     STEP_RESULT: ['kết quả Robot', 'robot result'], STEP_STATUS: ['trạng thái bước', 'step status'],
-    TELEMETRY_PLAN_GOAL: ['điểm đến hiện tại của robot', 'current Nav2 goal'], ORDER_INFERRED: ['suy ra theo thứ tự', 'inferred from order'],
+    TELEMETRY_PLAN_GOAL: ['điểm đến hiện tại của robot', 'current robot destination'], ORDER_INFERRED: ['suy ra theo thứ tự', 'inferred from order'],
     NONE: ['chưa có bằng chứng', 'no evidence yet'],
   };
   return labels[source]?.[vi ? 0 : 1] ?? source;
 }
 
 export function targetLabel(target: RouteTarget, vi: boolean): string {
-  const name = target.endpointName || target.endpointKey || `(${target.x.toFixed(2)}, ${target.y.toFixed(2)})`;
+  const name = target.endpointName || target.endpointKey || (vi ? `Điểm #${target.seq}` : `Stop #${target.seq}`);
   if (target.kind === 'PATROL_RETURN') return vi ? `Quay lại ${name}` : `Back to ${name}`;
   if (target.kind === 'DOCK') return vi ? `Điểm đỗ ${name}` : `Dock ${name}`;
   if (target.kind === 'MAP_TARGET') return vi ? `Điểm chọn trên bản đồ ${name}` : `Map point ${name}`;

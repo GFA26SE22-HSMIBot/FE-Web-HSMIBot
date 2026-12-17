@@ -111,7 +111,7 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
               className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 hover:text-sky-600 font-semibold text-xs transition cursor-pointer shadow-2xs"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>{isVI ? 'Quay lại Danh sách Kịch bản' : 'Back to Workflow List'}</span>
+              <span>{isVI ? 'Quay lại Danh sách Quy trình' : 'Back to Workflow List'}</span>
             </button>
           </div>
 
@@ -127,7 +127,7 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
                 ? 'bg-slate-100 text-slate-700 border-slate-200'
                 : 'bg-purple-50 text-purple-700 border-purple-200'
             }`}>
-              {isDefault ? (isVI ? 'Kịch bản Mặc định' : 'Default Workflow') : (isVI ? 'Kịch bản Tùy chỉnh' : 'Custom Workflow')}
+              {isDefault ? (isVI ? 'Quy trình Mặc định' : 'Default Workflow') : (isVI ? 'Quy trình Tùy chỉnh' : 'Custom Workflow')}
             </span>
 
             {/* Status Badge */}
@@ -183,7 +183,7 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
             type="button"
             onClick={() => onDuplicateWorkflow(workflow.id)}
             className="px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer shadow-2xs"
-            title={isVI ? 'Nhân bản thành kịch bản tùy chỉnh mới' : 'Duplicate into new custom workflow'}
+            title={isVI ? 'Nhân bản thành quy trình tùy chỉnh mới' : 'Duplicate into new custom workflow'}
           >
             <Copy className="w-3.5 h-3.5 text-slate-500" />
             <span>{isVI ? 'Nhân bản' : 'Duplicate'}</span>
@@ -211,11 +211,11 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
               type="button"
               onClick={async () => {
                 const wfName = isVI ? (workflow.nameVI || workflow.name) : (workflow.nameEN || workflow.name);
-                const accepted = await confirm({ title: isVI ? 'Xóa kịch bản này?' : 'Delete this workflow?', description: isVI ? `“${wfName}” sẽ bị xóa khỏi thư viện kịch bản và không thể khôi phục bằng nút hoàn tác.` : `“${wfName}” will be removed from the workflow library and cannot be restored with an undo action.`, confirmLabel: isVI ? 'Xóa kịch bản' : 'Delete workflow', cancelLabel: isVI ? 'Giữ lại' : 'Keep workflow', tone: 'danger' });
+                const accepted = await confirm({ title: isVI ? 'Xóa quy trình này?' : 'Delete this workflow?', description: isVI ? `“${wfName}” sẽ bị xóa khỏi thư viện quy trình và không thể khôi phục bằng nút hoàn tác.` : `“${wfName}” will be removed from the workflow library and cannot be restored with an undo action.`, confirmLabel: isVI ? 'Xóa quy trình' : 'Delete workflow', cancelLabel: isVI ? 'Giữ lại' : 'Keep workflow', tone: 'danger' });
                 if (accepted) onDeleteWorkflow(workflow.id);
               }}
               className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 rounded-xl transition cursor-pointer"
-              title={isVI ? 'Xóa kịch bản tùy chỉnh này' : 'Delete this custom workflow'}
+              title={isVI ? 'Xóa quy trình tùy chỉnh này' : 'Delete this custom workflow'}
             >
               <Trash2 className="w-4 h-4" />
             </button>
@@ -302,7 +302,7 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
           <div className="flex items-center space-x-2">
             <CalendarClock className="w-4 h-4 text-[#0284C7]" />
             <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">
-              {isVI ? 'LỊCH TUẦN TRA ÁP DỤNG KỊCH BẢN NÀY' : 'ACTIVE SCHEDULES USING THIS WORKFLOW'}
+              {isVI ? 'LỊCH TUẦN TRA ÁP DỤNG QUY TRÌNH NÀY' : 'ACTIVE SCHEDULES USING THIS WORKFLOW'}
             </h3>
             <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
               {activeSchedules.length}
@@ -324,7 +324,7 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
         {activeSchedules.length === 0 ? (
           <div className="py-6 text-center text-slate-400">
             <p className="text-xs font-medium">
-              {isVI ? 'Chưa có lịch tuần tra nào được cấu hình cho kịch bản này.' : 'No patrol schedules currently configured for this workflow.'}
+              {isVI ? 'Chưa có lịch tuần tra nào được cấu hình cho quy trình này.' : 'No patrol schedules currently configured for this workflow.'}
             </p>
           </div>
         ) : (
@@ -393,7 +393,7 @@ export const WorkflowDetailView: React.FC<WorkflowDetailViewProps> = ({
           {workflow.steps.length === 0 ? (
             <div className="py-12 text-center text-slate-400 border border-dashed border-slate-200 rounded-xl">
               <p className="text-xs font-semibold">
-                {isVI ? 'Kịch bản này chưa có bước nào.' : 'This workflow has no steps.'}
+                {isVI ? 'Quy trình này chưa có bước nào.' : 'This workflow has no steps.'}
               </p>
               <button
                 type="button"

@@ -145,14 +145,14 @@ describe('Tab SWR data caches, prefetchers & 3D split', () => {
     clearAllHouseDataCaches();
   });
 
-  it('keeps houseDataCaches UI-free and splits SimulationWorkspacePanel lazily in MissionCoordinationPage', () => {
+  it('keeps houseDataCaches UI-free and removes SimulationWorkspacePanel from MissionCoordinationPage', () => {
     const cachesSrc = readSrc('../src/services/houseDataCaches.ts');
     const missionPageSrc = readSrc('../src/features/patrol/pages/MissionCoordinationPage.tsx');
     const firePageSrc = readSrc('../src/features/fire/pages/FireMatrixPage.tsx');
     const layoutSrc = readSrc('../src/layouts/MainLayout/AppLayout.tsx');
 
     assert.equal(/from '\.\.\/features\/|from "react"/.test(cachesSrc), false, 'cache layer must stay UI-free');
-    assert.match(missionPageSrc, /React\.lazy\(\(\) => preloadSimulationWorkspaceChunk\(\)\)/);
+    assert.doesNotMatch(missionPageSrc, /SimulationWorkspacePanel|preloadSimulationWorkspaceChunk/);
     assert.match(firePageSrc, /getCachedFireSensors/);
     assert.match(layoutSrc, /handlePrefetchTab/);
     assert.match(layoutSrc, /seedIncidentsFromAlertList/);
@@ -303,20 +303,14 @@ describe('Tab SWR data caches, prefetchers & 3D split', () => {
     }
   });
 
-  it('keeps Tier-2 sub-tab warmup wired while never preloading 3D simulation inside useEffect', () => {
+  it('keeps Tier-2 sub-tab warmup wired and omits the simulation tab', () => {
     const missionPageSrc = readSrc('../src/features/patrol/pages/MissionCoordinationPage.tsx');
     const familyPageSrc = readSrc('../src/features/family/pages/FamilyMembersPage.tsx');
     const settingsPageSrc = readSrc('../src/features/settings/pages/SettingsPage.tsx');
 
     assert.match(missionPageSrc, /prefetchWorkflowDefinitions\(houseId\)/);
     assert.match(missionPageSrc, /prefetchWorkflowSchedules\(houseId\)/);
-    assert.match(missionPageSrc, /onMouseEnter=\{\(\) => \{ void preloadSimulationWorkspaceChunk\(\); \}\}/);
-
-    // Ensure preloadSimulationWorkspaceChunk is NOT called inside any useEffect
-    const effectMatches = missionPageSrc.match(/useEffect\([\s\S]*?\n  \}, \[/g) || [];
-    for (const block of effectMatches) {
-      assert.equal(block.includes('preloadSimulationWorkspaceChunk'), false, '3D simulation chunk must not be preloaded inside useEffect');
-    }
+    assert.doesNotMatch(missionPageSrc, /Không Gian Mô Phỏng|SimulationWorkspacePanel/);
 
     assert.match(familyPageSrc, /prefetchHouseVisitorsData\(houseId\)/);
     assert.match(familyPageSrc, /prefetchHouseAccessPolicyData\(houseId\)/);

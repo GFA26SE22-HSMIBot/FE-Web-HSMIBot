@@ -10,6 +10,7 @@ import {
   MissionEventView, MissionExecutionView, MissionView, missionApi,
 } from '../../../services/missionApi';
 import { WorkflowDefinition, workflowApi } from '../../../services/workflowApi';
+import { formatEventType } from '../missionEndUserCopy';
 import { SlamCanvas } from '../../mapping/components/SlamCanvas';
 import { GazeboClassroomView } from './GazeboClassroomView';
 import { useLiveRobotStatus } from '../../mapping/hooks/useLiveRobotStatus';
@@ -206,7 +207,7 @@ export const SimulationWorkspacePanel: React.FC<{
       });
       const started = await missionApi.start(created.id);
       setSelectedId(started.id);
-      setNotice({ ok: true, text: vi ? `Đã bắt đầu nhiệm vụ #${started.id}.` : `Started mission #${started.id}.` });
+      setNotice({ ok: true, text: vi ? `Đã bắt đầu nhiệm vụ "${started.name}".` : `Started mission "${started.name}".` });
       await refreshMissions();
     } catch (cause: unknown) {
       setNotice({ ok: false, text: cause instanceof Error ? cause.message : (vi ? 'Không bắt đầu được nhiệm vụ.' : 'Could not start the mission.') });
@@ -259,7 +260,7 @@ export const SimulationWorkspacePanel: React.FC<{
         <section className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xs">
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
             <div>
-              <h2 className="text-sm font-bold text-slate-900">{vi ? 'Bản đồ & vị trí robot' : 'Map and robot pose'}</h2>
+              <h2 className="text-sm font-bold text-slate-900">{vi ? 'Bản đồ & vị trí robot' : 'Map and robot position'}</h2>
               <p className="text-[11px] text-slate-500">{displayMap?.mapName || (mapError || (vi ? 'Chưa có bản đồ.' : 'No map.'))}</p>
             </div>
             {!gazeboMode && (
@@ -388,7 +389,7 @@ export const SimulationWorkspacePanel: React.FC<{
                     item.id === selectedId ? 'bg-sky-50 ring-1 ring-sky-200' : 'hover:bg-slate-50'
                   }`}
                 >
-                  <span className="font-semibold text-slate-800">#{item.id} {item.name}</span>
+                  <span className="font-semibold text-slate-800">{item.name}</span>
                   <span className="text-[10px] font-semibold text-slate-500">
                     {({
                       QUEUED: vi ? 'Đang chờ' : 'Queued',
@@ -424,7 +425,7 @@ export const SimulationWorkspacePanel: React.FC<{
                     CHECK_IF: vi ? 'Kiểm tra điều kiện' : 'Check condition',
                     READ_ENVIRONMENT: vi ? 'Đo môi trường' : 'Read environment',
                     ANALYZE_VISION: vi ? 'Quan sát bằng camera' : 'Analyze vision',
-                    CAPTURE_MEDIA: vi ? 'Chụp ảnh / Quay video' : 'Capture media',
+                    CAPTURE_MEDIA: vi ? 'Chụp ảnh' : 'Take photo',
                     PLAY_AUDIO: vi ? 'Phát loa' : 'Play audio',
                     LOG_EVENT: vi ? 'Ghi nhận sự kiện' : 'Log event',
                     PUSH_ALERT: vi ? 'Gửi cảnh báo' : 'Push alert',
@@ -452,7 +453,7 @@ export const SimulationWorkspacePanel: React.FC<{
                       CHECK_IF: vi ? 'Kiểm tra điều kiện' : 'Check condition',
                       READ_ENVIRONMENT: vi ? 'Đo môi trường' : 'Read environment',
                       ANALYZE_VISION: vi ? 'Quan sát bằng camera' : 'Analyze vision',
-                      CAPTURE_MEDIA: vi ? 'Chụp ảnh / Quay video' : 'Capture media',
+                      CAPTURE_MEDIA: vi ? 'Chụp ảnh' : 'Take photo',
                       PLAY_AUDIO: vi ? 'Phát loa' : 'Play audio',
                       LOG_EVENT: vi ? 'Ghi nhận sự kiện' : 'Log event',
                       PUSH_ALERT: vi ? 'Gửi cảnh báo' : 'Push alert',
@@ -483,7 +484,7 @@ export const SimulationWorkspacePanel: React.FC<{
                 <li>{vi ? 'Chưa có sự kiện nào cho nhiệm vụ này.' : 'No events recorded for this mission.'}</li>
               ) : events.map((event) => (
                 <li key={event.id}>
-                  <span className="font-semibold text-slate-800">{event.title || (vi ? 'Sự kiện hệ thống' : event.eventType)}</span>
+                  <span className="font-semibold text-slate-800">{event.title || formatEventType(event.eventType, vi)}</span>
                   {event.title && event.message ? ` · ${event.message}` : ''}
                 </li>
               ))}

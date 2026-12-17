@@ -58,7 +58,7 @@ const goalTone: Record<string, string> = {
 const ErrorBox: React.FC<{ error: Failure | null; isVI: boolean }> = ({ error, isVI }) => error ? (
   <p role="alert" className="flex items-start gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-[11px] leading-4 text-rose-700">
     <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-    <span>{error.message}{!isVI && error.code && <span className="ml-1 font-mono text-[10px] text-rose-500">({error.code})</span>}</span>
+    <span>{error.message}</span>
   </p>
 ) : null;
 
@@ -177,7 +177,7 @@ export const NavigationOpsPanel: React.FC<NavigationOpsPanelProps> = ({
     : !map ? codeMessage('ACTIVE_MAP_NOT_SET')
     : mapBlockReason ? mapBlockReason
     : goalActive ? (isVI ? 'Đang có mục tiêu di chuyển chưa hoàn tất.' : 'A navigation goal is still active.')
-    : missionActive ? (isVI ? `Robot đang thực hiện Nhiệm vụ #${otherMission!.id}.` : `Robot has unfinished mission #${otherMission!.id}.`)
+    : missionActive ? (isVI ? `Robot đang thực hiện ${otherMission!.name ? `nhiệm vụ "${otherMission!.name}"` : 'một nhiệm vụ khác'}.` : `Robot has ${otherMission!.name ? `unfinished mission "${otherMission!.name}"` : 'an unfinished mission'}.`)
     : null;
 
   const selectTool = (next: PoseTool) => {

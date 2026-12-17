@@ -3,8 +3,8 @@ import { WorkflowDefinition, MissionInstance } from './workflowTypes';
 export const INITIAL_WORKFLOWS: WorkflowDefinition[] = [
   {
     id: 'wf_mini_villa_patrol',
-    name: 'Kịch bản 1: Tuần tra Tổng Thể Biệt Thự Mini (Sân Vườn -> Phòng Khách -> Phòng Ngủ 1)',
-    nameVI: 'Kịch bản 1: Tuần tra Tổng Thể Biệt Thự Mini (Sân Vườn -> Phòng Khách -> Phòng Ngủ 1)',
+    name: 'Quy trình 1: Tuần tra Tổng Thể Biệt Thự Mini (Sân Vườn -> Phòng Khách -> Phòng Ngủ 1)',
+    nameVI: 'Quy trình 1: Tuần tra Tổng Thể Biệt Thự Mini (Sân Vườn -> Phòng Khách -> Phòng Ngủ 1)',
     nameEN: 'Workflow 1: Mini Villa Comprehensive Patrol (Garden -> Living Room -> Bedroom 1)',
     description: 'Tuần tra an ninh tự động 5 bước: Sân vườn, Cửa chính, Phòng khách & Phòng ngủ 1 theo mặt bằng thực tế 5m x 6m',
     descriptionVI: 'Tuần tra an ninh tự động 5 bước: Sân vườn, Cửa chính, Phòng khách & Phòng ngủ 1 theo mặt bằng thực tế 5m x 6m',
@@ -103,8 +103,8 @@ export const INITIAL_WORKFLOWS: WorkflowDefinition[] = [
   },
   {
     id: 'wf_fire_security',
-    name: 'Kịch bản 2: Giám Sát Môi Trường & Báo Cháy (Bếp & Khu Ăn Uống)',
-    nameVI: 'Kịch bản 2: Giám Sát Môi Trường & Báo Cháy (Bếp & Khu Ăn Uống)',
+    name: 'Quy trình 2: Giám Sát Môi Trường & Báo Cháy (Bếp & Khu Ăn Uống)',
+    nameVI: 'Quy trình 2: Giám Sát Môi Trường & Báo Cháy (Bếp & Khu Ăn Uống)',
     nameEN: 'Workflow 2: Environmental Monitoring & Gas/Fire Sweep (Kitchen & Dining)',
     description: 'Quy trình kiểm tra an toàn khí gas và nhiệt độ tại khu vực bếp nấu và bàn ăn',
     descriptionVI: 'Quy trình kiểm tra an toàn khí gas và nhiệt độ tại khu vực bếp nấu và bàn ăn',
@@ -184,11 +184,11 @@ export const INITIAL_WORKFLOWS: WorkflowDefinition[] = [
   },
   {
     id: 'wf_guest_welcome',
-    name: 'Kịch bản 3: Đón Tiếp & Dẫn Đường Khách (Sân Vườn -> Phòng Khách)',
-    nameVI: 'Kịch bản 3: Đón Tiếp & Dẫn Đường Khách (Sân Vườn -> Phòng Khách)',
+    name: 'Quy trình 3: Đón Tiếp & Dẫn Đường Khách (Sân Vườn -> Phòng Khách)',
+    nameVI: 'Quy trình 3: Đón Tiếp & Dẫn Đường Khách (Sân Vườn -> Phòng Khách)',
     nameEN: 'Workflow 3: Guest Welcome & Escort (Garden -> Living Room)',
-    description: 'Kịch bản tự động khi có khách bấm chuông tại sân vườn: chào hỏi, dẫn đường và phục vụ',
-    descriptionVI: 'Kịch bản tự động khi có khách bấm chuông tại sân vườn: chào hỏi, dẫn đường và phục vụ',
+    description: 'Quy trình tự động khi có khách bấm chuông tại sân vườn: chào hỏi, dẫn đường và phục vụ',
+    descriptionVI: 'Quy trình tự động khi có khách bấm chuông tại sân vườn: chào hỏi, dẫn đường và phục vụ',
     descriptionEN: 'Concierge workflow triggered on doorbell: welcome guests, escort to living room sofa',
     type: 'DEFAULT',
     status: 'ACTIVE',
@@ -256,8 +256,8 @@ export const INITIAL_WORKFLOWS: WorkflowDefinition[] = [
   },
   {
     id: 'wf_night_patrol',
-    name: 'Kịch bản 4: Kiểm Tra An Ninh Toàn Bộ Nhà Ban Đêm & Khóa Cửa',
-    nameVI: 'Kịch bản 4: Kiểm Tra An Ninh Toàn Bộ Nhà Ban Đêm & Khóa Cửa',
+    name: 'Quy trình 4: Kiểm Tra An Ninh Toàn Bộ Nhà Ban Đêm & Khóa Cửa',
+    nameVI: 'Quy trình 4: Kiểm Tra An Ninh Toàn Bộ Nhà Ban Đêm & Khóa Cửa',
     nameEN: 'Workflow 4: Night Security Lockup & Perimeter Check',
     description: 'Kiểm tra chốt cửa chính, hành lang các phòng ngủ, rà soát thiết bị điện trước giờ ngủ',
     descriptionVI: 'Kiểm tra chốt cửa chính, hành lang các phòng ngủ, rà soát thiết bị điện trước giờ ngủ',
@@ -331,7 +331,7 @@ export const INITIAL_WORKFLOWS: WorkflowDefinition[] = [
 export const INITIAL_ACTIVE_MISSION: MissionInstance = {
   id: 'Nhiệm vụ #1024',
   workflowId: 'wf_mini_villa_patrol',
-  workflowName: 'Kịch bản 1: Tuần tra Tổng Thể Biệt Thự Mini',
+  workflowName: 'Quy trình 1: Tuần tra Tổng Thể Biệt Thự Mini',
   robotId: 'robot_alpha_01',
   robotName: 'HSMIBot Alpha',
   status: 'RUNNING',
@@ -391,8 +391,8 @@ export const INITIAL_ACTIVE_MISSION: MissionInstance = {
 export const MISSION_HISTORY = [
   {
     id: 'Nhiệm vụ #1023',
-    workflowName: 'Kịch bản 2: Giám Sát Môi Trường & Báo Cháy',
-    workflowNameVI: 'Kịch bản 2: Giám Sát Môi Trường & Báo Cháy',
+    workflowName: 'Quy trình 2: Giám Sát Môi Trường & Báo Cháy',
+    workflowNameVI: 'Quy trình 2: Giám Sát Môi Trường & Báo Cháy',
     workflowNameEN: 'Workflow 2: Environmental Monitoring & Gas/Fire Sweep',
     robotName: 'HSMIBot Alpha',
     trigger: 'Định kỳ 2 giờ',
@@ -409,8 +409,8 @@ export const MISSION_HISTORY = [
   },
   {
     id: 'Nhiệm vụ #1022',
-    workflowName: 'Kịch bản 3: Đón Tiếp & Dẫn Đường Khách',
-    workflowNameVI: 'Kịch bản 3: Đón Tiếp & Dẫn Đường Khách',
+    workflowName: 'Quy trình 3: Đón Tiếp & Dẫn Đường Khách',
+    workflowNameVI: 'Quy trình 3: Đón Tiếp & Dẫn Đường Khách',
     workflowNameEN: 'Workflow 3: Guest Welcome & Escort',
     robotName: 'HSMIBot Alpha',
     trigger: 'Chuông cửa',
@@ -427,8 +427,8 @@ export const MISSION_HISTORY = [
   },
   {
     id: 'Nhiệm vụ #1021',
-    workflowName: 'Kịch bản 4: Kiểm Tra An Ninh Toàn Bộ Nhà Ban Đêm',
-    workflowNameVI: 'Kịch bản 4: Kiểm Tra An Ninh Toàn Bộ Nhà Ban Đêm',
+    workflowName: 'Quy trình 4: Kiểm Tra An Ninh Toàn Bộ Nhà Ban Đêm',
+    workflowNameVI: 'Quy trình 4: Kiểm Tra An Ninh Toàn Bộ Nhà Ban Đêm',
     workflowNameEN: 'Workflow 4: Night Security Lockup & Perimeter Check',
     robotName: 'HSMIBot Alpha',
     trigger: 'Lịch 23:00',

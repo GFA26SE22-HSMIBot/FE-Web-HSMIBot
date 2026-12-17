@@ -227,7 +227,7 @@ test('workflows use their own map; Start is blocked when it is not the Active Ma
   assert.equal(workflowMapBlock({ mapId: 2 }, null, false), null, 'not judged before the maps are loaded');
   assert.equal(workflowMapName({ mapId: 2 }, [item(2)]), 'Map 2');
   assert.equal(workflowMapName({ mapId: 2, mapName: 'Tầng 2' }, []), 'Tầng 2');
-  assert.equal(workflowMapName({ mapId: 9 }, []), 'Bản đồ #9');
+  assert.equal(workflowMapName({ mapId: 9 }, []), 'Bản đồ của quy trình');
   assert.equal(workflowMapName({ mapId: null }, [item(1)]), null);
 });
 

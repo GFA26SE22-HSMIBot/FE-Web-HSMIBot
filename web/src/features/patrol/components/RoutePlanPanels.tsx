@@ -86,8 +86,8 @@ export const MissionRoutePanel: React.FC<{ missionId: number; missionStatus?: st
     return (
       <p className="text-xs text-slate-500">
         {vi
-          ? 'Nhiệm vụ này không có kế hoạch lộ trình (không có bước di chuyển, hoặc bắt đầu trước khi hệ thống lưu kế hoạch).'
-          : 'This Mission has no route plan (no navigation steps, or it started before plans were recorded).'}
+          ? 'Nhiệm vụ này không có lộ trình di chuyển trên bản đồ.'
+          : 'This mission has no map route to display.'}
       </p>
     );
   }
@@ -123,7 +123,7 @@ export const WorkflowRoutePreviewPanel: React.FC<{ houseId: number; workflowId: 
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <p className="text-[11px] text-slate-600">
-          {vi ? 'Lộ trình hệ thống sẽ áp dụng nếu bắt đầu nhiệm vụ ngay bây giờ (theo bản đã lưu).' : 'The route the Backend would freeze if a Mission started now (saved version).'}
+          {vi ? 'Lộ trình hệ thống sẽ áp dụng nếu bắt đầu nhiệm vụ ngay bây giờ (theo bản đã lưu).' : 'Preview of the route the robot will follow based on the saved workflow.'}
         </p>
         <button type="button" onClick={() => void load()} disabled={loading}
           className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
@@ -136,7 +136,7 @@ export const WorkflowRoutePreviewPanel: React.FC<{ houseId: number; workflowId: 
       {preview && !preview.plan && (
         <ul className="space-y-1 text-[11px] text-rose-700">
           {preview.issues.length
-            ? preview.issues.map(issue => <li key={`${issue.code}|${issue.message}`}>{!vi && <><span className="font-mono">{issue.code}</span> — </>}{issue.message}</li>)
+            ? preview.issues.map(issue => <li key={`${issue.code}|${issue.message}`}>{issue.message}</li>)
             : <li>{vi ? 'Quy trình không có bước di chuyển nên không có lộ trình.' : 'This workflow has no navigation steps, so there is no route.'}</li>}
         </ul>
       )}

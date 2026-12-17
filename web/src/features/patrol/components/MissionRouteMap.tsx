@@ -68,7 +68,7 @@ export const MissionRouteMap: React.FC<Props> = ({ plan, view, issues, vi }) => 
         </span>
         <span className={`rounded-md px-2 py-0.5 font-semibold ${frozen ? 'bg-slate-100 text-slate-700' : 'bg-sky-50 text-sky-700'}`}>
           {frozen
-            ? (vi ? 'Đã chốt khi bắt đầu' : `Frozen at start (v${plan.planVersion})`)
+            ? (vi ? 'Đã chốt khi bắt đầu' : 'Fixed at start')
             : (vi ? 'Xem trước theo dữ liệu hiện tại' : 'Preview from current data')}
         </span>
       </div>
@@ -76,7 +76,7 @@ export const MissionRouteMap: React.FC<Props> = ({ plan, view, issues, vi }) => 
       {allIssues.length > 0 && (
         <ul className="space-y-1 rounded-xl border border-rose-200 bg-rose-50 p-3 text-[11px] text-rose-800">
           <li className="font-bold">{vi ? 'Nhiệm vụ sẽ không thể bắt đầu do các lỗi sau:' : 'The Mission will be refused at start:'}</li>
-          {allIssues.map(issue => <li key={`${issue.code}|${issue.message}`}>{!vi && <><span className="font-mono">{issue.code}</span> — </>}{issue.message}</li>)}
+          {allIssues.map(issue => <li key={`${issue.code}|${issue.message}`}>{issue.message}</li>)}
         </ul>
       )}
 
@@ -155,7 +155,7 @@ export const MissionRouteMap: React.FC<Props> = ({ plan, view, issues, vi }) => 
       {!frame.fromMap && (
         <p className="text-[11px] text-amber-700">
           {error
-            ? (vi ? `Không tải được bản đồ (${error}); chỉ vẽ hình học của kế hoạch.` : `Map could not be loaded (${error}); drawing plan geometry only.`)
+            ? (vi ? 'Không tải được bản đồ nền; chỉ hiển thị sơ đồ các điểm dừng.' : 'Map background could not be loaded; showing planned stops only.')
             : map && isRotatedMap(map)
               ? (vi ? 'Bản đồ có góc xoay nên không vẽ ảnh nền.' : 'Rotated map: background not drawn.')
               : (vi ? 'Đang tải bản đồ…' : 'Loading map…')}
@@ -164,26 +164,26 @@ export const MissionRouteMap: React.FC<Props> = ({ plan, view, issues, vi }) => 
       {view && trajectory.length > 0 && (
         <p className="text-[10px] text-slate-500">
           {vi
-            ? `Vị trí đã ghi nhận là mẫu thưa (khoảng ${view.observedTrajectory.sampleIntervalSeconds} giây/mẫu), không phải toàn bộ quỹ đạo.`
-            : `Recorded positions are sparse samples (about every ${view.observedTrajectory.sampleIntervalSeconds}s), not the full trajectory.`}
+            ? `Vị trí được cập nhật định kỳ mỗi ${view.observedTrajectory.sampleIntervalSeconds} giây để minh họa hướng đi của robot.`
+            : `Positions are recorded every ${view.observedTrajectory.sampleIntervalSeconds}s to show the robot path.`}
         </p>
       )}
 
       {live && (
         <div className="rounded-xl border border-sky-100 bg-sky-50/60 p-3 text-[11px] text-sky-900">
           <p className="font-semibold">
-            {vi ? 'Robot' : 'Robot'}: ({live.pose.x.toFixed(2)}, {live.pose.y.toFixed(2)}) · {vi ? 'giới hạn hiện tại' : 'current limit'} ≤ {live.effectiveMaxLinearVelocity.toFixed(2)} m/s{!vi ? `, ≤ ${live.effectiveMaxAngularVelocity.toFixed(2)} rad/s` : ''}
+            {vi ? 'Khu vực hiện tại' : 'Current area'}: {live.currentZone?.zoneName ?? (vi ? 'Chưa xác định' : 'Unknown')}
           </p>
           <p className="mt-0.5">
-            {vi ? 'Khu vực' : 'Area'}: {live.currentZone?.zoneName ?? (vi ? 'Chưa xác định' : 'Unknown')}
+            {vi ? 'Tốc độ tối đa cho phép' : 'Max speed allowed'}: ≤ {live.effectiveMaxLinearVelocity.toFixed(2)} m/s
           </p>
           <p className="mt-0.5">
             {live.activePolicyIds.length
               ? `${vi ? 'Đang trong' : 'Inside'}: ${live.activePolicyIds.map(id => { const p = policyById.get(id); return p ? `${p.zoneName || p.zoneKey} (${ruleLabel(p, vi)})` : id; }).join('; ')}`
-              : (vi ? 'Không nằm trong khu vực có giới hạn.' : 'Not inside a rule zone.')}
+              : (vi ? 'Không nằm trong khu vực có giới hạn.' : 'Not inside a restricted or speed-limit area.')}
           </p>
           {!live.velocityReported && (
-            <p className="mt-0.5 text-sky-700">{vi ? 'Robot chưa gửi vận tốc thực tế; giới hạn trên được suy ra từ kế hoạch và vị trí.' : 'The robot does not report velocity; the limit above is derived from the plan and position.'}</p>
+            <p className="mt-0.5 text-sky-700">{vi ? 'Tốc độ tối đa được áp dụng theo khu vực hiện tại trên lộ trình.' : "Speed limit is applied based on the robot's current area along the route."}</p>
           )}
         </div>
       )}
@@ -193,7 +193,7 @@ export const MissionRouteMap: React.FC<Props> = ({ plan, view, issues, vi }) => 
           <li key={step.workflowStepId} className="rounded-xl border border-slate-200 bg-white p-2.5 text-[11px]">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-semibold text-slate-800">
-                {step.name} <span className={vi ? 'font-normal text-slate-500' : 'font-mono text-slate-500'}>· {routeActionLabel(step.action, vi)}{!vi && step.zoneKey ? ` · ${step.zoneKey}` : ''}</span>
+                {step.name} <span className="font-normal text-slate-500">· {routeActionLabel(step.action, vi)}</span>
                 {step.conditional && <span className="ml-1 rounded bg-amber-100 px-1 text-amber-800">{vi ? 'có thể bỏ qua theo điều kiện' : 'conditional step'}</span>}
                 {step.returnToStart && <span className="ml-1 rounded bg-slate-100 px-1 text-slate-700">{vi ? 'quay lại điểm đầu' : 'returns to start'}</span>}
               </span>
@@ -231,7 +231,7 @@ export const MissionRouteMap: React.FC<Props> = ({ plan, view, issues, vi }) => 
       {warnings.length > 0 && (
         <ul className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-900">
           <li className="font-bold">{vi ? 'Lưu ý về lộ trình' : 'Route notes'}</li>
-          {warnings.map(issue => <li key={`${issue.code}|${issue.message}`}>{!vi && <><span className="font-mono">{issue.code}</span> — </>}{issue.message}</li>)}
+          {warnings.map(issue => <li key={`${issue.code}|${issue.message}`}>{issue.message}</li>)}
         </ul>
       )}
     </div>

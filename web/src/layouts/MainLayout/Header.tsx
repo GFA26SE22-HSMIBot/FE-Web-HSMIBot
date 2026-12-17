@@ -15,7 +15,6 @@ import {
   GitBranch,
   CalendarClock,
   ClipboardList,
-  FlaskConical,
   History,
   Users,
   Flame,
@@ -164,7 +163,7 @@ function getTabHeaderMeta(
       return {
         title: vi ? 'Quy trình robot' : 'Robot Workflows',
         subtitle: vi
-          ? 'Quản lý và thiết kế các kịch bản tuần tra, di chuyển tự động cho robot.'
+          ? 'Quản lý và thiết kế các quy trình tuần tra, di chuyển tự động cho robot.'
           : 'Manage and design automated patrol and navigation workflows for the robot.',
         icon: <GitBranch className="w-5 h-5" />,
         badgeClass: 'bg-sky-50 border-sky-200/80 text-sky-600',
@@ -186,15 +185,6 @@ function getTabHeaderMeta(
           : 'Track active robot mission executions and patrol progression.',
         icon: <ClipboardList className="w-5 h-5" />,
         badgeClass: 'bg-sky-50 border-sky-200/80 text-sky-600',
-      };
-    case 'mission_test':
-      return {
-        title: vi ? 'Mô phỏng nhiệm vụ' : 'Mission Simulation',
-        subtitle: vi
-          ? 'Không gian thử nghiệm và mô phỏng chạy quy trình an toàn trên bản đồ.'
-          : 'Test workspace and dry-run simulation for patrol workflows.',
-        icon: <FlaskConical className="w-5 h-5" />,
-        badgeClass: 'bg-amber-50 border-amber-200/80 text-amber-600',
       };
     case 'mission_events':
       return {
