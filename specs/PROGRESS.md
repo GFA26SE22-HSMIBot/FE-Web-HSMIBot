@@ -9,6 +9,8 @@
 
 ## 1. Bảng Tóm Tắt Hiện Trạng (Current Status Summary)
 
+**2026-12-17 — Cài đặt tốc độ nhiệm vụ:** Trang Robot & phần cứng cho OWNER lưu tốc độ di chuyển và xoay của khu vực thường và khu vực giới hạn. Ngưỡng di chuyển 0.05–0.25 m/s. MEMBER chỉ xem. Dữ liệu lấy từ Backend, không dùng giá trị giả.
+
 **2026-12-17 — Cài đặt Robot & phần cứng:** Trang Cài đặt không còn giữ số liệu pin/vị trí/CPU khi Robot ngoại tuyến. Tên và serial đăng ký lấy từ Backend; hostname, serial bo mạch, CPU, bộ nhớ và thời gian chạy lấy từ telemetry khi Robot trực tuyến.
 
 **2026-12-17 — Cài đặt Robot gọn hơn:** Bỏ bốn ô Tên Robot, Số Serial, Trạng thái kết nối và Nguồn dữ liệu. Trạng thái trực tuyến vẫn hiện ở thanh trên; thông số máy Pi, pin và vị trí giữ nguyên.
