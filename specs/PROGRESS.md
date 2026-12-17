@@ -385,3 +385,7 @@ Bảng điều khiển và trang Cảm biến an toàn hiển thị tín hiệu 
 
 1. Đã hoàn thành 100% kiểm thử tự động FE (`249/249 PASS`) và đóng gói Production (`0 errors`).
 2. Đã hoàn tất Flyway `V66__map_2d_blueprint.sql`, kiểm thử Backend, cập nhật tài liệu `specs/`, commit trên nhánh `feat/map-2d-manual-editor` và merge vào `main` ở cả `BE-HSMIBot` và `FE-Web-HSMIBot`.
+
+### Ppm ước tính trên Dashboard (2026-12-17)
+
+Thẻ MQ ưu tiên ppm ước tính do robot gửi. Nếu thiếu ppm, thẻ tiếp tục hiển thị ADC và tỷ số Rs/R0 khi có. Số ngoại suy được đánh dấu ngoài dải mô hình. Ngưỡng cảnh báo ppm tiếp tục dùng mẫu đã kiểm chứng.

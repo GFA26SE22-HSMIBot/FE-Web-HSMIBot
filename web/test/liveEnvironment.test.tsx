@@ -608,7 +608,7 @@ test('parses legacy extrapolated ppm for backward compatibility', () => {
   }
 });
 
-test('live cards use ADC with legacy ppm and display a relative resistance ratio', () => {
+test('live cards prefer ppm estimates and keep ADC when conversion is unavailable', () => {
   const env = parseLiveEnvironment(payload({
     mq2: gasEstimate({ calibrationStatus: 'READY', measurementStatus: null, ppm: 350 }),
     mq135: {
@@ -622,16 +622,30 @@ test('live cards use ADC with legacy ppm and display a relative resistance ratio
   assert.equal(env!.mq2?.ppm, 350);
   assert.equal(env!.mq135?.calibrationStatus, 'CALIBRATED');
   const markup = renderToStaticMarkup(<LiveEnvironmentCards view={ready(env)} vi={false} />);
-  assert.ok(markup.includes('>213<'));
+  assert.ok(!markup.includes('>213<'));
   assert.ok(markup.includes('>198<'));
   assert.ok(markup.includes('Rs/R0'));
   assert.ok(markup.includes('2.5'));
-  assert.ok(!markup.includes('>350<'));
-  assert.ok(!markup.includes('>ppm<'));
+  assert.ok(markup.includes('>350<'));
+  assert.ok(markup.includes('>estimated ppm<'));
   assert.ok(markup.includes('data-calibration="READY"'));
   assert.ok(markup.includes('data-calibration="CALIBRATED"'));
   assert.ok(!markup.includes('extrapolated'));
   assert.ok(!markup.includes('proxy'));
   assert.ok(!markup.includes('Estimate ·'));
   assert.ok(!markup.includes('ADC 213'));
+});
+
+test('live cards identify extrapolated ppm and keep stale status', () => {
+  const env = parseLiveEnvironment(payload({
+    mq2RawAdc: reading('STALE', 203, 'ADC_COUNT', 'SMOKE', 16000),
+    mq2: gasEstimate({ measurementStatus: 'BELOW_RANGE', ppm: 7.2 }),
+    mq135: gasEstimate({ gas: 'CO2_EQ', measurementStatus: 'OUT_OF_RANGE', ppm: null }),
+  }));
+  const markup = renderToStaticMarkup(<LiveEnvironmentCards view={ready(env)} vi={false} />);
+  assert.ok(markup.includes('>7.2<'));
+  assert.ok(markup.includes('Outside model range'));
+  assert.ok(markup.includes('data-status="STALE"'));
+  assert.ok(markup.includes('>198<'));
+  assert.equal(env?.mq135?.rsOverR0, 1.2);
 });
