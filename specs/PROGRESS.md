@@ -9,6 +9,8 @@
 
 ## 1. Bảng Tóm Tắt Hiện Trạng (Current Status Summary)
 
+**2026-12-17 — Cài đặt Robot & phần cứng:** Trang Cài đặt không còn giữ số liệu pin/vị trí/CPU khi Robot ngoại tuyến. Tên và serial đăng ký lấy từ Backend; hostname, serial bo mạch, CPU, bộ nhớ và thời gian chạy lấy từ telemetry khi Robot trực tuyến.
+
 **2026-12-16 — Khu vực hiện tại:** Tổng quan và màn hình tuần tra hiển thị khu vực đã xác nhận từ Backend. Web đã đạt 322 bài kiểm thử và build thành công.
 
 **2026-12-13 — Định vị khi bắt đầu nhiệm vụ.** Danh sách và cửa sổ chi tiết hiển thị khi robot đang xác định vị trí và nguyên nhân nếu không thể bắt đầu. Chủ nhà vẫn có thể dùng chức năng định vị thủ công trong phần bản đồ.

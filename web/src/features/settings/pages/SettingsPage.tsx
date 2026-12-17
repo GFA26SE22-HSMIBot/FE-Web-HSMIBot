@@ -35,6 +35,7 @@ import { Language } from '../../../types';
 import { useAppTranslation } from '../../../i18n';
 import { SettingsRobotSkeleton, SettingsRowsSkeleton, ShimmerBlock } from '../../../components/ui/SkeletonShimmer';
 import { formatDateOnly, formatTimeOnly } from '../../../utils/dateTime';
+import { liveRobotText, liveRobotValue } from '../robotSettingsDisplay';
 import { personDetectionApi, type PersonDetectionConfig, type PersonWorkerStatus } from '../../../services/personDetectionApi';
 import {
   getCachedFamilyMembers,
@@ -171,6 +172,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   latestPersonConfigRef.current = personConfig;
   const primaryRobot = robots[0] || null;
   const primaryStatus = robotStatuses.find(s => s.robotId === primaryRobot?.robotId) || robotStatuses[0] || null;
+  const robotOnline = Boolean(primaryStatus?.online);
+  const liveHost = liveRobotValue(robotOnline, primaryStatus?.host ?? null);
+  const liveBatteryLevel = liveRobotValue(robotOnline, primaryStatus?.batteryLevel ?? null);
+  const livePose = liveRobotValue(robotOnline, primaryStatus?.pose ?? null);
+  const liveNavigation = liveRobotValue(robotOnline, primaryStatus?.navigation ?? null);
 
   useEffect(() => {
     if (!houseId) {
@@ -799,26 +805,83 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         </div>
 
                         <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80">
-                          <span className="text-[11px] font-semibold text-slate-400 block">{vi ? 'Trạng thái kết nối' : 'MQTT Status'}</span>
+                          <span className="text-[11px] font-semibold text-slate-400 block">{vi ? 'Trạng thái kết nối' : 'Connection'}</span>
                           <span className={`text-xs font-extrabold mt-1 inline-flex items-center space-x-1 ${
-                            primaryStatus?.online ? 'text-emerald-600' : 'text-rose-600'
+                            robotOnline ? 'text-emerald-600' : 'text-rose-600'
                           }`}>
-                            <span className={`w-2 h-2 rounded-full ${primaryStatus?.online ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`} />
-                            <span>{primaryStatus?.online ? (vi ? 'Trực tuyến' : 'ONLINE') : (vi ? 'Ngoại tuyến' : 'OFFLINE')}</span>
+                            <span className={`w-2 h-2 rounded-full ${robotOnline ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`} />
+                            <span>{robotOnline ? (vi ? 'Trực tuyến' : 'Online') : (vi ? 'Ngoại tuyến' : 'Offline')}</span>
                           </span>
                         </div>
 
                         <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80">
                           <span className="text-[11px] font-semibold text-slate-400 block">{vi ? 'Nguồn dữ liệu' : 'Data Source'}</span>
                           <span className="text-xs font-extrabold text-slate-800 font-mono mt-1 block">
-                            {vi
-                              ? (primaryStatus?.source === 'MQTT'
-                                  ? 'Trực tiếp từ Robot'
-                                  : primaryStatus?.source === 'DATABASE' || !primaryStatus?.source
-                                  ? 'Dữ liệu đã lưu'
-                                  : primaryStatus.source)
-                              : (primaryStatus?.source || 'DATABASE')}
+                            {robotOnline ? (vi ? 'Trực tiếp từ Robot' : 'Live from Robot') : '—'}
                           </span>
+                        </div>
+                      </div>
+
+                      <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-3">
+                        <div className="flex items-center space-x-2">
+                          <Cpu className="w-4 h-4 text-blue-600" />
+                          <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+                            {vi ? 'Máy tính trên Robot' : 'On-board computer'}
+                          </h3>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                          <div className="p-2.5 bg-white rounded-xl border border-slate-200">
+                            <span className="text-[11px] text-slate-400 block">{vi ? 'Tên máy' : 'Hostname'}</span>
+                            <span className="font-extrabold font-mono text-slate-900 mt-0.5 block truncate">
+                              {liveRobotText(robotOnline, liveHost?.hostname)}
+                            </span>
+                          </div>
+                          <div className="p-2.5 bg-white rounded-xl border border-slate-200">
+                            <span className="text-[11px] text-slate-400 block">{vi ? 'Model' : 'Model'}</span>
+                            <span className="font-extrabold font-mono text-slate-900 mt-0.5 block truncate">
+                              {liveRobotText(robotOnline, liveHost?.model)}
+                            </span>
+                          </div>
+                          <div className="p-2.5 bg-white rounded-xl border border-slate-200">
+                            <span className="text-[11px] text-slate-400 block">{vi ? 'Serial bo mạch' : 'Board serial'}</span>
+                            <span className="font-extrabold font-mono text-slate-900 mt-0.5 block truncate">
+                              {liveRobotText(robotOnline, liveHost?.serial)}
+                            </span>
+                          </div>
+                          <div className="p-2.5 bg-white rounded-xl border border-slate-200">
+                            <span className="text-[11px] text-slate-400 block">{vi ? 'Số nhân CPU' : 'CPU cores'}</span>
+                            <span className="font-extrabold font-mono text-slate-900 mt-0.5 block">
+                              {liveRobotText(robotOnline, liveHost?.cpuCount)}
+                            </span>
+                          </div>
+                          <div className="p-2.5 bg-white rounded-xl border border-slate-200">
+                            <span className="text-[11px] text-slate-400 block">{vi ? 'Mức dùng CPU' : 'CPU usage'}</span>
+                            <span className="font-extrabold font-mono text-slate-900 mt-0.5 block">
+                              {liveHost?.cpuPercent != null ? liveRobotText(robotOnline, liveHost.cpuPercent, '%') : '—'}
+                            </span>
+                          </div>
+                          <div className="p-2.5 bg-white rounded-xl border border-slate-200">
+                            <span className="text-[11px] text-slate-400 block">{vi ? 'Nhiệt độ CPU' : 'CPU temperature'}</span>
+                            <span className="font-extrabold font-mono text-slate-900 mt-0.5 block">
+                              {liveHost?.cpuTempC != null ? liveRobotText(robotOnline, liveHost.cpuTempC, ' °C') : '—'}
+                            </span>
+                          </div>
+                          <div className="p-2.5 bg-white rounded-xl border border-slate-200">
+                            <span className="text-[11px] text-slate-400 block">{vi ? 'Bộ nhớ đã dùng' : 'Memory used'}</span>
+                            <span className="font-extrabold font-mono text-slate-900 mt-0.5 block">
+                              {liveHost?.memoryPercent != null ? liveRobotText(robotOnline, liveHost.memoryPercent, '%') : '—'}
+                            </span>
+                          </div>
+                          <div className="p-2.5 bg-white rounded-xl border border-slate-200">
+                            <span className="text-[11px] text-slate-400 block">{vi ? 'Thời gian chạy' : 'Uptime'}</span>
+                            <span className="font-extrabold font-mono text-slate-900 mt-0.5 block">
+                              {liveHost?.uptimeSeconds != null
+                                ? liveRobotText(robotOnline, vi
+                                  ? `${Math.floor(liveHost.uptimeSeconds / 3600)} giờ ${Math.floor((liveHost.uptimeSeconds % 3600) / 60)} phút`
+                                  : `${Math.floor(liveHost.uptimeSeconds / 3600)}h ${Math.floor((liveHost.uptimeSeconds % 3600) / 60)}m`)
+                                : '—'}
+                            </span>
+                          </div>
                         </div>
                       </div>
 
@@ -828,11 +891,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           <div className="flex items-center space-x-2">
                             <Battery className="w-4 h-4 text-blue-600" />
                             <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                              {vi ? 'Tình Trạng Pin & Nguồn Điện' : 'Live Battery Telemetry'}
+                              {vi ? 'Tình Trạng Pin & Nguồn Điện' : 'Battery and power'}
                             </h3>
                           </div>
                           <span className="font-mono text-sm font-extrabold text-blue-600 bg-white px-2.5 py-0.5 rounded-lg border border-slate-200 shadow-2xs">
-                            {primaryStatus?.batteryLevel != null ? `${primaryStatus.batteryLevel}%` : '—'}
+                            {liveBatteryLevel != null ? `${liveBatteryLevel}%` : '—'}
                           </span>
                         </div>
 
@@ -840,13 +903,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         <div className="w-full h-3 bg-slate-200 rounded-full overflow-hidden p-0.5">
                           <div
                             className={`h-full rounded-full transition-all duration-500 ${
-                              (primaryStatus?.batteryLevel ?? 0) > 50
+                              (liveBatteryLevel ?? 0) > 50
                                 ? 'bg-emerald-500'
-                                : (primaryStatus?.batteryLevel ?? 0) > 20
+                                : (liveBatteryLevel ?? 0) > 20
                                 ? 'bg-amber-500'
                                 : 'bg-rose-500'
                             }`}
-                            style={{ width: `${Math.min(100, Math.max(0, primaryStatus?.batteryLevel ?? 0))}%` }}
+                            style={{ width: `${Math.min(100, Math.max(0, liveBatteryLevel ?? 0))}%` }}
                           />
                         </div>
 
@@ -854,13 +917,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           <div>
                             <span className="text-[11px] text-slate-400 block">{vi ? 'Điện áp pin' : 'Voltage'}</span>
                             <span className="font-bold font-mono text-slate-800">
-                              {primaryStatus?.batteryVoltage != null ? `${primaryStatus.batteryVoltage} V` : '—'}
+                              {liveRobotText(robotOnline, primaryStatus?.batteryVoltage, ' V')}
                             </span>
                           </div>
                           <div>
                             <span className="text-[11px] text-slate-400 block">{vi ? 'Điện áp chi tiết (mV)' : 'Raw Millivolts'}</span>
                             <span className="font-bold font-mono text-slate-800">
-                              {primaryStatus?.batteryMillivolts != null ? `${primaryStatus.batteryMillivolts} mV` : '—'}
+                              {liveRobotText(robotOnline, primaryStatus?.batteryMillivolts, ' mV')}
                             </span>
                           </div>
                           <div>
@@ -879,7 +942,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         <div className="flex items-center space-x-2">
                           <Compass className="w-4 h-4 text-indigo-600" />
                           <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                            {vi ? 'Vị Trí Hiện Tại Trên Bản Đồ' : 'SLAM Map-Frame Pose'}
+                            {vi ? 'Vị Trí Hiện Tại Trên Bản Đồ' : 'Current map position'}
                           </h3>
                         </div>
 
@@ -887,29 +950,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           <div className="p-2.5 bg-white rounded-xl border border-slate-200">
                             <span className="text-[11px] text-slate-400 block">{vi ? 'Tọa độ X' : 'X Position'}</span>
                             <span className="font-extrabold font-mono text-slate-900 mt-0.5 block">
-                              {primaryStatus?.pose?.x != null ? `${primaryStatus.pose.x.toFixed(3)} m` : '—'}
+                              {livePose?.x != null ? `${livePose.x.toFixed(3)} m` : '—'}
                             </span>
                           </div>
                           <div className="p-2.5 bg-white rounded-xl border border-slate-200">
                             <span className="text-[11px] text-slate-400 block">{vi ? 'Tọa độ Y' : 'Y Position'}</span>
                             <span className="font-extrabold font-mono text-slate-900 mt-0.5 block">
-                              {primaryStatus?.pose?.y != null ? `${primaryStatus.pose.y.toFixed(3)} m` : '—'}
+                              {livePose?.y != null ? `${livePose.y.toFixed(3)} m` : '—'}
                             </span>
                           </div>
                           <div className="p-2.5 bg-white rounded-xl border border-slate-200">
                             <span className="text-[11px] text-slate-400 block">{vi ? 'Hướng quay' : 'Yaw Angle'}</span>
                             <span className="font-extrabold font-mono text-slate-900 mt-0.5 block">
-                              {primaryStatus?.pose?.yaw != null
+                              {livePose?.yaw != null
                                 ? (vi
-                                    ? `${Math.round((primaryStatus.pose.yaw * 180) / Math.PI) || 0}°`
-                                    : `${(primaryStatus.pose.yaw * (180 / Math.PI)).toFixed(1)}°`)
+                                    ? `${Math.round((livePose.yaw * 180) / Math.PI) || 0}°`
+                                    : `${(livePose.yaw * (180 / Math.PI)).toFixed(1)}°`)
                                 : '—'}
                             </span>
                           </div>
                           <div className="p-2.5 bg-white rounded-xl border border-slate-200">
                             <span className="text-[11px] text-slate-400 block">{vi ? 'Độ trễ tín hiệu' : 'Packet Age'}</span>
                             <span className="font-extrabold font-mono text-slate-900 mt-0.5 block">
-                              {primaryStatus?.pose?.ageMs != null ? `${primaryStatus.pose.ageMs} ms` : '—'}
+                              {livePose?.ageMs != null ? `${livePose.ageMs} ms` : '—'}
                             </span>
                           </div>
                         </div>
@@ -920,29 +983,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         <div className="flex items-center space-x-2">
                           <Activity className="w-4 h-4 text-emerald-600" />
                           <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                            {vi ? 'Trạng Thái Vận Hành & Di Chuyển' : 'ROS 2 Graph & Motor State'}
+                            {vi ? 'Trạng Thái Vận Hành & Di Chuyển' : 'Movement status'}
                           </h3>
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                           <div className="p-3 bg-white rounded-xl border border-slate-200 flex items-center justify-between">
-                            <span className="text-slate-600 font-semibold">{vi ? 'Hệ thống dẫn đường:' : 'ROS2 Graph Ready:'}</span>
-                            <span className={`font-mono font-bold ${primaryStatus?.navigation?.graphReady ? 'text-emerald-600' : 'text-slate-400'}`}>
-                              {primaryStatus?.navigation?.graphReady ? (vi ? 'Sẵn sàng' : 'READY') : (vi ? 'Đang chờ' : 'WAITING')}
+                            <span className="text-slate-600 font-semibold">{vi ? 'Hệ thống dẫn đường:' : 'Navigation:'}</span>
+                            <span className={`font-mono font-bold ${liveNavigation?.graphReady ? 'text-emerald-600' : 'text-slate-400'}`}>
+                              {liveNavigation ? (liveNavigation.graphReady ? (vi ? 'Sẵn sàng' : 'Ready') : (vi ? 'Đang chờ' : 'Waiting')) : '—'}
                             </span>
                           </div>
 
                           <div className="p-3 bg-white rounded-xl border border-slate-200 flex items-center justify-between">
-                            <span className="text-slate-600 font-semibold">{vi ? 'Trạng thái động cơ:' : 'Motor Armed:'}</span>
+                            <span className="text-slate-600 font-semibold">{vi ? 'Trạng thái động cơ:' : 'Motors:'}</span>
                             <span className="font-mono font-bold text-slate-700">
-                              {primaryStatus?.navigation?.armed ? (vi ? 'Đang hoạt động' : 'ARMED') : (vi ? 'Đang nghỉ' : 'IDLE')}
+                              {liveNavigation ? (liveNavigation.armed ? (vi ? 'Đang hoạt động' : 'Active') : (vi ? 'Đang nghỉ' : 'Idle')) : '—'}
                             </span>
                           </div>
 
                           <div className="p-3 bg-white rounded-xl border border-slate-200 flex items-center justify-between">
-                            <span className="text-slate-600 font-semibold">{vi ? 'Cảnh báo lỗi động cơ:' : 'Motor Faulted:'}</span>
-                            <span className={`font-mono font-bold ${primaryStatus?.navigation?.faulted ? 'text-rose-600' : 'text-emerald-600'}`}>
-                              {primaryStatus?.navigation?.faulted ? (vi ? 'Có lỗi' : 'FAULT') : (vi ? 'Bình thường' : 'OK')}
+                            <span className="text-slate-600 font-semibold">{vi ? 'Cảnh báo lỗi động cơ:' : 'Motor fault:'}</span>
+                            <span className={`font-mono font-bold ${liveNavigation?.faulted ? 'text-rose-600' : 'text-emerald-600'}`}>
+                              {liveNavigation ? (liveNavigation.faulted ? (vi ? 'Có lỗi' : 'Fault') : (vi ? 'Bình thường' : 'OK')) : '—'}
                             </span>
                           </div>
                         </div>
