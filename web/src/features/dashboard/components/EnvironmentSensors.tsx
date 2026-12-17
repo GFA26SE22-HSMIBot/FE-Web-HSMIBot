@@ -28,6 +28,11 @@ const STATUS_TEXT: Record<SensorStatus, { vi: string; en: string }> = {
   STALE: { vi: 'Chưa cập nhật mới', en: 'Stale' },
   UNAVAILABLE: { vi: 'Mất tín hiệu', en: 'Unavailable' },
 };
+const GAS_MODEL_LABELS: Record<string, { vi: string; en: string }> = {
+  SMOKE: { vi: 'Khói', en: 'Smoke' },
+  LPG: { vi: 'Khí LPG', en: 'LPG' },
+  CO2_EQ: { vi: 'CO₂ tương đương', en: 'CO₂ equivalent' },
+};
 
 const age = (ms: number | null, vi: boolean): string => {
   if (ms === null) return '—';
@@ -52,10 +57,18 @@ export function LiveEnvironmentCards({ view, vi, compact = false }: {
     const Icon = SENSOR_ICONS[key];
     const estimate = key === 'mq2RawAdc' ? environment?.mq2 ?? null
       : key === 'mq135RawAdc' ? environment?.mq135 ?? null : null;
-    const value = reading?.value ?? null;
+    const ppm = status === 'UNAVAILABLE' ? null : estimate?.ppm ?? null;
+    const value = ppm ?? reading?.value ?? null;
+    const shownValue = value === null ? '--' : ppm === null
+      ? value
+      : value.toLocaleString(vi ? 'vi-VN' : 'en', { maximumFractionDigits: 1 });
+    const gasModel = estimate && ppm !== null ? GAS_MODEL_LABELS[estimate.gas] : null;
+    const outOfRange = estimate?.measurementStatus === 'BELOW_RANGE' || estimate?.measurementStatus === 'OUT_OF_RANGE';
     const ratio = status === 'UNAVAILABLE' ? null : estimate?.rsOverR0 ?? null;
     const title = vi ? descriptor.vi : descriptor.en;
-    const displayUnit = unitLabel(reading?.unit ?? descriptor.unit, vi);
+    const displayUnit = ppm === null
+      ? unitLabel(reading?.unit ?? descriptor.unit, vi)
+      : vi ? 'ppm ước tính' : 'estimated ppm';
     return (
       <div key={key} data-testid={`${compact ? 'live-summary' : 'live-sensor'}-${key}`}
         data-metric={reading?.metric ?? descriptor.metric} data-status={status}
@@ -76,12 +89,19 @@ export function LiveEnvironmentCards({ view, vi, compact = false }: {
           <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5 font-mono">
             <span className={`${compact ? 'text-base' : 'text-2xl'} font-black tracking-tight ${status === 'UNAVAILABLE' ? 'text-slate-400' : status === 'STALE' ? 'text-amber-700' : 'text-slate-900'}`}
               data-testid={`live-value-${key}`}>
-              {value !== null ? value : '--'}
+              {shownValue}
             </span>
             <span className="text-xs font-bold text-slate-400" data-testid={`live-unit-${key}`}>
               {displayUnit}
             </span>
           </div>
+          {ppm !== null && (gasModel || outOfRange) && (
+            <p className={`mt-1 text-[11px] ${outOfRange ? 'text-amber-700' : 'text-slate-500'}`}>
+              {gasModel?.[vi ? 'vi' : 'en']}
+              {gasModel && outOfRange ? ' · ' : ''}
+              {outOfRange ? (vi ? 'Ngoài dải mô hình' : 'Outside model range') : ''}
+            </p>
+          )}
           {ratio !== null && (
             <p className="mt-1 text-[11px] text-slate-500">
               {vi ? 'Tỷ lệ điện trở' : 'Resistance ratio'} (Rs/R0) {ratio.toLocaleString(vi ? 'vi-VN' : 'en', { maximumFractionDigits: 3 })}

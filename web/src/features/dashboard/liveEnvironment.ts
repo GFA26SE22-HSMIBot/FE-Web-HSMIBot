@@ -116,16 +116,11 @@ export function parseGasEstimate(raw: unknown): LiveGasEstimate | null {
   const measurementRaw = text(node.measurementStatus);
   if (measurementRaw && !MEASUREMENT_STATUSES.has(measurementRaw)) return null;
   const ppm = finite(node.ppm);
+  if (ppm !== null && (ppm < 0 || ppm > 1_000_000)) return null;
   const inBand = status === 'READY'
     || (status === 'CALIBRATED' && (measurementRaw === 'READY' || measurementRaw === null));
   const extrapolated = status === 'CALIBRATED' && !!measurementRaw && EXTRAPOLATED.has(measurementRaw);
-  if (inBand) {
-    if (ppm === null) return null;
-  } else if (extrapolated) {
-    if (ppm === null) return null;
-  } else if (ppm !== null) {
-    return null;
-  }
+  if ((inBand && ppm === null) || (!inBand && !extrapolated && ppm !== null)) return null;
   return {
     gas,
     calibrationStatus: status,
