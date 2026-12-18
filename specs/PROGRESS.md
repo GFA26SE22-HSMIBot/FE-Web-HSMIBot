@@ -9,6 +9,8 @@
 
 ## 1. Bảng Tóm Tắt Hiện Trạng (Current Status Summary)
 
+**2026-12-17 — Khu vực cảnh báo theo thời điểm phát hiện.** Nhật ký và bảng thông báo hiển thị tên phòng, trạng thái chờ xác định, chuyển vùng hoặc ngoài khu vực đã thiết lập. Cảnh báo cập nhật khu vực trên thông báo gốc.
+
 **2026-12-17 — Cài đặt tốc độ nhiệm vụ:** Trang Robot & phần cứng cho OWNER lưu tốc độ di chuyển và xoay của khu vực thường và khu vực giới hạn. Ngưỡng di chuyển 0.05–0.25 m/s. MEMBER chỉ xem. Dữ liệu lấy từ Backend, không dùng giá trị giả.
 
 **2026-12-17 — Cài đặt Robot & phần cứng:** Trang Cài đặt không còn giữ số liệu pin/vị trí/CPU khi Robot ngoại tuyến. Tên và serial đăng ký lấy từ Backend; hostname, serial bo mạch, CPU, bộ nhớ và thời gian chạy lấy từ telemetry khi Robot trực tuyến.
@@ -391,3 +393,8 @@ Bảng điều khiển và trang Cảm biến an toàn hiển thị tín hiệu 
 Thẻ MQ ưu tiên ppm ước tính do robot gửi. Nếu thiếu ppm, thẻ tiếp tục hiển thị ADC và tỷ số Rs/R0 khi có. Số ngoại suy được đánh dấu ngoài dải mô hình. Ngưỡng cảnh báo ppm tiếp tục dùng mẫu đã kiểm chứng.
 
 Danh sách thông báo áp dụng sự kiện cập nhật vị trí vào đúng cảnh báo đang hiển thị.
+
+## Trang Tổng quan và cảm biến MQ
+
+- Thẻ Tổng quan giữ tên và tuổi mẫu. MQ-2 và MQ-135 hiển thị ppm từ robot, với `-- ppm` khi thiếu ước lượng hợp lệ.
+- Bỏ khối Cảnh báo môi trường khỏi Tổng quan. Danh sách sự cố tiếp tục nhận cảnh báo qua luồng hiện có.

@@ -114,6 +114,7 @@
 
 ### Khu vực cảnh báo
 - [x] Hiển thị khu vực đang xác định và khu vực ước tính theo nhiệm vụ. Cập nhật danh sách và cửa sổ chi tiết qua sự kiện cảnh báo hiện có.
+- [x] Hiển thị tên khu vực và trạng thái chuyển vùng trong cảnh báo. Dùng thời điểm phát hiện và cập nhật khu vực trên thông báo gốc.
 
 - [x] Hiển thị tên khu vực hiện tại từ trạng thái robot và nhiệm vụ. Khi chưa xác định, hiển thị trạng thái tương ứng.
 
@@ -122,3 +123,7 @@
 - [x] Hiển thị giai đoạn robot đang xác định vị trí và lý do nhiệm vụ không thể bắt đầu.
 
 - [x] Cập nhật khu vực ngay trên thông báo đã hiển thị khi robot gửi vị trí bổ sung.
+
+## Cảm biến môi trường
+
+- [x] Hiển thị ppm và tuổi mẫu MQ-2, MQ-135 trên Tổng quan, bỏ khối Cảnh báo môi trường.

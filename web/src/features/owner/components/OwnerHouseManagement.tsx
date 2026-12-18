@@ -144,7 +144,10 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
         houseApi.getSensorMetrics(selectedHouse.house.houseId),
         houseApi.getSensorThresholds(selectedHouse.house.houseId),
       ]);
-      const metricsMap = mRes.status === 'fulfilled' ? (mRes.value || {}) : {};
+      const metrics = mRes.status === 'fulfilled' ? (mRes.value || {}) : {};
+      const metricsMap = Object.fromEntries(Object.entries(metrics).filter(
+        ([key]) => !['SMOKE', 'SMOKE_PPM', 'AIR_QUALITY'].includes(key),
+      ));
       const thresholdsList = tRes.status === 'fulfilled' ? (tRes.value || []) : [];
       setSensorMetrics(metricsMap);
       setSensorThresholds(thresholdsList);
@@ -154,9 +157,9 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
         const found = thresholdsList.find(t => t.metricType === key);
         const meta = metricsMap[key];
         edits[key] = {
-          enabled: found?.configuration?.enabled ?? true,
-          warningThreshold: found?.configuration?.warningThreshold ?? (meta?.minimum ?? 0),
-          criticalThreshold: found?.configuration?.criticalThreshold ?? (meta?.maximum ?? 100),
+          enabled: found?.configuration?.enabled ?? meta.unit !== 'PPM',
+          warningThreshold: found?.configuration?.warningThreshold ?? (meta.unit === 'PPM' ? NaN : meta.minimum),
+          criticalThreshold: found?.configuration?.criticalThreshold ?? (meta.unit === 'PPM' ? NaN : meta.maximum),
           unit: found?.configuration?.unit || meta?.unit || 'COUNT',
         };
       });
@@ -1043,9 +1046,9 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-5">
             {(Object.entries(sensorMetrics) as [string, SensorMetric][]).map(([metricKey, metricMeta]) => {
               const edit = thresholdEdits[metricKey] || {
-                enabled: true,
-                warningThreshold: metricMeta.minimum,
-                criticalThreshold: metricMeta.maximum,
+                enabled: metricMeta.unit !== 'PPM',
+                warningThreshold: metricMeta.unit === 'PPM' ? NaN : metricMeta.minimum,
+                criticalThreshold: metricMeta.unit === 'PPM' ? NaN : metricMeta.maximum,
                 unit: metricMeta.unit,
               };
               const isSavingThis = savingMetricType === metricKey;
@@ -1053,8 +1056,8 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
               const getMetricLabel = (key: string) => {
                 switch (key) {
                   case 'TEMPERATURE': return { name: 'Nhiệt độ (Temperature)', icon: Thermometer, color: 'text-amber-500' };
-                  case 'SMOKE': return { name: 'Khói & Cháy (Smoke)', icon: Flame, color: 'text-rose-500' };
-                  case 'AIR_QUALITY': return { name: 'Chất lượng không khí (Air Quality)', icon: Wind, color: 'text-sky-500' };
+                  case 'LPG_PPM': return { name: 'Khí gas LPG', icon: Flame, color: 'text-rose-500' };
+                  case 'AIR_QUALITY_PPM': return { name: 'CO₂ tương đương', icon: Wind, color: 'text-sky-500' };
                   case 'HUMIDITY': return { name: 'Độ ẩm không khí (Humidity)', icon: Droplets, color: 'text-cyan-500' };
                   default: return { name: key, icon: Gauge, color: 'text-indigo-500' };
                 }
@@ -1107,13 +1110,13 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
                       <input
                         type="number"
                         disabled={!isOwner || !edit.enabled}
-                        value={edit.warningThreshold}
+                        value={Number.isFinite(edit.warningThreshold) ? edit.warningThreshold : ''}
                         min={metricMeta.minimum}
                         max={metricMeta.maximum}
                         step="any"
                         onChange={(e) => setThresholdEdits({
                           ...thresholdEdits,
-                          [metricKey]: { ...edit, warningThreshold: parseFloat(e.target.value) || 0 }
+                          [metricKey]: { ...edit, warningThreshold: e.target.valueAsNumber }
                         })}
                         className="w-full px-2.5 py-1.5 bg-white rounded-xl border border-amber-300 text-xs font-bold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-amber-400/20"
                       />
@@ -1126,13 +1129,13 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
                       <input
                         type="number"
                         disabled={!isOwner || !edit.enabled}
-                        value={edit.criticalThreshold}
+                        value={Number.isFinite(edit.criticalThreshold) ? edit.criticalThreshold : ''}
                         min={metricMeta.minimum}
                         max={metricMeta.maximum}
                         step="any"
                         onChange={(e) => setThresholdEdits({
                           ...thresholdEdits,
-                          [metricKey]: { ...edit, criticalThreshold: parseFloat(e.target.value) || 0 }
+                          [metricKey]: { ...edit, criticalThreshold: e.target.valueAsNumber }
                         })}
                         className="w-full px-2.5 py-1.5 bg-white rounded-xl border border-rose-300 text-xs font-bold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-rose-400/20"
                       />
@@ -1144,7 +1147,7 @@ const OwnerHouseManagementContent: React.FC<OwnerHouseManagementContentProps> = 
                       <button
                         type="button"
                         onClick={() => handleSaveThreshold(metricKey)}
-                        disabled={isSavingThis}
+                        disabled={isSavingThis || !Number.isFinite(edit.warningThreshold) || !Number.isFinite(edit.criticalThreshold)}
                         className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-2xs cursor-pointer disabled:opacity-50"
                       >
                         {isSavingThis ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}

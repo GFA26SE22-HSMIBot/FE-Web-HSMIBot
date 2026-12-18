@@ -1,14 +1,10 @@
 import { RobotCameraFeed } from '../../camera/components/RobotCameraFeed';
-import {
-  EnvironmentAlertSummary,
-  LiveEnvironmentCards,
-} from '../components/EnvironmentSensors';
+import { LiveEnvironmentCards } from '../components/EnvironmentSensors';
 import {
   DashboardIncidentsFeed,
   isIncidentUnread,
 } from '../components/DashboardIncidentsFeed';
 import { useLiveEnvironment } from '../useLiveEnvironment';
-import { ENVIRONMENT_ALERT_METRICS, isEnvironmentAlertType } from '../liveEnvironment';
 import React, { useState, useEffect } from 'react';
 import { 
   RotateCcw, 
@@ -207,18 +203,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   }, [houseId, sensorRobotId, liveRobotStatus?.robotId]);
   // Continuous MQTT telemetry (live, independent of any Mission)
   const liveEnvironment = useLiveEnvironment(houseId, sensorRobotId);
-  const environmentAlerts = React.useMemo(() => displayIncidents
-    .filter(incident => isEnvironmentAlertType(incident.alertType))
-    .slice(0, 5)
-    .map(incident => ({
-      id: incident.id,
-      metric: ENVIRONMENT_ALERT_METRICS[incident.alertType as string] ?? null,
-      type: incident.alertType as string,
-      severity: incident.alertSeverity ?? incident.severity.toUpperCase(),
-      status: incident.alertStatus ?? (incident.resolved ? 'RESOLVED' : 'OPEN'),
-      title: incident.title ?? (isVI ? incident.titleVI : incident.titleEN),
-    })), [displayIncidents, isVI]);
-
   const handleResumeEStop = () => setEStopActive(false);
 
   return (
@@ -389,9 +373,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
 
-        <LiveEnvironmentCards view={liveEnvironment.view} vi={isVI} />
+        <LiveEnvironmentCards view={liveEnvironment.view} vi={isVI} overview />
       </div>
-      <EnvironmentAlertSummary alerts={environmentAlerts} vi={isVI} />
 
       {/* 2. Main Live Vision Patrol & Overview Hub Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
