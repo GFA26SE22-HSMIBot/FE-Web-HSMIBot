@@ -41,8 +41,8 @@ const age = (ms: number | null, vi: boolean): string => {
  * says the number is current, never that it is safe, and STALE/UNAVAILABLE never means safe either.
  * No threshold is evaluated here — WARNING/CRITICAL come from Backend alerts only.
  */
-export function LiveEnvironmentCards({ view, vi, compact = false }: {
-  view: LiveEnvironmentView; vi: boolean; compact?: boolean;
+export function LiveEnvironmentCards({ view, vi, compact = false, overview = false }: {
+  view: LiveEnvironmentView; vi: boolean; compact?: boolean; overview?: boolean;
 }) {
   const environment = view.environment;
   return <>{ORDER.map(key => {
@@ -52,13 +52,18 @@ export function LiveEnvironmentCards({ view, vi, compact = false }: {
     const Icon = SENSOR_ICONS[key];
     const estimate = key === 'mq2RawAdc' ? environment?.mq2 ?? null
       : key === 'mq135RawAdc' ? environment?.mq135 ?? null : null;
-    const ppm = status === 'UNAVAILABLE' ? null : estimate?.ppm ?? null;
-    const value = ppm ?? reading?.value ?? null;
+    const ppmOnly = overview && (key === 'mq2RawAdc' || key === 'mq135RawAdc');
+    const supportedEstimate = key === 'mq2RawAdc'
+      ? estimate?.gas === 'PROPANE_EQ' && estimate.measurementStatus === 'READY'
+      : estimate?.gas === 'CO2_EQ' && estimate.measurementStatus === 'READY'
+        && estimate.calibrationStatus === 'CALIBRATED';
+    const ppm = status === 'UNAVAILABLE' || (ppmOnly && !supportedEstimate) ? null : estimate?.ppm ?? null;
+    const value = ppmOnly ? ppm : ppm ?? reading?.value ?? null;
     const shownValue = value === null ? '--' : ppm === null
       ? value
       : value.toLocaleString(vi ? 'vi-VN' : 'en', { maximumFractionDigits: 1 });
     const title = vi ? descriptor.vi : descriptor.en;
-    const displayUnit = ppm === null
+    const displayUnit = ppmOnly ? 'ppm' : ppm === null
       ? unitLabel(reading?.unit ?? descriptor.unit, vi)
       : vi ? 'ppm ước tính' : 'estimated ppm';
     return (
@@ -71,10 +76,10 @@ export function LiveEnvironmentCards({ view, vi, compact = false }: {
           <div className={`${compact ? 'w-7 h-7' : 'w-9 h-9'} rounded-xl border flex items-center justify-center shrink-0 ${SENSOR_COLORS[key]}`}>
             <Icon className="w-4 h-4" />
           </div>
-          <span data-testid={`live-status-${key}`}
+          {!overview && <span data-testid={`live-status-${key}`}
             className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${STATUS_STYLE[status]}`}>
             {vi ? STATUS_TEXT[status].vi : STATUS_TEXT[status].en}
-          </span>
+          </span>}
         </div>
         <div className="mt-3">
           <div className="text-xs font-semibold text-slate-500">{title}</div>
@@ -152,50 +157,6 @@ export function LiveEnvironmentStatus({ view, vi, refresh, onViewDetails }: {
         {vi ? 'Làm mới số đo' : 'Reload snapshot'}
       </button>
     </div>
-  </div>;
-}
-
-function formatAlertSeverityLabel(severity: string, vi: boolean, type: string): string {
-  const normalized = severity.trim().toUpperCase();
-  if (normalized === 'CRITICAL' || normalized === 'DANGER') {
-    return vi ? 'Nguy hiểm' : 'CRITICAL';
-  }
-  if (normalized === 'WARNING' && (type === 'GAS' || type === 'AIR_QUALITY' || type === 'ENVIRONMENT_SENSOR_SATURATED')) {
-    return vi ? 'Cảnh báo' : 'Warning';
-  }
-  if (normalized === 'HIGH' || normalized === 'WARNING') {
-    return vi ? 'Cảnh báo cao' : 'High';
-  }
-  if (normalized === 'MEDIUM') {
-    return vi ? 'Cảnh báo' : 'Medium';
-  }
-  if (normalized === 'LOW' || normalized === 'INFO') {
-    return vi ? 'Thông tin' : 'Info';
-  }
-  return severity;
-}
-
-/** Backend alert episodes for this robot, if any; FE renders them and never derives them. */
-export function EnvironmentAlertSummary({ alerts, vi }: {
-  alerts: { id: string; metric: string | null; type: string; severity: string; status: string; title: string }[];
-  vi: boolean;
-}) {
-  if (!alerts.length) return null;
-  return <div data-testid="dashboard-environment-alerts"
-    className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs space-y-1.5">
-    <p className="font-semibold text-slate-700">{vi ? 'Cảnh báo môi trường' : 'Environment alerts'}</p>
-    {alerts.map(alert => (
-      <p key={alert.id} data-testid={`environment-alert-${alert.id}`} data-status={alert.status}
-        data-severity={alert.severity} data-alert-type={alert.type} className="flex flex-wrap items-center gap-2">
-        <span className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${
-          alert.status === 'RESOLVED' ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-            : alert.severity === 'CRITICAL' ? 'bg-red-50 text-red-700 border-red-200'
-            : 'bg-amber-50 text-amber-800 border-amber-200'}`}>
-          {alert.status === 'RESOLVED' ? (vi ? 'Đã hồi phục' : 'Recovered') : formatAlertSeverityLabel(alert.severity, vi, alert.type)}
-        </span>
-        <span className="font-semibold text-slate-700">{alert.title}</span>
-      </p>
-    ))}
   </div>;
 }
 

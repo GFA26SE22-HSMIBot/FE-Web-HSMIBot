@@ -85,7 +85,7 @@ interface LocalSensorItem {
 
 // Active sensor metrics synchronized with the Home Dashboard units.
 export const HARDWARE_METRICS = [
-  'TEMPERATURE', 'SMOKE', 'HUMIDITY', 'AIR_QUALITY', 'LPG_PPM', 'AIR_QUALITY_PPM',
+  'TEMPERATURE', 'HUMIDITY', 'LPG_PPM', 'AIR_QUALITY_PPM',
 ] as const;
 
 const DEFAULT_STANDARD_SENSORS: LocalSensorItem[] = [
@@ -106,23 +106,6 @@ const DEFAULT_STANDARD_SENSORS: LocalSensorItem[] = [
     enabled: false,
   },
   {
-    metricType: 'SMOKE',
-    nameKey: 'fire:sensorSmokeName',
-    descKey: 'fire:sensorSmokeDesc',
-    icon: Flame,
-    iconBg: 'bg-rose-50',
-    iconColor: 'text-rose-600',
-    badgeColor: 'bg-rose-100 text-rose-800 border-rose-300',
-    unit: 'ADC_COUNT',
-    sensorType: 'MQ2',
-    minimum: 0,
-    maximum: 1023,
-    // Matches Backend env alerts (raw MQ ADC), not ppm estimates.
-    warningThreshold: 300,
-    criticalThreshold: 500,
-    enabled: false,
-  },
-  {
     metricType: 'HUMIDITY',
     nameKey: 'fire:sensorHumidityName',
     descKey: 'fire:sensorHumidityDesc',
@@ -139,23 +122,6 @@ const DEFAULT_STANDARD_SENSORS: LocalSensorItem[] = [
     enabled: false,
   },
   {
-    metricType: 'AIR_QUALITY',
-    nameKey: 'fire:sensorAirQualityName',
-    descKey: 'fire:sensorAirQualityDesc',
-    icon: Wind,
-    iconBg: 'bg-teal-50',
-    iconColor: 'text-teal-600',
-    badgeColor: 'bg-teal-100 text-teal-800 border-teal-300',
-    unit: 'ADC_COUNT',
-    sensorType: 'MQ135',
-    minimum: 0,
-    maximum: 1023,
-    // Matches Backend env alerts (raw MQ ADC), not ppm estimates.
-    warningThreshold: 300,
-    criticalThreshold: 500,
-    enabled: false,
-  },
-  {
     metricType: 'LPG_PPM',
     nameKey: 'fire:sensorLpgPpmName',
     descKey: 'fire:sensorPpmDesc',
@@ -165,7 +131,7 @@ const DEFAULT_STANDARD_SENSORS: LocalSensorItem[] = [
     badgeColor: 'bg-rose-100 text-rose-800 border-rose-300',
     unit: 'PPM',
     sensorType: 'MQ2',
-    minimum: 200,
+    minimum: 300,
     maximum: 10000,
     warningThreshold: NaN,
     criticalThreshold: NaN,
@@ -260,16 +226,12 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
     switch (metricType) {
       case 'TEMPERATURE':
         return readings.temperatureC ? { value: readings.temperatureC.value, unit: unitLabel('CELSIUS', isVI), status: readings.temperatureC.status } : null;
-      case 'SMOKE':
-        return readings.mq2RawAdc ? { value: readings.mq2RawAdc.value, unit: unitLabel('ADC_COUNT', isVI), status: readings.mq2RawAdc.status } : null;
-      case 'AIR_QUALITY':
-        return readings.mq135RawAdc ? { value: readings.mq135RawAdc.value, unit: unitLabel('ADC_COUNT', isVI), status: readings.mq135RawAdc.status } : null;
       case 'LPG_PPM':
       case 'AIR_QUALITY_PPM': {
         const lpg = metricType === 'LPG_PPM';
         const raw = lpg ? readings.mq2RawAdc : readings.mq135RawAdc;
         const estimate = lpg ? liveEnvironment.view.environment?.mq2 : liveEnvironment.view.environment?.mq135;
-        const verified = estimate?.gas === (lpg ? 'LPG' : 'CO2_EQ') && estimate.calibrationStatus === 'CALIBRATED'
+        const verified = estimate?.gas === (lpg ? 'PROPANE_EQ' : 'CO2_EQ') && estimate.calibrationStatus === 'CALIBRATED'
           && estimate.measurementStatus === 'READY' && estimate.rsOverR0 != null && raw.value != null
           && raw.value > 0 && raw.value < 1023;
         return verified && raw.status === 'LIVE' ? { value: estimate?.ppm ?? null, unit: 'ppm', status: 'LIVE' } : null;

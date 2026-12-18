@@ -13,7 +13,7 @@ import {
   STALE_THRESHOLD_MS, unitLabel,
 } from '../src/features/dashboard/liveEnvironment';
 import {
-  EnvironmentAlertSummary, LiveEnvironmentCards, LiveEnvironmentStatus,
+  LiveEnvironmentCards, LiveEnvironmentStatus,
 } from '../src/features/dashboard/components/EnvironmentSensors';
 
 const receivedAt = '2026-11-08T03:00:01.000Z';
@@ -290,17 +290,6 @@ test('alert.created refreshes once per alert and a replay after reconnect refres
   assert.equal(alertRefreshes(telemetry, 3), 0);
 });
 
-test('the Backend decides the verdict; a recovered episode is rendered as recovered', () => {
-  const markup = renderToStaticMarkup(<EnvironmentAlertSummary vi={false} alerts={[
-    { id: '11', metric: 'SMOKE', type: 'SMOKE_DETECTED', severity: 'CRITICAL', status: 'OPEN', title: 'Smoke detected' },
-    { id: '12', metric: 'TEMPERATURE', type: 'TEMPERATURE_HIGH', severity: 'HIGH', status: 'RESOLVED', title: 'Temperature high' },
-  ]} />);
-  assert.ok(markup.includes('data-testid="environment-alert-11"'));
-  assert.ok(markup.includes('CRITICAL'));
-  assert.ok(markup.includes('Recovered'), 'a RESOLVED episode is shown as recovered, not as an open hazard');
-  assert.equal(renderToStaticMarkup(<EnvironmentAlertSummary vi={false} alerts={[]} />), '');
-});
-
 // ---------- 10. Workflow independence ----------
 
 test('live readings keep updating while a Mission is RUNNING and need no Mission or step id', () => {
@@ -538,36 +527,6 @@ test('every Backend environment severity maps to a non-informational presentatio
     assert.notEqual(alertSeverityTone(severity), 'info', severity);
 });
 
-test('a HIGH environment alert is rendered as a warning in the notification list', () => {
-  const incident = {
-    id: '11', severity: incidentSeverity('HIGH'), title: 'Phát hiện khói',
-    titleVI: 'Phát hiện khói', titleEN: 'Smoke detected',
-    desc: 'Khói 450 ADC vượt ngưỡng 300 ADC.', descVI: 'Khói 450 ADC', descEN: 'Smoke 450 ADC',
-    timestamp: '03:00', date: '2026-11-08', zone: 'Robot', zoneVI: 'Robot', zoneEN: 'Robot',
-    snapshotType: 'system' as const, alertType: 'SMOKE_DETECTED', alertStatus: 'OPEN', alertSeverity: 'HIGH',
-  };
-  assert.equal(incident.severity, 'warning', 'not info');
-  const markup = renderToStaticMarkup(<EnvironmentAlertSummary vi={false} alerts={[{
-    id: incident.id, metric: 'SMOKE', type: 'SMOKE_DETECTED', severity: incident.alertSeverity,
-    status: incident.alertStatus, title: incident.titleEN,
-  }]} />);
-  assert.ok(markup.includes('data-severity="HIGH"'), 'the stored severity value is unchanged');
-  assert.ok(markup.includes('amber'), 'HIGH is shown with the warning treatment');
-  assert.ok(!markup.includes('bg-red-50'), 'HIGH is not escalated to the critical treatment');
-  const critical = renderToStaticMarkup(<EnvironmentAlertSummary vi={false} alerts={[{
-    id: '12', metric: 'SMOKE', type: 'SMOKE_DETECTED', severity: 'CRITICAL', status: 'OPEN', title: 'Smoke',
-  }]} />);
-  assert.ok(critical.includes('bg-red-50'));
-  const viMarkup = renderToStaticMarkup(<EnvironmentAlertSummary vi alerts={[{
-    id: '13', metric: 'AIR_QUALITY', type: 'AIR_QUALITY_POOR', severity: 'HIGH', status: 'OPEN', title: 'Chất lượng không khí xấu',
-  }]} />);
-  assert.ok(viMarkup.includes('Cảnh báo môi trường'));
-  assert.ok(viMarkup.includes('Cảnh báo cao'));
-  assert.ok(viMarkup.includes('Chất lượng không khí xấu'));
-  assert.ok(!viMarkup.includes('từ Backend'));
-  assert.ok(!viMarkup.includes('>AIR_QUALITY_POOR<'));
-});
-
 // ---------- MQ gas estimate display (production, no invented ppm) ----------
 
 const gasEstimate = (overrides: Record<string, unknown> = {}) => ({
@@ -651,4 +610,20 @@ test('live cards identify extrapolated ppm and keep stale status', () => {
   assert.ok(markup.includes('data-status="STALE"'));
   assert.ok(markup.includes('>198<'));
   assert.equal(env?.mq135?.rsOverR0, 1.2);
+});
+
+test('overview shows only processed ppm for MQ channels and keeps names and sample age', () => {
+  const env = parseLiveEnvironment(payload({
+    mq2: gasEstimate({ gas: 'PROPANE_EQ', ppm: 650 }),
+    mq135: gasEstimate({ gas: 'CO2_EQ', calibrationStatus: 'READY', ppm: 700 }),
+  }));
+  const markup = renderToStaticMarkup(<LiveEnvironmentCards view={ready(env)} vi overview />);
+  assert.ok(markup.includes('Tín hiệu khói &amp; khí gas'));
+  assert.ok(markup.includes('Cập nhật cách đây'));
+  assert.ok(markup.includes('>650<'));
+  assert.equal(markup.match(/>ppm</g)?.length, 2);
+  assert.ok(markup.includes('>--<'));
+  assert.ok(!markup.includes('>700<'));
+  assert.ok(!markup.includes('>198<'));
+  assert.ok(!markup.includes('live-status-'));
 });

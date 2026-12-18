@@ -97,8 +97,8 @@ type SettingsCategory = 'robot' | 'house' | 'sensors' | 'members' | 'language' |
 const SENSOR_METRIC_LABELS_VI: Record<string, string> = {
   TEMPERATURE: 'Cảm biến Nhiệt độ',
   HUMIDITY: 'Cảm biến Độ ẩm',
-  SMOKE: 'Cảm biến Khói & Khí ga',
-  AIR_QUALITY: 'Cảm biến Không khí',
+  LPG_PPM: 'Khí gas LPG',
+  AIR_QUALITY_PPM: 'CO₂ tương đương',
   GAS: 'Cảm biến Khí Ga',
   GAS_LPG: 'Cảm biến Khí Ga',
   CO: 'Cảm biến Khí CO',
@@ -106,7 +106,8 @@ const SENSOR_METRIC_LABELS_VI: Record<string, string> = {
 };
 
 const formatSensorMetricLabel = (metricType: string, vi: boolean): string =>
-  vi ? (SENSOR_METRIC_LABELS_VI[metricType] || metricType) : metricType;
+  vi ? (SENSOR_METRIC_LABELS_VI[metricType] || metricType)
+    : ({ LPG_PPM: 'LPG gas', AIR_QUALITY_PPM: 'CO₂ equivalent' }[metricType] || metricType);
 
 const formatSensorUnitLabel = (unit: string, vi: boolean): string => {
   if (!vi) return unit;
@@ -118,7 +119,7 @@ const formatSensorUnitLabel = (unit: string, vi: boolean): string => {
 };
 
 const supportedThresholds = (list: SensorThresholdView[]) =>
-  list.filter(({ metricType }) => metricType !== 'SMOKE_PPM' && metricType !== 'AIR_QUALITY_PPM');
+  list.filter(({ metricType }) => !['SMOKE', 'SMOKE_PPM', 'AIR_QUALITY'].includes(metricType));
 
 const buildThresholdEdits = (list: SensorThresholdView[]): Record<string, SensorThresholdWrite> => {
   const initialEdits: Record<string, SensorThresholdWrite> = {};

@@ -98,6 +98,8 @@ export const formatAlertTypeLabel = (type: string, vi: boolean): string => {
   if (key === 'FIRE_RISK_DETECTED') return vi ? 'Nguy cơ cháy' : 'Fire Risk';
   if (key === 'SMOKE_DETECTED' || key === 'SMOKE' || key === 'SMOKE_ANOMALY') return vi ? 'Khói' : 'Smoke';
   if (key === 'SMOKE_PPM_HIGH') return vi ? 'Khói & Khí gas cao' : 'High Smoke / Gas';
+  if (key === 'GAS_LEAK_SUSPECTED') return vi ? 'Nghi ngờ rò rỉ khí gas' : 'Suspected gas leak';
+  if (key === 'AIR_QUALITY_WARNING') return vi ? 'Không khí bất thường' : 'Abnormal air quality';
   if (key === 'AIR_QUALITY_POOR' || key === 'AIR_QUALITY') return vi ? 'Không khí xấu' : 'Poor Air Quality';
   if (key === 'AIR_QUALITY_PPM_HIGH') return vi ? 'Chất lượng không khí kém' : 'Poor Air Quality';
   if (key === 'TEMPERATURE_HIGH' || key === 'TEMPERATURE' || key === 'HIGH_TEMPERATURE') return vi ? 'Nhiệt độ cao' : 'High Temperature';

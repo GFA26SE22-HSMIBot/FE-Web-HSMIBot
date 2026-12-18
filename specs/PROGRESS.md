@@ -393,3 +393,8 @@ Bảng điều khiển và trang Cảm biến an toàn hiển thị tín hiệu 
 Thẻ MQ ưu tiên ppm ước tính do robot gửi. Nếu thiếu ppm, thẻ tiếp tục hiển thị ADC và tỷ số Rs/R0 khi có. Số ngoại suy được đánh dấu ngoài dải mô hình. Ngưỡng cảnh báo ppm tiếp tục dùng mẫu đã kiểm chứng.
 
 Danh sách thông báo áp dụng sự kiện cập nhật vị trí vào đúng cảnh báo đang hiển thị.
+
+## Trang Tổng quan và cảm biến MQ
+
+- Thẻ Tổng quan giữ tên và tuổi mẫu. MQ-2 và MQ-135 hiển thị ppm từ robot, với `-- ppm` khi thiếu ước lượng hợp lệ.
+- Bỏ khối Cảnh báo môi trường khỏi Tổng quan. Danh sách sự cố tiếp tục nhận cảnh báo qua luồng hiện có.
