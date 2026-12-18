@@ -73,7 +73,7 @@ export const AppDialogProvider: React.FC<React.PropsWithChildren> = ({ children 
       if (event.key === 'Enter' && request.kind === 'prompt' && (event.target as HTMLElement)?.tagName === 'INPUT') {
         event.preventDefault();
         const value = inputRef.current?.value.trim() || '';
-        if (!request.required || value) closeWith(value);
+        if (request.required === false || value) closeWith(value);
       }
       if (event.key === 'Tab') {
         const controls = dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)');
@@ -136,7 +136,7 @@ export const AppDialogProvider: React.FC<React.PropsWithChildren> = ({ children 
   return <DialogContext.Provider value={{ confirm, prompt, alert }}>
     {children}
     {request && <div className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs" onMouseDown={(event) => { if (event.target === event.currentTarget && request.kind !== 'alert') closeWith(null); }}>
-      <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="app-dialog-title" aria-describedby="app-dialog-description" className="w-full max-w-[440px] overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-2xl shadow-slate-950/20 animate-in fade-in zoom-in-95 duration-150">
+      <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="app-dialog-title" aria-describedby="app-dialog-description" className="w-full max-w-[440px] max-h-[calc(100dvh-2rem)] overflow-y-auto [overflow-wrap:anywhere] rounded-3xl border border-slate-200/90 bg-white shadow-2xl shadow-slate-950/20 animate-in fade-in zoom-in-95 duration-150">
         <div className="relative p-6 pb-5">
           {request.kind !== 'alert' && (
             <button
@@ -177,7 +177,7 @@ export const AppDialogProvider: React.FC<React.PropsWithChildren> = ({ children 
             </div>
           )}
         </div>
-        <footer className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 border-t border-slate-100 bg-slate-50/60 px-6 py-4">
+        <footer className="flex flex-col-reverse sm:flex-row sm:flex-wrap sm:justify-end gap-2.5 border-t border-slate-100 bg-slate-50/60 px-6 py-4">
           {request.kind !== 'alert' && (
             <button
               ref={cancelRef}

@@ -29,7 +29,7 @@ export const NoMapEmptyState: React.FC<NoMapEmptyStateProps> = ({
   return (
     <div className="absolute inset-0 z-10 flex items-center justify-center p-6 bg-slate-50/90 backdrop-blur-sm select-none overflow-y-auto">
       {/* Background Decorative Grid */}
-      <div className="absolute inset-0 bg-[linear-gradient(to_right,#e2e8f0_1px,transparent_1px),linear-gradient(to_bottom,#e2e8f0_1px,transparent_1px)] bg-[size:32px_32px] opacity-40 pointer-events-none" />
+      <div className="absolute inset-0 bg-grid-pattern opacity-40 pointer-events-none" />
       
       {/* Central Floating Radial Glow */}
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[520px] h-[520px] bg-gradient-to-tr from-blue-400/15 via-indigo-400/10 to-teal-400/15 rounded-full blur-3xl pointer-events-none" />

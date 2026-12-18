@@ -1,4 +1,5 @@
 import { useAppTranslation } from '../../../i18n';
+import { ThemeToggle } from '../../../components/ui/ThemeToggle';
 import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -225,7 +226,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
   };
 
   return (
-    <div className="w-full lg:w-1/2 min-h-screen bg-slate-50 flex flex-col justify-between p-6 sm:p-10 xl:p-14 overflow-y-auto">
+    <div className="w-full lg:w-1/2 min-h-screen bg-slate-50 flex flex-col justify-between p-6 max-[360px]:px-4 sm:p-10 xl:p-14 overflow-y-auto">
       {/* Top Header Bar */}
       <div className="flex items-center justify-between pb-6 border-b border-slate-200/80">
         {/* Brand Logo */}
@@ -234,7 +235,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
             <Cpu className="w-5 h-5" />
           </div>
           <div>
-            <span className="font-extrabold text-lg text-slate-900 tracking-tight">
+            <span className="font-extrabold text-base sm:text-lg whitespace-nowrap text-slate-900 tracking-tight">
               {t.brandName}
             </span>
           </div>
@@ -242,6 +243,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
 
         {/* Right Controls: Language Switcher & Already Registered Sign In Link */}
         <div className="flex items-center space-x-3">
+          <ThemeToggle lang={lang} />
           {/* Language Switcher Pill */}
           <div className="inline-flex p-1 bg-white rounded-xl border border-slate-200 shadow-2xs">
             <button
@@ -253,7 +255,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
-              <span>🇻🇳</span>
+              <span className="hidden min-[400px]:inline">🇻🇳</span>
               <span>VI</span>
             </button>
             <button
@@ -265,7 +267,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
-              <span>🇺🇸</span>
+              <span className="hidden min-[400px]:inline">🇺🇸</span>
               <span>EN</span>
             </button>
           </div>
@@ -276,7 +278,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
             onClick={onSwitchToLogin}
             className="hidden sm:inline-flex items-center space-x-1 text-xs font-bold text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-xl transition cursor-pointer border border-blue-200"
           >
-            <span>{t.alreadyRegistered}</span>
+            <span className="lg:max-2xl:hidden">{t.alreadyRegistered}</span>
             <span className="underline">{t.signInLink}</span>
           </button>
         </div>

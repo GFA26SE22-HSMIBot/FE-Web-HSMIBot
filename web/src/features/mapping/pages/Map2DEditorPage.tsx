@@ -2340,7 +2340,7 @@ export const Map2DEditorPage: React.FC<Map2DEditorPageProps> = ({
               }}
             >
               <div
-                className="relative bg-white shadow-lg border border-slate-300/90"
+                className="relative map-paper shadow-lg border border-slate-300/90"
                 style={{
                   width: stageSize.w,
                   height: stageSize.h,

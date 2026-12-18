@@ -1,4 +1,5 @@
 import { useAppTranslation } from '../../../i18n';
+import { ThemeToggle } from '../../../components/ui/ThemeToggle';
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -166,7 +167,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({
   };
 
   return (
-    <div className="w-full lg:w-1/2 min-h-screen bg-slate-50 flex flex-col justify-between p-6 sm:p-10 xl:p-14 overflow-y-auto">
+    <div className="w-full lg:w-1/2 min-h-screen bg-slate-50 flex flex-col justify-between p-6 max-[360px]:px-4 sm:p-10 xl:p-14 overflow-y-auto">
       {/* Top Header Bar inside Form Container */}
       <div className="flex items-center justify-between pb-6 border-b border-slate-200/80">
         {/* Mobile / Compact App Logo */}
@@ -175,7 +176,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({
             <Cpu className="w-5 h-5" />
           </div>
           <div>
-            <span className="font-extrabold text-lg text-slate-900 tracking-tight">
+            <span className="font-extrabold text-base sm:text-lg whitespace-nowrap text-slate-900 tracking-tight">
               {t.brandName}
             </span>
           </div>
@@ -183,6 +184,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({
 
         {/* Top-Right: Language Switcher */}
         <div className="flex items-center space-x-2.5">
+          <ThemeToggle lang={lang} />
           {/* Language Switcher Pill */}
           <div className="inline-flex p-1 bg-white rounded-xl border border-slate-200 shadow-2xs">
             <button
@@ -193,7 +195,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
-              <span>🇻🇳</span>
+              <span className="hidden min-[400px]:inline">🇻🇳</span>
               <span>VI</span>
             </button>
             <button
@@ -204,7 +206,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
-              <span>🇺🇸</span>
+              <span className="hidden min-[400px]:inline">🇺🇸</span>
               <span>EN</span>
             </button>
           </div>

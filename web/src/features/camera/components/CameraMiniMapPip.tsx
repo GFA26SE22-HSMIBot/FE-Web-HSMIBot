@@ -167,7 +167,7 @@ export const CameraMiniMapPip: React.FC<CameraMiniMapPipProps> = ({
         </div>
       ) : (
         <div
-          className={`relative overflow-hidden rounded-xl border bg-white mx-auto ${
+          className={`relative overflow-hidden rounded-xl border map-paper mx-auto ${
             variant === 'card' ? 'border-slate-200/90 shadow-2xs w-full' : 'border-white/10 w-full'
           }`}
           style={{

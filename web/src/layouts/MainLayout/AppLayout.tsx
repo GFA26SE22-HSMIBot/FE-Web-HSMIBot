@@ -1582,6 +1582,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
       {/* 4. Notifications Drawer */}
       {!isSystemAdmin && <NotificationsDrawer
+        key={selectedHouse?.house?.houseId ?? 'no-house'}
         isOpen={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
         incidents={hasHouses ? incidents : []}

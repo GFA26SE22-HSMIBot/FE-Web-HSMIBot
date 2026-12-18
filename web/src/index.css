@@ -2,15 +2,49 @@
 
 @layer base {
   :root {
+    color-scheme: light;
     --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
   }
   
   body {
     font-family: var(--font-sans);
-    background-color: #F8FAFC;
-    color: #1E293B;
+    background-color: var(--ui-canvas, #F8FAFC);
+    color: var(--ui-body, #1E293B);
     overflow-x: hidden;
   }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ui-canvas: #0b1120;
+  --ui-surface: #151e30;
+  --ui-raised: #1e2b41;
+  --ui-control: #33445d;
+  --ui-line: #2c3a51;
+  --ui-outline: #475b77;
+  --ui-heading: #f1f5f9;
+  --ui-body: #cfdaea;
+  --ui-muted: #a3b3ca;
+}
+
+[data-theme="dark"] .app-sidebar {
+  background-color: #101827;
+}
+
+/* Cleaned floor maps have transparent exterior pixels. Match the white PNG export
+   so those pixels don't merge with walls when the surrounding UI is dark. */
+.map-paper {
+  background-color: #fff;
+}
+
+/* Keep switch handles and the active navigation marker visible on solid tracks. */
+[data-theme="dark"] [role="switch"] > .rounded-full.bg-white,
+[data-theme="dark"] .app-sidebar .h-1\.5.bg-white {
+  background-color: white;
+}
+
+[data-theme="dark"] .animate-shimmer {
+  background-image: linear-gradient(90deg, #19253a, #25344b 40%, #30435e 50%, #25344b 60%, #19253a);
 }
 
 /* Custom Radar & LiDAR Keyframes */
@@ -125,15 +159,15 @@
 }
 
 .bg-dot-pattern {
-  background-image: radial-gradient(#CBD5E1 1.2px, transparent 1.2px);
+  background-image: radial-gradient(var(--ui-line, #CBD5E1) 1.2px, transparent 1.2px);
   background-size: 20px 20px;
 }
 
 .bg-grid-pattern {
   background-size: 32px 32px;
   background-image: 
-    linear-gradient(to right, rgba(226, 232, 240, 0.6) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(226, 232, 240, 0.6) 1px, transparent 1px);
+    linear-gradient(to right, var(--ui-line, rgba(226, 232, 240, 0.6)) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--ui-line, rgba(226, 232, 240, 0.6)) 1px, transparent 1px);
 }
 
 /* Custom Scrollbar */
@@ -142,10 +176,10 @@
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #F1F5F9;
+  background: var(--ui-canvas, #F1F5F9);
 }
 ::-webkit-scrollbar-thumb {
-  background: #CBD5E1;
+  background: var(--ui-outline, #CBD5E1);
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {

@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import {defineConfig, loadEnv} from 'vite';
 import { deploymentHealth } from './deploy/buildHealth';
+import { themeColors } from './deploy/themeColors';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
@@ -16,6 +17,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), tailwindcss(), deploymentHealth(env, process.env.HSMIBOT_BUILD_REVISION)],
+    css: { postcss: { plugins: [themeColors()] } },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

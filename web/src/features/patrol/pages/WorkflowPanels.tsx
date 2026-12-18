@@ -171,7 +171,11 @@ export function ToastViewport({ toasts, onDismiss, vi }: { toasts: ToastItem[]; 
 
             </p>
 
-            <p className="mt-0.5 text-xs leading-relaxed text-slate-600">{toast.text}</p>
+            <p className="mt-0.5 text-xs leading-relaxed text-slate-600 [overflow-wrap:anywhere]">
+              {!toast.ok && /^(?:failed|failed to fetch|network error|internal server error|[A-Z]+(?:_[A-Z]+)+)$/i.test(toast.text.trim())
+                ? (vi ? 'Chưa thực hiện được thao tác. Vui lòng thử lại.' : 'Could not complete this action. Please try again.')
+                : toast.text}
+            </p>
 
           </div>
 

@@ -736,7 +736,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <>
       <aside
-        className={`relative h-screen bg-white border-r border-slate-200 hidden md:flex flex-col justify-between shrink-0 z-30 select-none transition-all duration-300 ease-in-out ${
+        className={`app-sidebar relative h-screen bg-white border-r border-slate-200 hidden md:flex flex-col justify-between shrink-0 z-30 select-none transition-all duration-300 ease-in-out ${
           isCollapsed ? 'w-[70px] min-w-[70px] max-w-[70px]' : 'w-[260px] min-w-[260px] max-w-[260px]'
         }`}
       >
@@ -755,7 +755,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"
             onClick={() => onCloseMobile?.()}
           />
-          <aside className="relative z-10 h-full w-72 max-w-[85vw] bg-white border-r border-slate-200 flex flex-col justify-between shadow-2xl select-none">
+          <aside className="app-sidebar relative z-10 h-full w-72 max-w-[85vw] bg-white border-r border-slate-200 flex flex-col justify-between shadow-2xl select-none">
             {renderAsideContent(true)}
           </aside>
         </div>
