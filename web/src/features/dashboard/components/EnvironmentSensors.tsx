@@ -57,13 +57,15 @@ export function LiveEnvironmentCards({ view, vi, compact = false, overview = fal
       ? estimate?.gas === 'PROPANE_EQ' && estimate.measurementStatus === 'READY'
       : estimate?.gas === 'CO2_EQ' && estimate.measurementStatus === 'READY'
         && estimate.calibrationStatus === 'CALIBRATED';
-    const ppm = status === 'UNAVAILABLE' || (ppmOnly && !supportedEstimate) ? null : estimate?.ppm ?? null;
-    const value = ppmOnly ? ppm : ppm ?? reading?.value ?? null;
+    const ppm = status === 'UNAVAILABLE' ? null : supportedEstimate ? estimate?.ppm ?? null : null;
+    // Overview cards show PPM only when conversion is valid. Before R0/model calibration,
+    // or whenever the estimate is unavailable, keep the real raw ADC reading visible.
+    const value = ppmOnly && supportedEstimate ? ppm : ppm ?? reading?.value ?? null;
     const shownValue = value === null ? '--' : ppm === null
       ? value
       : value.toLocaleString(vi ? 'vi-VN' : 'en', { maximumFractionDigits: 1 });
     const title = vi ? descriptor.vi : descriptor.en;
-    const displayUnit = ppmOnly ? 'ppm' : ppm === null
+    const displayUnit = ppmOnly && supportedEstimate ? 'ppm' : ppm === null
       ? unitLabel(reading?.unit ?? descriptor.unit, vi)
       : vi ? 'ppm ước tính' : 'estimated ppm';
     return (
