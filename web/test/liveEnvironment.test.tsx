@@ -612,18 +612,22 @@ test('live cards identify extrapolated ppm and keep stale status', () => {
   assert.equal(env?.mq135?.rsOverR0, 1.2);
 });
 
-test('overview shows only processed ppm for MQ channels and keeps names and sample age', () => {
+test('overview shows valid ppm and falls back to raw ADC when gas conversion is unavailable', () => {
   const env = parseLiveEnvironment(payload({
     mq2: gasEstimate({ gas: 'PROPANE_EQ', ppm: 650 }),
-    mq135: gasEstimate({ gas: 'CO2_EQ', calibrationStatus: 'READY', ppm: 700 }),
+    mq135: gasEstimate({
+      gas: 'CO2_EQ',
+      calibrationStatus: 'CALIBRATED',
+      measurementStatus: 'UNAVAILABLE',
+      ppm: null,
+    }),
   }));
   const markup = renderToStaticMarkup(<LiveEnvironmentCards view={ready(env)} vi overview />);
   assert.ok(markup.includes('Tín hiệu khói &amp; khí gas'));
   assert.ok(markup.includes('Cập nhật cách đây'));
   assert.ok(markup.includes('>650<'));
-  assert.equal(markup.match(/>ppm</g)?.length, 2);
-  assert.ok(markup.includes('>--<'));
+  assert.ok(markup.includes('>198<'));
+  assert.ok(markup.includes('>Chỉ số đo<'));
   assert.ok(!markup.includes('>700<'));
-  assert.ok(!markup.includes('>198<'));
   assert.ok(!markup.includes('live-status-'));
 });
