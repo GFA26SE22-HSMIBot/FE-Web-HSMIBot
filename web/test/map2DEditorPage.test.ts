@@ -589,6 +589,7 @@ describe('Blueprint Document Serialization & App Wiring', () => {
     );
 
     assert.match(html, /version-history-preview/);
+    assert.match(html, /\bmap-paper\b/);
     assert.match(html, /Xem trước Phiên bản #2/);
     assert.match(html, /Phòng Ngủ Cũ/);
     assert.match(html, /Nạp vào trình sửa/);
@@ -596,5 +597,18 @@ describe('Blueprint Document Serialization & App Wiring', () => {
 
     const editorPage = readFileSync(resolve('src/features/mapping/pages/Map2DEditorPage.tsx'), 'utf8');
     assert.match(editorPage, /<Map2DVersionHistoryModal[\s\S]*pixelBuffer=\{pixelBuffer\}/);
+  });
+
+  it('keeps transparent map pixels on white paper in the editor, history and map previews', () => {
+    const css = readFileSync(resolve('src/index.css'), 'utf8');
+    assert.match(css, /\.map-paper\s*\{\s*background-color:\s*#fff;/);
+    for (const file of [
+      'mapping/pages/Map2DEditorPage',
+      'mapping/components/SlamCanvas',
+      'camera/components/CameraMiniMapPip',
+    ]) {
+      const source = readFileSync(resolve('src/features/' + file + '.tsx'), 'utf8');
+      assert.match(source, /\bmap-paper\b/, file);
+    }
   });
 });

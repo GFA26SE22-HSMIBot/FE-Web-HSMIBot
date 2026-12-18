@@ -294,7 +294,7 @@ export const MonitorRightSidebar: React.FC<MonitorRightSidebarProps> = ({
               <div className={`w-8 h-4.5 rounded-full transition-colors relative shrink-0 ml-2 ${
                 item.visible ? 'bg-sky-500' : 'bg-slate-800'
               }`}>
-                <div className={`absolute top-0.5 w-3.5 h-3.5 rounded-full bg-white transition-transform ${
+                <div className={`absolute top-0.5 w-3.5 h-3.5 rounded-full bg-[#fff] transition-transform ${
                   item.visible ? 'translate-x-4' : 'translate-x-0.5'
                 }`} />
               </div>

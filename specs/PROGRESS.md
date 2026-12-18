@@ -398,3 +398,22 @@ Danh sách thông báo áp dụng sự kiện cập nhật vị trí vào đúng
 
 - Thẻ Tổng quan giữ tên và tuổi mẫu. MQ-2 và MQ-135 hiển thị ppm từ robot, với `-- ppm` khi thiếu ước lượng hợp lệ.
 - Bỏ khối Cảnh báo môi trường khỏi Tổng quan. Danh sách sự cố tiếp tục nhận cảnh báo qua luồng hiện có.
+
+## Giao diện sáng và tối trên Web
+
+- Trình duyệt áp dụng lựa chọn đã lưu trước khi tải giao diện và đồng bộ giữa các tab. Nút chuyển sáng và tối có nhãn tiếng Việt và tiếng Anh.
+- Màu nền, chữ, đường viền và cảnh báo được điều chỉnh khi biên dịch CSS. Giữ nguyên màu ảnh, nội dung bản đồ và nút thao tác. Không đổi API hoặc quyền truy cập.
+- Đã chạy npm run lint, npm run test (399/399) và npm run build. Kiểm tra bản build trên Chrome với dữ liệu thử cục bộ ở các chiều rộng từ 320 đến 1440 px, gồm đăng nhập, đăng ký, Tổng quan, Camera, điều phối nhiệm vụ, hộp thoại chỉnh sửa bước, cảm biến, nhật ký, bản đồ và quản trị. Đã xác nhận tài khoản chỉ có vai trò thành viên vẫn quay về đăng nhập với thông báo như trước. Chưa thử với robot thật.
+
+## Kiểm tra thông báo và hộp thoại trên Web
+
+- Đã mở 18 mục điều hướng của gia chủ, 3 mục quản trị và 6 nhóm cài đặt trong cả hai giao diện. Thêm nút đổi giao diện trên thanh điều hướng riêng của bản đồ.
+- Bảng thông báo phân biệt dữ liệu trống với lỗi tải, cho phép thử lại khi tải trang trước thất bại và báo lỗi khi chưa đánh dấu được là đã đọc. Kiểm tra cập nhật vị trí và mở chi tiết cảnh báo. Thao tác đánh dấu tất cả đã đọc chỉ gửi một yêu cầu cập nhật.
+- Đã kiểm tra xác nhận và hủy thao tác với quy trình, thành viên, lời mời, tốc độ nhiệm vụ và tài khoản quản trị. Phím Enter tuân thủ yêu cầu nhập tên. Đã thử thông báo khi kích hoạt quy trình thành công và thất bại.
+- Bản kiểm tra cục bộ dùng phản hồi thử trên Chrome, không gửi lệnh robot hoặc thay đổi tài khoản thật. Hộp thoại quên mật khẩu đã được kiểm tra về hiển thị và thao tác đóng. Việc gửi mã và đổi mật khẩu thật còn thiếu trong mã nguồn Web.
+- Kiểm tra lại bằng npm run lint, npm run test (399/399) và npm run build đều đạt.
+
+## Nền sơ đồ 2D trong giao diện tối
+
+- Vùng trong suốt ngoài tường trước đây lộ nền thẻ tối. Dùng nền trắng cố định cho phần bản vẽ trong trình sửa, lịch sử và các khung bản đồ. Không thay đổi dữ liệu phòng, độ dày của tường hay ảnh xuất.
+- Đã tái hiện lỗi trên Chrome bằng sơ đồ thử 81 × 83 ô, hai phòng. Sau khi sửa, phần trong bản vẽ giống nhau ở cả hai giao diện khi so sánh từng điểm ảnh. Đã kiểm tra chế độ xem trước và lịch sử, không lưu hoặc áp dụng bản đồ. Kiểm tra kiểu dữ liệu, 400 bài kiểm thử và bản build đều đạt.

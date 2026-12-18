@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, KeyRound, Mail, CheckCircle2, ArrowRight, ShieldCheck } from 'lucide-react';
 import { Language } from '../../../types';
+import { useModalFocus } from '../../../components/ui/useModalFocus';
 import { translations } from '../../../i18n/translations';
 
 interface ForgotPasswordModalProps {
@@ -14,6 +15,7 @@ interface ForgotPasswordModalProps {
 export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({ isOpen, onClose, lang }) => {
   const { t, isVI, translateStatus, translateStepType, translateRole, translateSeverity } = useAppTranslation();
   const [email, setEmail] = useState('');
+  const panel = useModalFocus(isOpen, onClose);
   const [step, setStep] = useState<'input' | 'sent' | 'reset'>('input');
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const [newPassword, setNewPassword] = useState('');
@@ -68,11 +70,14 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({ isOpen
           initial={{ opacity: 0, scale: 0.95, y: 10 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 10 }}
-          className="relative z-10 w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 p-6 overflow-hidden"
+          ref={panel} tabIndex={-1} role="dialog" aria-modal="true"
+          aria-label={isVI ? 'Khôi phục mật khẩu' : 'Reset password'}
+          className="relative z-10 w-full max-w-md max-h-[calc(100dvh-2rem)] bg-white rounded-2xl shadow-2xl border border-slate-200 p-6 overflow-y-auto outline-none"
         >
           {/* Close button */}
           <button
             onClick={onClose}
+            aria-label={isVI ? 'Đóng' : 'Close'}
             className="absolute top-4 right-4 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
           >
             <X className="w-5 h-5" />
@@ -149,7 +154,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({ isOpen
               </p>
 
               {/* OTP Inputs */}
-              <div className="flex justify-center space-x-2 mb-6">
+              <div className="grid grid-cols-6 gap-2 mb-6">
                 {otp.map((val, idx) => (
                   <input
                     key={idx}
@@ -165,7 +170,9 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({ isOpen
                         document.getElementById(`otp-${idx + 1}`)?.focus();
                       }
                     }}
-                    className="w-11 h-12 text-center text-lg font-bold rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:outline-hidden focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
+                    aria-label={isVI ? 'Chữ số thứ ' + (idx + 1) : 'Digit ' + (idx + 1)}
+                    inputMode="numeric"
+                    className="w-full min-w-0 h-12 text-center text-lg font-bold rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:outline-hidden focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20"
                   />
                 ))}
               </div>

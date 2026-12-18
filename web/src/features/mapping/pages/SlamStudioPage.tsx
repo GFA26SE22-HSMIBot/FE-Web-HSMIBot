@@ -23,6 +23,7 @@ import {
   Tag
 } from 'lucide-react';
 import { Language, RobotTelemetry } from '../../../types';
+import { ThemeToggle } from '../../../components/ui/ThemeToggle';
 import { HouseDetail } from '../../../services/houseApi';
 import { MapViewportSkeleton } from '../../../components/ui/SkeletonShimmer';
 import { 
@@ -1209,6 +1210,7 @@ export const SlamStudioView: React.FC<SlamStudioViewProps> = ({
             </span>
           </div>
 
+          <ThemeToggle lang={lang} />
           {/* Language Switcher */}
           {onLanguageChange && (
             <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">

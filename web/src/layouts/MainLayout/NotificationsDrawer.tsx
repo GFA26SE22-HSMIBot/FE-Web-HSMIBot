@@ -1,4 +1,5 @@
 import { useAppTranslation } from '../../i18n';
+import { useModalFocus } from '../../components/ui/useModalFocus';
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -184,7 +185,11 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   const { t, isVI } = useAppTranslation();
 
   const [realAlerts, setRealAlerts] = useState<AlertResponse[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [moreFailed, setMoreFailed] = useState(false);
+  const [readFailed, setReadFailed] = useState(false);
+  const requestId = React.useRef(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(false);
@@ -194,7 +199,14 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   const [markingFallbackIds, setMarkingFallbackIds] = useState<Set<string>>(() => new Set());
   const [previewTarget, setPreviewTarget] = useState<IncidentPhotoPreviewTarget | null>(null);
 
+  const panel = useModalFocus(isOpen && !previewTarget, onClose);
+
   const fetchAlerts = useCallback(async () => {
+    const id = ++requestId.current;
+    setLoadFailed(false);
+    setMoreFailed(false);
+    setReadFailed(false);
+    setLoadingMore(false);
     if (!hasHouses) {
       setRealAlerts([]);
       setLoading(false);
@@ -211,20 +223,23 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
         size: 10,
         sort: 'createdAt,desc',
       });
+      if (id !== requestId.current) return;
       const items = res.content || [];
       setRealAlerts(items);
       setHasMore(!res.last && items.length === 10);
     } catch {
-      // If error or unauthenticated, fallback to prop incidents
-      setRealAlerts([]);
+      if (id !== requestId.current) return;
+      setLoadFailed(true);
       setHasMore(false);
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
   }, [hasHouses, selectedHouseId]);
 
   const loadMoreAlerts = useCallback(async () => {
-    if (loadingMore || !hasMore || !hasHouses) return;
+    if (loading || loadingMore || !hasMore || !hasHouses) return;
+    const id = requestId.current;
+    setMoreFailed(false);
     setLoadingMore(true);
     const nextPage = page + 1;
     try {
@@ -234,6 +249,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
         size: 10,
         sort: 'createdAt,desc',
       });
+      if (id !== requestId.current) return;
       const newItems = res.content || [];
       setRealAlerts(prev => {
         const existingIds = new Set(prev.map(a => a.id));
@@ -242,12 +258,14 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
       });
       setPage(nextPage);
       setHasMore(!res.last && newItems.length === 10);
-    } catch (err) {
-      console.warn('Failed to load more alerts:', err);
+    } catch {
+      if (id !== requestId.current) return;
+      setMoreFailed(true);
+      setHasClickedLoadMoreOnce(false);
     } finally {
-      setLoadingMore(false);
+      if (id === requestId.current) setLoadingMore(false);
     }
-  }, [loadingMore, hasMore, hasHouses, page, selectedHouseId]);
+  }, [loading, loadingMore, hasMore, hasHouses, page, selectedHouseId]);
 
   const handleFirstTimeLoadMore = () => {
     setHasClickedLoadMoreOnce(true);
@@ -266,7 +284,10 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   useEffect(() => {
     if (isOpen) {
       fetchAlerts();
+    } else {
+      setPreviewTarget(null);
     }
+    return () => { requestId.current++; };
   }, [isOpen, fetchAlerts]);
 
   // Realtime WebSocket listener for alert updates across devices (Web <-> Mobile)
@@ -297,7 +318,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
           locationStatus: typeof locationStatus === 'string' ? locationStatus : alert.locationStatus,
         } : alert));
       } else if (detail.eventType === 'alert.created') {
-        fetchAlerts();
+        if (isOpen) fetchAlerts();
         onRefreshUnreadCount?.();
       }
     };
@@ -306,11 +327,12 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
     return () => {
       window.removeEventListener(REALTIME_EVENT, handleRealtime);
     };
-  }, [selectedHouseId, fetchAlerts, onRefreshUnreadCount]);
+  }, [isOpen, selectedHouseId, fetchAlerts, onRefreshUnreadCount]);
 
   const handleMarkAlertRead = async (alertId: number, e?: React.MouseEvent) => {
     e?.stopPropagation();
     if (markingAlertIds.has(alertId)) return;
+    setReadFailed(false);
     setMarkingAlertIds(prev => {
       const next = new Set(prev);
       next.add(alertId);
@@ -322,7 +344,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
       setRealAlerts(prev => prev.map(a => a.id === alertId ? { ...a, readAt } : a));
       onRefreshUnreadCount?.();
     } catch {
-      // fallback
+      setReadFailed(true);
     } finally {
       setMarkingAlertIds(prev => {
         const next = new Set(prev);
@@ -353,15 +375,15 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
 
   const handleMarkAllRead = async () => {
     if (markingAllRead) return;
+    setReadFailed(false);
     setMarkingAllRead(true);
     try {
       await alertApi.markAllAlertsRead(selectedHouseId);
       const nowIso = new Date().toISOString();
       setRealAlerts(prev => prev.map(a => ({ ...a, readAt: a.readAt || nowIso })));
-      incidents.forEach(i => onResolveIncident(i.id));
       onRefreshUnreadCount?.();
-    } catch (err) {
-      console.warn('Failed to mark all alerts read:', err);
+    } catch {
+      setReadFailed(true);
     } finally {
       setMarkingAllRead(false);
     }
@@ -422,7 +444,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
     ? 0
     : (realAlerts.length > 0
       ? realAlerts.filter(a => !a.readAt).length
-      : incidents.filter(i => !i.resolved).length);
+      : loadFailed ? incidents.filter(i => !i.resolved).length : 0);
 
   if (!isOpen) return null;
 
@@ -439,26 +461,34 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
         />
 
         {/* Slide-over Drawer Panel from Right */}
-        <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
+        <div className="fixed inset-y-0 right-0 w-full max-w-md flex">
           <motion.div
+            ref={panel}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="notifications-title"
             initial={{ x: '100%' }}
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-            className="w-screen max-w-md bg-white border-l border-slate-200 shadow-2xl flex flex-col justify-between"
+            className="w-full min-w-0 outline-none bg-white border-l border-slate-200 shadow-2xl flex flex-col justify-between"
           >
             {/* Header */}
-            <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
+            <div className="p-3 sm:p-5 border-b border-slate-200 flex flex-wrap gap-y-2 items-center justify-between bg-slate-50/70">
               <div className="flex items-center space-x-2.5">
                 <div className="w-8 h-8 rounded-xl bg-red-100 text-red-600 flex items-center justify-center">
                   <ShieldAlert className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-slate-900">
+                  <h3 id="notifications-title" className="text-base font-bold text-slate-900">
                     {isVI ? 'Thông báo & Sự cố' : 'Alerts & Incidents'}
                   </h3>
                   <p className="text-xs text-slate-500 font-medium">
-                    {unreadAlertsCount} {isVI ? 'sự cố chưa xử lý' : 'unresolved incidents'}
+                    {loading ? (isVI ? 'Đang tải…' : 'Loading…')
+                      : loadFailed ? (isVI ? 'Chưa cập nhật' : 'Not up to date')
+                      : hasMore ? (isVI ? 'Chưa đọc trong danh sách' : 'Unread in this list') + ' · ' + unreadAlertsCount
+                      : (isVI ? 'Chưa đọc' : 'Unread') + ' · ' + unreadAlertsCount}
                   </p>
                 </div>
               </div>
@@ -467,7 +497,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                 {hasHouses && (
                   <button
                     onClick={handleMarkAllRead}
-                    disabled={markingAllRead || unreadAlertsCount === 0}
+                    disabled={loading || markingAllRead || (!hasMore && unreadAlertsCount === 0)}
                     title={isVI ? 'Đánh dấu tất cả là đã đọc' : 'Mark all as read'}
                     className={`py-1.5 px-2.5 rounded-lg text-xs font-bold transition flex items-center space-x-1 border cursor-pointer disabled:opacity-60 ${
                       unreadAlertsCount > 0
@@ -480,7 +510,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                     ) : (
                       <CheckCheck className="w-3.5 h-3.5" />
                     )}
-                    <span>{markingAllRead ? (isVI ? 'Đang xử lý...' : 'Updating...') : (isVI ? 'Đọc tất cả' : 'Read all')}</span>
+                    <span className="max-[430px]:sr-only">{markingAllRead ? (isVI ? 'Đang xử lý...' : 'Updating...') : (isVI ? 'Đọc tất cả' : 'Read all')}</span>
                   </button>
                 )}
                 <button
@@ -493,6 +523,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                 </button>
                 <button
                   onClick={onClose}
+                  aria-label={isVI ? 'Đóng thông báo' : 'Close notifications'}
                   className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition cursor-pointer"
                 >
                   <X className="w-5 h-5" />
@@ -500,6 +531,13 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
               </div>
             </div>
 
+            {hasHouses && (loadFailed || readFailed) && (
+              <div role="alert" className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                {loadFailed && <p>{isVI ? 'Chưa tải được thông báo mới nhất.' : 'Could not load the latest notifications.'}</p>}
+                {readFailed && <p>{isVI ? 'Chưa đánh dấu được là đã đọc. Vui lòng thử lại.' : 'Could not mark as read. Please try again.'}</p>}
+                {loadFailed && <button type="button" onClick={fetchAlerts} className="mt-1 font-bold underline cursor-pointer">{isVI ? 'Thử lại' : 'Try again'}</button>}
+              </div>
+            )}
             {/* List of Real Alerts or Incidents */}
             <div
               onScroll={handleScroll}
@@ -656,6 +694,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                   })}
 
                   {/* Nút 'Xem thông báo trước đó' chỉ hiển thị lần đầu khi kéo hết 10 thông báo */}
+                  {moreFailed && <p role="alert" className="p-2 text-xs text-amber-700">{isVI ? 'Chưa tải được thông báo trước đó. Vui lòng thử lại.' : 'Could not load older notifications. Please try again.'}</p>}
                   {!hasClickedLoadMoreOnce && hasMore && (
                     <div className="pt-2 pb-2 text-center">
                       <button
@@ -682,17 +721,19 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                     </div>
                   )}
 
-                  {!hasMore && realAlerts.length >= 10 && (
+                  {!loading && !loadFailed && !hasMore && realAlerts.length >= 10 && (
                     <div className="py-3 text-center text-[11px] text-slate-400 font-medium">
                       {isVI ? 'Đã hiển thị tất cả thông báo' : 'All notifications displayed'}
                     </div>
                   )}
                 </>
-              ) : incidents.length === 0 ? (
+              ) : loading ? (
+                <div className="animate-shimmer h-24 rounded-xl" aria-hidden="true" />
+              ) : loadFailed && !incidents.length ? null : !loadFailed ? (
                 <div className="py-16 text-center">
                   <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-3" />
                   <p className="text-sm font-semibold text-slate-700">
-                    {isVI ? 'Không có sự cố nào cần xử lý. Nhà của bạn đang an toàn!' : 'No pending security incidents. Your property is secure!'}
+                    {isVI ? 'Chưa có thông báo nào' : 'No notifications yet'}
                   </p>
                 </div>
               ) : (
@@ -812,7 +853,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                 <button
                   type="button"
                   onClick={handleMarkAllRead}
-                  disabled={markingAllRead || unreadAlertsCount === 0}
+                  disabled={loading || markingAllRead || (!hasMore && unreadAlertsCount === 0)}
                   className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center space-x-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {markingAllRead ? (
@@ -820,7 +861,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                   ) : (
                     <CheckCheck className="w-4 h-4" />
                   )}
-                  <span>{markingAllRead ? (isVI ? 'Đang xử lý...' : 'Updating...') : (isVI ? 'Đã đọc tất cả' : 'Mark all as read')}</span>
+                  <span>{markingAllRead ? (isVI ? 'Đang xử lý...' : 'Updating...') : (isVI ? 'Đánh dấu tất cả đã đọc' : 'Mark all as read')}</span>
                 </button>
               )}
             </div>

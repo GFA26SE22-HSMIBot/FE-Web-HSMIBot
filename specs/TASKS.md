@@ -127,3 +127,12 @@
 ## Cảm biến môi trường
 
 - [x] Hiển thị ppm và tuổi mẫu MQ-2, MQ-135 trên Tổng quan, bỏ khối Cảnh báo môi trường.
+
+## Giao diện sáng và tối trên Web
+
+- [x] Thêm nút chuyển giao diện ở màn đăng nhập, đăng ký và thanh điều hướng. Mặc định dùng giao diện sáng và ghi nhớ lựa chọn trên trình duyệt.
+- [x] Kiểm tra hiển thị của gia chủ và quản trị viên, thông báo giới hạn truy cập của thành viên, màu cảnh báo và các màn hình hẹp.
+- [x] Kiểm tra lại 18 mục của gia chủ, 3 mục quản trị, 6 nhóm cài đặt và các hộp thoại xác nhận chính ở cả giao diện sáng và tối.
+- [x] Sửa trạng thái tải, lỗi, thử lại và đánh dấu đã đọc trong bảng thông báo. Kiểm tra phím Enter và Escape trong các hộp thoại.
+- [x] Giữ nền trắng dưới phần trong suốt của bản đồ 2D trong giao diện tối và kiểm tra với bản đồ đã có phòng và tường.
+- [ ] Kiểm tra riêng việc tích hợp khôi phục mật khẩu. Hộp thoại hiện chuyển bước bằng bộ đếm giờ, chưa gửi yêu cầu đặt lại mật khẩu.

@@ -388,7 +388,7 @@ export const SlamCanvas: React.FC<SlamCanvasProps> = ({
       ref={canvasRef}
       id="slam-canvas-viewport"
       onClick={handleCanvasClick}
-      className={`relative select-none shadow-2xl rounded-2xl bg-white border border-slate-200/90 transition-transform duration-75 overflow-visible ${
+      className={`relative select-none shadow-2xl rounded-2xl map-paper border border-slate-200/90 transition-transform duration-75 overflow-visible ${
         isDragging ? 'cursor-grabbing' : 'cursor-grab'
       }`}
       style={{

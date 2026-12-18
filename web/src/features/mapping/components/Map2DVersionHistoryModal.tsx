@@ -359,7 +359,7 @@ export const Map2DVersionHistoryModal: React.FC<Map2DVersionHistoryModalProps> =
                           }}
                         >
                           <div
-                            className="relative bg-white shadow-md border border-slate-300/90"
+                            className="relative map-paper shadow-md border border-slate-300/90"
                             style={{
                               width: stageSize.w,
                               height: stageSize.h,

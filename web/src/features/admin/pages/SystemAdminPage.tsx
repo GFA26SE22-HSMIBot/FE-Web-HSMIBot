@@ -1,3 +1,4 @@
+import { useModalFocus } from '../../../components/ui/useModalFocus';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, ArrowLeft, ArrowRight, Check, ChevronRight, ClipboardList, LockKeyhole, RefreshCw, Search, Settings2, ShieldCheck, UserRoundCog } from 'lucide-react';
 import { AdminAccount, AdminPage, AuditEvent, SystemSetting, adminApi } from '../../../services';
@@ -59,6 +60,14 @@ export const SystemAdminPage: React.FC<Props> = ({ lang, currentUser, adminSecti
   const [reason, setReason] = useState('');
   const [password, setPassword] = useState('');
   const [googleIdToken, setGoogleIdToken] = useState('');
+  const cancelVerification = () => {
+    if (saving) return;
+    setAction(null);
+    setPassword('');
+    setGoogleIdToken('');
+    setReason('');
+  };
+  const verificationPanel = useModalFocus(Boolean(action), cancelVerification);
 
   const load = useCallback(async (page = pageIndex) => {
     setError('');
@@ -186,6 +195,6 @@ export const SystemAdminPage: React.FC<Props> = ({ lang, currentUser, adminSecti
         </section>
     </div>
 
-    {action && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/40 p-4" role="dialog" aria-modal="true" aria-labelledby="sensitive-title"><div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"><div className="mb-4 flex items-start gap-3"><span className="rounded-xl bg-amber-50 p-2.5 text-amber-700"><LockKeyhole size={19}/></span><div><h2 id="sensitive-title" className="font-bold text-slate-900">{l.confirmTitle}</h2><p className="mt-1 text-xs leading-5 text-slate-500">{lang==='vi'?'Hệ thống yêu cầu xác nhận lại danh tính. Phiên xác nhận này chỉ dùng một lần và có hiệu lực trong 5 phút.':'BE requires reauthentication. The proof is single-use and expires in 5 minutes.'}</p></div></div>{action.kind === 'account' && <><label className="mb-1.5 block text-xs font-semibold text-slate-600">{l.reason}</label><textarea maxLength={1000} className={`${input} mb-4 min-h-20`} value={reason} onChange={(e)=>setReason(e.target.value)}/></>}{currentUser.hasPassword ? <><label className="mb-1.5 block text-xs font-semibold text-slate-600">{l.password}</label><input type="password" autoComplete="current-password" className={input} value={password} onChange={(e)=>setPassword(e.target.value)}/></> : <><label className="mb-1.5 block text-xs font-semibold text-slate-600">{l.googleToken}</label><textarea className={`${input} min-h-24`} value={googleIdToken} onChange={(e)=>setGoogleIdToken(e.target.value)} placeholder={l.proofGoogle}/></>}<div className="mt-5 flex justify-end gap-2"><button onClick={()=>setAction(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600">{l.cancel}</button><button onClick={()=>void doSensitiveAction()} disabled={saving || (!currentUser.hasPassword ? !googleIdToken.trim() : !password) || (action.kind==='account' && !reason.trim())} className="rounded-xl bg-sky-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-40">{saving ? l.loading : l.verify}</button></div></div></div>}
+    {action && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/40 p-4" role="dialog" aria-modal="true" aria-labelledby="sensitive-title" ref={verificationPanel} tabIndex={-1}><div className="w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"><div className="mb-4 flex items-start gap-3"><span className="rounded-xl bg-amber-50 p-2.5 text-amber-700"><LockKeyhole size={19}/></span><div><h2 id="sensitive-title" className="font-bold text-slate-900">{l.confirmTitle}</h2><p className="mt-1 text-xs leading-5 text-slate-500">{lang==='vi'?'Hệ thống yêu cầu xác nhận lại danh tính. Phiên xác nhận này chỉ dùng một lần và có hiệu lực trong 5 phút.':'BE requires reauthentication. The proof is single-use and expires in 5 minutes.'}</p></div></div>{action.kind === 'account' && <><label className="mb-1.5 block text-xs font-semibold text-slate-600">{l.reason}</label><textarea maxLength={1000} className={`${input} mb-4 min-h-20`} value={reason} onChange={(e)=>setReason(e.target.value)}/></>}{currentUser.hasPassword ? <><label className="mb-1.5 block text-xs font-semibold text-slate-600">{l.password}</label><input type="password" autoComplete="current-password" className={input} value={password} onChange={(e)=>setPassword(e.target.value)}/></> : <><label className="mb-1.5 block text-xs font-semibold text-slate-600">{l.googleToken}</label><textarea className={`${input} min-h-24`} value={googleIdToken} onChange={(e)=>setGoogleIdToken(e.target.value)} placeholder={l.proofGoogle}/></>}<div className="mt-5 flex justify-end gap-2"><button onClick={cancelVerification} disabled={saving} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600">{l.cancel}</button><button onClick={()=>void doSensitiveAction()} disabled={saving || (!currentUser.hasPassword ? !googleIdToken.trim() : !password) || (action.kind==='account' && !reason.trim())} className="rounded-xl bg-sky-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-40">{saving ? l.loading : l.verify}</button></div></div></div>}
   </div>;
 };

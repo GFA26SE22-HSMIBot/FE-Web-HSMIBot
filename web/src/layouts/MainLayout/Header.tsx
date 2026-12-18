@@ -1,4 +1,5 @@
 import React from 'react';
+import { ThemeToggle } from '../../components/ui/ThemeToggle';
 import {
   Radio,
   WifiOff,
@@ -294,15 +295,15 @@ export const Header: React.FC<HeaderProps> = ({
         )}
         <div className="flex items-center gap-3 min-w-0">
           <div
-            className={`w-9 h-9 rounded-xl border flex items-center justify-center shadow-2xs shrink-0 ${meta.badgeClass}`}
+            className={`w-9 h-9 rounded-xl border flex min-[360px]:max-[500px]:hidden items-center justify-center shadow-2xs shrink-0 ${meta.badgeClass}`}
           >
             {meta.icon}
           </div>
-          <div className="min-w-0">
-            <h1 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight truncate leading-tight">
+          <div className="min-w-0 max-[360px]:sr-only">
+            <h1 className="text-xs min-[500px]:text-sm sm:text-base font-bold text-slate-900 tracking-tight line-clamp-2 sm:truncate sm:block leading-tight">
               {meta.title}
             </h1>
-            <p className="text-[11px] text-slate-500 truncate mt-0.5 leading-tight">{meta.subtitle}</p>
+            <p className="hidden sm:block text-[11px] text-slate-500 truncate mt-0.5 leading-tight">{meta.subtitle}</p>
           </div>
         </div>
 
@@ -311,13 +312,14 @@ export const Header: React.FC<HeaderProps> = ({
           map2DEditorSelector &&
           map2DEditorSelector.maps.length > 0 && (
             <div className="hidden md:flex items-center gap-2 pl-4 border-l border-slate-200 shrink-0">
-              <span className="text-[11px] font-semibold text-slate-500 whitespace-nowrap">
+              <span className="hidden xl:inline text-[11px] font-semibold text-slate-500 whitespace-nowrap">
                 {vi ? 'Bản đồ gốc:' : 'Source Map:'}
               </span>
               <select
                 value={map2DEditorSelector.selectedMapId ?? ''}
                 onChange={(e) => map2DEditorSelector.onSelectMap(Number(e.target.value))}
-                className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white text-xs font-semibold text-slate-800 cursor-pointer focus:outline-none focus:border-sky-500"
+                aria-label={vi ? 'Bản đồ gốc' : 'Source map'}
+                className="max-w-24 lg:max-w-40 xl:max-w-52 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white text-xs font-semibold text-slate-800 cursor-pointer focus:outline-none focus:border-sky-500"
               >
                 {map2DEditorSelector.maps.map((m) => (
                   <option key={m.mapId} value={m.mapId}>
@@ -330,7 +332,7 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* 2. Right: Active Robot Status Pill + Language Switcher (VI | EN) + Invitations Mail Button + Notification Bell */}
-      <div className="flex items-center space-x-2.5 shrink-0">
+      <div className="flex items-center space-x-1 lg:space-x-2.5 shrink-0">
         {!systemAdmin && houses.length > 0 && (
           <div
             className={`hidden md:flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-all border ${
@@ -347,18 +349,19 @@ export const Header: React.FC<HeaderProps> = ({
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                     <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
                   </span>
-                  <span>{vi ? 'Robot trực tuyến' : 'Robot Online'}</span>
+                  <span className="max-lg:sr-only">{vi ? 'Robot trực tuyến' : 'Robot Online'}</span>
                 </>
               ) : (
                 <>
                   <WifiOff className="w-3.5 h-3.5 text-rose-500" />
-                  <span>{vi ? 'Robot ngoại tuyến' : 'Robot Offline'}</span>
+                  <span className="max-lg:sr-only">{vi ? 'Robot ngoại tuyến' : 'Robot Offline'}</span>
                 </>
               )}
             </div>
           </div>
         )}
 
+        <ThemeToggle lang={lang} />
         {/* Language Switcher */}
         <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
           <button
@@ -367,7 +370,7 @@ export const Header: React.FC<HeaderProps> = ({
               lang === 'vi' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            🇻🇳 VI
+            <span className="hidden lg:inline">🇻🇳 </span>VI
           </button>
           <button
             onClick={() => onLanguageChange('en')}
@@ -375,7 +378,7 @@ export const Header: React.FC<HeaderProps> = ({
               lang === 'en' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            🇺🇸 EN
+            <span className="hidden lg:inline">🇺🇸 </span>EN
           </button>
         </div>
 
