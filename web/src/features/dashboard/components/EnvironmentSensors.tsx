@@ -52,22 +52,9 @@ export function LiveEnvironmentCards({ view, vi, compact = false, overview = fal
     const Icon = SENSOR_ICONS[key];
     const estimate = key === 'mq2RawAdc' ? environment?.mq2 ?? null
       : key === 'mq135RawAdc' ? environment?.mq135 ?? null : null;
-    const ppmOnly = overview && (key === 'mq2RawAdc' || key === 'mq135RawAdc');
-    const supportedEstimate = key === 'mq2RawAdc'
-      ? estimate?.gas === 'PROPANE_EQ' && estimate.measurementStatus === 'READY'
-      : estimate?.gas === 'CO2_EQ' && estimate.measurementStatus === 'READY'
-        && estimate.calibrationStatus === 'CALIBRATED';
-    const ppm = status === 'UNAVAILABLE' || (ppmOnly && !supportedEstimate) ? null : estimate?.ppm ?? null;
-    // Overview cards show PPM only when conversion is valid. Before R0/model calibration,
-    // or whenever the estimate is unavailable, keep the real raw ADC reading visible.
-    const value = ppm ?? reading?.value ?? null;
-    const shownValue = value === null ? '--' : ppm === null
-      ? value
-      : value.toLocaleString(vi ? 'vi-VN' : 'en', { maximumFractionDigits: 1 });
+    const shownValue = reading?.value ?? '--';
     const title = vi ? descriptor.vi : descriptor.en;
-    const displayUnit = ppmOnly && supportedEstimate ? 'ppm' : ppm === null
-      ? unitLabel(reading?.unit ?? descriptor.unit, vi)
-      : vi ? 'ppm ước tính' : 'estimated ppm';
+    const displayUnit = unitLabel(reading?.unit ?? descriptor.unit, vi);
     return (
       <div key={key} data-testid={`${compact ? 'live-summary' : 'live-sensor'}-${key}`}
         data-metric={reading?.metric ?? descriptor.metric} data-status={status}

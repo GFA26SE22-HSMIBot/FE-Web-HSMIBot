@@ -58,8 +58,8 @@ export interface LiveEnvironmentView {
 
 /** Display metadata only. Unit and metric always come from the payload. */
 export const SENSOR_DESCRIPTORS: Record<LiveSensorKey, { metric: string; unit: string; vi: string; en: string }> = {
-  mq2RawAdc: { metric: 'SMOKE', unit: 'ADC_COUNT', vi: 'Tín hiệu khói & khí gas', en: 'Smoke & gas signal' },
-  mq135RawAdc: { metric: 'AIR_QUALITY', unit: 'ADC_COUNT', vi: 'Tín hiệu không khí', en: 'Air quality signal' },
+  mq2RawAdc: { metric: 'MQ2', unit: 'ADC', vi: 'Tín hiệu MQ-2', en: 'MQ-2 signal' },
+  mq135RawAdc: { metric: 'MQ135', unit: 'ADC', vi: 'Tín hiệu MQ-135', en: 'MQ-135 signal' },
   temperatureC: { metric: 'TEMPERATURE', unit: 'CELSIUS', vi: 'Nhiệt độ', en: 'Temperature' },
   humidityPct: { metric: 'HUMIDITY', unit: 'PERCENT', vi: 'Độ ẩm', en: 'Humidity' },
 };
@@ -179,8 +179,8 @@ export function parseLiveEnvironment(raw: unknown): LiveEnvironment | null {
     receivedAt: text(node.receivedAt),
     sampleAgeMs: nonNegativeInt(node.sampleAgeMs),
     readings: {
-      mq2RawAdc: parseReading(node.mq2RawAdc, 'mq2RawAdc'),
-      mq135RawAdc: parseReading(node.mq135RawAdc, 'mq135RawAdc'),
+      mq2RawAdc: parseReading(node.mq2Adc ?? node.mq2RawAdc, 'mq2RawAdc'),
+      mq135RawAdc: parseReading(node.mq135Adc ?? node.mq135RawAdc, 'mq135RawAdc'),
       temperatureC: parseReading(node.temperatureC, 'temperatureC'),
       humidityPct: parseReading(node.humidityPct, 'humidityPct'),
     },
