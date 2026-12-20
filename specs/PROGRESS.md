@@ -9,6 +9,12 @@
 
 ## 1. Bảng Tóm Tắt Hiện Trạng (Current Status Summary)
 
+### 2026-12-20 — Ra lệnh Robot theo khu vực
+
+- Lời chào, văn bản và giọng nói dùng chung danh sách điểm trên bản đồ đang hoạt động. Khi tên chưa rõ, người dùng chọn lại từ gợi ý. Hộp thoại xác nhận hiển thị thứ tự tuần tra và nhiệm vụ cần dừng nếu có.
+- Kiểm tra lại robot, quyền, khu vực và nhiệm vụ trước khi gửi. Chỉ tiếp tục sau khi xác nhận nhiệm vụ cũ đã hủy. Khi không có quyền xem nhật ký, trợ lý chỉ nhận biết robot đang bận. Cần triển khai API đọc trạng thái của trợ lý để hỗ trợ đầy đủ.
+- Kiểm tra kiểu dữ liệu, 414 bài kiểm thử và bản dựng web đều đạt. Chạy test/assistantBrowser.mjs trên Chrome cục bộ với dữ liệu và giọng nói mô phỏng, bao gồm bản đồ thay đổi, nhiệm vụ đổi khi đang xác nhận, chế độ sáng và tối, tiếng Việt và tiếng Anh. Chưa thử trên robot thật.
+
 **2026-12-17 — Khu vực cảnh báo theo thời điểm phát hiện.** Nhật ký và bảng thông báo hiển thị tên phòng, trạng thái chờ xác định, chuyển vùng hoặc ngoài khu vực đã thiết lập. Cảnh báo cập nhật khu vực trên thông báo gốc.
 
 **2026-12-17 — Cài đặt tốc độ nhiệm vụ:** Trang Robot & phần cứng cho OWNER lưu tốc độ di chuyển và xoay của khu vực thường và khu vực giới hạn. Ngưỡng di chuyển 0.05–0.25 m/s. MEMBER chỉ xem. Dữ liệu lấy từ Backend, không dùng giá trị giả.

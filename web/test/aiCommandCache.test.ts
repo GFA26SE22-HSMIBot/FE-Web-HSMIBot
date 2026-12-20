@@ -246,7 +246,10 @@ test('AiAssistantView renders 5 sessions initially, shows one-time +10 button co
     assert.match(viHtml, /Hiển thị thêm \(21\)/);
     // First entry defaults to Draft New Chat even when history exists
     assert.match(viHtml, /Cuộc trò chuyện mới/);
-    assert.match(viHtml, /Sẵn sàng nhận lệnh điều khiển/);
+    assert.match(viHtml, /Xin chào Owner!/);
+    assert.match(viHtml, /Tuần tra khu vực/);
+    assert.match(viHtml, /Đi đến vị trí/);
+    assert.match(viHtml, /Về trạm sạc/);
 
     const enHtml = renderToStaticMarkup(
       React.createElement(AiAssistantView, { lang: 'en', selectedHouse: houseStub }),
@@ -306,7 +309,7 @@ test('AiAssistantView omits sender label on user bubbles, honors remembered sele
       React.createElement(AiAssistantView, { lang: 'vi', selectedHouse: houseStub }),
     );
     assert.match(draftHtml, /Cuộc trò chuyện mới/);
-    assert.match(draftHtml, /Sẵn sàng nhận lệnh điều khiển/);
+    assert.match(draftHtml, /Xin chào Owner!/);
     assert.doesNotMatch(draftHtml, />Hệ thống Robot<\/span>/);
 
     const settingsHtml = renderToStaticMarkup(

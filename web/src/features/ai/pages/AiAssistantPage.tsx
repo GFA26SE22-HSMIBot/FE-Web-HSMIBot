@@ -30,7 +30,12 @@ import { robotApi } from '../../../services/robotApi';
 import { voiceControlStatus, type ControlStatus } from '../../../services/controlStatus';
 import { formatRobotPosition } from '../../../services/robotLocation';
 import { codeMessage } from '../../../services/apiErrors';
-import { matchSpokenOptions, normalizeSpokenText, parseVoiceIntent, type VoiceConversationState } from '../utils/voiceConversation';
+import { parseVoiceIntent, type VoiceConversationState } from '../utils/voiceConversation';
+import { houseApi, type MemberPermissionView } from '../../../services/houseApi';
+import { useAssistantGuide } from '../guide/useAssistantGuide';
+import { actionName, commandText, selectedTarget, type Plan } from '../guide/assistantGuide';
+import { guideError, ReviewError, validateAction } from '../guide/assistantRuntime';
+import { GuidePanel, GuideActions, RobotIndicator } from '../guide/GuidePanel';
 
 interface Props {
   lang: Language;
@@ -149,12 +154,14 @@ const waitForLocalizationAck = async (
 };
 
 const waitForMissionCancellation = async (
-  missionId: number,
+  expected: MissionView,
   onStatus: (mission: MissionView) => void,
 ): Promise<MissionView> => {
   const deadline = Date.now() + 60_000;
   while (Date.now() < deadline) {
-    const mission = await missionApi.get(missionId);
+    const mission = await missionApi.get(expected.id);
+    if (mission.id !== expected.id || mission.robotId !== expected.robotId || mission.houseId !== expected.houseId)
+      throw new ReviewError('changed');
     onStatus(mission);
     if (mission.status === 'CANCELLED') return mission;
     if (['COMPLETED', 'FAILED'].includes(mission.status)) {
@@ -308,7 +315,51 @@ export function computeNextSessionLimit(currentLimit: number, totalCount: number
   return Math.min(totalCount, currentLimit + SESSIONS_LOAD_STEP);
 }
 
-export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
+export const AiAssistantView = (props: Props) => {
+  const member = props.selectedHouse?.membership;
+  return <React.Fragment key={[props.selectedHouse?.house.houseId, member?.houseMemberId, member?.role, member?.status].join('-')}><HouseAssistant {...props} /></React.Fragment>;
+};
+
+function HouseAssistant(props: Props) {
+  const { selectedHouse: home, lang } = props;
+  const [rights, setRights] = useState<MemberPermissionView | null>();
+  const [attempt, setAttempt] = useState(0);
+  const retry = () => setAttempt(n => n + 1);
+  const id = home?.house.houseId;
+  const member = home?.membership;
+  useEffect(() => {
+    if (!id || member?.role !== 'MEMBER' || member.status !== 'ACTIVE') return;
+    let active = true;
+    let seq = 0;
+    const refresh = async () => {
+      if (document.hidden) return;
+      const current = ++seq;
+      const result = await houseApi.getMyMemberPermissions(id).catch(() => null);
+      if (active && current === seq) setRights(result);
+    };
+    void refresh();
+    const timer = window.setInterval(refresh, 10000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { active = false; clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
+  }, [id, member?.role, member?.status, attempt]);
+  if (member?.role === 'MEMBER' && member.status === 'ACTIVE' && rights === undefined)
+    return <CommandMessagesSkeleton rows={3} ariaLabel={lang === 'vi' ? 'Đang kiểm tra quyền' : 'Checking access'} />;
+  const owner = member?.role === 'OWNER';
+  if (!member || member.status !== 'ACTIVE' || (!owner && (!rights?.robotCommandEnabled || rights.houseMemberId !== member.houseMemberId))) {
+    return <div className="p-8 text-center text-sm text-slate-600">
+      {!home ? (lang === 'vi' ? 'Hãy chọn nhà để sử dụng trợ lý.' : 'Choose a home to use the assistant.')
+        : rights === null ? (lang === 'vi' ? 'Chưa kiểm tra được quyền của bạn.' : 'Could not check your access.')
+        : (lang === 'vi' ? 'Bạn chưa được cấp quyền ra lệnh cho robot.' : 'You don’t have permission to command the robot.')}
+      {home && <button className="ml-3 font-semibold text-blue-600" onClick={retry}>{lang === 'vi' ? 'Thử lại' : 'Retry'}</button>}
+    </div>;
+  }
+  return <React.Fragment key={rights?.revision}><AssistantChat {...props} history={owner || !!rights?.historyEnabled}
+    run={owner || !!rights?.missionRunEnabled} retry={retry} /></React.Fragment>;
+}
+
+const AssistantChat = ({ lang, selectedHouse, history, run, retry }: Props & {
+  history: boolean; run: boolean; retry: () => void;
+}) => {
   const isVI = lang === 'vi';
   const [inputType] = useState<CommandInputType>('TEXT');
   const houseId = selectedHouse?.house?.houseId;
@@ -323,9 +374,12 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
   const voiceStateRef = useRef<VoiceConversationState>('IDLE');
   const voiceBusyRef = useRef(false);
   const voiceTurnLockRef = useRef(false);
-  type PendingVoiceContext = { transcript: string; correlationId?: string; result: VoiceCommandResult; robotId?: number; speechText?: string; cancelMissionId?: number };
-  const voiceContextRef = useRef<PendingVoiceContext | null>(null);
-  const pendingConfirmationRef = useRef<PendingVoiceContext | null>(null);
+  const voiceInput = useRef<(text: string) => void>(() => {});
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; window.speechSynthesis?.cancel(); };
+  }, []);
 
   const initialCache = hydrateSessionsFromCache(houseId);
   const [sessions, setSessions] = useState<ConversationSession[]>(() => initialCache.sessions);
@@ -344,17 +398,12 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
   const toastTimerRef = useRef<number | null>(null);
   const [inputText, setInputText] = useState('');
   const [speechDrafts, setSpeechDrafts] = useState<Record<string, string>>({});
-  const [locationSelections, setLocationSelections] = useState<Record<string, string[]>>({});
   const [isProcessing, setIsProcessing] = useState(false);
   const [processingLabel, setProcessingLabel] = useState('');
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const activeSessionIdRef = useRef(activeSessionId);
   activeSessionIdRef.current = activeSessionId;
-  const sessionsRef = useRef(sessions);
-  sessionsRef.current = sessions;
-
-  // Active session (empty string '' represents Draft New Chat mode until the user sends a message)
   const activeSession = activeSessionId
     ? sessions.find(s => s.id === activeSessionId)
     : undefined;
@@ -523,16 +572,17 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
   };
 
   // Request microphone access explicitly, then start browser speech recognition.
-  // The transcript remains in the composer and is not sent to the assistant or robot.
+  // Each recognized turn enters the same review flow as typed input.
   const toggleRecording = async () => {
     if (isRecording) {
       permissionRequestRef.current += 1;
       voiceStateRef.current = 'IDLE';
       voiceBusyRef.current = false;
       voiceTurnLockRef.current = false;
-      voiceContextRef.current = null;
       if (recognitionRef.current) {
-        try { recognitionRef.current.stop(); } catch { /* recognition already stopped */ }
+        const recognition = recognitionRef.current;
+        recognitionRef.current = null;
+        try { recognition.stop(); } catch { /* recognition already stopped */ }
       }
       setIsRecording(false);
       setRecognitionStatus('');
@@ -658,74 +708,8 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
             voiceBusyRef.current = true;
             voiceStateRef.current = 'PROCESSING';
             try { recognition.stop(); } catch { /* already ended */ }
-            const intent = parseVoiceIntent(transcript);
-            const activeVoiceSession = sessionsRef.current.find(session => session.id === activeSessionIdRef.current);
-            const savedPendingConfirmation = intent !== 'unknown'
-              ? [...(activeVoiceSession?.messages ?? [])].reverse().find(message =>
-                  message.sender === 'robot' && message.voiceCommand?.status === 'NEEDS_CONFIRMATION',
-                )
-              : undefined;
-            const context = voiceContextRef.current
-              ?? (intent !== 'unknown' ? pendingConfirmationRef.current : null)
-              ?? (savedPendingConfirmation?.voiceCommand ? {
-                transcript: savedPendingConfirmation.commandTranscript ?? '',
-                correlationId: savedPendingConfirmation.correlationId,
-                result: savedPendingConfirmation.voiceCommand,
-                robotId: savedPendingConfirmation.voiceCommand.robotId
-                  ?? savedPendingConfirmation.voiceCommand.activeMission?.robotId
-                  ?? undefined,
-              } : null);
-            if (!context) {
-              if (intent !== 'unknown') {
-                setRecognitionError(isVI ? 'Không có lệnh nào đang chờ xác nhận.' : 'There is no pending command to confirm.');
-                voiceBusyRef.current = false;
-                voiceTurnLockRef.current = false;
-                voiceStateRef.current = 'LISTENING';
-                return;
-              }
-              void handleSendMessage(transcript, 'VOICE');
-            } else {
-              const optionMatches = matchSpokenOptions(transcript, context.result.options ?? []);
-              const continuation: Parameters<typeof handleSendMessage>[2] = {
-                correlationId: context.correlationId ?? context.result.correlationId ?? undefined,
-                robotId: context.robotId,
-              };
-              if (context.result.status === 'NEEDS_CONFIRMATION') {
-                continuation.confirmed = intent === 'yes';
-                continuation.prepareOnly = true;
-              }
-              else if (context.result.status === 'NEEDS_CANCELLATION_CONFIRMATION') {
-                continuation.cancelMissionId = context.cancelMissionId ?? context.result.activeMission?.id;
-                continuation.cancelConfirmed = intent === 'yes';
-                continuation.cancelDeclined = intent === 'no';
-              } else if (context.result.intent === 'SPEAK_TEXT' && !context.speechText) {
-                continuation.speechText = transcript;
-              } else if (optionMatches.length === 1) {
-                const option = optionMatches[0];
-                if (option.type === 'ROBOT') continuation.robotId = Number(option.id.replace(/^ROBOT:/, ''));
-                else continuation.selectedOptionId = option.id;
-              } else if (optionMatches.length > 1) {
-                const ordered = optionMatches.map(option => ({ option, at: normalizeSpokenText(transcript).indexOf(normalizeSpokenText(option.label)) }))
-                  .sort((a, b) => a.at - b.at);
-                const unique = ordered.every(item => item.at >= 0) && ordered.length <= 12
-                  && new Set(ordered.map(item => item.option.id)).size === ordered.length;
-                if (!unique || ordered.some(item => item.option.type === 'ROBOT')) {
-                  setRecognitionError(isVI ? 'Tên vừa nói khớp nhiều lựa chọn. Hãy nói rõ tên đầy đủ hoặc dùng lựa chọn trên màn hình.' : 'That name matches multiple options. Say the full name or use the on-screen choices.');
-                  voiceBusyRef.current = false;
-                  voiceTurnLockRef.current = false;
-                  voiceStateRef.current = 'LISTENING';
-                  return;
-                }
-                continuation.selectedOptionIds = ordered.map(item => item.option.id);
-              } else if (context.result.options?.length) {
-                setRecognitionError(isVI ? 'Chưa khớp được lựa chọn. Hãy nói lại đúng tên trong danh sách.' : 'Could not match an option. Please say a name from the list.');
-                voiceBusyRef.current = false;
-                voiceTurnLockRef.current = false;
-                voiceStateRef.current = 'LISTENING';
-                return;
-              }
-              void handleSendMessage(context.transcript, 'VOICE', continuation);
-            }
+            // Never take a saved confirmation from an older conversation as permission to move.
+            if (permissionRequestRef.current === requestId) voiceInput.current(transcript);
           }
           const alternatives = latestResult
             ? Array.from(latestResult as ArrayLike<any>)
@@ -856,15 +840,23 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
     }
   };
   // Store each side of the exchange before/after the voice command request.
-  const handleSendMessage = async (
+  const dispatch = async (
     textToSend?: string,
     usedInputType?: CommandInputType,
-    continuation?: { confirmed?: boolean; selectedOptionId?: string; selectedOptionIds?: string[]; robotId?: number; speechText?: string; displayText?: string; prepareOnly?: boolean; correlationId?: string; cancelMissionId?: number; cancelConfirmed?: boolean; cancelDeclined?: boolean },
+    continuation?: { answer?: string; plan?: Plan; confirmed?: boolean; selectedOptionId?: string; selectedOptionIds?: string[]; robotId?: number; speechText?: string; displayText?: string; prepareOnly?: boolean; correlationId?: string; cancelMissionId?: number; cancelConfirmed?: boolean; cancelDeclined?: boolean },
   ) => {
     const text = (textToSend ?? inputText).trim();
     if (!text || !houseId || creatingSession || isProcessing) return;
 
     const actualInputType = usedInputType ?? inputType;
+    const plan = continuation?.plan;
+    const answer = continuation?.answer;
+    const check = async (beforeSwitch = false) => {
+      if (!selectedHouse || !continuation?.robotId || (!plan && !continuation.speechText?.trim()))
+        throw new ReviewError('changed');
+      await validateAction(selectedHouse, continuation.robotId, history, beforeSwitch ? plan?.replace : undefined, plan);
+      if (!mounted.current || document.hidden) throw new ReviewError('changed');
+    };
     const correlationId = continuation?.correlationId ?? (typeof crypto !== 'undefined' && 'randomUUID' in crypto
       ? crypto.randomUUID() : `cmd-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
     const userMessage: ChatMessage = {
@@ -986,40 +978,21 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
     try {
       let result: VoiceCommandResult;
       try {
-        // Resolve the single registered Robot from the house registry. Telemetry
-        // can be empty until the Robot reports status, so it is not a reliable source here.
-        if (actualInputType === 'VOICE' && !resolvedRobotId) {
-          try {
-            const registeredRobots = await robotApi.listHouseRobots(houseId);
-            if (registeredRobots.length === 1) resolvedRobotId = registeredRobots[0].robotId;
-          } catch { /* Let command analysis proceed; the backend may resolve it. */ }
-        }
-        result = await analyzeVoiceCommand(houseId, {
-          transcript: text,
-          confirmed: continuation?.confirmed ?? false,
-          selectedOptionId: continuation?.selectedOptionId,
-          selectedOptionIds: continuation?.selectedOptionIds,
-          robotId: resolvedRobotId,
-          speechText: continuation?.speechText,
-          prepareOnly: continuation?.prepareOnly ?? !continuation?.confirmed,
-          correlationId,
-          cancelMissionId: continuation?.cancelMissionId,
-          cancelConfirmed: continuation?.cancelConfirmed,
-          cancelDeclined: continuation?.cancelDeclined,
-        });
-        if (result.status === 'CANCELLATION_PENDING') {
-          const missionId = result.missionId;
-          if (!missionId || !continuation?.cancelConfirmed) throw new Error('Không có yêu cầu hủy đã được xác nhận cho nhiệm vụ hiện tại.');
-          showLocalizationProgress(isVI ? `Đang chờ Robot dừng nhiệm vụ “${result.activeMission?.name ?? ''}”…` : `Waiting for Robot to stop “${result.activeMission?.name ?? 'current mission'}”…`, 'CANCELLING');
-          await waitForMissionCancellation(missionId, mission => {
-            showLocalizationProgress(
-              isVI
-                ? `Đang chờ Robot dừng nhiệm vụ “${mission.name}”… (${formatMissionStatusForUser(mission.status, true)})`
-                : `Waiting for “${mission.name}” to stop… (${formatMissionStatusForUser(mission.status, false)})`,
-              'CANCELLING',
-            );
-          });
-          showLocalizationProgress(isVI ? 'Nhiệm vụ cũ đã hủy. Đang chuẩn bị lệnh mới…' : 'Previous mission canceled. Preparing the new command…', 'CANCELLATION_CONFIRMED');
+        if (answer) {
+          // A local reply belongs in chat history, but never goes to the robot.
+          result = { message: answer, status: 'NEEDS_CLARIFICATION', executionState: 'NOT_DISPATCHED',
+            resolvedTarget: null, intent: null, options: [] };
+        } else {
+          if (!mounted.current) return;
+          if (continuation?.confirmed) await check(true);
+          // Resolve the single registered Robot from the house registry. Telemetry
+          // can be empty until the Robot reports status, so it is not a reliable source here.
+          if (actualInputType === 'VOICE' && !resolvedRobotId) {
+            try {
+              const registeredRobots = await robotApi.listHouseRobots(houseId);
+              if (registeredRobots.length === 1) resolvedRobotId = registeredRobots[0].robotId;
+            } catch { /* Let command analysis proceed; the backend may resolve it. */ }
+          }
           result = await analyzeVoiceCommand(houseId, {
             transcript: text,
             confirmed: continuation?.confirmed ?? false,
@@ -1029,85 +1002,145 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
             speechText: continuation?.speechText,
             prepareOnly: true,
             correlationId,
-            cancelMissionId: missionId,
-            cancelConfirmed: true,
+            cancelMissionId: continuation?.cancelMissionId,
+            cancelConfirmed: continuation?.cancelConfirmed,
+            cancelDeclined: continuation?.cancelDeclined,
           });
-        }
-        if (result.status === 'READY_FOR_LOCALIZATION') {
-          let robotId = resolvedRobotId ?? result.robotId ?? undefined;
-          if (!robotId) {
-            const registeredRobots = await robotApi.listHouseRobots(houseId);
-            if (registeredRobots.length === 1) robotId = registeredRobots[0].robotId;
+          if (result.status === 'CANCELLATION_PENDING') {
+            const missionId = result.missionId;
+            if (!missionId || !continuation?.cancelConfirmed || missionId !== plan?.replace?.id)
+              throw new ReviewError('changed');
+            showLocalizationProgress(isVI ? `Đang chờ Robot dừng nhiệm vụ “${result.activeMission?.name ?? ''}”…` : `Waiting for Robot to stop “${result.activeMission?.name ?? 'current mission'}”…`, 'CANCELLING');
+            await waitForMissionCancellation(plan.replace, mission => {
+              showLocalizationProgress(
+                isVI
+                  ? `Đang chờ Robot dừng nhiệm vụ “${mission.name}”… (${formatMissionStatusForUser(mission.status, true)})`
+                  : `Waiting for “${mission.name}” to stop… (${formatMissionStatusForUser(mission.status, false)})`,
+                'CANCELLING',
+              );
+            });
+            await check();
+            showLocalizationProgress(isVI ? 'Nhiệm vụ cũ đã hủy. Đang chuẩn bị lệnh mới…' : 'Previous mission canceled. Preparing the new command…', 'CANCELLATION_CONFIRMED');
+            result = await analyzeVoiceCommand(houseId, {
+              transcript: text,
+              confirmed: continuation?.confirmed ?? false,
+              selectedOptionId: continuation?.selectedOptionId,
+              selectedOptionIds: continuation?.selectedOptionIds,
+              robotId: resolvedRobotId,
+              speechText: continuation?.speechText,
+              prepareOnly: true,
+              correlationId,
+              cancelMissionId: missionId,
+              cancelConfirmed: true,
+            });
           }
-          if (!robotId) throw new Error('Chưa xác định được Robot để định vị.');
-          showLocalizationProgress(isVI ? 'Đang tự xác định vị trí Robot…' : 'Automatically locating the Robot…', 'LOCALIZING');
-          const autoRequest = await navigationApi.autoLocalize(houseId, robotId);
-          localizationRequestIds.push(autoRequest.requestId);
-          const autoAck = await waitForLocalizationAck(houseId, robotId, autoRequest);
-          if (autoAck.status !== 'ACCEPTED' || autoAck.code !== 'AUTO_LOCALIZE_PUBLISHED') {
-            const reason = codeMessage(autoAck.code, isVI);
-            throw new Error(
-              reason ?? (isVI
-                ? 'Robot chưa tự xác định được vị trí. Vui lòng thử lại hoặc đặt lại vị trí trên bản đồ.'
-                : 'The robot could not find its location automatically. Please try again.'),
-            );
-          }
-          showLocalizationProgress(isVI ? 'Đang xác nhận kết quả định vị…' : 'Confirming localization…', 'LOCALIZING');
-          let localizationConfirmed = false;
-          let confirmationCode: string | null = null;
-          const confirmDeadline = Date.now() + 20_000;
-          while (!localizationConfirmed && Date.now() < confirmDeadline) {
-            const confirmRequest = await navigationApi.confirmLocalization(houseId, robotId);
-            localizationRequestIds.push(confirmRequest.requestId);
-            const confirmAck = await waitForLocalizationAck(houseId, robotId, confirmRequest);
-            confirmationCode = confirmAck.code;
-            if (confirmAck.status === 'ACCEPTED' && confirmationCode === 'LOCALIZATION_CONFIRMED') {
-              localizationConfirmed = true;
-              break;
+          if (result.status === 'NEEDS_CANCELLATION_CONFIRMATION') throw new ReviewError('changed');
+          if (result.status === 'READY_FOR_LOCALIZATION') {
+            if (!continuation?.confirmed || (result.robotId && result.robotId !== resolvedRobotId))
+              throw new ReviewError('changed');
+            if (plan?.replace) await check();
+            let robotId = resolvedRobotId ?? result.robotId ?? undefined;
+            if (!robotId) {
+              const registeredRobots = await robotApi.listHouseRobots(houseId);
+              if (registeredRobots.length === 1) robotId = registeredRobots[0].robotId;
             }
-            if (confirmAck.status !== 'REJECTED' || confirmationCode !== 'LOCALIZATION_UNCERTAIN') {
+            if (!robotId) throw new Error('Chưa xác định được Robot để định vị.');
+            showLocalizationProgress(isVI ? 'Đang tự xác định vị trí Robot…' : 'Automatically locating the Robot…', 'LOCALIZING');
+            const autoRequest = await navigationApi.autoLocalize(houseId, robotId);
+            localizationRequestIds.push(autoRequest.requestId);
+            const autoAck = await waitForLocalizationAck(houseId, robotId, autoRequest);
+            if (autoAck.status !== 'ACCEPTED' || autoAck.code !== 'AUTO_LOCALIZE_PUBLISHED') {
+              const reason = codeMessage(autoAck.code, isVI);
+              throw new Error(
+                reason ?? (isVI
+                  ? 'Robot chưa tự xác định được vị trí. Vui lòng thử lại hoặc đặt lại vị trí trên bản đồ.'
+                  : 'The robot could not find its location automatically. Please try again.'),
+              );
+            }
+            showLocalizationProgress(isVI ? 'Đang xác nhận kết quả định vị…' : 'Confirming localization…', 'LOCALIZING');
+            let localizationConfirmed = false;
+            let confirmationCode: string | null = null;
+            const confirmDeadline = Date.now() + 20_000;
+            while (!localizationConfirmed && Date.now() < confirmDeadline) {
+              if (!mounted.current || document.hidden) throw new ReviewError('changed');
+              const confirmRequest = await navigationApi.confirmLocalization(houseId, robotId);
+              localizationRequestIds.push(confirmRequest.requestId);
+              const confirmAck = await waitForLocalizationAck(houseId, robotId, confirmRequest);
+              confirmationCode = confirmAck.code;
+              if (confirmAck.status === 'ACCEPTED' && confirmationCode === 'LOCALIZATION_CONFIRMED') {
+                localizationConfirmed = true;
+                break;
+              }
+              if (confirmAck.status !== 'REJECTED' || confirmationCode !== 'LOCALIZATION_UNCERTAIN') {
+                const reason = codeMessage(confirmationCode, isVI);
+                throw new Error(
+                  reason ?? (isVI
+                    ? 'Robot chưa xác nhận được vị trí chính xác trên bản đồ. Vui lòng thử lại.'
+                    : 'The robot could not confirm its position on the map. Please try again.'),
+                );
+              }
+              showLocalizationProgress(
+                isVI
+                  ? 'Robot đang ổn định lại vị trí trên bản đồ; vui lòng chờ thêm chút…'
+                  : 'Robot is stabilizing its position on the map; checking again…',
+                'LOCALIZING',
+              );
+              await new Promise(resolve => window.setTimeout(resolve, 1000));
+            }
+            if (!localizationConfirmed) {
               const reason = codeMessage(confirmationCode, isVI);
               throw new Error(
                 reason ?? (isVI
-                  ? 'Robot chưa xác nhận được vị trí chính xác trên bản đồ. Vui lòng thử lại.'
-                  : 'The robot could not confirm its position on the map. Please try again.'),
+                  ? 'Robot chưa kịp xác định vị trí trong thời gian cho phép. Vui lòng thử lại.'
+                  : 'The robot could not confirm its position in time. Please try again.'),
               );
             }
+            resolvedRobotId = robotId;
             showLocalizationProgress(
-              isVI
-                ? 'Robot đang ổn định lại vị trí trên bản đồ; vui lòng chờ thêm chút…'
-                : 'Robot is stabilizing its position on the map; checking again…',
-              'LOCALIZING',
+              isVI ? 'Đã xác nhận vị trí. Đang gửi lệnh cho Robot…' : 'Location confirmed. Sending command to Robot…',
+              'LOCALIZATION_CONFIRMED',
             );
-            await new Promise(resolve => window.setTimeout(resolve, 1000));
+            await check();
+            result = await analyzeVoiceCommand(houseId, {
+              transcript: text,
+              confirmed: true,
+              selectedOptionId: continuation?.selectedOptionId,
+              selectedOptionIds: continuation?.selectedOptionIds,
+              robotId,
+              speechText: continuation?.speechText,
+              prepareOnly: false,
+              correlationId,
+            });
           }
-          if (!localizationConfirmed) {
-            const reason = codeMessage(confirmationCode, isVI);
-            throw new Error(
-              reason ?? (isVI
-                ? 'Robot chưa kịp xác định vị trí trong thời gian cho phép. Vui lòng thử lại.'
-                : 'The robot could not confirm its position in time. Please try again.'),
-            );
+          if (result.status === 'ACCEPTED' && result.missionId && ['QUEUED', 'RUNNING'].includes(result.executionState)) {
+            guide.watch(result.missionId);
+            if (result.intent === 'SPEAK_TEXT') {
+              result.message = isVI ? 'Mình đã gửi lời nhắn đến robot.' : 'Your message was sent to the robot.';
+            }
+            if (plan) {
+              const target = plan.places.map(p => p.name).join(', ');
+              result.message = result.executionState === 'QUEUED'
+                ? (isVI ? 'Mình đã nhận yêu cầu và đang chờ bắt đầu.' : 'Your request is waiting to start.')
+                : (isVI ? 'Mình đang ' : 'Started · ') + actionName(plan.action, isVI).toLowerCase() +
+                  (['dock', 'wait'].includes(plan.action) ? '' : ' ' + target) + '.';
+            }
+          } else if (result.intent === 'SPEAK_TEXT' && ['NEEDS_CONFIRMATION', 'NEEDS_CLARIFICATION'].includes(result.status)) {
+            result.message = isVI ? 'Bạn kiểm tra lời nhắn rồi xác nhận để robot đọc qua loa nhé.'
+              : 'Review the message and confirm to play it on the robot.';
+          } else if (result.status === 'CANCELLATION_FAILED') {
+            result.message = isVI ? 'Chưa dừng được nhiệm vụ hiện tại. Yêu cầu mới chưa bắt đầu.'
+              : 'The current mission could not be stopped. The new request has not started.';
+          } else if (result.status !== 'ACCEPTED') {
+            result.message = isVI ? 'Mình chưa thực hiện được yêu cầu này. Bạn chọn lại một trong các gợi ý bên dưới nhé.'
+              : 'I couldn’t carry out this request. Please choose one of the suggestions below.';
           }
-          resolvedRobotId = robotId;
-          showLocalizationProgress(
-            isVI ? 'Đã xác nhận vị trí. Đang gửi lệnh cho Robot…' : 'Location confirmed. Sending command to Robot…',
-            'LOCALIZATION_CONFIRMED',
-          );
-          result = await analyzeVoiceCommand(houseId, {
-            transcript: text,
-            confirmed: true,
-            selectedOptionId: continuation?.selectedOptionId,
-            selectedOptionIds: continuation?.selectedOptionIds,
-            robotId,
-            speechText: continuation?.speechText,
-            prepareOnly: false,
-            correlationId,
-          });
         }
       } catch (error) {
         await userPersistence;
-        const message = error instanceof Error ? error.message : (isVI ? 'Không thể gửi yêu cầu. Vui lòng thử lại.' : 'Could not send the command. Please try again.');
+        if (error instanceof ReviewError && error.message === 'access') retry();
+        const message = error instanceof ReviewError ? guideError(error, isVI)
+          : (isVI ? 'Mình chưa xác nhận được kết quả. Hãy kiểm tra trạng thái robot trước khi thử lại.'
+            : 'I couldn’t confirm the result. Check the robot before trying again.');
         const failedMessage: ChatMessage = {
           id: localizationProgressId ?? `pending-assistant-${Date.now()}`,
           sender: 'robot',
@@ -1149,10 +1182,10 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
 
       // Attach only Backend telemetry for the command's Robot; never infer a pose from the target/map.
       let locationRobotId = resolvedRobotId ?? result.robotId ?? result.activeMission?.robotId ?? null;
-      if (!locationRobotId && result.missionId) {
+      if (history && !locationRobotId && result.missionId) {
         try { locationRobotId = (await missionApi.get(result.missionId)).robotId; } catch { /* location is supplementary */ }
       }
-      if (locationRobotId) {
+      if (!answer && result.status === 'ACCEPTED' && history && locationRobotId) {
         try {
           const status = (await robotApi.listHouseRobotStatus(houseId)).find(item => item.robotId === locationRobotId);
           result.message = `${result.message}\n\n${formatRobotPosition(status, isVI)}`;
@@ -1168,29 +1201,15 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         timestamp: new Date().toISOString(),
         inputType: actualInputType,
         audioFeedback: result.message,
-        voiceCommand: result,
+        voiceCommand: answer ? undefined : result,
         selectedOptionIds: continuation?.selectedOptionIds,
         commandTranscript: text,
-        commandStage: result.stage ?? (result.executionState === 'RUNNING' || result.executionState === 'QUEUED' ? 'EXECUTING' : currentCommandStage),
-        controlStatus: voiceControlStatus(result),
+        commandStage: answer ? undefined : result.stage ?? (result.executionState === 'RUNNING' || result.executionState === 'QUEUED' ? 'EXECUTING' : currentCommandStage),
+        controlStatus: answer ? undefined : voiceControlStatus(result),
         correlationId,
         localizationRequestIds,
       };
-      const pendingVoice = ['NEEDS_CLARIFICATION', 'NEEDS_CONFIRMATION', 'NEEDS_CANCELLATION_CONFIRMATION'].includes(result.status);
-      const nextVoiceContext = pendingVoice ? {
-        transcript: text,
-        correlationId,
-        result,
-        robotId: resolvedRobotId ?? result.robotId ?? result.activeMission?.robotId,
-        speechText: continuation?.speechText ?? result.speechText ?? undefined,
-        cancelMissionId: continuation?.cancelMissionId ?? result.activeMission?.id,
-      } : null;
-      voiceContextRef.current = nextVoiceContext;
-      if (result.status === 'NEEDS_CONFIRMATION') pendingConfirmationRef.current = nextVoiceContext;
-      else if (pendingConfirmationRef.current && actualInputType === 'VOICE') pendingConfirmationRef.current = null;
-      voiceStateRef.current = result.status === 'NEEDS_CONFIRMATION' ? 'AWAITING_CONFIRMATION'
-        : result.status === 'NEEDS_CANCELLATION_CONFIRMATION' ? 'AWAITING_CANCELLATION'
-          : pendingVoice ? (result.options?.some(option => option.type === 'ROBOT') ? 'AWAITING_ROBOT' : 'AWAITING_LOCATION') : 'LISTENING';
+      voiceStateRef.current = 'LISTENING';
       setSessions(previous => previous.map(session => {
         if (session.id !== conversationId) return session;
         const exists = session.messages.some(item => item.id === localizationProgressId);
@@ -1200,11 +1219,11 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
         return { ...session, messages, lastMessage: robotMessage.text };
       }));
       await userPersistence;
-      if (actualInputType === 'VOICE' && result.message && window.speechSynthesis) {
+      if (mounted.current && actualInputType === 'VOICE' && result.message && window.speechSynthesis) {
         window.speechSynthesis.cancel();
         const utterance = new SpeechSynthesisUtterance(omitDateTimeFromSpeech(result.message).slice(0, 240));
         utterance.lang = isVI ? 'vi-VN' : 'en-US';
-        utterance.onend = () => resumeVoiceRecognition();
+        utterance.onend = utterance.onerror = () => resumeVoiceRecognition();
         window.speechSynthesis.speak(utterance);
       }
       try {
@@ -1214,7 +1233,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
           inputType: actualInputType,
           metadata: {
             audioFeedback: result.message,
-            voiceCommand: result,
+            voiceCommand: answer ? undefined : result,
             selectedOptionIds: continuation?.selectedOptionIds ?? [],
             commandTranscript: text,
             commandStage: robotMessage.commandStage,
@@ -1240,7 +1259,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
       setSessionError(message);
     } finally {
       setIsProcessing(false);
-        setProcessingLabel('');
+      setProcessingLabel('');
       if (actualInputType === 'VOICE') {
         voiceBusyRef.current = false;
         voiceTurnLockRef.current = false;
@@ -1249,9 +1268,55 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
     }
   };
 
+  const guide = useAssistantGuide({
+    house: selectedHouse ?? null, vi: isVI, history, run, enabled: !!houseId, retry,
+    sending: isProcessing || creatingSession || !!deletingSessionId || (!!activeSessionId && !activeSessionLoaded),
+    say: text => { if (isRecording && !window.speechSynthesis?.speaking) speakAudio(text); },
+    stopReading: () => window.speechSynthesis?.cancel(),
+    reply: (text, answer, type) => dispatch(text, type, { answer }),
+    legacy: (text, type) => {
+      const speechText = text.match(/^(?:hãy\s+)?(?:nói qua loa|phát lời nhắn|đọc lời nhắn|speak|say|play audio)[\s,:]+(.+)$/iu)?.[1];
+      return dispatch(text, type, { robotId: guide.robot?.robotId, speechText });
+    },
+    waitForStop: async mission => { await waitForMissionCancellation(mission, () => {}); },
+    send: plan => {
+      const target = ['dock', 'wait'].includes(plan.action) ? '' : ' ' + plan.places.map(p => p.name).join(', ');
+      return dispatch(commandText[plan.action], 'TEXT', {
+        plan, ...selectedTarget(plan), robotId: plan.robotId, confirmed: true,
+        displayText: (plan.replace ? (isVI ? 'Hủy nhiệm vụ cũ và bắt đầu · ' : 'Cancel and start · ') : '') +
+          actionName(plan.action, isVI) + target,
+        cancelMissionId: plan.replace?.id, cancelConfirmed: !!plan.replace,
+      });
+    },
+  });
+  const locked = guide.locked || !!guide.review || !!pendingDeleteSession;
+  voiceInput.current = text => {
+    if (locked || parseVoiceIntent(text) !== 'unknown') {
+      setRecognitionError(isVI ? 'Hãy kiểm tra và xác nhận trên màn hình.' : 'Please review and confirm on screen.');
+      voiceBusyRef.current = false;
+      voiceTurnLockRef.current = false;
+      if (isRecording) void toggleRecording();
+      return;
+    }
+    void guide.ask(text, 'VOICE').finally(() => {
+      if (voiceTurnLockRef.current) {
+        voiceBusyRef.current = false;
+        voiceTurnLockRef.current = false;
+        resumeVoiceRecognition();
+      }
+    });
+  };
+  useEffect(() => {
+    if (guide.review && isRecording) void toggleRecording();
+  }, [guide.review, isRecording]);
+  useEffect(() => {
+    if (guide.picker && chatScrollRef.current) chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+  }, [guide.picker]);
+
   // Enter ChatGPT-style Draft New Chat mode without creating an empty row on the server until the first message is sent.
   const handleNewSession = () => {
-    if (!houseId || creatingSession || isProcessing) return;
+    if (!houseId || locked) return;
+    guide.reset();
     setSessionError('');
     setActiveSessionId('');
     clearCachedActiveAiSessionId(houseId);
@@ -1280,6 +1345,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
   // Open delete confirmation modal without removing immediately.
   const requestDeleteSession = (session: ConversationSession, e: React.MouseEvent) => {
     e.stopPropagation();
+    if (locked) return;
     if (!houseId || deletingSessionId) return;
     setSessionError('');
     setPendingDeleteSession(session);
@@ -1295,6 +1361,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
       await deleteAiConversation(houseId, target.id);
       setSessions(previous => previous.filter(session => session.id !== target.id));
       if (activeSessionId === target.id) {
+        guide.reset();
         setActiveSessionId('');
         clearCachedActiveAiSessionId(houseId);
       }
@@ -1339,22 +1406,6 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
     }
   };
 
-  const quickCommandTemplates = isVI
-    ? [
-        { label: 'Tuần tra...', text: 'tuần tra ' },
-        { label: 'Kiểm tra...', text: 'kiểm tra ' },
-        { label: 'Đi đến...', text: 'đi đến ' },
-        { label: 'Về trạm sạc', text: 'về trạm sạc' },
-        { label: 'Nói qua loa', text: 'nói qua loa' },
-      ]
-    : [
-        { label: 'Patrol...', text: 'patrol ' },
-        { label: 'Inspect...', text: 'inspect ' },
-        { label: 'Go to...', text: 'go to ' },
-        { label: 'Return to dock', text: 'return to dock' },
-        { label: 'Speak on speaker', text: 'speak ' },
-      ];
-
   return (
     <div className="h-full min-h-0 flex flex-col mx-auto max-w-[1700px] p-3 lg:p-5 overflow-hidden" data-testid="ai-assistant-page">
       <h1 className="sr-only">{isVI ? 'Trung Tâm Ra Lệnh Robot' : 'Robot Command Center'}</h1>
@@ -1382,7 +1433,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
             <button
               type="button"
               onClick={handleNewSession}
-              disabled={creatingSession}
+              disabled={locked}
               className="px-2.5 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 text-xs font-bold flex items-center space-x-1 transition cursor-pointer border border-purple-200"
               title={isVI ? 'Tạo cuộc trò chuyện mới' : 'New session'}
             >
@@ -1439,7 +1490,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                   return (
                     <div
                       key={session.id}
-                      onClick={() => setActiveSessionId(session.id)}
+                      onClick={() => { if (!locked) { guide.reset(); setActiveSessionId(session.id); } }}
                       onMouseEnter={() => {
                         if (houseId && !session.loaded) {
                           prefetchAiConversation(houseId, session.id);
@@ -1501,7 +1552,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                 <div className="w-9 h-9 rounded-xl bg-purple-600 text-white flex items-center justify-center font-bold shadow-xs">
                   <Bot className="w-5 h-5" />
                 </div>
-                <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white" />
+                <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white ${guide.connected ? 'bg-emerald-500' : 'bg-slate-400'}`} />
               </div>
               <div className="min-w-0">
                 {Boolean(activeSessionId) && !activeSession ? (
@@ -1523,18 +1574,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold ${
-                isProcessing
-                  ? 'bg-purple-50 border-purple-200 text-purple-700'
-                  : 'bg-white border-slate-200 text-slate-600'
-              }`}>
-                <span className={`w-2 h-2 rounded-full ${isProcessing ? 'bg-purple-500 animate-pulse' : 'bg-emerald-500'}`} />
-                <span>
-                  {isProcessing
-                    ? (isVI ? 'Đang gửi lệnh...' : 'Dispatching...')
-                    : (isVI ? 'Sẵn sàng' : 'Ready')}
-                </span>
-              </span>
+              <RobotIndicator guide={guide} />
               {activeSession ? (
                 activeSession.loaded ? (
                   <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full bg-white border border-slate-200 text-[11px] font-medium text-slate-500 tabular-nums">
@@ -1558,17 +1598,14 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
             )}
             {/* Empty / Draft New Chat Placeholder */}
             {((!activeSessionId && !activeSession) || (activeSession && activeSession.loaded && activeSession.messages.length === 0 && loadingDetailId !== activeSession.id)) && (
-              <div className="py-12 text-center space-y-3">
+              <div className="pt-8 pb-3 text-center space-y-3">
                 <div className="w-12 h-12 rounded-2xl bg-purple-100 text-purple-600 mx-auto flex items-center justify-center">
-                  <MessageSquare className="w-6 h-6" />
+                  <Bot className="w-6 h-6" />
                 </div>
-                <h4 className="text-sm font-bold text-slate-800">
-                  {isVI ? 'Sẵn sàng nhận lệnh điều khiển' : 'Ready for robot commands'}
-                </h4>
-                <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                  {isVI 
-                    ? 'Nhấn vào micro để nói hoặc nhập lệnh điều khiển bên dưới (tuần tra, kiểm tra, đi đến, phát loa).'
-                    : 'Click microphone to speak or type a command below (patrol, inspect, go to, speak).'}
+                <h4 className="text-lg font-bold text-slate-900">{guide.hello}</h4>
+                <p className="text-sm text-slate-600">
+                  {isVI ? 'Bạn muốn mình làm gì? Chọn một gợi ý, nhập tin nhắn hoặc nhấn micro để nói.'
+                    : 'How can I help? Choose a suggestion, type a message or use the microphone.'}
                 </p>
               </div>
             )}
@@ -1580,25 +1617,6 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
               const prevDayKey = msgIndex > 0 ? getLocalDayKey(activeSession.messages[msgIndex - 1].timestamp) : '';
               const dayDivider = dayKey && dayKey !== prevDayKey ? formatDayDividerLabel(msg.timestamp, isVI) : '';
               const formattedTime = formatSmartTimestamp(msg.timestamp, isVI);
-              const voiceOptions = msg.voiceCommand?.options ?? [];
-              const robotOptions = voiceOptions.filter(option => option.type === 'ROBOT');
-              const zoneOptions = voiceOptions.filter(option => option.type === 'ZONE');
-              const endpointOptions = voiceOptions.filter(option => option.type === 'ENDPOINT');
-              const selectedLocations = locationSelections[msg.id] ?? msg.selectedOptionIds ?? [];
-              const toggleLocation = (optionId: string, optionType: 'ZONE' | 'ENDPOINT') => {
-                setLocationSelections(previous => {
-                  const current = previous[msg.id] ?? [];
-                  const selected = current.includes(optionId);
-                  if (optionType === 'ZONE') {
-                    const childIds = new Set(endpointOptions.filter(option => option.parentZoneId === optionId).map(option => option.id));
-                    const withoutChildren = current.filter(id => !childIds.has(id));
-                    return { ...previous, [msg.id]: selected ? withoutChildren.filter(id => id !== optionId) : [...withoutChildren, optionId] };
-                  }
-                  const parentZoneSelected = zoneOptions.some(zone => zone.id === endpointOptions.find(option => option.id === optionId)?.parentZoneId && current.includes(zone.id));
-                  if (parentZoneSelected) return previous;
-                  return { ...previous, [msg.id]: selected ? current.filter(id => id !== optionId) : [...current, optionId] };
-                });
-              };
               return (
                 <React.Fragment key={msg.id}>
                   {dayDivider && (
@@ -1677,7 +1695,10 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                                 <strong>{isVI ? ({
                                   PATROL_LOCATION: 'Tuần tra', INSPECT_LOCATION: 'Kiểm tra', GO_TO_LOCATION: 'Đi đến',
                                   RETURN_TO_DOCK: 'Về trạm sạc', RETURN_TO_WAIT: 'Về điểm chờ', SPEAK_TEXT: 'Phát nội dung qua loa',
-                                } as const)[msg.voiceCommand.intent] : msg.voiceCommand.intent.replaceAll('_', ' ')}</strong>
+                                } as const)[msg.voiceCommand.intent] : ({
+                                  PATROL_LOCATION: 'Patrol', INSPECT_LOCATION: 'Inspect', GO_TO_LOCATION: 'Go to',
+                                  RETURN_TO_DOCK: 'Return to dock', RETURN_TO_WAIT: 'Return to waiting point', SPEAK_TEXT: 'Speak on robot',
+                                } as const)[msg.voiceCommand.intent]}</strong>
                               </span>
                             )}
                           </div>
@@ -1688,17 +1709,20 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                               <span className="ml-1 text-slate-400">
                                 ({isVI
                                   ? ({ ZONE: 'Khu vực', ENDPOINT: 'Điểm đến', ROBOT: 'Robot' } as const)[msg.voiceCommand.resolvedTarget.type] ?? msg.voiceCommand.resolvedTarget.type
-                                  : msg.voiceCommand.resolvedTarget.type})
+                                  : ({ ZONE: 'Area', ENDPOINT: 'Destination', ROBOT: 'Robot' } as const)[msg.voiceCommand.resolvedTarget.type]})
                               </span>
                             </p>
                           )}
                           <p className="text-slate-500">
                             {isVI ? 'Trạng thái:' : 'Status:'}{' '}
                             {isVI ? ({
-                              NOT_DISPATCHED: 'Chờ xác nhận thực hiện', QUEUED: 'Đang chờ thực hiện', RUNNING: 'Đang thực hiện',
+                              NOT_DISPATCHED: 'Chưa bắt đầu', QUEUED: 'Đang chờ thực hiện', RUNNING: 'Đang thực hiện',
                               COMPLETED: 'Đã hoàn tất', FAILED: 'Không thực hiện được', CANCELLED: 'Đã hủy', RECONCILING: 'Đang kiểm tra kết quả',
                             } as const)[msg.voiceCommand.executionState] ?? 'Đang cập nhật'
-                              : msg.voiceCommand.executionState.replaceAll('_', ' ')}
+                              : ({
+                                NOT_DISPATCHED: 'Not started', QUEUED: 'Waiting to start', RUNNING: 'In progress',
+                                COMPLETED: 'Completed', FAILED: 'Could not finish', CANCELLED: 'Cancelled', RECONCILING: 'Checking result',
+                              } as const)[msg.voiceCommand.executionState] ?? 'Checking result'}
                           </p>
                           {msg.voiceCommand.intent === 'SPEAK_TEXT' && msg.voiceCommand.executionState === 'NOT_DISPATCHED' && (
                             <div className="space-y-2 rounded-xl border border-violet-100 bg-violet-50/70 p-3">
@@ -1719,8 +1743,9 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                                 </span>
                                 <button
                                   type="button"
-                                  disabled={isProcessing || !(speechDrafts[msg.id] ?? msg.voiceCommand.speechText ?? '').trim()}
-                                  onClick={() => handleSendMessage(msg.commandTranscript, msg.inputType, {
+                                  disabled={locked || !guide.connected || !!guide.activity?.busy || !(speechDrafts[msg.id] ?? msg.voiceCommand.speechText ?? '').trim()}
+                                  onClick={() => dispatch('Nói qua loa', msg.inputType, {
+                                    robotId: guide.robot?.robotId,
                                     correlationId: msg.correlationId ?? msg.voiceCommand?.correlationId ?? undefined,
                                     confirmed: true,
                                     speechText: speechDrafts[msg.id] ?? msg.voiceCommand?.speechText ?? '',
@@ -1734,177 +1759,16 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                               </div>
                             </div>
                           )}
-                          {msg.voiceCommand.options.length > 0 && (
-                            msg.voiceCommand.status === 'NEEDS_CLARIFICATION'
-                              && msg.voiceCommand.intent !== 'PATROL_LOCATION'
-                              && robotOptions.length === 0 ? (
-                              <div className="space-y-2" aria-label={isVI ? 'Gợi ý phù hợp' : 'Relevant suggestions'}>
-                                <div className="flex flex-wrap gap-1.5">
-                                  {msg.voiceCommand.options.map(option => (
-                                    <button
-                                      key={option.id}
-                                      type="button"
-                                      disabled={isProcessing}
-                                      onClick={() => handleSendMessage(msg.commandTranscript, msg.inputType, {
-                                        correlationId: msg.correlationId ?? msg.voiceCommand?.correlationId ?? undefined,
-                                        selectedOptionId: option.id,
-                                        displayText: `${isVI ? 'Đã chọn' : 'Selected'}: ${option.parentZoneLabel ? `${option.parentZoneLabel} · ` : ''}${option.label}`,
-                                      })}
-                                      className="rounded-full border border-sky-200 bg-sky-50 px-3 py-1.5 text-sm font-medium text-sky-800 hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50"
-                                    >
-                                      {option.parentZoneLabel ? `${option.parentZoneLabel} · ` : ''}{option.label}
-                                    </button>
-                                  ))}
-                                </div>
-                              </div>
-                            ) : robotOptions.length > 0 ? (
-                              <div className="flex flex-wrap gap-1.5" aria-label={isVI ? 'Chọn Robot' : 'Choose a Robot'}>
-                                {robotOptions.map(option => (
-                                  <button
-                                    key={option.id}
-                                    type="button"
-                                    disabled={isProcessing}
-                                    onClick={() => handleSendMessage(msg.commandTranscript, msg.inputType, {
-                                      correlationId: msg.correlationId ?? msg.voiceCommand?.correlationId ?? undefined,
-                                      selectedOptionIds: selectedLocations.length ? selectedLocations : undefined,
-                                      selectedOptionId: msg.voiceCommand?.resolvedTarget?.id ?? undefined,
-                                      robotId: Number(option.id.replace('ROBOT:', '')),
-                                      confirmed: msg.voiceCommand?.intent === 'SPEAK_TEXT',
-                                      speechText: msg.voiceCommand?.intent === 'SPEAK_TEXT'
-                                        ? speechDrafts[msg.id] ?? msg.voiceCommand.speechText ?? ''
-                                        : undefined,
-                                      prepareOnly: true,
-                                      displayText: `${isVI ? 'Đã chọn Robot' : 'Selected Robot'}: ${option.label}`,
-                                    })}
-                                    className="rounded-lg border border-sky-200 bg-sky-50 px-2 py-1 text-sky-800 hover:bg-sky-100 disabled:opacity-50"
-                                  >
-                                    {option.label}
-                                  </button>
-                                ))}
-                              </div>
-                            ) : (
-                              <div className="space-y-3" aria-label={isVI ? 'Chọn nhiều điểm hoặc khu vực' : 'Choose locations or zones'}>
-                                {zoneOptions.map(zone => {
-                                  const children = endpointOptions.filter(option => option.parentZoneId === zone.id);
-                                  const zoneSelected = selectedLocations.includes(zone.id);
-                                  return (
-                                    <div key={zone.id} className="space-y-1.5">
-                                      <button
-                                        type="button"
-                                        aria-pressed={zoneSelected}
-                                        disabled={isProcessing}
-                                        onClick={() => toggleLocation(zone.id, 'ZONE')}
-                                        className={`rounded-lg border px-2.5 py-1.5 font-semibold disabled:opacity-50 ${zoneSelected ? 'border-violet-500 bg-violet-100 text-violet-900' : 'border-violet-200 bg-violet-50 text-violet-800 hover:bg-violet-100'}`}
-                                      >
-                                        {isVI ? 'Khu vực' : 'Zone'}: {zone.label}
-                                      </button>
-                                      {children.length > 0 && (
-                                        <div className="ml-3 flex flex-wrap gap-1.5 border-l-2 border-slate-200 pl-3">
-                                          {children.map(option => {
-                                            const selected = selectedLocations.includes(option.id);
-                                            return (
-                                              <button
-                                                key={option.id}
-                                                type="button"
-                                                aria-pressed={selected}
-                                                disabled={isProcessing || zoneSelected}
-                                                onClick={() => toggleLocation(option.id, 'ENDPOINT')}
-                                                className={`rounded-lg border px-2 py-1 disabled:cursor-not-allowed disabled:opacity-40 ${selected ? 'border-sky-500 bg-sky-100 text-sky-900' : 'border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100'}`}
-                                              >
-                                                {option.label}
-                                              </button>
-                                            );
-                                          })}
-                                        </div>
-                                      )}
-                                    </div>
-                                  );
-                                })}
-                                {endpointOptions.filter(option => !option.parentZoneId || !zoneOptions.some(zone => zone.id === option.parentZoneId)).map(option => {
-                                  const selected = selectedLocations.includes(option.id);
-                                  return (
-                                    <button
-                                      key={option.id}
-                                      type="button"
-                                      aria-pressed={selected}
-                                      disabled={isProcessing}
-                                      onClick={() => toggleLocation(option.id, 'ENDPOINT')}
-                                      className={`rounded-lg border px-2 py-1 disabled:opacity-50 ${selected ? 'border-sky-500 bg-sky-100 text-sky-900' : 'border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100'}`}
-                                    >
-                                      {option.parentZoneLabel ? `${option.parentZoneLabel} · ` : ''}{option.label}
-                                    </button>
-                                  );
-                                })}
-                                <div className="pt-1">
-                                  <button
-                                    type="button"
-                                    disabled={isProcessing || selectedLocations.length === 0}
-                                    onClick={() => handleSendMessage(msg.commandTranscript, msg.inputType, {
-                                      correlationId: msg.correlationId ?? msg.voiceCommand?.correlationId ?? undefined,
-                                      selectedOptionIds: selectedLocations,
-                                      displayText: `${isVI ? 'Đã chọn vị trí' : 'Selected locations'}: ${[...zoneOptions, ...endpointOptions].filter(option => selectedLocations.includes(option.id)).map(option => option.label).join(', ')}`,
-                                    })}
-                                    className="rounded-lg bg-sky-600 px-3 py-1.5 font-semibold text-white hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-50"
-                                  >
-                                    {isVI ? `Tiếp tục với ${selectedLocations.length} lựa chọn` : `Continue with ${selectedLocations.length} selections`}
-                                  </button>
-                                </div>
-                              </div>
-                            )
-                          )}
-                          {msg.voiceCommand.status === 'NEEDS_CONFIRMATION' && (
-                            <button
-                              type="button"
-                              disabled={isProcessing}
-                              onClick={() => handleSendMessage(msg.commandTranscript, msg.inputType, {
-                                correlationId: msg.correlationId ?? msg.voiceCommand?.correlationId ?? undefined,
-                                confirmed: true,
-                                prepareOnly: true,
-                                displayText: isVI ? 'Xác nhận yêu cầu' : 'Confirm request',
-                              })}
-                              className="rounded-lg bg-amber-500 px-2.5 py-1.5 font-semibold text-white hover:bg-amber-600 disabled:opacity-50"
-                            >
-                              {isVI ? 'Xác nhận' : 'Confirm'}
+                          {msg.voiceCommand.intent !== 'SPEAK_TEXT' && msg.commandTranscript &&
+                            ['NEEDS_CONFIRMATION', 'NEEDS_CLARIFICATION', 'NEEDS_CANCELLATION_CONFIRMATION'].includes(msg.voiceCommand.status) && (
+                            <button type="button" disabled={locked} onClick={() => guide.ask(msg.commandTranscript!)}
+                              className="rounded-xl border border-purple-200 px-3 py-2 font-semibold text-purple-700 disabled:opacity-50">
+                              {isVI ? 'Xem lại yêu cầu' : 'Review request'}
                             </button>
-                          )}
-                          {msg.voiceCommand.status === 'NEEDS_CANCELLATION_CONFIRMATION' && msg.voiceCommand.activeMission && (
-                            <div className="flex flex-wrap gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
-                              <span className="w-full text-[11px] font-medium text-amber-900">
-                                {isVI
-                                  ? `Robot đang thực hiện “${msg.voiceCommand.activeMission.name}”. Hủy nhiệm vụ này để tiếp tục lệnh mới?`
-                                  : `Robot is running “${msg.voiceCommand.activeMission.name}”. Cancel it to continue with the new command?`}
-                              </span>
-                              <button
-                                type="button"
-                                disabled={isProcessing}
-                                onClick={() => handleSendMessage(msg.commandTranscript, msg.inputType, {
-                                  correlationId: msg.correlationId ?? msg.voiceCommand?.correlationId ?? undefined,
-                                  robotId: msg.voiceCommand?.activeMission?.robotId,
-                                  cancelMissionId: msg.voiceCommand?.activeMission?.id,
-                                  cancelConfirmed: true,
-                                  prepareOnly: true,
-                                  displayText: isVI ? 'Đồng ý hủy nhiệm vụ đang chạy' : 'Confirm canceling the current mission',
-                                })}
-                                className="rounded-lg bg-amber-600 px-3 py-1.5 font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
-                              >{isVI ? 'Hủy và tiếp tục' : 'Cancel and continue'}</button>
-                              <button
-                                type="button"
-                                disabled={isProcessing}
-                                onClick={() => handleSendMessage(msg.commandTranscript, msg.inputType, {
-                                  correlationId: msg.correlationId ?? msg.voiceCommand?.correlationId ?? undefined,
-                                  robotId: msg.voiceCommand?.activeMission?.robotId,
-                                  cancelMissionId: msg.voiceCommand?.activeMission?.id,
-                                  cancelDeclined: true,
-                                  prepareOnly: true,
-                                  displayText: isVI ? 'Không hủy, giữ nguyên nhiệm vụ' : 'Keep the current mission running',
-                                })}
-                                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                              >{isVI ? 'Không, giữ nguyên' : 'No, keep it running'}</button>
-                            </div>
                           )}
                         </div>
                       )}
-                      {msg.commandError && (
+                      {msg.commandError && msg.commandError !== msg.text && (
                         <p role="alert" className="mt-2 border-t border-rose-100 pt-2 text-[11px] font-medium text-rose-600">
                           {isVI ? 'Lỗi gửi lệnh: ' : 'Command error: '}{msg.commandError}
                         </p>
@@ -1937,8 +1801,10 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
               );
             })}
 
+            <GuidePanel guide={guide} />
+
             {/* Processing indicator */}
-            {isProcessing && (
+            {(isProcessing || (guide.busy && !guide.review)) && (
               <div className="flex items-center space-x-3 text-xs text-slate-400 italic">
                 <div className="w-8 h-8 rounded-xl bg-purple-600 text-white flex items-center justify-center animate-pulse">
                   <Bot className="w-4 h-4" />
@@ -1953,36 +1819,21 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
 
           {/* Input Composer (Quick Suggestions + Voice Recording + Textarea + Send) */}
           <div className="shrink-0 px-3 py-2.5 sm:px-4 sm:py-3 border-t border-slate-200 bg-white">
-            <div className="flex items-center gap-1.5 flex-wrap mb-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-0.5">
-                {isVI ? 'Mẫu nhanh:' : 'Quick:'}
-              </span>
-              {quickCommandTemplates.map((item) => (
-                <button
-                  key={item.text}
-                  type="button"
-                  disabled={!houseId || creatingSession || isProcessing || (Boolean(activeSessionId) && !activeSession?.loaded)}
-                  onClick={() => {
-                    setInputText(item.text);
-                    setTranscriptAlternatives([]);
-                    window.requestAnimationFrame(() => composerRef.current?.focus());
-                  }}
-                  className="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-purple-50 hover:text-purple-700 hover:border-purple-200 border border-slate-200/80 text-[11px] font-semibold text-slate-600 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
+            <GuideActions guide={guide} speaker={() => {
+              setInputText(isVI ? 'Nói qua loa ' : 'Speak ');
+              window.requestAnimationFrame(() => composerRef.current?.focus());
+            }} />
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                handleSendMessage();
+                if (!locked) void guide.ask(inputText);
               }}
               className="flex items-end gap-2.5"
             >
               {/* Mic / Voice Recording Button */}
               <button
                 type="button"
+                disabled={!isRecording && locked}
                 onClick={toggleRecording}
                 className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl transition cursor-pointer shadow-md ${
                   isRecording
@@ -2002,7 +1853,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                 <textarea
                   ref={composerRef}
                   value={inputText}
-                  disabled={!houseId || creatingSession || isProcessing || (Boolean(activeSessionId) && !activeSession?.loaded)}
+                  disabled={!houseId || locked}
                   onChange={e => {
                     setInputText(e.target.value);
                     setTranscriptAlternatives([]);
@@ -2010,14 +1861,14 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
                   onKeyDown={e => {
                     if (e.key === 'Enter' && !e.shiftKey) {
                       e.preventDefault();
-                      handleSendMessage();
+                      if (!locked) void guide.ask(inputText);
                     }
                   }}
                   rows={1}
                   placeholder={
                     isRecording
                       ? (isVI ? `Đang lắng nghe... (${recordingSeconds}s)` : `Listening... (${recordingSeconds}s)`)
-                      : (isVI ? 'Nhập lệnh cho Robot (tuần tra, kiểm tra, về trạm sạc, phát loa...) hoặc bấm Enter...' : 'Type a robot command (patrol, inspect, return to dock, speak...) and press Enter...')
+                      : (isVI ? 'Nhắn cho robot…' : 'Message the robot…')
                   }
                   className="w-full min-h-[44px] max-h-[120px] resize-none overflow-y-auto rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs sm:text-sm font-medium leading-relaxed text-slate-800 placeholder-slate-400 focus:outline-none focus:border-purple-400 focus:bg-white focus:ring-2 focus:ring-purple-100 transition shadow-inner"
                 />
@@ -2026,7 +1877,7 @@ export const AiAssistantView: React.FC<Props> = ({ lang, selectedHouse }) => {
               {/* Send Button */}
               <button
                 type="submit"
-                disabled={!inputText.trim() || !houseId || creatingSession || isProcessing || (Boolean(activeSessionId) && !activeSession?.loaded)}
+                disabled={!inputText.trim() || !houseId || locked}
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-purple-600 hover:bg-purple-700 text-white transition shadow-md shadow-purple-600/20 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                 title={isVI ? 'Gửi tin nhắn' : 'Send message'}
               >
