@@ -9,6 +9,8 @@
 
 ## Danh mục Công việc Theo Từng Giai đoạn (Task Breakdown)
 
+- [x] Trợ lý Robot (20/12/2026) gợi ý khu vực, cho chọn nhiều nơi theo thứ tự, xác nhận trước khi di chuyển và kiểm tra nhiệm vụ đang chạy trước khi hủy hoặc đổi.
+
 - [x] **Cài đặt tốc độ nhiệm vụ (2026-12-17):** OWNER lưu tốc độ di chuyển 0.05–0.25 m/s và tốc độ xoay 0.10–0.50 rad/s cho khu vực thường và khu vực giới hạn; MEMBER chỉ xem.
 - [x] **Cài đặt Robot & phần cứng (2026-12-17):** Tên/serial lấy từ hồ sơ nhà; pin, vị trí, máy Pi chỉ hiện khi Robot trực tuyến, ngoại tuyến thì để trống. Thông số CPU/hostname/serial bo mạch đến từ telemetry.
 - [x] **Cài đặt Robot gọn hơn (2026-12-17):** Bỏ hàng Tên Robot, Số Serial, Trạng thái kết nối và Nguồn dữ liệu vì trùng với thông tin đã có trên trang.

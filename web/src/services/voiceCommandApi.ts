@@ -1,3 +1,4 @@
+import type { MissionView } from './missionApi';
 import { authApi } from './authApi';
 
 export type VoiceCommandStatus = 'ACCEPTED' | 'READY_FOR_LOCALIZATION' | 'NEEDS_CLARIFICATION' | 'NEEDS_CONFIRMATION' | 'NEEDS_CANCELLATION_CONFIRMATION' | 'CANCELLATION_PENDING' | 'CANCELLATION_DECLINED' | 'CANCELLATION_FAILED' | 'REJECTED';
@@ -87,4 +88,19 @@ export async function analyzeVoiceCommand(
     } : null,
     options: Array.isArray(result.options) ? result.options : [],
   } as VoiceCommandResult;
+}
+
+export class ActivityError extends Error {
+  constructor(readonly status: number) {
+    super('activity');
+  }
+}
+
+export async function fetchAssistantActivity(houseId: number, robotId: number, signal?: AbortSignal) {
+  const response = await authApi.authFetch(
+    '/api/houses/' + houseId + '/voice-commands/activity?robotId=' + robotId, { signal },
+  );
+  if (!response.ok) throw new ActivityError(response.status);
+  const body = await response.json();
+  return body.data as { busy: boolean; mission?: MissionView | null };
 }
