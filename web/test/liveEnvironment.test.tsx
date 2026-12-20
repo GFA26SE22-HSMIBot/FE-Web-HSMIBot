@@ -142,7 +142,7 @@ test('malformed payloads degrade to UNAVAILABLE rather than rendering a value un
   assert.equal(broken!.readings.mq2RawAdc.status, 'UNAVAILABLE');
   assert.equal(broken!.readings.mq2RawAdc.value, null);
   // Unit and metric fall back to the sensor's documented values when the payload omits them.
-  assert.equal(broken!.readings.mq2RawAdc.unit, 'ADC_COUNT');
+  assert.equal(broken!.readings.mq2RawAdc.unit, 'ADC');
   assert.equal(broken!.readings.humidityPct.metric, 'HUMIDITY');
   const nan = parseLiveEnvironment(payload({ temperatureC: reading('LIVE', Number.NaN, 'CELSIUS', 'TEMPERATURE', 1) }));
   assert.equal(nan!.readings.temperatureC.status, 'UNAVAILABLE');
@@ -567,67 +567,26 @@ test('parses legacy extrapolated ppm for backward compatibility', () => {
   }
 });
 
-test('live cards prefer ppm estimates and keep ADC when conversion is unavailable', () => {
+test('live cards prefer the filtered Mega values to raw ADC and legacy ppm estimates', () => {
   const env = parseLiveEnvironment(payload({
-    mq2: gasEstimate({ calibrationStatus: 'READY', measurementStatus: null, ppm: 350 }),
-    mq135: {
-      gas: 'RELATIVE_RESPONSE',
-      calibrationStatus: 'CALIBRATED',
-      measurementStatus: 'UNAVAILABLE',
-      ppm: null,
-      rsOverR0: 2.5,
-    },
-  }));
-  assert.equal(env!.mq2?.ppm, 350);
-  assert.equal(env!.mq135?.calibrationStatus, 'CALIBRATED');
-  assert.equal(env!.mq135?.rsOverR0, 2.5);
-  const markup = renderToStaticMarkup(<LiveEnvironmentCards view={ready(env)} vi={false} />);
-  assert.ok(!markup.includes('>213<'));
-  assert.ok(markup.includes('>198<'));
-  assert.ok(!markup.includes('Rs/R0'));
-  assert.ok(!markup.includes('Resistance ratio'));
-  assert.ok(markup.includes('>350<'));
-  assert.ok(markup.includes('>estimated ppm<'));
-  assert.ok(markup.includes('data-calibration="READY"'));
-  assert.ok(markup.includes('data-calibration="CALIBRATED"'));
-  assert.ok(!markup.includes('extrapolated'));
-  assert.ok(!markup.includes('proxy'));
-  assert.ok(!markup.includes('Estimate ·'));
-  assert.ok(!markup.includes('ADC 213'));
-});
-
-test('live cards identify extrapolated ppm and keep stale status', () => {
-  const env = parseLiveEnvironment(payload({
-    mq2RawAdc: reading('STALE', 203, 'ADC_COUNT', 'SMOKE', 16000),
-    mq2: gasEstimate({ measurementStatus: 'BELOW_RANGE', ppm: 7.2 }),
-    mq135: gasEstimate({ gas: 'CO2_EQ', measurementStatus: 'OUT_OF_RANGE', ppm: null }),
+    mq2Adc: reading('LIVE', 300, 'ADC', 'MQ2', 100),
+    mq135Adc: reading('LIVE', 320, 'ADC', 'MQ135', 100),
+    mq2: gasEstimate({ ppm: 650 }),
   }));
   const markup = renderToStaticMarkup(<LiveEnvironmentCards view={ready(env)} vi={false} />);
-  assert.ok(markup.includes('>7.2<'));
-  assert.ok(markup.includes('data-measurement="BELOW_RANGE"'));
-  assert.ok(!markup.includes('Outside model range'));
-  assert.ok(!markup.includes('Rs/R0'));
-  assert.ok(markup.includes('data-status="STALE"'));
-  assert.ok(markup.includes('>198<'));
-  assert.equal(env?.mq135?.rsOverR0, 1.2);
+  assert.match(markup, /data-testid="live-value-mq2RawAdc">300<\/span>/);
+  assert.match(markup, /data-testid="live-value-mq135RawAdc">320<\/span>/);
+  assert.match(markup, /data-testid="live-unit-mq2RawAdc">ADC<\/span>/);
+  assert.doesNotMatch(markup, />650<|estimated ppm/);
 });
 
-test('overview shows valid ppm and falls back to raw ADC when gas conversion is unavailable', () => {
+test('a new firmware warm-up reading does not fall back to raw ADC', () => {
   const env = parseLiveEnvironment(payload({
-    mq2: gasEstimate({ gas: 'PROPANE_EQ', ppm: 650 }),
-    mq135: gasEstimate({
-      gas: 'CO2_EQ',
-      calibrationStatus: 'CALIBRATED',
-      measurementStatus: 'UNAVAILABLE',
-      ppm: null,
-    }),
+    mq2Adc: reading('UNAVAILABLE', null, 'ADC', 'MQ2', null),
+    mq135Adc: reading('STALE', 320, 'ADC', 'MQ135', 20000),
   }));
   const markup = renderToStaticMarkup(<LiveEnvironmentCards view={ready(env)} vi overview />);
-  assert.ok(markup.includes('Tín hiệu khói &amp; khí gas'));
-  assert.ok(markup.includes('Cập nhật cách đây'));
-  assert.ok(markup.includes('>650<'));
-  assert.ok(markup.includes('>198<'));
-  assert.ok(markup.includes('>Chỉ số đo<'));
-  assert.ok(!markup.includes('>700<'));
-  assert.ok(!markup.includes('live-status-'));
+  assert.match(markup, /data-testid="live-value-mq2RawAdc">--<\/span>/);
+  assert.match(markup, /data-status="STALE"/);
+  assert.match(markup, /data-testid="live-value-mq135RawAdc">320<\/span>/);
 });

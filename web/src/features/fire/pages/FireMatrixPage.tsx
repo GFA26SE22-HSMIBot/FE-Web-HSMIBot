@@ -1,3 +1,4 @@
+import { MqAdcPanel } from "./MqAdcPanel";
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { 
   Flame, 
@@ -121,40 +122,7 @@ const DEFAULT_STANDARD_SENSORS: LocalSensorItem[] = [
     criticalThreshold: 85,
     enabled: false,
   },
-  {
-    metricType: 'LPG_PPM',
-    nameKey: 'fire:sensorLpgPpmName',
-    descKey: 'fire:sensorPpmDesc',
-    icon: Flame,
-    iconBg: 'bg-rose-50',
-    iconColor: 'text-rose-600',
-    badgeColor: 'bg-rose-100 text-rose-800 border-rose-300',
-    unit: 'PPM',
-    sensorType: 'MQ2',
-    minimum: 300,
-    maximum: 10000,
-    warningThreshold: NaN,
-    criticalThreshold: NaN,
-    hysteresis: 0,
-    enabled: false,
-  },
-  {
-    metricType: 'AIR_QUALITY_PPM',
-    nameKey: 'fire:sensorCo2PpmName',
-    descKey: 'fire:sensorPpmDesc',
-    icon: Wind,
-    iconBg: 'bg-teal-50',
-    iconColor: 'text-teal-600',
-    badgeColor: 'bg-teal-100 text-teal-800 border-teal-300',
-    unit: 'PPM',
-    sensorType: 'MQ135',
-    minimum: 10,
-    maximum: 10000,
-    warningThreshold: NaN,
-    criticalThreshold: NaN,
-    hysteresis: 0,
-    enabled: false,
-  },
+
 ];
 
 function buildSensorsFromRaw(
@@ -226,16 +194,6 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
     switch (metricType) {
       case 'TEMPERATURE':
         return readings.temperatureC ? { value: readings.temperatureC.value, unit: unitLabel('CELSIUS', isVI), status: readings.temperatureC.status } : null;
-      case 'LPG_PPM':
-      case 'AIR_QUALITY_PPM': {
-        const lpg = metricType === 'LPG_PPM';
-        const raw = lpg ? readings.mq2RawAdc : readings.mq135RawAdc;
-        const estimate = lpg ? liveEnvironment.view.environment?.mq2 : liveEnvironment.view.environment?.mq135;
-        const verified = estimate?.gas === (lpg ? 'PROPANE_EQ' : 'CO2_EQ') && estimate.calibrationStatus === 'CALIBRATED'
-          && estimate.measurementStatus === 'READY' && estimate.rsOverR0 != null && raw.value != null
-          && raw.value > 0 && raw.value < 1023;
-        return verified && raw.status === 'LIVE' ? { value: estimate?.ppm ?? null, unit: 'ppm', status: 'LIVE' } : null;
-      }
       case 'HUMIDITY':
         return readings.humidityPct ? { value: readings.humidityPct.value, unit: unitLabel('PERCENT', isVI), status: readings.humidityPct.status } : null;
       default:
@@ -497,6 +455,10 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6 select-none animate-in fade-in duration-200">
       
+      {houseId && sensorRobotId && <div key={`${houseId}:${sensorRobotId}`}>
+        <MqAdcPanel houseId={houseId} robotId={sensorRobotId} vi={isVI} owner={isOwner} />
+      </div>}
+
       {/* TOAST NOTIFICATION */}
       {toastMessage && (
         <div
@@ -575,8 +537,8 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
           <span className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-emerald-500" />
             {isVI
-              ? 'Ứng dụng sẽ gửi cảnh báo ngay cho bạn khi chỉ số vượt mức đã cài trong vài giây liên tục.'
-              : 'The app sends you an alert when readings stay above your saved limit for a few seconds.'}
+              ? 'Cảnh báo được đánh giá theo ngưỡng đã lưu cho từng cảm biến.'
+              : 'Alerts are evaluated against each sensor’s saved thresholds.'}
           </span>
           {liveEnvironment.view.environment?.receivedAt && (
             <span className="text-[11px] text-slate-400 font-medium">

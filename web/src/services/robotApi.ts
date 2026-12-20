@@ -54,6 +54,8 @@ export interface RobotEnvironment {
   sampleAgeMs: number | null;
   mq2RawAdc: RobotSensorReading;
   mq135RawAdc: RobotSensorReading;
+  mq2Adc?: RobotSensorReading;
+  mq135Adc?: RobotSensorReading;
   temperatureC: RobotSensorReading;
   humidityPct: RobotSensorReading;
   mq2?: RobotGasEstimate | null;
