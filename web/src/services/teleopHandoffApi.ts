@@ -16,8 +16,8 @@ async function readResult(response: Response): Promise<TeleopControlPreflight> {
   return body.data as TeleopControlPreflight;
 }
 
-export async function getTeleopControlPreflight(houseId: number, robotId: number): Promise<TeleopControlPreflight> {
-  const response = await authApi.authFetch(`/api/houses/${houseId}/robots/${robotId}/teleop/preflight`);
+export async function getTeleopControlPreflight(houseId: number, robotId: number, signal?: AbortSignal): Promise<TeleopControlPreflight> {
+  const response = await authApi.authFetch(`/api/houses/${houseId}/robots/${robotId}/teleop/preflight`, { signal });
   return readResult(response);
 }
 
@@ -26,9 +26,11 @@ export async function cancelMissionForTeleop(
   robotId: number,
   missionId: number,
   confirmed: boolean,
+  signal?: AbortSignal,
 ): Promise<TeleopControlPreflight> {
   const response = await authApi.authFetch(`/api/houses/${houseId}/robots/${robotId}/teleop/preflight/cancel`, {
     method: 'POST',
+    signal,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ missionId, confirmed }),
   });

@@ -417,3 +417,12 @@ Danh sách thông báo áp dụng sự kiện cập nhật vị trí vào đúng
 
 - Vùng trong suốt ngoài tường trước đây lộ nền thẻ tối. Dùng nền trắng cố định cho phần bản vẽ trong trình sửa, lịch sử và các khung bản đồ. Không thay đổi dữ liệu phòng, độ dày của tường hay ảnh xuất.
 - Đã tái hiện lỗi trên Chrome bằng sơ đồ thử 81 × 83 ô, hai phòng. Sau khi sửa, phần trong bản vẽ giống nhau ở cả hai giao diện khi so sánh từng điểm ảnh. Đã kiểm tra chế độ xem trước và lịch sử, không lưu hoặc áp dụng bản đồ. Kiểm tra kiểu dữ liệu, 400 bài kiểm thử và bản build đều đạt.
+
+## Hủy nhiệm vụ từ Camera
+
+- Nút Hủy nhiệm vụ trên màn hình Camera hiện theo nhiệm vụ của robot trong nhà đang chọn. Cập nhật khi nhận sự kiện nhiệm vụ, khi kết nối lại và mỗi 5 giây khi tab đang hiển thị. Phím Space trong lúc lái tay tiếp tục gửi lệnh dừng ngay.
+- Hộp xác nhận hiển thị tên, trạng thái, thời gian và người yêu cầu nếu có. Kiểm tra lại nhiệm vụ trước khi gửi, ngăn gửi lặp và chỉ báo thành công khi chính nhiệm vụ đó đã hủy.
+- Đã thử hai giao diện trên Chrome với phản hồi thử cục bộ, bao gồm trường hợp đổi nhiệm vụ, giữ nhiệm vụ, lỗi và chờ xác nhận. Không gửi lệnh tới robot thật.
+- Khi robot có nhiệm vụ, màn hình Camera thay các nút lái và thanh tốc độ bằng lý do tạm khóa điều khiển. Sau khi hủy, hệ thống kiểm tra lại để tránh mở khóa khi có nhiệm vụ kế tiếp. Nếu mất kết nối, điều khiển tay tiếp tục bị khóa cho đến khi kiểm tra lại thành công.
+- Đã kiểm tra tình huống đang giữ phím W khi robot nhận nhiệm vụ. Màn hình Camera ngừng gửi lệnh lái và không tự hủy nhiệm vụ. Phím Space mở hộp xác nhận khi có nhiệm vụ có thể hủy.
+- TypeScript, bản build và 74 bài kiểm thử liên quan đều đạt. Toàn bộ Web đạt 402/404, còn hai lỗi hiển thị cảm biến có sẵn trong `liveEnvironment.test.tsx`.

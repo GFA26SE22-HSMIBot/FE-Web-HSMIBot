@@ -193,6 +193,19 @@ export class TeleopCommandQueue {
     this.sender = send;
   }
 
+  /** A mission now owns motion. Discard manual input and late acknowledgements.
+   * A zero command here could cancel the mission without confirmation. */
+  yieldToMission() {
+    this.desired = ZERO;
+    this.pending = null;
+    this.pressStart = 0;
+    this.accepted = false;
+    this.ackWaitSince = null;
+    this.phase = 'IDLE';
+    this.leaseOverrun = false;
+    this.errorMessage = '';
+  }
+
   hold(velocity: TeleopVelocity) {
     this.desired = velocity;
     if (velocity.linearX === 0 && velocity.angularZ === 0) {
@@ -317,6 +330,10 @@ export class TeleopCommandQueue {
     if (!this.inFlight || this.inFlight.sequence !== sequence || sequence < this.latestStarted) return;
     const wasStop = this.inFlight.stop;
     this.inFlight = null;
+    if (!wasStop && this.pressStart === 0) {
+      this.kick();
+      return;
+    }
     if (!ok) {
       const code = typeof error === 'object' && error && 'code' in error ? String(error.code) : '';
       if (code === 'TELEOP_SEQUENCE_REPLAY') {

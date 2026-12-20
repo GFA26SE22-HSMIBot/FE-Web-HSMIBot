@@ -66,7 +66,10 @@ test('the stop control is labelled as the software stop it actually is', () => {
   assert.equal(/EMERGENCY STOP|DỪNG KHẨN CẤP/.test(page), false);
   assert.match(pad, /DỪNG \(SPACE\)/);
   assert.match(pad, /Dừng tạm thời từ ứng dụng.*nút dừng trực tiếp trên thân robot/);
-  assert.match(page, /tạm dừng robot từ ứng dụng.*nút dừng trên thân robot/);
+  assert.match(page, /nút dừng trên thân robot/);
+  assert.match(pad, /Thả tay để dừng/);
+  assert.match(page, /<TeleopPad\b[^>]*\bmissionStop\b/);
+  assert.match(pad, /!missionStop && showStopButton/);
 });
 
 test('POST queued is not treated as Gateway acceptance', () => {
