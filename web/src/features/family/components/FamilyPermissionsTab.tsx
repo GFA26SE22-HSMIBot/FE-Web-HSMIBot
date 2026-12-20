@@ -35,6 +35,10 @@ import {
   setCachedMemberPermissions,
 } from '../../../services/houseDataCaches';
 import { Language } from '../../../types';
+import {
+  defaultField, inheritDefaults, permissionKeys as PERMISSION_KEYS, presetFlags,
+  sameDefaults, supportsDefaults, withPreset, type Preset,
+} from '../defaultPermissions';
 import { PermissionsSkeleton } from '../../../components/ui/SkeletonShimmer';
 
 interface FamilyPermissionsTabProps {
@@ -65,15 +69,12 @@ interface PermissionGroupDef {
   items: PermissionItemDef[];
 }
 
-const PERMISSION_KEYS: PermissionFlagKey[] = [
-  'liveViewEnabled',
-  'historyEnabled',
-  'mediaEnabled',
-  'teleopEnabled',
-  'missionRunEnabled',
-  'robotCommandEnabled',
-  'workflowManageEnabled',
-];
+const DEFAULT_CHOICES = [
+  ['monitor', 'Chỉ xem', 'View only'],
+  ['monitor_control', 'Xem và điều khiển', 'View and control'],
+  ['all_on', 'Bật tất cả', 'Enable all'],
+  ['all_off', 'Tắt tất cả', 'Disable all'],
+] as const;
 
 const PERMISSION_GROUPS: PermissionGroupDef[] = [
   {
@@ -128,10 +129,10 @@ const PERMISSION_GROUPS: PermissionGroupDef[] = [
       },
       {
         key: 'missionRunEnabled',
-        titleVi: 'Chạy Nhiệm vụ & Gọi Robot',
-        titleEn: 'Run Missions & Direct Go-To',
-        descVi: 'Tạo, chạy, hủy nhiệm vụ thủ công và gọi robot di chuyển tới điểm trên bản đồ.',
-        descEn: 'Create, start, or cancel manual missions and send the robot to a point on the map.',
+        titleVi: 'Thực hiện nhiệm vụ',
+        titleEn: 'Run missions',
+        descVi: 'Tạo, chạy và hủy nhiệm vụ của mình. Trên web, thành viên cũng có thể chọn điểm đến cho robot trên bản đồ.',
+        descEn: 'Create, start and cancel your own missions. On the web, you can also choose a destination for the robot on the map.',
         icon: Navigation,
       },
       {
@@ -353,19 +354,19 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
     selectedOriginal != null &&
     isMemberDraftDirty(selectedOriginal, drafts[selectedOriginal.houseMemberId]);
 
-  const isDefaultsDirty = Boolean(
-    defaultPolicy &&
-      initialDefaultPolicy &&
-      (defaultPolicy.memberLiveViewEnabled !== initialDefaultPolicy.memberLiveViewEnabled ||
-        defaultPolicy.memberHistoryEnabled !== initialDefaultPolicy.memberHistoryEnabled ||
-        defaultPolicy.memberMediaEnabled !== initialDefaultPolicy.memberMediaEnabled)
-  );
+  const defaultsReady = supportsDefaults(defaultPolicy);
+  const enabledDefaults = defaultsReady
+    ? PERMISSION_KEYS.filter(key => defaultPolicy[defaultField[key]]).length
+    : 0;
+  const isDefaultsDirty = defaultsReady && !!initialDefaultPolicy && !sameDefaults(defaultPolicy, initialDefaultPolicy);
+  const pendingInherited = memberPerms.some(m => !m.customized && drafts[m.houseMemberId]);
+  const canSaveDefaults = isDefaultsDirty && !savingDefaults && !savingMember && !pendingInherited;
 
   const updateDraftForMember = (
     original: MemberPermissionView,
     updater: (current: MemberPermissionUpdateRequest) => MemberPermissionUpdateRequest
   ) => {
-    if (!isOwner || original.role === 'OWNER') return;
+    if (!isOwner || original.role === 'OWNER' || savingDefaults) return;
     setSuccessMsg(null);
     setError(null);
     setDrafts((prev) => {
@@ -385,56 +386,9 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
     updateDraftForMember(selectedOriginal, (curr) => ({ ...curr, [key]: !curr[key] }));
   };
 
-  const applyPreset = (preset: 'monitor' | 'monitor_control' | 'all_on' | 'all_off') => {
+  const applyPreset = (preset: Preset) => {
     if (!selectedOriginal) return;
-    updateDraftForMember(selectedOriginal, (curr) => {
-      switch (preset) {
-        case 'monitor':
-          return {
-            ...curr,
-            liveViewEnabled: true,
-            historyEnabled: true,
-            mediaEnabled: true,
-            teleopEnabled: false,
-            missionRunEnabled: false,
-            robotCommandEnabled: false,
-            workflowManageEnabled: false,
-          };
-        case 'monitor_control':
-          return {
-            ...curr,
-            liveViewEnabled: true,
-            historyEnabled: true,
-            mediaEnabled: true,
-            teleopEnabled: true,
-            missionRunEnabled: true,
-            robotCommandEnabled: true,
-            workflowManageEnabled: false,
-          };
-        case 'all_on':
-          return {
-            ...curr,
-            liveViewEnabled: true,
-            historyEnabled: true,
-            mediaEnabled: true,
-            teleopEnabled: true,
-            missionRunEnabled: true,
-            robotCommandEnabled: true,
-            workflowManageEnabled: true,
-          };
-        case 'all_off':
-          return {
-            ...curr,
-            liveViewEnabled: false,
-            historyEnabled: false,
-            mediaEnabled: false,
-            teleopEnabled: false,
-            missionRunEnabled: false,
-            robotCommandEnabled: false,
-            workflowManageEnabled: false,
-          };
-      }
-    });
+    updateDraftForMember(selectedOriginal, curr => ({ ...curr, ...presetFlags(preset) }));
   };
 
   const handleResetMemberDraft = () => {
@@ -450,7 +404,7 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
 
   const handleSaveMember = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isOwner || !selectedOriginal || !selectedDraft || selectedOriginal.role === 'OWNER') return;
+    if (!isOwner || !selectedOriginal || !selectedDraft || selectedOriginal.role === 'OWNER' || savingDefaults || savingMember) return;
 
     setSavingMember(true);
     setError(null);
@@ -499,27 +453,31 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
 
   const handleSaveDefaults = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isOwner || !defaultPolicy) return;
+    if (!isOwner || !defaultPolicy || !canSaveDefaults) return;
     setSavingDefaults(true);
     setError(null);
     setSuccessMsg(null);
     try {
       const updated = await houseApi.updateAccessPolicy(houseId, defaultPolicy);
+      if (!supportsDefaults(updated) || !sameDefaults(updated, defaultPolicy)) {
+        throw new Error('Unexpected default permissions');
+      }
       setDefaultPolicy(updated);
       setInitialDefaultPolicy(updated);
       setCachedHouseAccessPolicy(houseId, { policy: updated, cachedAt: Date.now() });
-      setSuccessMsg(
-        isVI
-          ? 'Đã cập nhật quyền mặc định cho thành viên mới.'
-          : 'Updated default privileges for new members.'
-      );
-      void loadData(true);
-    } catch (err: any) {
-      setError(
-        err?.message ||
-          (isVI ? 'Lưu quyền mặc định thất bại.' : 'Failed to update default policy.')
-      );
-      void loadData(false);
+      const next = inheritDefaults(memberPerms, updated);
+      setMemberPerms(next);
+      setCachedMemberPermissions(houseId, { items: next, cachedAt: Date.now() });
+      setSuccessMsg(isVI ? 'Đã lưu quyền mặc định.' : 'Default permissions saved.');
+    } catch (err) {
+      if (err instanceof Error && 'status' in err && err.status === 409) {
+        await loadData(false);
+        setError(isVI
+          ? 'Quyền đã thay đổi trên thiết bị khác. Hãy kiểm tra lại trước khi lưu.'
+          : 'Permissions changed on another device. Please review them before saving.');
+      } else {
+        setError(isVI ? 'Chưa lưu được quyền mặc định. Vui lòng thử lại.' : 'Could not save default permissions. Please try again.');
+      }
     } finally {
       setSavingDefaults(false);
     }
@@ -559,13 +517,13 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
             </span>
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                {isVI ? 'Phân quyền chức năng theo thành viên' : 'Member Functional Permissions'}
+                {isVI ? 'Phân quyền thành viên' : 'Member permissions'}
               </h2>
               <p className="mt-1 text-xs text-slate-500 leading-relaxed max-w-2xl">
                 {isOwner
                   ? isVI
-                    ? 'Cấp hoặc thu hồi riêng 7 nhóm chức năng (giám sát, điều khiển robot, quản lý quy trình) cho từng thành viên trong ngôi nhà.'
-                    : 'Grant or revoke 7 functional capabilities individually for each member across monitoring, robot control, and workflow scheduling.'
+                    ? 'Chọn quyền mặc định cho các thành viên hoặc chọn từng người để đặt quyền riêng.'
+                    : 'Set default permissions for members or select someone to change their individual permissions.'
                   : isVI
                     ? 'Xem các quyền chức năng hiện tại mà Chủ nhà đã cấp cho tài khoản của bạn trong ngôi nhà này.'
                     : 'View the functional permissions currently granted to your account in this home.'}
@@ -576,7 +534,7 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
           <button
             type="button"
             onClick={() => void loadData(false)}
-            disabled={loading}
+            disabled={loading || savingDefaults || savingMember}
             className="inline-flex items-center gap-2 self-start sm:self-center rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 transition cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -873,6 +831,7 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
               <button
                 type="button"
                 onClick={() => setShowDefaultsCard((prev) => !prev)}
+                aria-expanded={showDefaultsCard}
                 className="w-full p-4 flex items-center justify-between gap-3 text-left hover:bg-slate-50/70 transition cursor-pointer"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -881,12 +840,11 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
                   </span>
                   <div className="min-w-0">
                     <div className="text-xs font-bold text-slate-900">
-                      {isVI ? 'Quyền mặc định cho thành viên mới' : 'Default Privileges for New Members'}
+                      {isVI ? 'Quyền mặc định' : 'Default permissions'}
+                      {defaultsReady && <span className="ml-2 text-blue-700">{enabledDefaults}/7</span>}
                     </div>
-                    <div className="text-[11px] text-slate-500 truncate">
-                      {isVI
-                        ? 'Áp dụng khi thành viên mới tham gia và chưa thiết lập riêng'
-                        : 'Applied automatically to new members before custom edits'}
+                    <div className="mt-0.5 text-[11px] text-slate-500">
+                      {isVI ? 'Cho thành viên chưa có quyền riêng' : 'For members without individual settings'}
                     </div>
                   </div>
                 </div>
@@ -897,48 +855,71 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
                 )}
               </button>
 
-              {showDefaultsCard && defaultPolicy && (
+              {showDefaultsCard && !loading && !defaultsReady && (
+                <p className="border-t border-slate-100 p-4 text-xs text-slate-600">
+                  {isVI ? 'Chưa thể chỉnh quyền mặc định. Vui lòng thử lại sau.' : 'Default permissions are unavailable. Please try again later.'}
+                </p>
+              )}
+              {showDefaultsCard && !loading && defaultsReady && (
                 <form onSubmit={handleSaveDefaults} className="border-t border-slate-100 p-4 space-y-3 bg-slate-50/40">
-                  <p className="text-[11px] text-slate-500 leading-relaxed">
+                  <p className="text-xs text-slate-600 leading-relaxed">
                     {isVI
-                      ? 'Áp dụng tự động cho thành viên mới tham gia khi chưa thiết lập riêng. Các quyền điều khiển robot luôn tắt mặc định.'
-                      : 'Applied automatically to newly joined members without per-member overrides. Control permissions always start disabled.'}
+                      ? 'Áp dụng cho thành viên mới và người đang dùng quyền mặc định. Quyền riêng của từng người được giữ nguyên.'
+                      : 'Applies to new members and those using defaults. Individual settings stay the same.'}
                   </p>
-                  {(
-                    [
-                      ['memberLiveViewEnabled', isVI ? 'Xem Camera trực tiếp' : 'Live Camera View'],
-                      ['memberHistoryEnabled', isVI ? 'Cảnh báo & Nhật ký' : 'Alerts & History'],
-                      ['memberMediaEnabled', isVI ? 'Thư viện Ảnh' : 'Photo Gallery'],
-                    ] as const
-                  ).map(([field, label]) => (
-                    <div key={field} className="flex items-center justify-between gap-3 rounded-xl bg-white border border-slate-200/80 px-3 py-2.5">
-                      <span className="text-xs font-semibold text-slate-800">{label}</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDefaultPolicy((prev) =>
-                            prev ? { ...prev, [field]: !prev[field] } : prev
-                          );
-                          setSuccessMsg(null);
-                        }}
-                        role="switch"
-                        aria-checked={defaultPolicy[field]}
-                        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
-                          defaultPolicy[field] ? 'bg-blue-600' : 'bg-slate-300'
-                        }`}
-                      >
-                        <span
-                          className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition ${
-                            defaultPolicy[field] ? 'translate-x-4' : 'translate-x-0'
-                          }`}
-                        />
-                      </button>
+                  <div className="flex flex-wrap gap-1.5">
+                    {DEFAULT_CHOICES.map(([id, vi, en]) => {
+                      const next = withPreset(defaultPolicy, id);
+                      const active = sameDefaults(defaultPolicy, next);
+                      return (
+                        <button key={id} type="button" aria-pressed={active} disabled={savingDefaults}
+                          onClick={() => { setDefaultPolicy(next); setSuccessMsg(null); setError(null); }}
+                          className={`rounded-lg border px-2 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                            active ? 'bg-blue-50 text-blue-700 border-blue-300' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                          }`}>
+                          {isVI ? vi : en}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {PERMISSION_GROUPS.map(group => (
+                    <div key={group.id} className="rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
+                      {group.items.map(item => {
+                        const field = defaultField[item.key];
+                        const label = isVI ? item.titleVi : item.titleEn;
+                        const enabled = defaultPolicy[field];
+                        return (
+                          <button type="button" key={field} role="switch" aria-checked={enabled}
+                            disabled={savingDefaults}
+                            className="w-full flex items-center justify-between gap-3 px-3 py-2.5 text-left text-xs font-semibold text-slate-800 cursor-pointer"
+                            onClick={() => {
+                              setDefaultPolicy(prev => prev ? { ...prev, [field]: !prev[field] } : prev);
+                              setSuccessMsg(null);
+                              setError(null);
+                            }}>
+                            {label}
+                            <span className={`inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors ${enabled ? 'bg-blue-600' : 'bg-slate-300'}`}>
+                              <span className={`h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${enabled ? 'translate-x-4' : 'translate-x-0'}`} />
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
                   ))}
-                  <div className="flex justify-end pt-1">
+                  {pendingInherited && isDefaultsDirty && (
+                    <p className="text-xs text-amber-700">
+                      {isVI ? 'Hãy lưu hoặc hoàn tác thay đổi của từng thành viên trước.' : 'Save or undo individual changes first.'}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap justify-end gap-2 pt-1">
+                    <button type="button" disabled={savingDefaults || !isDefaultsDirty}
+                      onClick={() => setDefaultPolicy(initialDefaultPolicy)}
+                      className="rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 cursor-pointer disabled:opacity-50">
+                      {isVI ? 'Hoàn tác' : 'Undo'}
+                    </button>
                     <button
                       type="submit"
-                      disabled={savingDefaults || !isDefaultsDirty}
+                      disabled={!canSaveDefaults}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800 transition cursor-pointer disabled:opacity-50"
                     >
                       {savingDefaults ? (
@@ -1184,7 +1165,7 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
                     <div className="flex items-center gap-2 self-end sm:self-auto">
                       <button
                         type="button"
-                        disabled={savingMember || !selectedDirty}
+                        disabled={savingMember || savingDefaults || !selectedDirty}
                         onClick={handleResetMemberDraft}
                         className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer disabled:opacity-50"
                       >
@@ -1192,7 +1173,7 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
                       </button>
                       <button
                         type="submit"
-                        disabled={savingMember || !selectedDirty}
+                        disabled={savingMember || savingDefaults || !selectedDirty}
                         className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-blue-600 text-xs font-bold text-white shadow-md shadow-blue-600/20 hover:bg-blue-700 transition cursor-pointer disabled:opacity-50"
                       >
                         {savingMember ? (

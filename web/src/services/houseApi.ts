@@ -54,6 +54,10 @@ export interface HouseAccessPolicy {
   memberLiveViewEnabled: boolean;
   memberHistoryEnabled: boolean;
   memberMediaEnabled: boolean;
+  memberTeleopEnabled: boolean;
+  memberMissionRunEnabled: boolean;
+  memberRobotCommandEnabled: boolean;
+  memberWorkflowManageEnabled: boolean;
   revision: number;
 }
 
@@ -632,7 +636,7 @@ export const houseApi = {
       } else if (resJson?.code === 'HOUSE_OWNER_REQUIRED') {
         errorMsg = 'Chỉ Chủ sở hữu (OWNER) mới có quyền cập nhật chính sách.';
       }
-      throw new Error(errorMsg || 'Không thể cập nhật chính sách phân quyền.');
+      throw Object.assign(new Error(errorMsg || 'Không thể cập nhật chính sách phân quyền.'), { status: res.status });
     }
 
     return resJson.data as HouseAccessPolicy;

@@ -426,3 +426,10 @@ Danh sách thông báo áp dụng sự kiện cập nhật vị trí vào đúng
 - Khi robot có nhiệm vụ, màn hình Camera thay các nút lái và thanh tốc độ bằng lý do tạm khóa điều khiển. Sau khi hủy, hệ thống kiểm tra lại để tránh mở khóa khi có nhiệm vụ kế tiếp. Nếu mất kết nối, điều khiển tay tiếp tục bị khóa cho đến khi kiểm tra lại thành công.
 - Đã kiểm tra tình huống đang giữ phím W khi robot nhận nhiệm vụ. Màn hình Camera ngừng gửi lệnh lái và không tự hủy nhiệm vụ. Phím Space mở hộp xác nhận khi có nhiệm vụ có thể hủy.
 - TypeScript, bản build và 74 bài kiểm thử liên quan đều đạt. Toàn bộ Web đạt 402/404, còn hai lỗi hiển thị cảm biến có sẵn trong `liveEnvironment.test.tsx`.
+
+## Quyền mặc định của thành viên (20/12/2026)
+
+- Đồng bộ tên “Thực hiện nhiệm vụ” với mobile. Phần mô tả giải thích quyền chọn điểm đến trên bản đồ web.
+- Gia chủ tùy chỉnh được cả bảy quyền. Lựa chọn Chỉ xem bật camera trực tiếp, cảnh báo và nhật ký, ảnh đã lưu. Người có quyền riêng được giữ nguyên.
+- Đã kiểm tra trên Chrome với dữ liệu thử, gồm chọn nhanh, hoàn tác, lưu, cập nhật danh sách, xung đột khi lưu và ẩn phần chỉnh mặc định với thành viên. TypeScript, bản build và 406 bài kiểm thử đều đạt.
+- Triển khai máy chủ hỗ trợ bảy quyền trước. Nếu máy chủ còn trả ba quyền, giao diện sẽ tạm khóa chỉnh mặc định.

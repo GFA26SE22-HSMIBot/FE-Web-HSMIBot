@@ -142,3 +142,9 @@
 - [x] Chỉ hiện nút Hủy nhiệm vụ màu hổ phách khi có nhiệm vụ có thể hủy. Hiển thị chi tiết và yêu cầu xác nhận trước khi gửi.
 - [x] Kiểm tra đổi nhiệm vụ trong lúc xác nhận, chờ phản hồi, lỗi hủy và dừng khi lái tay trên Chrome.
 - [x] Ẩn các nút lái và thanh tốc độ trên Camera khi robot có nhiệm vụ, giải thích cách lái lại và chặn phím di chuyển kể cả khi người dùng đang giữ phím.
+
+## Quyền mặc định của thành viên (20/12/2026)
+
+- [x] Đổi tên quyền thành “Thực hiện nhiệm vụ” trong quyền mặc định và quyền riêng.
+- [x] Cho gia chủ tùy chỉnh bảy quyền, chọn nhanh 0, 3, 6 hoặc 7 quyền và hoàn tác trước khi lưu.
+- [x] Cập nhật danh sách sau khi lưu, giữ quyền riêng, kiểm tra xung đột và ẩn phần chỉnh mặc định với thành viên.
