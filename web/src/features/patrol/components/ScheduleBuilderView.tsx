@@ -324,7 +324,7 @@ export const ScheduleBuilderView: React.FC<ScheduleBuilderViewProps> = ({
       zonesVI: zones.length > 0 ? zones : ['Cửa Chính', 'Phòng Khách', 'Bếp', 'Trạm Sạc'],
       zonesEN: zones.length > 0 ? zones : ['Main Door', 'Living Room', 'Kitchen', 'Dock'],
       routeNameVI: `${nameVI.trim()} • ${steps.length} Điểm`,
-      routeNameEN: `${nameEN.trim() || nameVI.trim()} • ${steps.length} Waypoints`,
+      routeNameEN: `${nameEN.trim() || nameVI.trim()} • ${steps.length} Endpoints`,
       waypointsCount: steps.length,
       active: activateImmediately,
       mode: securityMode,

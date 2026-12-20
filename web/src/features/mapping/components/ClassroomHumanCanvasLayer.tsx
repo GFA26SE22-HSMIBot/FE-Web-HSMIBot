@@ -38,7 +38,7 @@ export function formatEndpointTypeText(
     case 'EXIT':
       return vi ? 'Lối thoát' : 'Exit';
     default:
-      return vi ? 'Điểm đến' : 'Waypoint';
+      return vi ? 'Điểm đến' : 'Endpoint';
   }
 }
 
@@ -301,7 +301,7 @@ export const ClassroomHumanCanvasLayer: React.FC<ClassroomHumanCanvasLayerProps>
         })}
 
         {/* =========================================================================
-            6. BACKEND ENDPOINTS / WAYPOINTS (classic SVG disc + heading; no permanent labels)
+            6. BACKEND ENDPOINTS (classic SVG disc + heading; no permanent labels)
             ========================================================================= */}
         {showEndpoints && visibleEndpoints.map((ep) => {
           const isSelected = selectedEndpointId === ep.endpointId || selectedEndpointId === String(ep.endpointId);

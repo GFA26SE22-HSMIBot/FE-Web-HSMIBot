@@ -30,6 +30,7 @@ import {
 import { Language, SecurityIncident } from '../../types';
 import { formatTimeOnly } from '../../utils/dateTime';
 import { alertApi, AlertResponse } from '../../services/alertApi';
+import { robotApi, type RobotView } from '../../services/robotApi';
 import { alertAreaLabel, sanitizeAlertMessageForDisplay } from '../../services/alertNotifications';
 import { alertSeverityTone } from '../../services/alertSeverity';
 import { REALTIME_EVENT, RealtimeEvent } from '../../services/realtimeClient';
@@ -185,6 +186,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   const { t, isVI } = useAppTranslation();
 
   const [realAlerts, setRealAlerts] = useState<AlertResponse[]>([]);
+  const [robots, setRobots] = useState<RobotView[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [moreFailed, setMoreFailed] = useState(false);
@@ -200,6 +202,15 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   const [previewTarget, setPreviewTarget] = useState<IncidentPhotoPreviewTarget | null>(null);
 
   const panel = useModalFocus(isOpen && !previewTarget, onClose);
+
+  useEffect(() => {
+    if (!isOpen || !selectedHouseId) return;
+    const controller = new AbortController();
+    robotApi.listHouseRobots(selectedHouseId, controller.signal).then(setRobots).catch(() => {
+      if (!controller.signal.aborted) setRobots([]);
+    });
+    return () => controller.abort();
+  }, [isOpen, selectedHouseId]);
 
   const fetchAlerts = useCallback(async () => {
     const id = ++requestId.current;
@@ -309,13 +320,15 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
         setRealAlerts(prev => prev.map(a => ({ ...a, readAt: a.readAt || readAt })));
         onRefreshUnreadCount?.();
       } else if (detail.eventType === 'alert.updated' && detail.data?.reason === 'LOCATION') {
-        const { alertId, message, zoneNameSnapshot, locationStatus } = detail.data;
+        const { alertId, message, zoneNameSnapshot, locationStatus, locationSource, locationTimestamp } = detail.data;
         if (typeof alertId !== 'number') return;
         setRealAlerts(prev => prev.map(alert => alert.id === alertId ? {
           ...alert,
           message: typeof message === 'string' ? message : alert.message,
           zoneNameSnapshot: typeof zoneNameSnapshot === 'string' ? zoneNameSnapshot : null,
           locationStatus: typeof locationStatus === 'string' ? locationStatus : alert.locationStatus,
+          locationSource: typeof locationSource === 'string' ? locationSource : alert.locationSource,
+          locationTimestamp: typeof locationTimestamp === 'string' ? locationTimestamp : alert.locationTimestamp,
         } : alert));
       } else if (detail.eventType === 'alert.created') {
         if (isOpen) fetchAlerts();
@@ -575,6 +588,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                     const { thumbnailPath, mediaId } = resolveAlertPrimaryEvidence(alert);
                     const displayMessage = sanitizeAlertMessageForDisplay(alert);
                     const realPlace = alertAreaLabel(alert, isVI) || formatIncidentSourceLabel(alert.source, isVI);
+                    const robotName = robots.find(robot => robot.robotId === alert.robotId)?.robotName;
                     const detectedAt = alert.firstDetectedAt || alert.createdAt;
                     const smartTime = formatRelativeIncidentTime(detectedAt, formatTimeOnly(detectedAt, isVI), isVI);
 
@@ -643,6 +657,12 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                                 <Clock className="w-3 h-3 mr-0.5 text-slate-400" />
                                 {smartTime}
                               </span>
+                              {robotName && (
+                                <span className="inline-flex items-center gap-1">
+                                  <Bot className="w-3 h-3 text-slate-400 shrink-0" />
+                                  {robotName}
+                                </span>
+                              )}
                             </div>
                           </div>
                         </div>

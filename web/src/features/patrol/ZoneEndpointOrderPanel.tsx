@@ -94,7 +94,7 @@ export const ZoneEndpointOrderPanel: React.FC<{
       <div className="flex items-center justify-between border-b border-slate-100 pb-2">
         <div className="flex items-center gap-1.5 font-bold text-slate-800">
           <Navigation className="h-3.5 w-3.5 text-sky-600" />
-          <span>{vi ? 'Điểm tuần tra thuộc khu vực' : 'Zone Patrol Waypoints'}</span>
+          <span>{vi ? 'Điểm tuần tra thuộc khu vực' : 'Zone Patrol Endpoints'}</span>
         </div>
         <span className="font-mono text-[10px] text-slate-400">
           {ordered.length}/16 {vi ? 'điểm' : 'pts'}
@@ -102,7 +102,7 @@ export const ZoneEndpointOrderPanel: React.FC<{
       </div>
 
       {loading ? (
-        <div className="space-y-2 py-1" role="status" aria-label={vi ? 'Đang tải danh sách điểm...' : 'Loading waypoints...'}>
+        <div className="space-y-2 py-1" role="status" aria-label={vi ? 'Đang tải danh sách điểm...' : 'Loading Endpoints...'}>
           <ShimmerBlock className="h-8 w-full rounded-lg" />
           <ShimmerBlock className="h-8 w-full rounded-lg" />
         </div>
@@ -168,7 +168,7 @@ export const ZoneEndpointOrderPanel: React.FC<{
             </ol>
           ) : (
             <div className="rounded-lg border border-dashed border-amber-200 bg-amber-50/60 p-2.5 text-center text-[11px] text-amber-800">
-              <p className="font-semibold">{vi ? 'Chưa có điểm tuần tra nào' : 'No patrol waypoints yet'}</p>
+              <p className="font-semibold">{vi ? 'Chưa có điểm tuần tra nào' : 'No patrol Endpoints yet'}</p>
               <p className="mt-0.5 text-[10px] text-amber-700/80">
                 {vi ? 'Cần ít nhất 1 điểm đến để chạy tuần tra khu vực.' : 'At least 1 endpoint is required for PATROL_ZONE.'}
               </p>
@@ -179,7 +179,7 @@ export const ZoneEndpointOrderPanel: React.FC<{
             <p className="rounded-lg bg-rose-50 p-2 text-[11px] text-rose-700">
               {vi
                 ? 'Khu vực cấm vào không nhận điểm tuần tra: Robot không được đi vào khu vực này.'
-                : 'A keep-out Zone takes no patrol waypoints: the robot may not enter it.'}
+                : 'A keep-out Zone takes no patrol Endpoints: the robot may not enter it.'}
             </p>
           ) : (
             <div className="space-y-1 pt-1">
@@ -195,8 +195,8 @@ export const ZoneEndpointOrderPanel: React.FC<{
               >
                 <option value="">
                   {candidates.length === 0
-                    ? vi ? 'Không còn điểm tuần tra nào nằm trong khu vực' : 'No more waypoints inside this Zone'
-                    : vi ? '+ Thêm điểm tuần tra nằm trong khu vực...' : '+ Add a waypoint inside this Zone...'}
+                    ? vi ? 'Không còn điểm tuần tra nào nằm trong khu vực' : 'No more Endpoints inside this Zone'
+                    : vi ? '+ Thêm điểm tuần tra nằm trong khu vực...' : '+ Add an Endpoint inside this Zone...'}
                 </option>
                 {candidates.map((e) => (
                   <option key={e.endpointId} value={e.endpointId}>
@@ -207,7 +207,7 @@ export const ZoneEndpointOrderPanel: React.FC<{
               <p className="text-[10px] text-slate-400">
                 {vi
                   ? 'Chỉ hiện điểm tuần tra nằm trong khu vực trên bản đồ; trạm sạc, điểm dừng và điểm của khu vực khác không hiện.'
-                  : 'Only waypoints inside this Zone on the map; docks, stop points and other Zones’ waypoints are hidden.'}
+                  : 'Only Endpoints inside this Zone on the map; docks, stop points and other Zones’ Endpoints are hidden.'}
               </p>
             </div>
           )}

@@ -9,6 +9,14 @@
 
 ## 1. Bảng Tóm Tắt Hiện Trạng (Current Status Summary)
 
+### 2026-12-20 — Theo dõi Endpoint trong nhiệm vụ
+
+- Lộ trình hiển thị khu vực xác nhận qua Endpoint đã hoàn thành và khu vực hiện tại suy ra từ vị trí trực tiếp của robot. Kiểm tra kiểu dữ liệu, 414 bài kiểm thử và bản dựng Web đều đạt.
+
+### 2026-12-20 — Khu vực trong thông báo
+
+- Ngăn thông báo nhận kết quả xác định khu vực cho đúng cảnh báo đang có và hiển thị tên robot từ danh sách robot của nhà. Bản dựng, kiểm tra kiểu dữ liệu và 414 bài kiểm thử Web đều đạt.
+
 ### 2026-12-20 — Ra lệnh Robot theo khu vực
 
 - Lời chào, văn bản và giọng nói dùng chung danh sách điểm trên bản đồ đang hoạt động. Khi tên chưa rõ, người dùng chọn lại từ gợi ý. Hộp thoại xác nhận hiển thị thứ tự tuần tra và nhiệm vụ cần dừng nếu có.
@@ -349,9 +357,9 @@ Bảng điều khiển và trang Cảm biến an toàn hiển thị tín hiệu 
 - **Kiểm thử:** `npm run test` **230/230 PASS** (ngưỡng ≥ bán kính vùng dừng mới, ô đúng 0.225 m hợp lệ, 0.175 m bị chặn, lớp phủ xanh tại ngưỡng), `npm run build` OK.
 
 ### 3.21. Danh Sách Endpoint Của Zone & Giảm Tải `/robots`
-- **Bối cảnh:** Chủ nhà muốn waypoint/điểm dừng/dock là điểm độc lập (chỉ cấm đặt trong KEEP_OUT, Backend PR #106) và khi cấu hình Zone chỉ được chọn đúng các điểm nằm trong Zone. Hộp thoại "Khởi tạo nhiệm vụ mới" có lúc kẹt "Đang tải quy trình…" > 40 s: trong 5 phút có 755 lượt `GET /api/houses/10/robots` (layout poll 3.5 s + mỗi sự kiện realtime, panel chủ nhà 3 s) trong khi Backend chỉ có 3 kết nối DB.
+- **Bối cảnh:** Chủ nhà muốn Endpoint điều hướng, điểm dừng và dock là các điểm độc lập (chỉ cấm đặt trong KEEP_OUT, Backend PR #106) và khi cấu hình Zone chỉ được chọn đúng các điểm nằm trong Zone. Hộp thoại "Khởi tạo nhiệm vụ mới" có lúc kẹt "Đang tải quy trình…" > 40 s: trong 5 phút có 755 lượt `GET /api/houses/10/robots` (layout poll 3.5 s + mỗi sự kiện realtime, panel chủ nhà 3 s) trong khi Backend chỉ có 3 kết nối DB.
 - **Thay đổi:**
-  1. `zoneEndpointCandidates`: danh sách "Thêm waypoint" của Zone chỉ gồm WAYPOINT nằm trong polygon của Zone trên bản đồ (tính cả viền 5 cm), chưa thuộc Zone khác; dock (CHARGER) và điểm dừng (PARK) không hiện. Zone KEEP_OUT không nhận điểm tuần tra. Áp dụng ở Cấu hình bản đồ và trình soạn PATROL_ZONE.
+  1. `zoneEndpointCandidates` lọc Endpoint điều hướng nằm trong Zone (tính cả viền 5 cm), chưa thuộc Zone khác. Danh sách ẩn dock và điểm dừng. Zone KEEP_OUT không nhận Endpoint tuần tra. Áp dụng ở Cấu hình bản đồ và trình soạn PATROL_ZONE.
   2. `robotApi.listHouseRobots` dùng chung request đang chạy và dùng lại kết quả < 10 s (xoá khi đăng ký robot); `missionApi.listRobots` dùng chung request đang chạy. Trạng thái online vẫn lấy từ `/robots/status`.
 - **Kiểm thử:** test mới `zoneEndpointCandidates.test.ts` (5) và `robotStatusShared.test.ts` (+2) PASS, `tsc --noEmit` OK, `npm run build` OK; bộ test đầy đủ chạy trên CI.
 
