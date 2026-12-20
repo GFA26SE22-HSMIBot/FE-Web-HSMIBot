@@ -169,6 +169,12 @@ export const MissionRouteMap: React.FC<Props> = ({ plan, view, issues, vi }) => 
         </p>
       )}
 
+      {view?.progress?.endpointTracking?.currentZoneName && (
+        <p className="text-[11px] font-medium text-slate-700">
+          {vi ? 'Khu vực đã xác nhận qua Endpoint' : 'Area confirmed at the last Endpoint'}: {view.progress.endpointTracking.currentZoneName}
+        </p>
+      )}
+
       {live && (
         <div className="rounded-xl border border-sky-100 bg-sky-50/60 p-3 text-[11px] text-sky-900">
           <p className="font-semibold">

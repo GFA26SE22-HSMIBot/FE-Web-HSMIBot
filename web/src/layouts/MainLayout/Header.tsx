@@ -129,7 +129,7 @@ function getTabHeaderMeta(
         title: vi ? 'Cấu hình bản đồ' : 'Map Configuration',
         subtitle: vi
           ? 'Thiết lập khu vực, điểm đến và trạm sạc trên bản đồ.'
-          : 'Configure spatial zones, waypoints, and charging dock endpoints on the map.',
+          : 'Configure spatial zones, navigation Endpoints, and charging docks on the map.',
         icon: <Layers className="w-5 h-5" />,
         badgeClass: 'bg-indigo-50 border-indigo-200/80 text-indigo-600',
       };

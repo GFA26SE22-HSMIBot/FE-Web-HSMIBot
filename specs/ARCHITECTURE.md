@@ -17,7 +17,7 @@
 | **Styling & CSS** | Tailwind CSS | `^4.0.0` | Utility-first CSS engine thế hệ mới `@tailwindcss/vite`, build trực tiếp không qua PostCSS |
 | **Icons** | Heroicons & Lucide | `^2.1` / `^0.4` | Hệ thống biểu tượng vector sắc nét chuẩn công nghiệp cho bảng điều khiển IoT |
 | **Realtime Messaging** | STOMP over SockJS | `@stomp/stompjs` | Kết nối WebSocket song công tới máy chủ `/ws/hsmibot-live` nhận Telemetry và Tọa độ |
-| **Canvas 2D Engine** | HTML5 Canvas API | Native | Kết xuất bản đồ Occupancy Grid PGM, chuyển đổi hệ tọa độ Robot và lớp phủ Waypoint |
+| **Canvas 2D Engine** | HTML5 Canvas API | Native | Kết xuất bản đồ Occupancy Grid PGM, chuyển đổi hệ tọa độ Robot và lớp phủ Endpoint |
 | **Testing Suite** | Vitest & Testing Library | `^3.0` / `^16.0` | Kiểm thử đơn vị (Unit Test) và kiểm thử giao diện tự động, mô phỏng phản hồi API |
 
 ---

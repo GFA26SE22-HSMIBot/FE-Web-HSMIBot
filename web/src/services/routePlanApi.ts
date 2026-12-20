@@ -98,6 +98,26 @@ export interface RouteStepProgress {
   status: string;
   startedAt: string | null;
   completedAt: string | null;
+  stepIndex?: number | null;
+  endpointId?: number | null;
+  endpointZoneId?: number | null;
+}
+
+export interface MissionEndpointTracking {
+  missionId: number;
+  currentStepIndex: number | null;
+  currentEndpointId: number | null;
+  lastCompletedEndpointId: number | null;
+  currentZoneId: number | null;
+  currentZoneName: string | null;
+  confirmedAt: string | null;
+  zoneHistory: Array<{
+    stepIndex: number;
+    endpointId: number | null;
+    endpointZoneId: number | null;
+    zoneName: string | null;
+    confirmedAt: string;
+  }>;
 }
 
 export interface RoutePose { frameId: string; x: number; y: number; yaw: number; ageMs: number | null }
@@ -117,7 +137,12 @@ export interface MissionRouteView {
   missionId: number;
   missionStatus: string;
   plan: RoutePlan | null;
-  progress: { currentTargetSeq: number | null; steps: RouteStepProgress[]; targets: RouteTargetProgress[] } | null;
+  progress: {
+    currentTargetSeq: number | null;
+    steps: RouteStepProgress[];
+    targets: RouteTargetProgress[];
+    endpointTracking?: MissionEndpointTracking | null;
+  } | null;
   live: RouteLive | null;
   observedTrajectory: { sampleIntervalSeconds: number; points: number[][] };
 }

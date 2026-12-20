@@ -9,6 +9,8 @@
 
 ## Danh mục Công việc Theo Từng Giai đoạn (Task Breakdown)
 
+- [x] **Mission Endpoint Tracking và Mission Zone History.** Theo dõi Endpoint hiện tại, Endpoint đã hoàn thành và khu vực xác nhận theo kết quả từng bước. Dùng Endpoint trong thiết kế và giao diện tuần tra.
+- [x] Thông báo sự cố cập nhật khu vực trên cùng cảnh báo khi có kết quả và hiển thị tên robot khi tra được theo hồ sơ ngôi nhà.
 - [x] Trợ lý Robot (20/12/2026) gợi ý khu vực, cho chọn nhiều nơi theo thứ tự, xác nhận trước khi di chuyển và kiểm tra nhiệm vụ đang chạy trước khi hủy hoặc đổi.
 
 - [x] **Cài đặt tốc độ nhiệm vụ (2026-12-17):** OWNER lưu tốc độ di chuyển 0.05–0.25 m/s và tốc độ xoay 0.10–0.50 rad/s cho khu vực thường và khu vực giới hạn; MEMBER chỉ xem.
@@ -101,7 +103,7 @@
 - [x] **Task 9.2:** Đảm bảo quá trình đóng gói Production Build thành công không có lỗi (`0 errors`).
 - [x] **Task 9.3:** Thiết lập bộ 6 tài liệu chuẩn hóa Spec-Driven Engineering (`PRD`, `ARCHITECTURE`, `DESIGN`, `RULES`, `TASKS`, `PROGRESS`).
 - [x] **Task 9.4:** Trình báo cáo chi tiết để Người dùng nghiệm thu và nhận phê duyệt thực hiện lệnh commit / push lên nhánh main.
-- [x] **Task 9.6:** **[Endpoint của Zone & tải `/robots`]** Danh sách thêm điểm của Zone chỉ hiện WAYPOINT nằm trong Zone, ẩn dock/điểm dừng và điểm của Zone khác; Zone KEEP_OUT không nhận điểm. Gộp request `/api/houses/{id}/robots` đang chạy và dùng lại kết quả < 10 s.
+- [x] **Task 9.6:** **[Endpoint của Zone & tải `/robots`]** Danh sách chỉ hiện Endpoint điều hướng nằm trong Zone, ẩn dock/điểm dừng và điểm của Zone khác. Zone KEEP_OUT không nhận điểm. Gộp request `/api/houses/{id}/robots` đang chạy và dùng lại kết quả < 10 s.
 - [x] **Task 9.5:** **[Đồng bộ Múi giờ Toàn diện BE - FE]** Khắc phục lỗi hiển thị thời gian chụp bản ghi và các mốc thời gian trên FE bị thụt lùi 7 tiếng (ví dụ hiển thị `07:31:39` thay vì `14:31:39` giờ Việt Nam). Xây dựng tiện ích chuẩn hóa `web/src/utils/dateTime.ts` tự động bù múi giờ UTC/GMT+7 cho mọi trường `LocalDateTime` trả về từ Backend (Thư viện bản ghi, Nhật ký sự cố & Cảnh báo, Lịch trình, Hồ sơ người dùng, Quản trị hệ thống, Trạng thái cảm biến môi trường).
 
 ### Phase 10: Face VPS v2

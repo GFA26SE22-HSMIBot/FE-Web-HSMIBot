@@ -238,6 +238,8 @@ export interface AlertResponse {
   positionX?: number | null;
   positionY?: number | null;
   robotYaw?: number | null;
+  robotId?: number | null;
+  locationTimestamp?: string | null;
   firstDetectedAt?: string | null;
   lastDetectedAt?: string | null;
   severityHistory?: AlertSeverityHistoryItem[];
@@ -252,6 +254,11 @@ export interface NotificationResponse {
   sentAt: string | null;
   deliveredAt: string | null;
   readAt: string | null;
+  robotId?: number | null;
+  location?: AlertLocationInfo | null;
+  locationStatus?: string | null;
+  locationSource?: string | null;
+  locationTimestamp?: string | null;
   evidence?: AlertEvidenceItem[];
 }
 
