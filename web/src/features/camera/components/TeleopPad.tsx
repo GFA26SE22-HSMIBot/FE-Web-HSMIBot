@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Square } from 'lucide-react';
 import {
   getTeleopStatus,
@@ -9,8 +9,9 @@ import {
   TeleopError,
 } from '../../../services/realtimeClient';
 import type { RobotTeleopLimits } from '../../../services/robotApi';
-import { missionApi, type MissionView } from '../../../services/missionApi';
-import { cancelMissionForTeleop, getTeleopControlPreflight } from '../../../services/teleopHandoffApi';
+import { getTeleopControlPreflight } from '../../../services/teleopHandoffApi';
+import { currentMission, useMissionStop } from '../useMissionStop';
+import { MissionStopRow, MissionStopDialog } from './MissionStopDialog';
 import { teleopControlStatus } from '../../../services/controlStatus';
 import {
   ANGULAR_MIN, DEFAULT_ANGULAR_SPEED, DEFAULT_LINEAR_SPEED, SPEED_MIN,
@@ -35,6 +36,8 @@ interface Props {
   density?: 'comfortable' | 'compact';
   /** Set false where the surrounding page already renders its own stop button. */
   showStopButton?: boolean;
+  /** Camera offers a confirmed mission cancellation; mapping retains its software stop. */
+  missionStop?: boolean;
 }
 
 const STATE_TEXT: Record<TeleopState, { vi: string; en: string; tone: string }> = {
@@ -57,7 +60,7 @@ const STATE_TEXT: Record<TeleopState, { vi: string; en: string; tone: string }> 
  */
 export const TeleopPad: React.FC<Props> = ({
   vi, houseId, robotId, online, disabledReason = null, limits = null,
-  density = 'compact', showStopButton = true,
+  density = 'compact', showStopButton = true, missionStop = false,
 }) => {
   const linearMax = effectiveLinearMax(limits);
   const angularMax = effectiveAngularMax(limits);
@@ -66,8 +69,10 @@ export const TeleopPad: React.FC<Props> = ({
   const [angularSpeed, setAngularSpeed] = useState(DEFAULT_ANGULAR_SPEED);
   const [phase, setPhase] = useState<TeleopPhase>('IDLE');
   const [notice, setNotice] = useState('');
-  const [handoffMission, setHandoffMission] = useState<MissionView | null>(null);
-  const [handoffBusy, setHandoffBusy] = useState(false);
+  const stop = useMissionStop(houseId, robotId, missionStop, vi);
+  const { dialog: handoffMission, busy: handoffBusy } = stop;
+  const mission = missionStop ? stop.active : null;
+  const locked = !!(mission || stop.checking);
   const handoffCheckInFlight = useRef(false);
   const sources = useRef<Set<TeleopSource>>(new Set());
   const [activeAxes, setActiveAxes] = useState<{ forward: boolean; back: boolean; left: boolean; right: boolean }>({
@@ -100,18 +105,20 @@ export const TeleopPad: React.FC<Props> = ({
   speeds.current = { linear, angular };
   const robot = useRef({ houseId, online, robotId });
   robot.current = { houseId, online, robotId };
-  const disabled = useRef(block);
-  disabled.current = block;
+  const disabled = useRef(false);
+  disabled.current = !!block || locked;
 
-  const promptMissionHandoff = async (error: unknown) => {
-    if (!(error instanceof TeleopError) || error.code !== 'ROBOT_BUSY' || handoffCheckInFlight.current) return;
+  const promptMissionHandoff = async (ask = !missionStop) => {
+    if (handoffCheckInFlight.current) return;
     const current = robot.current;
     if (!current.houseId || !current.robotId) return;
     handoffCheckInFlight.current = true;
     try {
       const result = await getTeleopControlPreflight(current.houseId, current.robotId);
-      if (result.status === 'NEEDS_CANCELLATION_CONFIRMATION' && result.activeMission) {
-        setHandoffMission(result.activeMission);
+      if (robot.current.houseId !== current.houseId || robot.current.robotId !== current.robotId) return;
+      const mission = currentMission(result, current.houseId, current.robotId);
+      if (mission) {
+        stop.show(mission, ask);
       } else {
         setNotice(vi
           ? 'Trạng thái Robot vừa thay đổi. Lệnh điều khiển chưa được gửi; hãy thử lại khi Robot sẵn sàng.'
@@ -131,48 +138,10 @@ export const TeleopPad: React.FC<Props> = ({
     try {
       await sendTeleopCommand(current.houseId, { ...command, robotId: current.robotId });
     } catch (error) {
-      void promptMissionHandoff(error);
+      if (error instanceof TeleopError && error.code === 'ROBOT_BUSY') void promptMissionHandoff();
       throw error;
     }
   });
-
-  const confirmMissionHandoff = async (confirmed: boolean) => {
-    const current = robot.current;
-    const mission = handoffMission;
-    if (!current.houseId || !current.robotId || !mission) return;
-    setHandoffBusy(true);
-    try {
-      let result = await cancelMissionForTeleop(current.houseId, current.robotId, mission.id, confirmed);
-      if (result.status === 'CANCELLATION_DECLINED') {
-        setHandoffMission(null);
-        setNotice(vi ? 'Nhiệm vụ đang chạy được giữ nguyên; điều khiển tay chưa bắt đầu.' : 'The current task remains active; manual control was not started.');
-        return;
-      }
-      if (result.status === 'CANCELLATION_PENDING') {
-        setNotice(vi ? 'Đang chờ Robot dừng nhiệm vụ…' : 'Waiting for the Robot to stop its task…');
-        const deadline = Date.now() + 60_000;
-        while (Date.now() < deadline) {
-          const latest = await missionApi.get(mission.id);
-          if (latest.status === 'CANCELLED') {
-            result = { ...result, status: 'READY_FOR_TELEOP', activeMission: latest };
-            break;
-          }
-          if (latest.status === 'COMPLETED' || latest.status === 'FAILED') {
-            throw new Error(vi ? 'Nhiệm vụ kết thúc nhưng chưa được xác nhận đã hủy; điều khiển tay chưa bắt đầu.' : 'The task ended without cancellation confirmation; manual control was not started.');
-          }
-          await new Promise(resolve => window.setTimeout(resolve, 1000));
-        }
-        if (result.status !== 'READY_FOR_TELEOP') throw new Error(vi ? 'Hết thời gian chờ Robot xác nhận đã dừng. Chưa thể điều khiển tay.' : 'Timed out waiting for Robot cancellation confirmation. Manual control is still blocked.');
-      }
-      if (result.status !== 'READY_FOR_TELEOP') throw new Error(result.message || (vi ? 'Không thể chuyển sang điều khiển tay.' : 'Could not switch to manual control.'));
-      setHandoffMission(null);
-      setNotice(vi ? 'Nhiệm vụ đã dừng. Hãy nhấn giữ lại để bắt đầu điều khiển tay.' : 'The task has stopped. Press and hold again to begin manual control.');
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : (vi ? 'Không thể hủy nhiệm vụ; điều khiển tay vẫn bị khóa.' : 'Cancellation failed; manual control remains blocked.'));
-    } finally {
-      setHandoffBusy(false);
-    }
-  };
 
   const sync = () => {
     setPhase(queue.phase);
@@ -183,9 +152,11 @@ export const TeleopPad: React.FC<Props> = ({
     else setNotice('');
   };
 
-  const publish = () => {
+  const publish = (preflightPassed = false) => {
+    if (disabled.current) return;
     const velocity = calculateTeleopVelocity(sources.current, speeds.current.linear, speeds.current.angular);
-    if (velocity.linearX === 0 && velocity.angularZ === 0) queue.release();
+    // Releasing one of two held keys or changing speed must not bypass the task check.
+    if ((velocity.linearX === 0 && velocity.angularZ === 0) || (handoffCheckInFlight.current && !preflightPassed)) queue.release();
     else queue.hold(velocity);
     sync();
   };
@@ -198,16 +169,21 @@ export const TeleopPad: React.FC<Props> = ({
     sync();
   };
 
-  /**
-   * Space and the stop button always request zero, through the same queue. This is a software stop
-   * over the network, not a hardware E-stop: it cannot act once the link is gone, which is why the
-   * Robot keeps its own watchdog.
-   */
+  // During manual driving, stop immediately. An idle zero-velocity command could
+  // interrupt an autonomous task, so on Camera check the task before taking action.
   const emergencyStop = () => {
     sources.current.clear();
     syncActiveAxes();
-    queue.emergencyStop();
-    sync();
+    if (mission) {
+      if (mission.status !== 'CANCEL_REQUESTED') stop.show(mission);
+      return;
+    }
+    if (!missionStop || queue.accepted || ['SENDING', 'WAITING_ACK', 'ACTIVE', 'STOPPING'].includes(queue.phase)) {
+      queue.emergencyStop();
+      sync();
+      return;
+    }
+    if (online && !stop.checking) void promptMissionHandoff(true);
   };
 
   const press = (source: TeleopSource) => {
@@ -225,11 +201,14 @@ export const TeleopPad: React.FC<Props> = ({
       handoffCheckInFlight.current = false;
       return;
     }
-    void getTeleopControlPreflight(current.houseId, current.robotId).then(result => {
-      if (result.status === 'NEEDS_CANCELLATION_CONFIRMATION' && result.activeMission) {
+    const { houseId: targetHouse, robotId: targetRobot } = current;
+    void getTeleopControlPreflight(targetHouse, targetRobot).then(result => {
+      if (disabled.current || robot.current.houseId !== targetHouse || robot.current.robotId !== targetRobot) return;
+      const mission = currentMission(result, targetHouse, targetRobot);
+      if (mission) {
         sources.current.clear();
         syncActiveAxes();
-        setHandoffMission(result.activeMission);
+        stop.show(mission, !missionStop);
         setNotice('');
         return;
       }
@@ -241,7 +220,7 @@ export const TeleopPad: React.FC<Props> = ({
       }
       setNotice('');
       // Keep only inputs that are still physically held while the asynchronous preflight ran.
-      if (sources.current.size > 0) publish();
+      if (sources.current.size > 0) publish(true);
     }).catch(error => {
       sources.current.clear();
       syncActiveAxes();
@@ -257,9 +236,17 @@ export const TeleopPad: React.FC<Props> = ({
     publish();
   };
 
-  useEffect(() => {
-    if (block && sources.current.size > 0) releaseTeleop();
-  }, [block]);
+  const missionId = mission?.id;
+  useLayoutEffect(() => {
+    if (missionId) {
+      sources.current.clear();
+      syncActiveAxes();
+      queue.yieldToMission();
+      sync();
+    } else if ((block || locked) && sources.current.size > 0) {
+      releaseTeleop();
+    }
+  }, [block, locked, missionId, queue]);
 
   useEffect(() => {
     const timer = window.setInterval(() => { queue.tick(); sync(); }, 100);
@@ -287,11 +274,7 @@ export const TeleopPad: React.FC<Props> = ({
       if (errorCode) {
         queue.noteError(sequence, errorCode, typeof data.message === 'string' ? data.message : '');
         if (errorCode === 'ROBOT_BUSY') {
-          void promptMissionHandoff(new TeleopError(
-            typeof data.message === 'string' ? data.message : (vi ? 'Robot đang chạy nhiệm vụ.' : 'Robot is running a task.'),
-            409,
-            errorCode,
-          ));
+          void promptMissionHandoff();
         }
       } else {
         queue.noteAck({ sequence, accepted: Boolean(data.accepted), status: typeof data.status === 'string' ? data.status : '' });
@@ -326,6 +309,7 @@ export const TeleopPad: React.FC<Props> = ({
       if (handoffMission || handoffBusy) return;
       const key = event.key.toLowerCase();
       if (key === ' ') { event.preventDefault(); emergencyStop(); return; }
+      if (locked) return;
       const source = axisFromKey(key);
       if (!source) return;
       event.preventDefault();
@@ -341,7 +325,7 @@ export const TeleopPad: React.FC<Props> = ({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [queue, vi, handoffMission, handoffBusy]);
+  }, [queue, vi, handoffMission, handoffBusy, missionStop, mission, locked, houseId, robotId, online]);
 
   useEffect(() => { if (sources.current.size > 0) publish(); }, [linear, angular]);
 
@@ -372,48 +356,36 @@ export const TeleopPad: React.FC<Props> = ({
   const label = STATE_TEXT[state];
   const stopLabel = vi ? 'DỪNG (SPACE)' : 'STOP (SPACE)';
 
+  const dialog = handoffMission && (
+    <MissionStopDialog mission={handoffMission} vi={vi} busy={handoffBusy} error={stop.error}
+      dismiss={stop.dismiss} confirm={stop.confirm} />
+  );
+  const feedback = stop.feedback && <p role="status" className="rounded-lg bg-blue-50 px-3 py-2 text-xs text-blue-800">{stop.feedback}</p>;
+  if (locked) {
+    return (
+      <div className="space-y-3" data-testid="teleop-pad">
+        {dialog}
+        {mission && <MissionStopRow mission={mission} vi={vi} show={stop.show} />}
+        {stop.checking && (
+          <p role="status" className="text-xs leading-5 text-slate-600">
+            {stop.checking === 'loading'
+              ? (vi ? 'Đang kiểm tra nhiệm vụ…' : 'Checking for a task…')
+              : (vi ? 'Chưa cập nhật được trạng thái robot. Hệ thống sẽ tự thử lại.' : 'Unable to update the robot’s status. Retrying automatically.')}
+          </p>
+        )}
+        {feedback}
+      </div>
+    );
+  }
+
   return (
     <div className={roomy ? 'space-y-3' : 'space-y-2.5'} data-testid="teleop-pad">
-      {handoffMission && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4" role="presentation">
-          <section role="dialog" aria-modal="true" aria-labelledby="teleop-handoff-title" className="w-full max-w-md space-y-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl">
-            <div>
-              <h2 id="teleop-handoff-title" className="text-base font-bold text-slate-900">{vi ? 'Robot đang thực hiện nhiệm vụ' : 'Robot is running a task'}</h2>
-              <p className="mt-2 text-sm text-slate-700">
-                {(() => {
-                  const statusKey = (handoffMission.status || '').toUpperCase();
-                  const statusText = vi
-                    ? ({ RUNNING: 'đang chạy', QUEUED: 'đang chờ', CANCELLING: 'đang dừng' }[statusKey] ?? 'đang hoạt động')
-                    : ({ RUNNING: 'running', QUEUED: 'queued', CANCELLING: 'stopping' }[statusKey] ?? 'active');
-                  return vi
-                    ? `“${handoffMission.name}” (${statusText}). Bạn có muốn hủy nhiệm vụ để chuyển sang điều khiển tay không?`
-                    : `“${handoffMission.name}” (${statusText}). Cancel it to switch to manual control?`;
-                })()}
-              </p>
-              <p role="status" className="mt-2 text-xs text-slate-500">
-                {handoffBusy
-                  ? (vi ? 'Đang chờ Robot xác nhận đã dừng…' : 'Waiting for Robot to confirm it has stopped…')
-                  : (vi ? 'Lệnh điều khiển tay chưa được gửi.' : 'No manual control command has been sent.')}
-              </p>
-            </div>
-            <div className="flex flex-wrap justify-end gap-2">
-              <button type="button" disabled={handoffBusy} onClick={() => void confirmMissionHandoff(false)}
-                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 disabled:opacity-50">
-                {vi ? 'Giữ nguyên' : 'Keep task running'}
-              </button>
-              <button type="button" disabled={handoffBusy} onClick={() => void confirmMissionHandoff(true)}
-                className="rounded-xl bg-amber-600 px-3 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-50">
-                {handoffBusy ? (vi ? 'Đang chờ…' : 'Please wait…') : (vi ? 'Hủy để tiếp tục' : 'Cancel to continue')}
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
+      {dialog}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span data-testid="teleop-state" data-control-status={controlStatus} className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${label.tone}`}>
           {vi ? label.vi : label.en}
         </span>
-        {showStopButton && (
+        {!missionStop && showStopButton && (
           <button type="button" onClick={emergencyStop}
             title={vi
               ? 'Dừng tạm thời từ ứng dụng (đưa tốc độ về 0). Để ngắt ngay lập tức, hãy dùng nút dừng trực tiếp trên thân robot.'
@@ -423,13 +395,14 @@ export const TeleopPad: React.FC<Props> = ({
           </button>
         )}
       </div>
-      {roomy && state === 'READY' && (
+      {(missionStop || roomy) && state === 'READY' && (
         <p className="text-[10px] leading-4 text-slate-500">
-          {vi ? 'Giữ nút bấm hoặc phím W/A/S/D để đi; thả là dừng.' : 'Hold a button or W/A/S/D to drive; release to stop.'}
+          {vi ? 'Giữ nút hoặc phím W, A, S, D để lái. Thả tay để dừng.' : 'Hold a direction or W, A, S, D to drive. Release to stop.'}
         </p>
       )}
       {block && <p role="status" className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800">{block}</p>}
-      {notice && <p className="rounded-lg bg-blue-50 px-2.5 py-1.5 text-[11px] text-blue-800">{notice}</p>}
+      {feedback}
+      {notice && !handoffMission && !stop.feedback && <p className="rounded-lg bg-blue-50 px-2.5 py-1.5 text-[11px] text-blue-800">{notice}</p>}
 
       <div role="group" aria-label={vi ? 'Bảng điều khiển hướng di chuyển' : 'Teleop D-Pad'}
         className={`mx-auto grid ${roomy ? 'max-w-[240px] gap-2.5' : 'max-w-[180px] gap-1.5'} grid-cols-3`}>
@@ -444,7 +417,7 @@ export const TeleopPad: React.FC<Props> = ({
           <span className={`font-mono ${roomy ? 'text-xs' : 'text-[10px] leading-none'} font-bold ${activeAxes.left ? 'text-slate-900' : 'text-slate-600'}`}>A</span>
         </button>
         <button type="button" onClick={emergencyStop} aria-label={vi ? 'Dừng' : 'Stop'}
-          title={vi ? 'Dừng di chuyển (đưa tốc độ về 0)' : 'Request zero velocity (software stop)'}
+          title={vi ? 'Dừng di chuyển' : 'Stop driving'}
           className={`flex ${roomy ? 'min-h-14 sm:min-h-16 flex-col gap-1 rounded-2xl' : 'h-11 rounded-xl'} items-center justify-center border border-blue-200 bg-blue-50 text-blue-600 transition hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-blue-600 active:scale-95 cursor-pointer`}>
           <Square className={`${roomy ? 'h-5 w-5' : 'h-4 w-4'} fill-current`} />
           {roomy && <span className="font-mono text-xs font-bold">{vi ? 'Dừng' : 'Stop'}</span>}

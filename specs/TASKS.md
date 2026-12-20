@@ -136,3 +136,9 @@
 - [x] Sửa trạng thái tải, lỗi, thử lại và đánh dấu đã đọc trong bảng thông báo. Kiểm tra phím Enter và Escape trong các hộp thoại.
 - [x] Giữ nền trắng dưới phần trong suốt của bản đồ 2D trong giao diện tối và kiểm tra với bản đồ đã có phòng và tường.
 - [ ] Kiểm tra riêng việc tích hợp khôi phục mật khẩu. Hộp thoại hiện chuyển bước bằng bộ đếm giờ, chưa gửi yêu cầu đặt lại mật khẩu.
+
+## Hủy nhiệm vụ từ Camera
+
+- [x] Chỉ hiện nút Hủy nhiệm vụ màu hổ phách khi có nhiệm vụ có thể hủy. Hiển thị chi tiết và yêu cầu xác nhận trước khi gửi.
+- [x] Kiểm tra đổi nhiệm vụ trong lúc xác nhận, chờ phản hồi, lỗi hủy và dừng khi lái tay trên Chrome.
+- [x] Ẩn các nút lái và thanh tốc độ trên Camera khi robot có nhiệm vụ, giải thích cách lái lại và chặn phím di chuyển kể cả khi người dùng đang giữ phím.

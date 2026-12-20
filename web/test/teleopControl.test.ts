@@ -81,6 +81,24 @@ async function flush() {
   await new Promise(resolve => setTimeout(resolve, 0));
 }
 
+test('mission takeover clears held motion and late acknowledgements without cancelling the task', async () => {
+  const { queue, sent, gates } = harness();
+  queue.hold(velocity(['key:forward']));
+  queue.noteAck({ sequence: 1, accepted: true, status: 'ACTIVE' });
+  queue.hold(velocity(['pad:right']));
+  queue.yieldToMission();
+  gates[0].resolve();
+  await flush();
+  queue.noteAck({ sequence: 1, accepted: true, status: 'ACTIVE' });
+  queue.tick();
+  queue.release();
+  assert.equal(queue.phase, 'IDLE');
+  assert.equal(queue.accepted, false);
+  assert.equal(sent.length, 1);
+  queue.hold(velocity(['key:back']));
+  assert.equal(sent[1].linearX, -speed.linear);
+});
+
 test('only one POST runs, and an older sample is replaced by the latest', async () => {
   const { queue, sent, gates } = harness();
   queue.hold({ linearX: 0.1, angularZ: 0 });

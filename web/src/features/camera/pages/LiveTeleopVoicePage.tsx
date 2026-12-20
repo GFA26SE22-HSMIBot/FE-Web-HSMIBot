@@ -121,17 +121,19 @@ const CameraWorkspace: React.FC<{
               </div>
               <div className="min-w-0">
                 <h2 id="teleop-title" className="text-xs sm:text-sm font-extrabold text-slate-900">
-                  {vi ? 'Điều khiển hướng di chuyển robot' : 'Robot Motion Controller (Teleop D-Pad)'}
+                  {vi ? 'Điều khiển hướng di chuyển robot' : 'Drive the robot'}
                 </h2>
                 <p className="mt-0.5 text-[10px] leading-3.5 text-slate-500">
                   {vi
-                    ? 'Nhấn giữ để di chuyển, thả tay để dừng. Nút DỪNG sẽ tạm dừng robot từ ứng dụng; để ngắt ngay lập tức, hãy dùng nút dừng trên thân robot.'
-                    : 'Hold to drive, release to stop. STOP is a software stop over the network (zero velocity), not a hardware E-stop; the Robot keeps its own watchdog.'}
+                    ? 'Khi cần dừng khẩn cấp, hãy dùng nút dừng trên thân robot.'
+                    : 'In an emergency, use the stop button on the robot.'}
                 </p>
               </div>
             </div>
 
             <TeleopPad
+              key={status?.robotId ?? 0}
+              missionStop
               vi={vi}
               houseId={houseId}
               robotId={status?.robotId ?? null}
