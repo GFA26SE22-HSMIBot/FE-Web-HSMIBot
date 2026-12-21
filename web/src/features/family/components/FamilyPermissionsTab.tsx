@@ -36,7 +36,7 @@ import {
 } from '../../../services/houseDataCaches';
 import { Language } from '../../../types';
 import {
-  defaultField, inheritDefaults, permissionKeys as PERMISSION_KEYS, presetFlags,
+  defaultField, defaultKeys, inheritDefaults, permissionKeys as PERMISSION_KEYS, presetFlags,
   sameDefaults, supportsDefaults, withPreset, type Preset,
 } from '../defaultPermissions';
 import { PermissionsSkeleton } from '../../../components/ui/SkeletonShimmer';
@@ -70,8 +70,6 @@ interface PermissionGroupDef {
 }
 
 const DEFAULT_CHOICES = [
-  ['monitor', 'Chỉ xem', 'View only'],
-  ['monitor_control', 'Xem và điều khiển', 'View and control'],
   ['all_on', 'Bật tất cả', 'Enable all'],
   ['all_off', 'Tắt tất cả', 'Disable all'],
 ] as const;
@@ -197,6 +195,10 @@ function initialLetters(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
+const DEFAULT_ITEMS = PERMISSION_GROUPS.flatMap(group => group.items).filter(
+  (item): item is PermissionItemDef & { key: keyof typeof defaultField } => item.key in defaultField
+);
+
 export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
   houseId,
   isOwner,
@@ -223,7 +225,7 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
   const [initialDefaultPolicy, setInitialDefaultPolicy] = useState<HouseAccessPolicy | null>(
     () => cachedDefaults?.policy ?? null
   );
-  const [showDefaultsCard, setShowDefaultsCard] = useState(false);
+  const [showDefaultsCard, setShowDefaultsCard] = useState(true);
 
   // Member read-only self view state
   const [myPermissions, setMyPermissions] = useState<MemberPermissionView | null>(null);
@@ -356,7 +358,7 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
 
   const defaultsReady = supportsDefaults(defaultPolicy);
   const enabledDefaults = defaultsReady
-    ? PERMISSION_KEYS.filter(key => defaultPolicy[defaultField[key]]).length
+    ? defaultKeys.filter(key => defaultPolicy[defaultField[key]]).length
     : 0;
   const isDefaultsDirty = defaultsReady && !!initialDefaultPolicy && !sameDefaults(defaultPolicy, initialDefaultPolicy);
   const pendingInherited = memberPerms.some(m => !m.customized && drafts[m.houseMemberId]);
@@ -658,6 +660,112 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left Column (4 spans): Member List & Default New-Member Policy */}
           <div className="lg:col-span-4 space-y-5">
+            {/* House defaults for members without individual settings */}
+            <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowDefaultsCard((prev) => !prev)}
+                aria-expanded={showDefaultsCard}
+                className="w-full p-4 flex items-center justify-between gap-3 text-left hover:bg-slate-50/70 transition cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
+                    <SlidersHorizontal className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900">
+                      {isVI ? 'Quyền mặc định' : 'Default permissions'}
+                      {defaultsReady && <span className="ml-2 text-blue-700">{enabledDefaults}/{defaultKeys.length}</span>}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-slate-500">
+                      {isVI ? 'Cho thành viên chưa có quyền riêng' : 'For members without individual settings'}
+                    </div>
+                  </div>
+                </div>
+                {showDefaultsCard ? (
+                  <ChevronUp className="h-4 w-4 text-slate-400 shrink-0" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 text-slate-400 shrink-0" />
+                )}
+              </button>
+
+              {showDefaultsCard && !loading && !defaultsReady && (
+                <p className="border-t border-slate-100 p-4 text-xs text-slate-600">
+                  {isVI ? 'Chưa thể chỉnh quyền mặc định. Vui lòng thử lại sau.' : 'Default permissions are unavailable. Please try again later.'}
+                </p>
+              )}
+              {showDefaultsCard && !loading && defaultsReady && (
+                <form onSubmit={handleSaveDefaults} className="border-t border-slate-100 p-4 space-y-3 bg-slate-50/40">
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    {isVI
+                      ? 'Áp dụng cho thành viên mới và người chưa có quyền riêng. Bạn có thể cấp thêm quyền cho từng người.'
+                      : 'For new members and those without custom permissions. You can grant more access individually.'}
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {DEFAULT_CHOICES.map(([id, vi, en]) => {
+                      const next = withPreset(defaultPolicy, id);
+                      const active = sameDefaults(defaultPolicy, next);
+                      return (
+                        <button key={id} type="button" aria-pressed={active} disabled={savingDefaults}
+                          onClick={() => { setDefaultPolicy(next); setSuccessMsg(null); setError(null); }}
+                          className={`rounded-lg border px-2 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                            active ? 'bg-blue-50 text-blue-700 border-blue-300' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                          }`}>
+                          {isVI ? vi : en}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
+                    {DEFAULT_ITEMS.map(item => {
+                      const field = defaultField[item.key];
+                      const label = isVI ? item.titleVi : item.titleEn;
+                      const enabled = defaultPolicy[field];
+                      return (
+                        <button type="button" key={field} role="switch" aria-checked={enabled}
+                          disabled={savingDefaults}
+                          className="w-full flex items-center justify-between gap-3 px-3 py-2.5 text-left text-xs font-semibold text-slate-800 cursor-pointer"
+                          onClick={() => {
+                            setDefaultPolicy(prev => prev ? { ...prev, [field]: !prev[field] } : prev);
+                            setSuccessMsg(null);
+                            setError(null);
+                          }}>
+                          {label}
+                          <span className={`inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors ${enabled ? 'bg-blue-600' : 'bg-slate-300'}`}>
+                            <span className={`h-4 w-4 rounded-full bg-[#fff] shadow-sm transition-transform ${enabled ? 'translate-x-4' : 'translate-x-0'}`} />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {pendingInherited && isDefaultsDirty && (
+                    <p className="text-xs text-amber-700">
+                      {isVI ? 'Hãy lưu hoặc hoàn tác thay đổi của từng thành viên trước.' : 'Save or undo individual changes first.'}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap justify-end gap-2 pt-1">
+                    <button type="button" disabled={savingDefaults || !isDefaultsDirty}
+                      onClick={() => setDefaultPolicy(initialDefaultPolicy)}
+                      className="rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 cursor-pointer disabled:opacity-50">
+                      {isVI ? 'Hoàn tác' : 'Undo'}
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={!canSaveDefaults}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800 transition cursor-pointer disabled:opacity-50"
+                    >
+                      {savingDefaults ? (
+                        <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Check className="h-3.5 w-3.5" />
+                      )}
+                      <span>{isVI ? 'Lưu mặc định' : 'Save Defaults'}</span>
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+
             <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
               <div className="border-b border-slate-100 p-4 flex items-center justify-between">
                 <div>
@@ -823,114 +931,6 @@ export const FamilyPermissionsTab: React.FC<FamilyPermissionsTabProps> = ({
                     </div>
                   )}
                 </div>
-              )}
-            </div>
-
-            {/* Compact Secondary Card: New-Member Defaults */}
-            <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setShowDefaultsCard((prev) => !prev)}
-                aria-expanded={showDefaultsCard}
-                className="w-full p-4 flex items-center justify-between gap-3 text-left hover:bg-slate-50/70 transition cursor-pointer"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
-                    <SlidersHorizontal className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-slate-900">
-                      {isVI ? 'Quyền mặc định' : 'Default permissions'}
-                      {defaultsReady && <span className="ml-2 text-blue-700">{enabledDefaults}/7</span>}
-                    </div>
-                    <div className="mt-0.5 text-[11px] text-slate-500">
-                      {isVI ? 'Cho thành viên chưa có quyền riêng' : 'For members without individual settings'}
-                    </div>
-                  </div>
-                </div>
-                {showDefaultsCard ? (
-                  <ChevronUp className="h-4 w-4 text-slate-400 shrink-0" />
-                ) : (
-                  <ChevronDown className="h-4 w-4 text-slate-400 shrink-0" />
-                )}
-              </button>
-
-              {showDefaultsCard && !loading && !defaultsReady && (
-                <p className="border-t border-slate-100 p-4 text-xs text-slate-600">
-                  {isVI ? 'Chưa thể chỉnh quyền mặc định. Vui lòng thử lại sau.' : 'Default permissions are unavailable. Please try again later.'}
-                </p>
-              )}
-              {showDefaultsCard && !loading && defaultsReady && (
-                <form onSubmit={handleSaveDefaults} className="border-t border-slate-100 p-4 space-y-3 bg-slate-50/40">
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    {isVI
-                      ? 'Áp dụng cho thành viên mới và người đang dùng quyền mặc định. Quyền riêng của từng người được giữ nguyên.'
-                      : 'Applies to new members and those using defaults. Individual settings stay the same.'}
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {DEFAULT_CHOICES.map(([id, vi, en]) => {
-                      const next = withPreset(defaultPolicy, id);
-                      const active = sameDefaults(defaultPolicy, next);
-                      return (
-                        <button key={id} type="button" aria-pressed={active} disabled={savingDefaults}
-                          onClick={() => { setDefaultPolicy(next); setSuccessMsg(null); setError(null); }}
-                          className={`rounded-lg border px-2 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                            active ? 'bg-blue-50 text-blue-700 border-blue-300' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                          }`}>
-                          {isVI ? vi : en}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {PERMISSION_GROUPS.map(group => (
-                    <div key={group.id} className="rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
-                      {group.items.map(item => {
-                        const field = defaultField[item.key];
-                        const label = isVI ? item.titleVi : item.titleEn;
-                        const enabled = defaultPolicy[field];
-                        return (
-                          <button type="button" key={field} role="switch" aria-checked={enabled}
-                            disabled={savingDefaults}
-                            className="w-full flex items-center justify-between gap-3 px-3 py-2.5 text-left text-xs font-semibold text-slate-800 cursor-pointer"
-                            onClick={() => {
-                              setDefaultPolicy(prev => prev ? { ...prev, [field]: !prev[field] } : prev);
-                              setSuccessMsg(null);
-                              setError(null);
-                            }}>
-                            {label}
-                            <span className={`inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors ${enabled ? 'bg-blue-600' : 'bg-slate-300'}`}>
-                              <span className={`h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${enabled ? 'translate-x-4' : 'translate-x-0'}`} />
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ))}
-                  {pendingInherited && isDefaultsDirty && (
-                    <p className="text-xs text-amber-700">
-                      {isVI ? 'Hãy lưu hoặc hoàn tác thay đổi của từng thành viên trước.' : 'Save or undo individual changes first.'}
-                    </p>
-                  )}
-                  <div className="flex flex-wrap justify-end gap-2 pt-1">
-                    <button type="button" disabled={savingDefaults || !isDefaultsDirty}
-                      onClick={() => setDefaultPolicy(initialDefaultPolicy)}
-                      className="rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 cursor-pointer disabled:opacity-50">
-                      {isVI ? 'Hoàn tác' : 'Undo'}
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={!canSaveDefaults}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800 transition cursor-pointer disabled:opacity-50"
-                    >
-                      {savingDefaults ? (
-                        <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Check className="h-3.5 w-3.5" />
-                      )}
-                      <span>{isVI ? 'Lưu mặc định' : 'Save Defaults'}</span>
-                    </button>
-                  </div>
-                </form>
               )}
             </div>
           </div>

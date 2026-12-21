@@ -9,6 +9,8 @@
 
 ## Danh mục Công việc Theo Từng Giai đoạn (Task Breakdown)
 
+- [x] Hiển thị ba quyền mặc định cho gia chủ và giữ bảy quyền riêng của từng thành viên theo cấu hình máy chủ hiện tại (21/12/2026).
+
 - [x] Đồng bộ thẻ MQ-2 và MQ-135 với giao diện cấu hình nhiệt độ và độ ẩm, gồm thanh cảnh báo và các ngưỡng hồi phục ADC.
 - [x] Bỏ mục xem lịch sử ADC khỏi cả hai thẻ MQ.
 - [x] Mặc định ADC tăng cho cấu hình MQ mới và bỏ dòng chọn chiều.

@@ -7,13 +7,12 @@ export const defaultField = {
   liveViewEnabled: 'memberLiveViewEnabled',
   historyEnabled: 'memberHistoryEnabled',
   mediaEnabled: 'memberMediaEnabled',
-  teleopEnabled: 'memberTeleopEnabled',
-  missionRunEnabled: 'memberMissionRunEnabled',
-  robotCommandEnabled: 'memberRobotCommandEnabled',
-  workflowManageEnabled: 'memberWorkflowManageEnabled',
-} as const satisfies Record<keyof Flags, keyof Omit<HouseAccessPolicy, 'revision'>>;
+} as const satisfies Partial<Record<keyof Flags, keyof Omit<HouseAccessPolicy, 'revision'>>>;
 
-export const permissionKeys = Object.keys(defaultField) as (keyof Flags)[];
+export const defaultKeys = Object.keys(defaultField) as (keyof typeof defaultField)[];
+export const permissionKeys = [
+  ...defaultKeys, 'teleopEnabled', 'missionRunEnabled', 'robotCommandEnabled', 'workflowManageEnabled',
+] as const satisfies readonly (keyof Flags)[];
 const fields = Object.values(defaultField);
 
 export function supportsDefaults(p: HouseAccessPolicy | null): p is HouseAccessPolicy {
@@ -35,18 +34,18 @@ export function presetFlags(preset: Preset): Flags {
   };
 }
 
-export function withPreset(policy: HouseAccessPolicy, preset: Preset) {
+export function withPreset(policy: HouseAccessPolicy, preset: 'all_on' | 'all_off') {
   const next = { ...policy };
   const flags = presetFlags(preset);
-  for (const key of permissionKeys) next[defaultField[key]] = flags[key];
+  for (const key of defaultKeys) next[defaultField[key]] = flags[key];
   return next;
 }
 
 export function inheritDefaults(members: MemberPermissionView[], policy: HouseAccessPolicy) {
   return members.map(member => {
     if (member.role !== 'MEMBER' || member.customized) return member;
-    const next = { ...member };
-    for (const key of permissionKeys) next[key] = policy[defaultField[key]];
+    const next = { ...member, ...presetFlags('all_off') };
+    for (const key of defaultKeys) next[key] = policy[defaultField[key]];
     return next;
   });
 }

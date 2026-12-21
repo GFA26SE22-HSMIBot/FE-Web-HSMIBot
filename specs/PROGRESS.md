@@ -9,6 +9,11 @@
 
 ## 1. Bảng Tóm Tắt Hiện Trạng (Current Status Summary)
 
+### 2026-12-21 — Quyền mặc định của gia đình
+
+- Mở sẵn ba quyền mặc định phía trên danh sách thành viên. Chỉ lưu ba lựa chọn xem camera, cảnh báo và nhật ký, ảnh đã lưu cùng phiên bản cấu hình. Thành viên có quyền riêng giữ nguyên bảy lựa chọn.
+- Kiểm tra kiểu dữ liệu, 414 bài kiểm thử và bản dựng thành công. Chrome cục bộ với dữ liệu mô phỏng đã kiểm tra bật, tắt, lưu, hoàn tác, thành viên dùng quyền riêng và giao diện hai ngôn ngữ.
+
 ### 2026-12-21 — Thẻ cấu hình cảm biến MQ
 
 - Đặt thẻ MQ-2 và MQ-135 dưới hàng nhiệt độ và độ ẩm. Các thẻ dùng chung công tắc, ô ngưỡng và nút lưu. Thanh màu MQ hiển thị theo chiều tăng hoặc giảm của ADC.
