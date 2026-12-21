@@ -9,6 +9,8 @@
 
 ## Danh mục Công việc Theo Từng Giai đoạn (Task Breakdown)
 
+- [x] Đồng bộ thẻ MQ-2 và MQ-135 với giao diện cấu hình nhiệt độ và độ ẩm, gồm thanh cảnh báo và các ngưỡng hồi phục ADC.
+
 - [x] **Mission Endpoint Tracking và Mission Zone History.** Theo dõi Endpoint hiện tại, Endpoint đã hoàn thành và khu vực xác nhận theo kết quả từng bước. Dùng Endpoint trong thiết kế và giao diện tuần tra.
 - [x] Thông báo sự cố cập nhật khu vực trên cùng cảnh báo khi có kết quả và hiển thị tên robot khi tra được theo hồ sơ ngôi nhà.
 - [x] Trợ lý Robot (20/12/2026) gợi ý khu vực, cho chọn nhiều nơi theo thứ tự, xác nhận trước khi di chuyển và kiểm tra nhiệm vụ đang chạy trước khi hủy hoặc đổi.

@@ -1,4 +1,8 @@
 import { useEffect, useState } from 'react';
+import { Check, ChevronDown, Flame, History, Wind } from 'lucide-react';
+import { ShimmerBlock } from '../../../components/ui/SkeletonShimmer';
+import { useAppTranslation } from '../../../i18n';
+import { AlertSwitch, SaveThresholds, ThresholdField } from './SensorControls';
 import { authApi } from '../../../services/authApi';
 
 type Sensor = 'MQ2' | 'MQ135';
@@ -24,9 +28,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return payload.data as T;
 }
 
-export function MqAdcPanel({ houseId, robotId, vi, owner }: {
-  houseId: number; robotId: number; vi: boolean; owner: boolean;
+export function MqAdcPanel({ houseId, robotId, owner }: {
+  houseId: number; robotId: number; owner: boolean;
 }) {
+  const { isVI: vi } = useAppTranslation();
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [samples, setSamples] = useState<Sample[]>([]);
   const [loadError, setLoadError] = useState(false);
   const base = `/api/houses/${houseId}/mq-adc`;
@@ -42,7 +48,10 @@ export function MqAdcPanel({ houseId, robotId, vi, owner }: {
         if (active) { setSamples(data); setLoadError(false); }
       } catch {
         if (active) { setLoadError(true); setSamples([]); }
-      } finally { pending = false; }
+      } finally {
+        pending = false;
+        if (active) setHasLoadedOnce(true);
+      }
     };
     void refresh();
     const timer = window.setInterval(refresh, 5000);
@@ -50,20 +59,73 @@ export function MqAdcPanel({ houseId, robotId, vi, owner }: {
   }, [base, robotId]);
 
   return (
-    <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5" aria-label="MQ ADC">
-      <h2 className="font-semibold text-slate-900">{vi ? 'Tín hiệu MQ theo ADC' : 'MQ sensor ADC'}</h2>
-      {loadError && <p role="status" className="text-sm text-amber-800">{vi ? 'Không tải được dữ liệu ADC.' : 'ADC readings are unavailable.'}</p>}
-      <div className="grid gap-3 md:grid-cols-2">
-        {sensors.map(sensor => <Channel key={sensor} sensor={sensor} sample={samples.find(row => row.sensorType === sensor)}
-          base={base} robotId={robotId} vi={vi} owner={owner} />)}
-      </div>
+    <section className="grid grid-cols-1 lg:grid-cols-2 gap-6" aria-label="MQ ADC" aria-busy={!hasLoadedOnce}>
+      {loadError && <p role="status" className="col-span-full rounded-2xl bg-amber-50 p-4 text-sm text-amber-800">
+        {vi ? 'Không tải được dữ liệu ADC.' : 'ADC readings are unavailable.'}
+      </p>}
+      {sensors.map(sensor => hasLoadedOnce ? (
+        <Channel key={sensor} sensor={sensor} sample={samples.find(row => row.sensorType === sensor)}
+          base={base} robotId={robotId} owner={owner} />
+      ) : (
+        <div key={sensor} className="rounded-3xl border border-slate-200 bg-white p-6 space-y-4">
+          <ShimmerBlock className="h-12 w-3/4 rounded-xl" />
+          <ShimmerBlock className="h-9 rounded-xl" />
+          <ShimmerBlock className="h-48 rounded-2xl" />
+          <ShimmerBlock className="h-8 w-32 ml-auto rounded-xl" />
+        </div>
+      ))}
     </section>
   );
 }
 
-function Channel({ sensor, sample, base, robotId, vi, owner }: {
-  sensor: Sensor; sample?: Sample; base: string; robotId: number; vi: boolean; owner: boolean;
+function statusLabel(status: string, vi: boolean) {
+  switch (status) {
+    case 'NORMAL': return vi ? 'Bình thường' : 'Normal';
+    case 'WARNING': return vi ? 'Cảnh báo' : 'Warning';
+    case 'CRITICAL': return vi ? 'Khẩn cấp' : 'Critical';
+    case 'DISABLED': return vi ? 'Đã tắt cảnh báo' : 'Alerts off';
+    case 'STALE': return vi ? 'Chưa cập nhật' : 'Stale';
+    default: return vi ? 'Mất tín hiệu' : 'No signal';
+  }
+}
+
+function AdcGauge({ policy }: { policy: Policy }) {
+  const { t, isVI } = useAppTranslation();
+  const { direction, warning, critical } = policy;
+  const falling = direction === 'FALL';
+  if (!direction || warning == null || critical == null ||
+      (falling ? warning <= critical : warning >= critical) ||
+      Math.min(warning, critical) < 0 || Math.max(warning, critical) > 1023) {
+    return (
+      <div className="space-y-1.5 pt-1">
+        <p className="text-[11px] text-slate-500">{isVI ? 'Chọn chiều và nhập hai ngưỡng để xem thang cảnh báo.' : 'Select a direction and enter both thresholds to preview the scale.'}</p>
+        <div className="h-3 rounded-full bg-slate-100" />
+      </div>
+    );
+  }
+  const normalCount = falling ? 1023 - warning : warning;
+  const warningCount = Math.abs(critical - warning);
+  return (
+    <div className="space-y-1.5 pt-1">
+      <div className={`flex flex-wrap items-center justify-between gap-1 text-[10px] font-bold uppercase tracking-wider ${falling ? 'flex-row-reverse' : ''}`}>
+        <span className="text-emerald-700">● {isVI ? 'Bình thường' : 'Normal'} ({falling ? '>' : '<'}{warning})</span>
+        <span className="text-amber-700">● {t('fire:warningZone')} ({falling ? critical + 1 : warning} – {falling ? warning : critical - 1})</span>
+        <span className="text-red-700">● {t('fire:criticalZone')} ({falling ? '≤' : '≥'}{critical})</span>
+      </div>
+      <div className={`h-3 w-full rounded-full overflow-hidden flex ${falling ? 'flex-row-reverse' : ''}`}>
+        <div className="bg-emerald-500" style={{ width: `${normalCount / 1024 * 100}%` }} />
+        <div className="bg-amber-400" style={{ width: `${warningCount / 1024 * 100}%` }} />
+        <div className="bg-red-500 flex-1" />
+      </div>
+    </div>
+  );
+}
+
+function Channel({ sensor, sample, base, robotId, owner }: {
+  sensor: Sensor; sample?: Sample; base: string; robotId: number; owner: boolean;
 }) {
+  const { t, isVI: vi } = useAppTranslation();
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [draft, edit] = useState<Policy | null>(null);
   const [saved, setSaved] = useState<Policy | null>(null);
   const [history, setHistory] = useState<HistoryPoint[] | null>(null);
@@ -71,12 +133,20 @@ function Channel({ sensor, sample, base, robotId, vi, owner }: {
   const [error, setError] = useState('');
   const policy = draft ?? saved ?? sample?.policy ?? empty;
   const label = sensor === 'MQ2' ? 'MQ-2' : 'MQ-135';
-  const labels = vi ? ['Cảnh báo', 'Nghiêm trọng', 'Xóa cảnh báo', 'Hạ mức nghiêm trọng']
-    : ['Warning', 'Critical', 'Clear warning', 'Clear critical'];
-  const status = sample?.status ?? 'UNAVAILABLE';
+  const Icon = sensor === 'MQ2' ? Flame : Wind;
+  const disabled = !owner || busy || !sample;
+  const { direction, warning, warningClear, critical, criticalClear } = policy;
+  const complete = direction && limits.every(key => policy[key] != null);
+  const invalidOrder = complete && (direction === 'RISE'
+    ? !(warningClear < warning && warning <= criticalClear && criticalClear < critical)
+    : !(warningClear > warning && warning >= criticalClear && criticalClear > critical));
+  const invalidRange = limits.some(key => policy[key] != null &&
+    (!Number.isInteger(policy[key]) || policy[key] < 0 || policy[key] > 1023));
+  const canSave = !disabled && draft && complete && !invalidOrder && !invalidRange;
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
+    if (!canSave) return;
     setBusy(true);
     setError('');
     try {
@@ -84,8 +154,8 @@ function Channel({ sensor, sample, base, robotId, vi, owner }: {
         method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(policy),
       }));
       edit(null);
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+    } catch {
+      setError(t('fire:saveFailed'));
     } finally { setBusy(false); }
   }
 
@@ -95,50 +165,109 @@ function Channel({ sensor, sample, base, robotId, vi, owner }: {
 
   async function loadHistory() {
     setError('');
+    if (history) { setHistory(null); return; }
+    setHistoryLoading(true);
     try { setHistory(await request<HistoryPoint[]>(`${base}/robots/${robotId}/${sensor}/history`)); }
     catch { setError(vi ? 'Không tải được lịch sử ADC.' : 'Unable to load ADC history.'); }
+    finally { setHistoryLoading(false); }
   }
 
   return (
-    <div className="space-y-3 rounded-xl border border-slate-200 p-4">
-      <div className="flex justify-between gap-3">
-        <div><strong>{label}</strong><span className="ml-3 font-mono">{sample?.adc ?? '—'} ADC</span></div>
-        <span className="font-mono text-sm" role="status">{status}</span>
+    <form aria-label={label} onSubmit={save} className="min-w-0 bg-white rounded-3xl border border-slate-200/90 overflow-hidden shadow-2xs flex flex-col justify-between">
+      <div className="p-6 space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3.5">
+            <div className={`w-12 h-12 shrink-0 rounded-2xl flex items-center justify-center border border-slate-100 shadow-2xs ${
+              sensor === 'MQ2' ? 'bg-orange-50 text-orange-600' : 'bg-sky-50 text-sky-600'
+            }`}>
+              <Icon className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="text-sm font-extrabold text-slate-900">{vi ? `Cảm biến ${label}` : `${label} sensor`}</h3>
+              <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                {sensor === 'MQ2'
+                  ? (vi ? 'Theo dõi tín hiệu khói và khí dễ cháy trong nhà.' : 'Monitors smoke and flammable gas signals indoors.')
+                  : (vi ? 'Theo dõi sự thay đổi chất lượng không khí trong nhà.' : 'Monitors indoor air quality changes.')}
+              </p>
+            </div>
+          </div>
+          <AlertSwitch name={label} enabled={policy.enabled} disabled={disabled}
+            onChange={enabled => edit({ ...policy, enabled })} />
+        </div>
+        <div className="flex flex-wrap gap-1 items-center justify-between text-[11px] font-semibold text-slate-500 bg-slate-50 px-3.5 py-2 rounded-xl border border-slate-100">
+          <span>{vi ? 'Phạm vi đo' : t('fire:hardwareRange')} <strong className="text-slate-800">0 - 1023 ADC</strong></span>
+          <span>{t('fire:measurementUnit')}: <strong className="text-slate-800">ADC</strong></span>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-600">
+          <label className="flex items-center flex-wrap gap-2">
+            {vi ? 'Nguy cơ tăng khi' : 'Risk increases when'}
+            <span className="relative">
+              <select required value={direction ?? ''} disabled={disabled}
+                className="appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-3 pr-8 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-blue-200"
+                onChange={event => edit({ ...policy, direction: (event.target.value || null) as Policy['direction'] })}>
+                <option value="">{vi ? 'Chọn sau khi đo' : 'Select after measuring'}</option>
+                <option value="RISE">{vi ? 'ADC tăng' : 'ADC rises'}</option>
+                <option value="FALL">{vi ? 'ADC giảm' : 'ADC falls'}</option>
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
+            </span>
+          </label>
+          <span role="status">
+            {sample?.adc != null && <strong className="text-slate-800">{sample.adc} ADC · </strong>}
+            {statusLabel(sample?.status, vi)}
+          </span>
+        </div>
+        <AdcGauge policy={policy} />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+          <ThresholdField level="warning" label={t('fire:warningThresholdLabel')} unit="ADC"
+            disabled={disabled} value={warning} onChange={warning => edit({ ...policy, warning })}
+            recovery={{
+              label: vi ? 'Ngưỡng xóa cảnh báo' : 'Clear warning at',
+              value: warningClear,
+              onChange: warningClear => edit({ ...policy, warningClear }),
+            }} />
+          <ThresholdField level="critical" label={t('fire:criticalThresholdLabel')} unit="ADC"
+            disabled={disabled} value={critical} onChange={critical => edit({ ...policy, critical })}
+            recovery={{
+              label: vi ? 'Ngưỡng hạ mức khẩn cấp' : 'Clear critical at',
+              value: criticalClear,
+              onChange: criticalClear => edit({ ...policy, criticalClear }),
+            }} />
+        </div>
+        {invalidRange && <p role="alert" className="text-xs font-semibold text-red-700">
+          {vi ? 'Nhập số nguyên từ 0 đến 1023.' : 'Enter a whole number from 0 to 1023.'}
+        </p>}
+        {!invalidRange && invalidOrder && <p role="alert" className="text-xs font-semibold text-red-700">
+          {direction === 'RISE'
+            ? (vi ? 'Xóa cảnh báo < Cảnh báo sớm ≤ Hạ mức khẩn cấp < Khẩn cấp.' : 'Clear warning < Warning ≤ Clear critical < Critical.')
+            : (vi ? 'Xóa cảnh báo > Cảnh báo sớm ≥ Hạ mức khẩn cấp > Khẩn cấp.' : 'Clear warning > Warning ≥ Clear critical > Critical.')}
+        </p>}
+        <button type="button" onClick={loadHistory} disabled={historyLoading} aria-expanded={history !== null}
+          className="flex items-center gap-1.5 text-xs font-bold text-blue-700 hover:text-blue-900 cursor-pointer">
+          <History className="w-3.5 h-3.5" />
+          {history ? (vi ? 'Ẩn lịch sử ADC' : 'Hide ADC history') : (vi ? 'Xem lịch sử ADC' : 'View ADC history')}
+        </button>
+        {historyLoading && <ShimmerBlock className="h-16 rounded-xl" />}
+        {history && (history.length ? <ul className="max-h-36 overflow-auto text-xs divide-y divide-slate-100 text-slate-600">
+          {history.map(row => <li key={row.observedAt} className="flex flex-wrap justify-between gap-2 py-2">
+            <time dateTime={row.observedAt}>{new Date(row.observedAt).toLocaleString(vi ? 'vi-VN' : 'en')}</time>
+            <span>{row.adc} ADC · {statusLabel(row.status, vi)}</span>
+          </li>)}
+        </ul> : <p className="text-xs text-slate-500">{vi ? 'Chưa có mẫu.' : 'No samples yet.'}</p>)}
+        {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
       </div>
-      <form onSubmit={save} className="grid grid-cols-2 gap-2 text-sm">
-        <label className="col-span-2 flex items-center gap-2">
-          <input type="checkbox" checked={policy.enabled} disabled={!owner} onChange={event => edit({ ...policy, enabled: event.target.checked })} />
-          {vi ? 'Bật đánh giá ADC' : 'Enable ADC alerts'}
-        </label>
-        <label className="col-span-2 flex items-center gap-2">
-          {vi ? 'Chiều tăng nguy cơ' : 'Hazard direction'}
-          <select required value={policy.direction ?? ''} disabled={!owner} className="rounded border px-2 py-1"
-            onChange={event => edit({ ...policy, direction: (event.target.value || null) as Policy['direction'] })}>
-            <option value="">{vi ? 'Chọn sau khi đo' : 'Select after measurement'}</option>
-            <option value="RISE">{vi ? 'ADC tăng' : 'ADC rises'}</option>
-            <option value="FALL">{vi ? 'ADC giảm' : 'ADC falls'}</option>
-          </select>
-        </label>
-        {limits.map((key, index) => <label className="grid gap-1" key={key}>{labels[index]}
-          <input required type="number" min={0} max={1023} step={1} disabled={!owner} value={policy[key] ?? ''}
-            className="min-w-0 rounded border px-2 py-1"
-            onChange={event => edit({ ...policy, [key]: event.target.value === '' ? null : Number(event.target.value) })} />
-        </label>)}
-        {owner && <button type="submit" disabled={busy || draft === null}
-          className="col-span-2 justify-self-start rounded bg-slate-900 px-3 py-1.5 text-white disabled:opacity-50">
-          {vi ? 'Lưu ngưỡng' : 'Save thresholds'}
-        </button>}
-      </form>
-      <button type="button" onClick={() => void loadHistory()} className="text-sm font-semibold text-blue-700">
-        {vi ? 'Xem lịch sử ADC' : 'View ADC history'}
-      </button>
-      {history && (history.length ? <ul className="max-h-36 overflow-auto text-sm">
-        {history.map(row => <li key={row.observedAt} className="flex justify-between gap-2 py-1">
-          <time dateTime={row.observedAt}>{new Date(row.observedAt).toLocaleString(vi ? 'vi-VN' : 'en')}</time>
-          <span>{row.adc} ADC · {row.status}</span>
-        </li>)}
-      </ul> : <p className="text-sm text-slate-500">{vi ? 'Chưa có mẫu.' : 'No samples yet.'}</p>)}
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-    </div>
+      {owner && (
+        <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] text-slate-500 font-medium" role="status">
+            {draft ? (vi ? 'Chưa lưu thay đổi' : 'Unsaved changes') : !sample ? '—' : policy.enabled ? (
+              <span className="text-emerald-700 font-bold flex items-center gap-1">
+                <Check className="w-3 h-3" />{t('fire:monitoringEnabled')}
+              </span>
+            ) : t('fire:monitoringDisabled')}
+          </span>
+          <SaveThresholds busy={busy} changed={!!draft} disabled={!canSave} />
+        </div>
+      )}
+    </form>
   );
 }
