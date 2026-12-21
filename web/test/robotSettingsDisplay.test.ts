@@ -26,4 +26,5 @@ test('settings robot panel reads host telemetry and does not hard-code identity'
   assert.doesNotMatch(source, /Hệ thống dẫn đường/);
   assert.doesNotMatch(source, /Trạng thái động cơ/);
   assert.doesNotMatch(source, /Cảnh báo lỗi động cơ/);
+  assert.doesNotMatch(source, /Vị trí (hiện tại )?trên bản đồ|Current Map Location/i);
 });

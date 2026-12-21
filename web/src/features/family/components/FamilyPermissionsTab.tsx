@@ -129,8 +129,8 @@ const PERMISSION_GROUPS: PermissionGroupDef[] = [
         key: 'missionRunEnabled',
         titleVi: 'Thực hiện nhiệm vụ',
         titleEn: 'Run missions',
-        descVi: 'Tạo, chạy và hủy nhiệm vụ của mình. Trên web, thành viên cũng có thể chọn điểm đến cho robot trên bản đồ.',
-        descEn: 'Create, start and cancel your own missions. On the web, you can also choose a destination for the robot on the map.',
+        descVi: 'Tạo nhiệm vụ từ quy trình có sẵn. Chạy hoặc hủy nhiệm vụ do mình tạo.',
+        descEn: 'Create missions from existing workflows. Start or cancel your own missions.',
         icon: Navigation,
       },
       {

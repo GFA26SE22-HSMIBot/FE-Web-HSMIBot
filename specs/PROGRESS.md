@@ -9,6 +9,19 @@
 
 ## 1. Bảng Tóm Tắt Hiện Trạng (Current Status Summary)
 
+### 2026-12-22 — Cài đặt Robot & Phần cứng
+
+- Bỏ thẻ vị trí trên bản đồ và cập nhật mô tả tab ở cả hai ngôn ngữ. Đã kiểm tra giao diện trên Chrome với dữ liệu mô phỏng. Kiểm tra kiểu dữ liệu, 415 bài kiểm thử và bản dựng đều đạt.
+
+### 2026-12-21 — Quyền thực hiện nhiệm vụ
+
+- Bỏ hướng dẫn chọn điểm trên bản đồ web trong mô tả tiếng Việt và tiếng Anh. Giữ nguyên phân quyền. Kiểm tra kiểu dữ liệu, 415 bài kiểm thử và bản dựng đạt.
+
+### 2026-12-21 — Tên bước về điểm dừng
+
+- Nút thêm bước, tên gợi ý và phần xem trước lộ trình dùng “Về điểm dừng”. Danh sách hiển thị tên gia chủ đặt kèm loại điểm đỗ chờ hoặc trạm sạc. Giữ nguyên tên bước đã lưu và điều kiện chọn điểm.
+- Đã kiểm tra giao diện tiếng Việt và tiếng Anh trên Chrome với dữ liệu thử, bao gồm trường hợp điểm đỗ mang tên “Exit”. Kiểm tra kiểu dữ liệu, 415 bài kiểm thử và bản dựng đều đạt.
+
 ### 2026-12-21 — Quyền mặc định của gia đình
 
 - Mở sẵn ba quyền mặc định phía trên danh sách thành viên. Chỉ lưu ba lựa chọn xem camera, cảnh báo và nhật ký, ảnh đã lưu cùng phiên bản cấu hình. Thành viên có quyền riêng giữ nguyên bảy lựa chọn.

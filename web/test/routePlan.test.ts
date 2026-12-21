@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stepWrite, validateStepWrite, waitDisplay, waitSeconds, EDITABLE_ACTIONS, maxTimeoutSeconds } from '../src/features/patrol/workflowContract';
-import { routeFrame, ruleLabel, stepSummaries, svgPoints, targetStatuses, toSvg, uniqueIssues } from '../src/features/patrol/routePlanView';
+import { dockDestinationLabel, routeActionLabel, routeFrame, ruleLabel, stepSummaries, svgPoints, targetStatuses, toSvg, uniqueIssues } from '../src/features/patrol/routePlanView';
 import { routePlanApi, type MissionRouteView, type RoutePlan, type RouteTarget } from '../src/services/routePlanApi';
 import { authApi } from '../src/services/authApi';
 
@@ -27,6 +27,16 @@ const plan: RoutePlan = {
   segments: [{ fromSeq: null, toSeq: 1, crossesPolicyIds: ['zone-9'], approximation: 'STRAIGHT_LINE' }, { fromSeq: 1, toSeq: 2, crossesPolicyIds: ['zone-9'], approximation: 'STRAIGHT_LINE' }],
   warnings: [{ code: 'DUPLICATE_ENDPOINT_VISIT', message: 'x', workflowStepId: 2, targetSeq: 3 }],
 };
+
+test('the return action covers parking and charging while the picker identifies each stop', () => {
+  for (const action of ['DOCK', 'RETURN_TO_DOCK']) {
+    assert.equal(routeActionLabel(action, true), 'Về điểm dừng');
+    assert.equal(routeActionLabel(action, false), 'Park or dock');
+  }
+  assert.equal(dockDestinationLabel('CHARGER', true), 'Trạm sạc');
+  assert.equal(dockDestinationLabel('PARK', true), 'Điểm đỗ chờ');
+  assert.equal(dockDestinationLabel('PARK', false), 'Parking spot');
+});
 
 test('editor exposes DOCK, PATROL returnToStart and WAIT units consistent with the Backend', () => {
   assert.ok(EDITABLE_ACTIONS.has('DOCK'));

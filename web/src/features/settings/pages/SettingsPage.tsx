@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
   Cpu,
   Battery,
-  Compass,
   ShieldCheck,
   Home,
   Users,
@@ -202,7 +201,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const robotOnline = Boolean(primaryStatus?.online);
   const liveHost = liveRobotValue(robotOnline, primaryStatus?.host ?? null);
   const liveBatteryLevel = liveRobotValue(robotOnline, primaryStatus?.batteryLevel ?? null);
-  const livePose = liveRobotValue(robotOnline, primaryStatus?.pose ?? null);
 
   useEffect(() => {
     if (!houseId) {
@@ -732,7 +730,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         label: vi ? 'Robot & Phần cứng' : 'Robot & Hardware',
         icon: '🤖',
         badge: primaryStatus?.online ? (vi ? 'Trực tuyến' : 'Online') : (vi ? 'Ngoại tuyến' : 'Offline'),
-        desc: vi ? 'Trạng thái kết nối, pin, vị trí trên bản đồ' : 'Connection status, battery, location, sync',
+        desc: vi ? 'Kết nối, pin và phần cứng của robot' : 'Robot connection, battery and hardware',
       },
       {
         id: 'house',
@@ -1282,56 +1280,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           </div>
                         </div>
                       </div>
-
-                      {/* Localization & Floor Map Status */}
-                      <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-3">
-                        <div className="flex items-center space-x-2">
-                          <Compass className="w-4 h-4 text-indigo-600" />
-                          <h3 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                            {vi ? 'Vị Trí Hiện Tại Trên Bản Đồ' : 'Current Map Location'}
-                          </h3>
-                        </div>
-
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                          <div className="p-2.5 bg-white rounded-xl border border-slate-200">
-                            <span className="text-[11px] text-slate-400 block">{vi ? 'Khu vực hiện tại' : 'Current Area'}</span>
-                            <span className="font-extrabold text-slate-900 mt-0.5 block truncate">
-                              {(robotOnline && primaryStatus?.currentZone?.zoneName) || '—'}
-                            </span>
-                          </div>
-                          <div className="p-2.5 bg-white rounded-xl border border-slate-200">
-                            <span className="text-[11px] text-slate-400 block">{vi ? 'Định vị bản đồ' : 'Map Localization'}</span>
-                            <span className="font-extrabold text-slate-900 mt-0.5 block">
-                              {robotOnline && primaryStatus?.localization?.status === 'READY'
-                                ? (vi ? 'Đã định vị' : 'Verified')
-                                : robotOnline && primaryStatus?.localization?.status === 'UNVERIFIED'
-                                  ? (vi ? 'Đang xác minh' : 'Verifying')
-                                  : '—'}
-                            </span>
-                          </div>
-                          <div className="p-2.5 bg-white rounded-xl border border-slate-200">
-                            <span className="text-[11px] text-slate-400 block">{vi ? 'Hướng quay' : 'Heading'}</span>
-                            <span className="font-extrabold font-mono text-slate-900 mt-0.5 block">
-                              {livePose?.yaw != null
-                                ? (vi
-                                    ? `${Math.round((livePose.yaw * 180) / Math.PI) || 0}°`
-                                    : `${(livePose.yaw * (180 / Math.PI)).toFixed(1)}°`)
-                                : '—'}
-                            </span>
-                          </div>
-                          <div className="p-2.5 bg-white rounded-xl border border-slate-200">
-                            <span className="text-[11px] text-slate-400 block">{vi ? 'Cập nhật vị trí' : 'Signal Freshness'}</span>
-                            <span className="font-extrabold text-slate-900 mt-0.5 block">
-                              {livePose?.ageMs != null
-                                ? (livePose.ageMs < 1000
-                                    ? (vi ? 'Vừa xong' : 'Just now')
-                                    : (vi ? `${Math.round(livePose.ageMs / 1000)} giây trước` : `${Math.round(livePose.ageMs / 1000)}s ago`))
-                                : '—'}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
                     </>
                   )}
                 </div>

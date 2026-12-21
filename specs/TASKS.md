@@ -9,6 +9,12 @@
 
 ## Danh mục Công việc Theo Từng Giai đoạn (Task Breakdown)
 
+- [x] Bỏ mục vị trí trên bản đồ trong Cài đặt → Robot & Phần cứng và cập nhật mô tả tab tiếng Việt, tiếng Anh.
+
+- [x] Sửa mô tả quyền “Thực hiện nhiệm vụ” cho đúng các thao tác của thành viên trên điện thoại.
+
+- [x] Đổi tên bước về trạm sạc thành “Về điểm dừng” trong trình tạo quy trình. Phân biệt điểm đỗ chờ và trạm sạc theo loại điểm trên bản đồ.
+
 - [x] Hiển thị ba quyền mặc định cho gia chủ và giữ bảy quyền riêng của từng thành viên theo cấu hình máy chủ hiện tại (21/12/2026).
 
 - [x] Đồng bộ thẻ MQ-2 và MQ-135 với giao diện cấu hình nhiệt độ và độ ẩm, gồm thanh cảnh báo và các ngưỡng hồi phục ADC.
