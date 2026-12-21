@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, ChevronDown, Flame, History, Wind } from 'lucide-react';
+import { Check, ChevronDown, Flame, Wind } from 'lucide-react';
 import { ShimmerBlock } from '../../../components/ui/SkeletonShimmer';
 import { useAppTranslation } from '../../../i18n';
 import { AlertSwitch, SaveThresholds, ThresholdField } from './SensorControls';
@@ -15,7 +15,6 @@ type Policy = {
   criticalClear: number | null;
 };
 type Sample = { sensorType: Sensor; adc: number | null; status: string; observedAt: string | null; policy: Policy };
-type HistoryPoint = { adc: number; status: string; observedAt: string };
 
 const sensors: Sensor[] = ['MQ2', 'MQ135'];
 const limits = ['warning', 'critical', 'warningClear', 'criticalClear'] as const;
@@ -65,7 +64,7 @@ export function MqAdcPanel({ houseId, robotId, owner }: {
       </p>}
       {sensors.map(sensor => hasLoadedOnce ? (
         <Channel key={sensor} sensor={sensor} sample={samples.find(row => row.sensorType === sensor)}
-          base={base} robotId={robotId} owner={owner} />
+          base={base} owner={owner} />
       ) : (
         <div key={sensor} className="rounded-3xl border border-slate-200 bg-white p-6 space-y-4">
           <ShimmerBlock className="h-12 w-3/4 rounded-xl" />
@@ -121,14 +120,12 @@ function AdcGauge({ policy }: { policy: Policy }) {
   );
 }
 
-function Channel({ sensor, sample, base, robotId, owner }: {
-  sensor: Sensor; sample?: Sample; base: string; robotId: number; owner: boolean;
+function Channel({ sensor, sample, base, owner }: {
+  sensor: Sensor; sample?: Sample; base: string; owner: boolean;
 }) {
   const { t, isVI: vi } = useAppTranslation();
-  const [historyLoading, setHistoryLoading] = useState(false);
   const [draft, edit] = useState<Policy | null>(null);
   const [saved, setSaved] = useState<Policy | null>(null);
-  const [history, setHistory] = useState<HistoryPoint[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const policy = draft ?? saved ?? sample?.policy ?? empty;
@@ -162,15 +159,6 @@ function Channel({ sensor, sample, base, robotId, owner }: {
   useEffect(() => {
     if (saved && sample?.policy && JSON.stringify(saved) === JSON.stringify(sample.policy)) setSaved(null);
   }, [saved, sample?.policy]);
-
-  async function loadHistory() {
-    setError('');
-    if (history) { setHistory(null); return; }
-    setHistoryLoading(true);
-    try { setHistory(await request<HistoryPoint[]>(`${base}/robots/${robotId}/${sensor}/history`)); }
-    catch { setError(vi ? 'Không tải được lịch sử ADC.' : 'Unable to load ADC history.'); }
-    finally { setHistoryLoading(false); }
-  }
 
   return (
     <form aria-label={label} onSubmit={save} className="min-w-0 bg-white rounded-3xl border border-slate-200/90 overflow-hidden shadow-2xs flex flex-col justify-between">
@@ -242,18 +230,6 @@ function Channel({ sensor, sample, base, robotId, owner }: {
             ? (vi ? 'Xóa cảnh báo < Cảnh báo sớm ≤ Hạ mức khẩn cấp < Khẩn cấp.' : 'Clear warning < Warning ≤ Clear critical < Critical.')
             : (vi ? 'Xóa cảnh báo > Cảnh báo sớm ≥ Hạ mức khẩn cấp > Khẩn cấp.' : 'Clear warning > Warning ≥ Clear critical > Critical.')}
         </p>}
-        <button type="button" onClick={loadHistory} disabled={historyLoading} aria-expanded={history !== null}
-          className="flex items-center gap-1.5 text-xs font-bold text-blue-700 hover:text-blue-900 cursor-pointer">
-          <History className="w-3.5 h-3.5" />
-          {history ? (vi ? 'Ẩn lịch sử ADC' : 'Hide ADC history') : (vi ? 'Xem lịch sử ADC' : 'View ADC history')}
-        </button>
-        {historyLoading && <ShimmerBlock className="h-16 rounded-xl" />}
-        {history && (history.length ? <ul className="max-h-36 overflow-auto text-xs divide-y divide-slate-100 text-slate-600">
-          {history.map(row => <li key={row.observedAt} className="flex flex-wrap justify-between gap-2 py-2">
-            <time dateTime={row.observedAt}>{new Date(row.observedAt).toLocaleString(vi ? 'vi-VN' : 'en')}</time>
-            <span>{row.adc} ADC · {statusLabel(row.status, vi)}</span>
-          </li>)}
-        </ul> : <p className="text-xs text-slate-500">{vi ? 'Chưa có mẫu.' : 'No samples yet.'}</p>)}
         {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
       </div>
       {owner && (
