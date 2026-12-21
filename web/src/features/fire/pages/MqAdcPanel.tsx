@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, ChevronDown, Flame, Wind } from 'lucide-react';
+import { Check, Flame, Wind } from 'lucide-react';
 import { ShimmerBlock } from '../../../components/ui/SkeletonShimmer';
 import { useAppTranslation } from '../../../i18n';
 import { AlertSwitch, SaveThresholds, ThresholdField } from './SensorControls';
@@ -92,12 +92,12 @@ function AdcGauge({ policy }: { policy: Policy }) {
   const { t, isVI } = useAppTranslation();
   const { direction, warning, critical } = policy;
   const falling = direction === 'FALL';
-  if (!direction || warning == null || critical == null ||
+  if (warning == null || critical == null ||
       (falling ? warning <= critical : warning >= critical) ||
       Math.min(warning, critical) < 0 || Math.max(warning, critical) > 1023) {
     return (
       <div className="space-y-1.5 pt-1">
-        <p className="text-[11px] text-slate-500">{isVI ? 'Chọn chiều và nhập hai ngưỡng để xem thang cảnh báo.' : 'Select a direction and enter both thresholds to preview the scale.'}</p>
+        <p className="text-[11px] text-slate-500">{isVI ? 'Nhập ngưỡng cảnh báo sớm và khẩn cấp để xem thang cảnh báo.' : 'Enter the warning and critical thresholds to preview the scale.'}</p>
         <div className="h-3 rounded-full bg-slate-100" />
       </div>
     );
@@ -128,12 +128,13 @@ function Channel({ sensor, sample, base, owner }: {
   const [saved, setSaved] = useState<Policy | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const policy = draft ?? saved ?? sample?.policy ?? empty;
+  const current = draft ?? saved ?? sample?.policy ?? empty;
+  const policy: Policy = { ...current, direction: current.direction ?? 'RISE' };
   const label = sensor === 'MQ2' ? 'MQ-2' : 'MQ-135';
   const Icon = sensor === 'MQ2' ? Flame : Wind;
   const disabled = !owner || busy || !sample;
   const { direction, warning, warningClear, critical, criticalClear } = policy;
-  const complete = direction && limits.every(key => policy[key] != null);
+  const complete = limits.every(key => policy[key] != null);
   const invalidOrder = complete && (direction === 'RISE'
     ? !(warningClear < warning && warning <= criticalClear && criticalClear < critical)
     : !(warningClear > warning && warning >= criticalClear && criticalClear > critical));
@@ -185,21 +186,6 @@ function Channel({ sensor, sample, base, owner }: {
         <div className="flex flex-wrap gap-1 items-center justify-between text-[11px] font-semibold text-slate-500 bg-slate-50 px-3.5 py-2 rounded-xl border border-slate-100">
           <span>{vi ? 'Phạm vi đo' : t('fire:hardwareRange')} <strong className="text-slate-800">0 - 1023 ADC</strong></span>
           <span>{t('fire:measurementUnit')}: <strong className="text-slate-800">ADC</strong></span>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-600">
-          <label className="flex items-center flex-wrap gap-2">
-            {vi ? 'Nguy cơ tăng khi' : 'Risk increases when'}
-            <span className="relative">
-              <select required value={direction ?? ''} disabled={disabled}
-                className="appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-3 pr-8 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-blue-200"
-                onChange={event => edit({ ...policy, direction: (event.target.value || null) as Policy['direction'] })}>
-                <option value="">{vi ? 'Chọn sau khi đo' : 'Select after measuring'}</option>
-                <option value="RISE">{vi ? 'ADC tăng' : 'ADC rises'}</option>
-                <option value="FALL">{vi ? 'ADC giảm' : 'ADC falls'}</option>
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
-            </span>
-          </label>
           <span role="status">
             {sample?.adc != null && <strong className="text-slate-800">{sample.adc} ADC · </strong>}
             {statusLabel(sample?.status, vi)}

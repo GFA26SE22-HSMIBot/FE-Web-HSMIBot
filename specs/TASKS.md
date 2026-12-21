@@ -11,6 +11,7 @@
 
 - [x] Đồng bộ thẻ MQ-2 và MQ-135 với giao diện cấu hình nhiệt độ và độ ẩm, gồm thanh cảnh báo và các ngưỡng hồi phục ADC.
 - [x] Bỏ mục xem lịch sử ADC khỏi cả hai thẻ MQ.
+- [x] Mặc định ADC tăng cho cấu hình MQ mới và bỏ dòng chọn chiều.
 
 - [x] **Mission Endpoint Tracking và Mission Zone History.** Theo dõi Endpoint hiện tại, Endpoint đã hoàn thành và khu vực xác nhận theo kết quả từng bước. Dùng Endpoint trong thiết kế và giao diện tuần tra.
 - [x] Thông báo sự cố cập nhật khu vực trên cùng cảnh báo khi có kết quả và hiển thị tên robot khi tra được theo hồ sơ ngôi nhà.
