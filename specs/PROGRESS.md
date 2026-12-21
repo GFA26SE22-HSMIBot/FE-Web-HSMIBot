@@ -13,6 +13,7 @@
 
 - Đặt thẻ MQ-2 và MQ-135 dưới hàng nhiệt độ và độ ẩm. Các thẻ dùng chung công tắc, ô ngưỡng và nút lưu. Thanh màu MQ hiển thị theo chiều tăng hoặc giảm của ADC.
 - Kiểm tra trên Chrome với dữ liệu thử cho hai chiều ADC, lịch sử, lưu ngưỡng và bố cục hẹp. 413 kiểm thử đạt, TypeScript và bản build thành công.
+- Bỏ nút xem lịch sử và phần tải dữ liệu lịch sử ADC trên hai thẻ MQ. Đã kiểm tra lại bố cục và thao tác lưu ngưỡng theo cả hai chiều ADC trên Chrome.
 
 ### 2026-12-20 — Theo dõi Endpoint trong nhiệm vụ
 
