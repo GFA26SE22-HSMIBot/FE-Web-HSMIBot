@@ -1,4 +1,5 @@
-import { MqAdcPanel } from "./MqAdcPanel";
+import { MqAdcPanel } from './MqAdcPanel';
+import { AlertSwitch, SaveThresholds, ThresholdField } from './SensorControls';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { 
   Flame, 
@@ -8,7 +9,6 @@ import {
   ShieldCheck, 
   AlertTriangle, 
   CheckCircle2, 
-  Save, 
   RotateCcw, 
   Loader2, 
   Home, 
@@ -455,10 +455,6 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6 select-none animate-in fade-in duration-200">
       
-      {houseId && sensorRobotId && <div key={`${houseId}:${sensorRobotId}`}>
-        <MqAdcPanel houseId={houseId} robotId={sensorRobotId} vi={isVI} owner={isOwner} />
-      </div>}
-
       {/* TOAST NOTIFICATION */}
       {toastMessage && (
         <div
@@ -600,7 +596,7 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
 
       {(isLoading || (loadedHouseId !== houseId && !loadError)) && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6" role="status" aria-busy="true" aria-label={isVI ? 'Đang tải danh sách cảm biến…' : 'Loading sensors…'}>
-          {[0, 1, 2, 3].map((idx) => (
+          {[0, 1].map((idx) => (
             <div key={idx} className="bg-white rounded-3xl border border-slate-200/80 p-6 space-y-4 shadow-2xs">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3.5 flex-1">
@@ -690,21 +686,8 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                   </div>
 
                   {/* Toggle On/Off Switch */}
-                  <label className="inline-flex flex-col items-end gap-1 cursor-pointer shrink-0 mt-0.5">
-                    <div className="relative inline-flex items-center">
-                      <input
-                        type="checkbox"
-                        disabled={!isOwner}
-                        checked={item.enabled}
-                        onChange={(e) => handleFieldChange(item.metricType, 'enabled', e.target.checked)}
-                        className="sr-only peer"
-                      />
-                      <div className="w-10 h-5.5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-emerald-600 disabled:opacity-50"></div>
-                    </div>
-                    <span className={`text-[10px] font-bold ${item.enabled ? 'text-emerald-700' : 'text-slate-400'}`}>
-                      {item.enabled ? (isVI ? 'Cảnh báo: Bật' : 'Alerts: On') : (isVI ? 'Cảnh báo: Tắt' : 'Alerts: Off')}
-                    </span>
-                  </label>
+                  <AlertSwitch name={displayName} enabled={item.enabled} disabled={!isOwner}
+                    onChange={enabled => handleFieldChange(item.metricType, 'enabled', enabled)} />
                 </div>
 
                 {/* Phạm vi đo & Đơn vị */}
@@ -758,62 +741,18 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                   
                   {/* 1. Ngưỡng Cảnh Báo Sớm (Mức Vàng) */}
-                  <div className="p-3.5 rounded-2xl bg-amber-50/50 border border-amber-200/80 flex flex-col justify-between space-y-2">
-                    <div>
-                      <div className="flex items-start justify-between gap-1.5 min-h-[38px]">
-                        <span className="text-xs font-bold text-amber-950 leading-snug">
-                          {t('fire:warningThresholdLabel')}
-                        </span>
-                        <span className="text-[10px] font-mono font-bold text-amber-800 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded shrink-0">
-                          {t('fire:badgeYellow')}
-                        </span>
-                      </div>
-                      <div className="relative mt-1">
-                        <input
-                          type="number"
-                          disabled={!isOwner}
-                          value={Number.isFinite(item.warningThreshold) ? item.warningThreshold : ''}
-                          onChange={(e) => handleFieldChange(item.metricType, 'warningThreshold', e.target.value === '' ? NaN : Number(e.target.value))}
-                          className="w-full pl-3.5 pr-20 py-2 bg-white rounded-xl border border-amber-300 focus:border-amber-500 focus:ring-2 focus:ring-amber-200 text-xs font-black text-slate-900 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                        />
-                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 select-none">
-                          {displayUnit}
-                        </span>
-                      </div>
-                    </div>
-                    <p className="text-[10px] text-amber-800 leading-tight min-h-[28px] flex items-center">
-                      {t('fire:warningThresholdHelp')}
-                    </p>
-                  </div>
+                  <ThresholdField level="warning" label={t('fire:warningThresholdLabel')}
+                    help={t('fire:warningThresholdHelp')} unit={displayUnit} disabled={!isOwner}
+                    value={Number.isFinite(item.warningThreshold) ? item.warningThreshold : null}
+                    onChange={value => handleFieldChange(item.metricType, 'warningThreshold', value ?? NaN)} />
 
                   {/* 2. Ngưỡng Báo Động Nguy Cấp (Mức Đỏ) */}
-                  <div className="p-3.5 rounded-2xl bg-red-50/50 border border-red-200/80 flex flex-col justify-between space-y-2">
-                    <div>
-                      <div className="flex items-start justify-between gap-1.5 min-h-[38px]">
-                        <span className="text-xs font-bold text-red-950 leading-snug">
-                          {t(item.metricType === 'AIR_QUALITY_PPM' ? 'fire:highThresholdLabel' : 'fire:criticalThresholdLabel')}
-                        </span>
-                        <span className="text-[10px] font-mono font-bold text-red-800 bg-red-100 border border-red-300 px-1.5 py-0.5 rounded shrink-0">
-                          {t('fire:badgeRed')}
-                        </span>
-                      </div>
-                      <div className="relative mt-1">
-                        <input
-                          type="number"
-                          disabled={!isOwner}
-                          value={Number.isFinite(item.criticalThreshold) ? item.criticalThreshold : ''}
-                          onChange={(e) => handleFieldChange(item.metricType, 'criticalThreshold', e.target.value === '' ? NaN : Number(e.target.value))}
-                          className="w-full pl-3.5 pr-20 py-2 bg-white rounded-xl border border-red-300 focus:border-red-500 focus:ring-2 focus:ring-red-200 text-xs font-black text-slate-900 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                        />
-                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 select-none">
-                          {displayUnit}
-                        </span>
-                      </div>
-                    </div>
-                    <p className="text-[10px] text-red-800 leading-tight min-h-[28px] flex items-center">
-                      {t(item.metricType === 'AIR_QUALITY_PPM' ? 'fire:highThresholdHelp' : 'fire:criticalThresholdHelp')}
-                    </p>
-                  </div>
+                  <ThresholdField level="critical"
+                    label={t(item.metricType === 'AIR_QUALITY_PPM' ? 'fire:highThresholdLabel' : 'fire:criticalThresholdLabel')}
+                    help={t(item.metricType === 'AIR_QUALITY_PPM' ? 'fire:highThresholdHelp' : 'fire:criticalThresholdHelp')}
+                    unit={displayUnit} disabled={!isOwner}
+                    value={Number.isFinite(item.criticalThreshold) ? item.criticalThreshold : null}
+                    onChange={value => handleFieldChange(item.metricType, 'criticalThreshold', value ?? NaN)} />
                 </div>
 
                 {item.unit === 'PPM' && (
@@ -860,37 +799,21 @@ export const FireMatrixView: React.FC<FireMatrixViewProps> = ({
                     )}
                   </span>
 
-                  <button
-                    type="button"
-                    disabled={isSavingThis || hasMissingThreshold || isWarningInvalid || isRangeInvalid}
-                    onClick={() => handleRequestSave(item)}
-                    className={`px-4 py-2 rounded-xl text-xs font-extrabold shadow-sm transition flex items-center space-x-1.5 cursor-pointer disabled:opacity-50 ${
-                      hasChanges 
-                        ? 'bg-blue-600 hover:bg-blue-700 text-white ring-2 ring-blue-300 ring-offset-1' 
-                        : 'bg-slate-800 hover:bg-slate-900 text-white'
-                    }`}
-                  >
-                    {isSavingThis ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        <span>{t('fire:btnSaving')}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Save className="w-3.5 h-3.5" />
-                        <span>{t('fire:btnSave')}</span>
-                        {hasChanges && (
-                          <span className="w-2 h-2 rounded-full bg-amber-300 animate-pulse ml-0.5" title={t('fire:hasUnsavedChanges')}></span>
-                        )}
-                      </>
-                    )}
-                  </button>
+                  <SaveThresholds busy={isSavingThis} changed={hasChanges}
+                    disabled={hasMissingThreshold || isWarningInvalid || isRangeInvalid}
+                    onClick={() => handleRequestSave(item)} />
                 </div>
               )}
             </div>
           );
         })}
       </div>
+
+      {houseId && sensorRobotId && (
+        <div key={`${houseId}:${sensorRobotId}`}>
+          <MqAdcPanel houseId={houseId} robotId={sensorRobotId} owner={isOwner} />
+        </div>
+      )}
 
       {/* 4. GUIDELINES & FAQ ACCORDION (DỄ HIỂU CHO ĐẠI ĐA SỐ NGƯỜI DÙNG) */}
       <div className="bg-white rounded-3xl border border-slate-200/80 shadow-2xs overflow-hidden">

@@ -9,6 +9,11 @@
 
 ## 1. Bảng Tóm Tắt Hiện Trạng (Current Status Summary)
 
+### 2026-12-21 — Thẻ cấu hình cảm biến MQ
+
+- Đặt thẻ MQ-2 và MQ-135 dưới hàng nhiệt độ và độ ẩm. Các thẻ dùng chung công tắc, ô ngưỡng và nút lưu. Thanh màu MQ hiển thị theo chiều tăng hoặc giảm của ADC.
+- Kiểm tra trên Chrome với dữ liệu thử cho hai chiều ADC, lịch sử, lưu ngưỡng và bố cục hẹp. 413 kiểm thử đạt, TypeScript và bản build thành công.
+
 ### 2026-12-20 — Theo dõi Endpoint trong nhiệm vụ
 
 - Lộ trình hiển thị khu vực xác nhận qua Endpoint đã hoàn thành và khu vực hiện tại suy ra từ vị trí trực tiếp của robot. Kiểm tra kiểu dữ liệu, 414 bài kiểm thử và bản dựng Web đều đạt.
