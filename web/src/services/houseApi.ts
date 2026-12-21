@@ -54,10 +54,6 @@ export interface HouseAccessPolicy {
   memberLiveViewEnabled: boolean;
   memberHistoryEnabled: boolean;
   memberMediaEnabled: boolean;
-  memberTeleopEnabled: boolean;
-  memberMissionRunEnabled: boolean;
-  memberRobotCommandEnabled: boolean;
-  memberWorkflowManageEnabled: boolean;
   revision: number;
 }
 
@@ -619,12 +615,13 @@ export const houseApi = {
    * Method: PUT /api/houses/{houseId}/access-policy
    */
   async updateAccessPolicy(houseId: number, data: HouseAccessPolicy): Promise<HouseAccessPolicy> {
+    const { memberLiveViewEnabled, memberHistoryEnabled, memberMediaEnabled, revision } = data;
     const res = await authApi.authFetch(`/api/houses/${houseId}/access-policy`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify(data),
+      body: JSON.stringify({ memberLiveViewEnabled, memberHistoryEnabled, memberMediaEnabled, revision }),
     });
 
     const resJson = await res.json().catch(() => null);
