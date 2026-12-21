@@ -35,6 +35,7 @@ import { EndpointView, ZoneView, mappingApi } from '../../../services/mappingApi
 import { detectionMode, DOCK_ENDPOINT_TYPES, EDITABLE_ACTIONS, maxTimeoutSeconds, MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS, MOVE_TO_POINT_MAX_TIMEOUT_SECONDS, PATROL_ZONE_MAX_TIMEOUT_SECONDS, validateStepWrite, visionConfig, WAIT_MAX_SECONDS, WAIT_MIN_SECONDS, waitDisplay, waitSeconds, type WaitUnit } from '../workflowContract';
 
 import { personEvidenceSample } from '../workflowSamples';
+import { dockDestinationLabel, dockHint, routeActionLabel } from '../routePlanView';
 import { navigableMoveEndpoints } from '../zoneEndpointCandidates';
 
 import { ZoneEndpointOrderPanel } from '../ZoneEndpointOrderPanel';
@@ -463,7 +464,7 @@ const actionNames: Record<string, string> = {
 
   PATROL_ZONE: 'Tuần tra khu vực',
 
-  DOCK: 'Đi về vị trí đỗ',
+  DOCK: routeActionLabel('DOCK', true),
 
   READ_ENVIRONMENT: 'Đọc cảm biến môi trường',
 
@@ -484,6 +485,10 @@ const actionNames: Record<string, string> = {
   LOG_EVENT: 'Ghi nhận sự kiện'
 
 };
+
+function workflowActionName(action: string, vi: boolean) {
+  return action === 'DOCK' ? routeActionLabel(action, vi) : actionNames[action];
+}
 
 const workflowTypeLabels: Record<string, { vi: string; en: string; color: string }> = {
 
@@ -3708,7 +3713,7 @@ export const WorkflowDefinitionsPanel: React.FC<Props> = ({ lang, houseId, isOwn
 
                                 const StepIcon = visual.icon;
 
-                                const friendlyAction = actionNames[step.action] || step.action;
+                                const friendlyAction = workflowActionName(step.action, vi) || step.action;
 
                                 const chips = getStepChips(step, endpoints, zones, vi);
 
@@ -4797,7 +4802,7 @@ function StepEditorDialog({
 
       timeoutSeconds: defaultTimeout,
 
-      name: draft.stepId ? draft.name : (actionNames[preferredAction] || draft.name)
+      name: draft.stepId ? draft.name : (workflowActionName(preferredAction, vi) || draft.name)
 
     });
 
@@ -4827,7 +4832,7 @@ function StepEditorDialog({
 
       timeoutSeconds: defaultTimeout,
 
-      name: draft.stepId ? draft.name : (actionNames[nextAction] || draft.name)
+      name: draft.stepId ? draft.name : (workflowActionName(nextAction, vi) || draft.name)
 
     });
 
@@ -5021,7 +5026,7 @@ function StepEditorDialog({
 
                   <option key={actCode} value={actCode}>
 
-                    {actionNames[actCode] || actCode}
+                    {workflowActionName(actCode, vi) || actCode}
 
                     {!executableActionsSet.has(actCode) && !vi ? ' (Draft)' : ''}
 
@@ -5148,7 +5153,7 @@ function StepEditorDialog({
 
             <label className="block text-xs font-semibold text-slate-700">
 
-              {vi ? (draft.action === 'DOCK' ? 'Điểm đỗ / trạm sạc' : 'Điểm đến trên bản đồ') : draft.action === 'DOCK' ? 'Dock destination' : 'Map destination'}
+              {vi ? (draft.action === 'DOCK' ? 'Điểm dừng' : 'Điểm đến trên bản đồ') : draft.action === 'DOCK' ? 'Stop' : 'Map destination'}
 
               <select className={`${field} mt-1.5`} value={draft.endpointKey} onChange={event => set('endpointKey', event.target.value)}>
 
@@ -5158,7 +5163,7 @@ function StepEditorDialog({
 
                   <option key={endpoint.endpointId} value={endpoint.endpointKey}>
 
-                    {endpoint.name || endpoint.endpointKey}{draft.action === 'DOCK' ? ` · ${vi ? (endpoint.endpointType === 'CHARGER' ? 'Trạm sạc' : endpoint.endpointType === 'PARK' ? 'Điểm đỗ' : endpoint.endpointType) : endpoint.endpointType}` : ''}
+                    {endpoint.name || endpoint.endpointKey}{draft.action === 'DOCK' ? ` · ${dockDestinationLabel(endpoint.endpointType, vi)}` : ''}
 
                   </option>
 
@@ -5170,11 +5175,7 @@ function StepEditorDialog({
 
                 <span className="mt-1 block text-[10px] font-normal leading-4 text-slate-500">
 
-                  {destinationEndpoints.length
-
-                    ? (vi ? 'Chỉ hỗ trợ điểm trạm sạc hoặc điểm đỗ. Robot báo đã tới nơi; trạng thái sạc chưa được xác minh.' : 'CHARGER or PARK endpoints only. The robot reports arrival; charging is not verified.')
-
-                    : (vi ? 'Bản đồ chưa có trạm sạc hoặc điểm đỗ nào. Hãy tạo trong Quản lý bản đồ.' : 'This map has no CHARGER or PARK endpoint. Create one in Mapping Studio.')}
+                  {dockHint(destinationEndpoints.length > 0, vi)}
 
                 </span>
 

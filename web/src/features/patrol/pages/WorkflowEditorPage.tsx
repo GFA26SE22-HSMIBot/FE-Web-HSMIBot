@@ -35,6 +35,7 @@ import {
 } from '../../../services/workflowApi';
 import { WorkflowRoutePreviewPanel } from '../components/RoutePlanPanels';
 import { DOCK_ENDPOINT_TYPES, MOVE_TO_POINT_DEFAULT_TIMEOUT_SECONDS, MOVE_TO_POINT_MAX_TIMEOUT_SECONDS, PATROL_DWELL_DEFAULT_SECONDS, PATROL_DWELL_MAX_SECONDS, PATROL_DWELL_MIN_SECONDS, WAIT_DEFAULT_SECONDS, WAIT_MAX_SECONDS, WAIT_MIN_SECONDS, waitDisplay, waitSeconds, type WaitUnit } from '../workflowContract';
+import { dockDestinationLabel, dockHint, routeActionLabel } from '../routePlanView';
 import { navigableMoveEndpoints } from '../zoneEndpointCandidates';
 
 interface Props {
@@ -99,6 +100,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
   onSaved
 }) => {
   const vi = lang === 'vi';
+  const dockLabel = routeActionLabel('DOCK', vi);
   const moveEndpoints = navigableMoveEndpoints(endpoints);
   const dockEndpoints = endpoints.filter(ep => DOCK_ENDPOINT_TYPES.has(ep.endpointType) && !ep.navigationBlocked);
   const patrolZones = zones.filter(z => z.zoneType === 'SPEED' || z.zoneType === 'FREE_SPEED');
@@ -166,7 +168,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
 
     if (templateKey === 'NIGHT_PATROL') {
       setName(vi ? 'Tuần tra an ninh đêm' : 'Night Security Patrol');
-      setDescription(vi ? 'Robot tuần tra các khu vực chính và tự về trạm sạc.' : 'Robot patrols key zones and docks.');
+      setDescription(vi ? 'Robot tuần tra các khu vực chính rồi về điểm dừng đã chọn.' : 'The robot patrols key areas, then returns to the selected stop.');
       setSteps([
         {
           id: Math.random().toString(),
@@ -196,7 +198,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
         }] : []),
         {
           id: Math.random().toString(),
-          name: vi ? 'Quay về trạm sạc' : 'Return to Charger',
+          name: dockLabel,
           action: 'DOCK',
           stepType: 'NAVIGATE',
           endpointKey: defaultDockKey,
@@ -205,7 +207,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
           captureMode: 'SNAPSHOT',
           audioContent: '',
           sensors: [],
-          description: vi ? 'Sạc pin sau hành trình' : 'Dock after patrol'
+          description: vi ? 'Về điểm dừng sau khi tuần tra' : 'Return to the selected stop after patrol'
         }
       ]);
     } else if (templateKey === 'FIRE_SCAN') {
@@ -239,7 +241,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
         },
         {
           id: Math.random().toString(),
-          name: vi ? 'Về dock sạc pin' : 'Return to Dock',
+          name: dockLabel,
           action: 'DOCK',
           stepType: 'NAVIGATE',
           endpointKey: defaultDockKey,
@@ -253,7 +255,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
       ]);
     } else if (templateKey === 'MORNING_CHECK') {
       setName(vi ? 'Chào buổi sáng & Kiểm tra phòng' : 'Morning Greeting & Inspection');
-      setDescription(vi ? 'Robot đến phòng khách phát lời chào và quay về vị trí chờ.' : 'Robot visits living room, greets, and returns to dock.');
+      setDescription(vi ? 'Robot đến phòng khách phát lời chào rồi về điểm dừng đã chọn.' : 'The robot greets people in the living room, then returns to the selected stop.');
       setSteps([
         {
           id: Math.random().toString(),
@@ -282,7 +284,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
         },
         {
           id: Math.random().toString(),
-          name: vi ? 'Quay về vị trí chờ' : 'Return to Charger',
+          name: dockLabel,
           action: 'DOCK',
           stepType: 'NAVIGATE',
           endpointKey: defaultDockKey,
@@ -396,7 +398,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
     } else {
       newStep = {
         id: Math.random().toString(),
-        name: vi ? `Quay về trạm sạc` : `Return to Dock`,
+        name: dockLabel,
         action: 'DOCK',
         stepType: 'NAVIGATE',
         endpointKey: defaultDockKey,
@@ -486,7 +488,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
         };
       } else if (s.action === 'DOCK') {
         if (!dockEndpoints.some(ep => ep.endpointKey === s.endpointKey)) {
-          setErrorMsg(vi ? `Bước ${i + 1} (${s.name}): Chưa chọn trạm sạc hoặc điểm đỗ.` : `Step ${i + 1}: Choose a charger or parking spot.`);
+          setErrorMsg(vi ? `Bước ${i + 1} (${s.name}): Hãy chọn điểm dừng.` : `Step ${i + 1}: Choose a stop.`);
           return;
         }
         if (!Number.isInteger(s.timeoutSeconds) || s.timeoutSeconds < 1 || s.timeoutSeconds > MOVE_TO_POINT_MAX_TIMEOUT_SECONDS) {
@@ -720,7 +722,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                           {step.action === 'READ_ENVIRONMENT' && (vi ? 'Quét cảm biến' : 'Environment')}
                           {step.action === 'PLAY_AUDIO' && (vi ? 'Phát giọng nói' : 'Voice')}
                           {step.action === 'WAIT' && (vi ? `Chờ ${stepWaitSeconds(step)} giây` : `Wait ${stepWaitSeconds(step)} s`)}
-                          {step.action === 'DOCK' && (vi ? 'Về trạm sạc' : 'Dock')}
+                          {step.action === 'DOCK' && dockLabel}
                         </span>
                       </div>
 
@@ -867,24 +869,22 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                       {step.action === 'DOCK' && (
                         <div className="space-y-1.5 sm:col-span-2">
                           <label className="text-xs font-semibold text-slate-700">
-                            {vi ? 'Điểm đỗ hoặc trạm sạc *' : 'Charging station or parking spot *'}
+                            {vi ? 'Điểm dừng *' : 'Stop *'}
                           </label>
                           <select
                             value={step.endpointKey || ''}
                             onChange={e => updateStep(step.id, { endpointKey: e.target.value })}
                             className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-800 outline-none focus:border-sky-500 font-medium"
                           >
-                            <option value="">{vi ? 'Chọn điểm đỗ' : 'Choose a dock spot'}</option>
+                            <option value="">{vi ? 'Chọn điểm dừng' : 'Choose a stop'}</option>
                             {dockEndpoints.map(ep => (
                               <option key={ep.endpointKey} value={ep.endpointKey}>
-                                {ep.name || ep.endpointKey} · {ep.endpointType === 'CHARGER' ? (vi ? 'Trạm sạc' : 'Charger') : ep.endpointType === 'PARK' ? (vi ? 'Điểm đỗ' : 'Park') : ep.endpointType}
+                                {ep.name || ep.endpointKey} · {dockDestinationLabel(ep.endpointType, vi)}
                               </option>
                             ))}
                           </select>
                           <p className="text-[10px] leading-4 text-slate-500">
-                            {dockEndpoints.length
-                              ? (vi ? 'Robot đi tới điểm đỗ và báo đã tới nơi; trạng thái sạc pin chưa được xác minh.' : 'The robot drives to the dock spot and reports arrival; charging is not verified.')
-                              : (vi ? 'Bản đồ chưa có trạm sạc hoặc điểm đỗ nào. Hãy tạo trong Quản lý bản đồ.' : 'This map has no charger or park spot yet. Create one in Map Configuration.')}
+                            {dockHint(dockEndpoints.length > 0, vi)}
                           </p>
                         </div>
                       )}
@@ -1023,7 +1023,7 @@ export const WorkflowEditorPage: React.FC<Props> = ({
                 onClick={() => addQuickStep('DOCK')}
                 className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-white hover:border-sky-300 hover:text-sky-700 transition"
               >
-                {vi ? 'Về trạm sạc' : 'Return to Dock'}
+                {dockLabel}
               </button>
             </div>
           </div>

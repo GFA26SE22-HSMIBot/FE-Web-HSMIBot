@@ -16,12 +16,27 @@ export function ruleTypeLabel(ruleType: string, vi: boolean): string {
   return ruleType;
 }
 
+export function dockDestinationLabel(type: string, vi: boolean): string {
+  if (type === 'CHARGER') return vi ? 'Trạm sạc' : 'Charging station';
+  if (type === 'PARK') return vi ? 'Điểm đỗ chờ' : 'Parking spot';
+  return vi ? 'Điểm dừng' : 'Stop';
+}
+
+export function dockHint(available: boolean, vi: boolean): string {
+  if (!available) return vi
+    ? 'Chưa có điểm dừng khả dụng. Hãy thêm điểm đỗ chờ hoặc trạm sạc trong Cấu hình bản đồ.'
+    : 'No stops are available. Add a parking spot or charging station in Map settings.';
+  return vi
+    ? 'Chọn điểm đỗ chờ hoặc trạm sạc. Robot sẽ báo khi đến nơi.'
+    : 'Choose a parking spot or charging station. The robot will report when it arrives.';
+}
+
 export function routeActionLabel(action: string, vi: boolean): string {
   const labels: Record<string, { vi: string; en: string }> = {
     MOVE_TO_POINT: { vi: 'Đi tới điểm', en: 'Go to point' },
     PATROL_ZONE: { vi: 'Tuần tra khu vực', en: 'Patrol area' },
-    DOCK: { vi: 'Về trạm sạc', en: 'Return to dock' },
-    RETURN_TO_DOCK: { vi: 'Về trạm sạc', en: 'Return to dock' },
+    DOCK: { vi: 'Về điểm dừng', en: 'Park or dock' },
+    RETURN_TO_DOCK: { vi: 'Về điểm dừng', en: 'Park or dock' },
     WAIT: { vi: 'Chờ', en: 'Wait' },
   };
   return labels[action]?.[vi ? 'vi' : 'en'] ?? action;
